@@ -351,7 +351,7 @@ export class Reef implements Layer {
       const x = (i + rand()) * CELL,
         z = (j + rand()) * CELL
       const y = site.heightAt(x, z)
-      if (y > 3.5) continue
+      if (y > 3.5 || !site.firm(x, z)) continue
       const rough = ground.brokenAt(x, z)
       if (y > -0.38) {
         // The survey has small pits in the sand, which are no place for a rock.

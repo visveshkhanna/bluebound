@@ -56,6 +56,16 @@ export class ReefBed implements Bed {
     return north + (south - north) * (v - b)
   }
 
+  /** Top of what is drawn at one place, without the slopes that lead up to it. */
+  solidAt(x: number, z: number): number {
+    const ground = this.ground.site.heightAt(x, z)
+    let top = ground < 0 ? ground + this.unevenness(x, z, ground) : ground
+    const i = Math.floor(x / CELL)
+    const j = Math.floor(z / CELL)
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const head of this.grown(a, b)) top = Math.max(top, over(head, x, z, 0))
+    return top
+  }
+
   reefAt(x: number, z: number): number {
     const rough = this.ground.brokenAt(x, z)
     const raised = this.ground.raisedAt(x, z)
@@ -141,18 +151,24 @@ function cover(tile: Float32Array, head: Head, left: number, near: number): void
   const a1 = Math.min(WIDE - 1, Math.floor((head.x + r - left) / SPAN + 1))
   const b0 = Math.max(0, Math.ceil((head.z - r - near) / SPAN - 1))
   const b1 = Math.min(WIDE - 1, Math.floor((head.z + r - near) / SPAN + 1))
-  const c = Math.cos(head.angle)
-  const s = Math.sin(head.angle)
   for (let b = b0; b <= b1; b++) {
     for (let a = a0; a <= a1; a++) {
-      const dx = left + a * SPAN - head.x
-      const dz = near + b * SPAN - head.z
-      const u = Math.max(0, Math.abs(c * dx - s * dz) - SPAN * 0.4) / r
-      const v = Math.max(0, Math.abs(s * dx + c * dz) - SPAN * 0.4) / (r * Math.max(0.3, head.aspect))
-      const d = u * u + v * v
-      if (d >= 1) continue
       const at = b * WIDE + a
-      tile[at] = Math.max(tile[at]!, head.y + head.h * 1.14 * Math.sqrt(1 - d))
+      tile[at] = Math.max(tile[at]!, over(head, left + a * SPAN, near + b * SPAN, SPAN * 0.4))
     }
   }
+}
+
+/** Height of a head above a place, as far as `slack` past its edge. */
+function over(head: Head, x: number, z: number, slack: number): number {
+  const r = head.r * 1.14
+  const dx = x - head.x
+  const dz = z - head.z
+  if (Math.abs(dx) > r + slack * 2 || Math.abs(dz) > r + slack * 2) return -Infinity
+  const c = Math.cos(head.angle)
+  const s = Math.sin(head.angle)
+  const u = Math.max(0, Math.abs(c * dx - s * dz) - slack) / r
+  const v = Math.max(0, Math.abs(s * dx + c * dz) - slack) / (r * Math.max(0.3, head.aspect))
+  const d = u * u + v * v
+  return d < 1 ? head.y + head.h * 1.14 * Math.sqrt(1 - d) : -Infinity
 }
