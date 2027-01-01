@@ -70,9 +70,9 @@ export function seaLion(home: SeaLion, { terrain, sea }: Water, time: number) {
     const bank = atan2(across(0.4) - across(-0.4), 0.8)
     const call = bark(home, time)
     const jaw = smooth(call / 0.08) * smooth((0.36 - call) / 0.22)
-    const scratch = home.pose === 'sit' ? smooth((2.2 - abs(t % 27 - 13)) / 0.7) : 0
+    const stretch = home.pose === 'sit' ? smooth((2.2 - abs(t % 27 - 13)) / 0.7) : 0
     const shift = sin(t * 0.39) * smooth(0.6 + sin(t * 0.28))
-    return { x, y: along(0), z, yaw: heading, pitch, bank, length, jaw, scratch, shift, t, pose: home.pose }
+    return { x, y: along(0), z, yaw: heading, pitch, bank, length, jaw, stretch, shift, t, pose: home.pose }
   }
 
   const { radius } = home
