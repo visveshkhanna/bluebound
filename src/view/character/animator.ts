@@ -1,4 +1,4 @@
-import { finKick, giantStride } from './gearPose'
+import { finKick, giantStride, gripScooter } from './gearPose'
 import { boatPose } from './boat'
 import type { Carried } from '../boards'
 import { Surfer } from './surf'
@@ -216,7 +216,7 @@ export class Animator {
     // Way carried from the last stroke is ridden out flat before the legs sink.
     towards('coast', (1 - e.moving) * between(0.35, 1, e.ahead) * (1 - e.under), 3)
     const restful = (1 - e.moving) * (1 - between(0.3, 0.9, along) * e.under) * (1 - e.coast)
-    const fins = s.activity === 'scuba' || s.activity === 'snorkel'
+    const fins = !!s.gear?.scooter || s.activity === 'scuba' || s.activity === 'snorkel'
     const lazy = act === 'snorkel' || act === 'float'
     towards('upright', lazy || fins ? 0 : restful * room * (1 - 0.45 * e.under), 2.4)
     const flat = PI / 2 - s.pitch - 0.05 * (1 - e.under)
@@ -241,6 +241,7 @@ export class Animator {
       if (fins) finKick(this.water, s, e.effort, time)
       else this.swimPose(s, time, along)
       if (lazy) this.lazyPose(act, time, e.moving)
+      if (s.gear?.scooter) gripScooter(this.water)
       mixPose(p, this.water, swim)
     }
     if (e.tuck > 0.002 && !s.passage) {

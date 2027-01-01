@@ -489,6 +489,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     back,
   })
   const map = new MapScreen(site, {
+    game: () => game,
     me: () => drawn.now,
     boats: () => fleet.now,
     visited: (region) => shown.visited(region),

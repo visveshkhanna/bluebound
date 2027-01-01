@@ -283,3 +283,34 @@ export function flipper(sign: number, long: boolean) {
     },
   }
 }
+
+/** Twin shrouded propellers. Local +Y points along the swimmer's arms. */
+export function scooter() {
+  const pieces = [
+    oval(YELLOW, 0.112, 0.192, 0.082, 0, 0.066, 0),
+    oval(RUBBER, 0.101, 0.117, 0.075, 0, -0.019, 0),
+    box(BLACK, 0.11, 0.02, 0.066, 0, -0.114, 0.013),
+    box(BLUE, 0.07, 0.021, 0.031, 0, -0.115, 0.013),
+    box(RUBBER, 0.57, 0.049, 0.085, 0, 0.128, 0),
+  ]
+  const ring = (x: number, y: number, radius: number, width: number, color: number) =>
+    paint(new TorusGeometry(radius, width, 6, 28).rotateX(PI / 2), color, x, y)
+  for (const side of [-1, 1]) {
+    const x = side * 0.307, grip = side * 0.174
+    pieces.push(
+      tube(BLACK, 0.017, [[grip, 0.125, -0.025], [grip, 0.086, -0.065], [grip, 0, -0.06],
+        [grip, 0, 0.06], [grip, 0.086, 0.065], [grip, 0.125, 0.025]]),
+      box(YELLOW, 0.039, 0.034, 0.031, grip, 0.009, 0.054),
+      paint(new CylinderGeometry(0.111, 0.101, 0.156, 28, 1, true), RUBBER, x, 0.113),
+      ring(x, 0.19, 0.109, 0.009, YELLOW), ring(x, 0.036, 0.1, 0.009, BLACK),
+      ring(x, 0.031, 0.062, 0.004, BLACK), oval(METAL, 0.032, 0.08, 0.032, x, 0.1, 0),
+    )
+    for (let i = 0; i < 6; i++) {
+      const angle = PI * i / 6
+      pieces.push(paint(new BoxGeometry(0.2, 0.009, 0.005).rotateY(angle), BLACK, x, 0.035))
+      pieces.push(paint(new BoxGeometry(0.083, 0.007, 0.036).rotateX(0.55).translate(0.055, 0, 0)
+        .rotateY(angle * 2), METAL, x, 0.105))
+    }
+  }
+  return join(...pieces)
+}

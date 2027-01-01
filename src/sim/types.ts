@@ -58,6 +58,7 @@ export interface Vitals {
   stamina: number
   /** 0 to 1 of a full scuba tank. Only while diving with one. */
   tank?: number
+  unsafe?: boolean
   /** World time of the last injury, and what caused it. */
   hurt?: { at: number; by: string }
   /** World time at which the swimmer lost consciousness. */
@@ -65,7 +66,7 @@ export interface Vitals {
 }
 
 /** What is worn or carried. Ids come from the gear list. */
-export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt', string>>
+export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt' | 'scooter', string>>
 
 /** Someone on a surfboard. */
 export interface Ride {
@@ -122,6 +123,9 @@ export interface Creature {
 export interface Swimmer {
   /** Litres above or below neutral trim in the buoyancy jacket. */
   jacket?: number
+  /** Remaining scooter charge, from empty to 1. */
+  charge?: number
+  powered?: boolean
   vitals?: Vitals
   gear?: Gear
   ride?: Surfing

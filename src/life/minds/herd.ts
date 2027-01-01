@@ -11,7 +11,7 @@ import { liveDolphin, thinkDolphin } from './dolphin'
 import { fend, liveHunter, thinkHunter } from './hunter'
 import { liveLeopard, thinkLeopard } from './leopard'
 import { liveLion, thinkLion } from './lion'
-import { open } from './move'
+import { inside, open } from './move'
 import { liveEagle, liveStingray, thinkEagle, thinkStingray } from './rays'
 import { forget, visibility } from './senses'
 import { liveTurtle, thinkTurtle } from './turtle'
@@ -127,6 +127,7 @@ export class Herd {
     this.drawn = []
     this.byId.clear()
     this.trails.clear()
+    this.passing = undefined
     this.people.clear()
     this.wounds.clear()
     this.news.length = this.ticks = this.made = 0
@@ -344,6 +345,14 @@ export class Herd {
       a.effort = a.pose.effort
       if (i % 600 === this.ticks % 600) forget(a, scene)
     }
+    if (this.passing && moment.player && this.ticks % 60 === 0) {
+      const me = world.swimmers[moment.player.id]?.position
+      const p = this.passing.position
+      if (me && hypot(me.x - p.x, me.z - p.z) > 90) {
+        this.remove(world, this.passing)
+        this.passing = undefined
+      }
+    }
     this.call(world, moment)
     this.part(world)
     for (const n of this.news) if (n.kind === 'struck' && n.harm! > 0.05) this.wounds.set(n.swimmer!, world.time)
@@ -375,7 +384,7 @@ export class Herd {
       const aboard = s.passage && s.passage.phase !== 'flight' && s.passage.phase !== 'glide'
       p.wet = s.immersion > 0.25 && !aboard
       const crawl = s.stroke === 'freestyle' ? 0.62 : 0.3
-      const noise = s.passage?.phase === 'glide' ? 1 : s.mode === 'underwater' ? 0.16 * s.effort : s.effort * (crawl + 0.35 * smooth(1.45, 1.8, p.speed))
+      const noise = s.powered ? 1 : s.passage?.phase === 'glide' ? 1 : s.mode === 'underwater' ? 0.16 * s.effort : s.effort * (crawl + 0.35 * smooth(1.45, 1.8, p.speed))
       p.noise += (noise - p.noise) * (noise > p.noise ? 0.2 : 0.02)
       const hurt = Math.max(s.vitals?.hurt?.at ?? -Infinity, this.wounds.get(id) ?? -Infinity)
       p.blood = clamp(1 - (world.time - hurt) / 110)
@@ -418,6 +427,37 @@ export class Herd {
     const a = this.come(world, species, me, clamp(visibility(scene, me.x, me.z) * 1.4 + 9, 24, 44))
     visit.due = world.time + (a ? 60 * gap(visit, demand) : 30)
     if (a) a.home.run = world.time + among(a, 170, 290)
+  }
+
+  /** A single visitor from deeper water. Keep it until it is well beyond sight again. */
+  private passing?: Animal
+
+  visitor(species: string) {
+    return this.passing?.species === species ? this.seen(this.passing.id) : undefined
+  }
+
+  pass(world: World, species: 'Green turtle' | 'Eagle ray', from: { x: number; z: number }, yaw: number, speed: number, side: number) {
+    const { info } = this.place
+    const turtle = species === 'Green turtle'
+    if (this.passing || !(turtle ? info.honu?.length : info.eagleRay)) return
+    const ahead = max(48, this.scene.clear[1] * 2.5)
+    const time = (ahead - 6) / speed
+    const across = side * ((turtle ? 0.55 : 0.83) * time + (turtle ? 4 : 0))
+    const x = from.x - sin(yaw) * ahead + cos(yaw) * across
+    const z = from.z - cos(yaw) * ahead - sin(yaw) * across
+    if (!inside(this.bounds, x, z) || this.scene.topAt(x, z) > -5) return
+    if (this.animals.some(a => a.species === species && hypot(a.position.x - x, a.position.z - z) < 65)) return
+    const angle = yaw - side * PI / 2
+    const depth = turtle ? 2 : 3.6
+    const a = this.add(world, species, { x, z, y: -depth, yaw: angle, home: { radius: 15, depth } })
+    this.passing = a
+    a.speed = a.build.cruise
+    a.goal.x = x + sin(angle) * 80
+    a.goal.z = z + cos(angle) * 80
+    a.goal.y = -depth
+    if (turtle) a.air = 24 + max(0, time - 5)
+    plan(a, 'travel', this.scene, time + 22)
+    return a
   }
 
   /** A hunter out of sight of a swimmer, on its way in. */

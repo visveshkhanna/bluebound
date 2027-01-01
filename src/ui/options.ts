@@ -10,7 +10,7 @@ export const KEY_NAMES: Record<Binding, string> = {
   rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   photo: 'Take photos', notebook: 'Notebook',
-  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', skip: 'Skip guide',
+  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
 }
 

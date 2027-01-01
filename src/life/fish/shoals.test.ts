@@ -1,3 +1,5 @@
+import { Chance } from '../../people/chance'
+import { within } from '../../sim/step'
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { DAYS } from '../../site/fixture'
@@ -293,4 +295,40 @@ test('a barracuda hangs off a diver and follows at a distance', () => {
   live(6)
   expect(shoals.now[Z]! - from).toBeGreaterThan(2)
   expect(gaps(p)[0]).toBeGreaterThan(1.8)
+})
+
+test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('notebook grounds have every resident even at low detail in $label', ({ info, env }) => {
+  const homes: FishInfo = JSON.parse(readFileSync('public/sites/' + info.id + '/fish.json', 'utf8'))
+  const floor = new ReefBed(new Ground(env.terrain), noiseTexture())
+  const shoals = new Shoals(7, homes, floor, env.terrain, env.sea)
+  shoals.setRoom(0.25, 15)
+  for (const { id } of homes.species) {
+    const beach = info.entries[0]!
+    shoals.enter(0, [beach])
+    const at = shoals.follow(id, beach, info.regions, (x, z) => within(info.bounds, x, z).x === x)
+    expect(at, id).toBeDefined()
+    shoals.enter(0, [at!])
+    expect(shoals.nearest(id, at!), id).toBeDefined()
+  }
+})
+
+test('a travelling shoal enters beyond sight and swims across open water well above the bottom', () => {
+  const shoals = create()
+  const p = { x: 40, y: -2, z: 60 }
+  const chance = new Chance(23)
+  shoals.enter(0, [p])
+  const before = new Set(Array.from(shoals.alive, (v, i) => v ? i : -1))
+  expect(shoals.stream('trevally', p, -Math.PI / 2, 2, chance)).toBe(true)
+  expect(shoals.stream('trevally', p, -Math.PI / 2, 2, chance)).toBe(false)
+  const group = Array.from(shoals.alive, (v, i) => v && !before.has(i) ? i : -1).filter(i => i >= 0)
+  expect(group.length).toBeGreaterThan(3)
+  const gap = () => Math.min(...group.map(i => Math.hypot(shoals.now[i * ROW + X]! - p.x, shoals.now[i * ROW + Y]! - p.y, shoals.now[i * ROW + Z]! - p.z)))
+  expect(gap()).toBeGreaterThan(20)
+  let closest = Infinity
+  for (let i = 1; i <= 14 * 60; i++) {
+    p.x += 2 / 60
+    shoals.tick(i / 60, [p])
+    closest = Math.min(closest, gap())
+  }
+  expect(closest).toBeLessThan(6)
 })

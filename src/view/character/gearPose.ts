@@ -46,3 +46,16 @@ export function giantStride(pose: Pose): void {
   pose.left.handY = -0.32
   pose.left.handZ = -0.19
 }
+
+export function gripScooter(pose: Pose) {
+  for (const limb of [pose.left, pose.right]) {
+    limb.handX = 0.022
+    limb.handY = 0.47
+    limb.handZ = -0.225
+    limb.elbowX = 1
+    limb.elbowY = 0
+    limb.elbowZ = 0.2
+    limb.curl = 0.93
+    facing(limb, -1, 0, 0)
+  }
+}

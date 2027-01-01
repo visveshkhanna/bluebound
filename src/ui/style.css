@@ -963,6 +963,7 @@ h1 + .where {
 .map {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 17rem;
+  grid-template-rows: minmax(0, 1fr);
   gap: 2.4rem;
   padding: 2.4rem 3vw 4.4rem;
 }
@@ -980,6 +981,10 @@ h1 + .where {
 
 .map-title {
   align-self: end;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 0.3rem;
   display: grid;
   gap: 0.35rem;
 }
@@ -1078,6 +1083,14 @@ h1 + .where {
 }
 
 /* The tick a navigator puts on a place that has been sounded. */
+.pin.patch {
+  transform: translate(-50%, -50%);
+  aspect-ratio: 1;
+  min-width: 1rem;
+  border-radius: 50%;
+  background: radial-gradient(#ffed8de6, #ffe05566 60%, transparent 73%);
+}
+
 .pin.visited {
   transform: translate(-50%, -2.1rem);
 }

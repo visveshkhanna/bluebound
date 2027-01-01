@@ -23,6 +23,7 @@ export class BaySound {
   private submerged = -1
   private activity = ''
   private drone = false
+  private scooter?: { gain: GainNode; motor: OscillatorNode }
   private engine?: { gain: GainNode; motor: OscillatorNode; filter: BiquadFilterNode; side: StereoPannerNode; hull: number }
   private playing = false
   private lastBoat = -1
@@ -112,7 +113,7 @@ export class BaySound {
         this.body = new Body(m, this.ground)
         this.place = new Place(m, this.ground, this.sea)
         this.life = new Life(m)
-        if (this.offshore) this.whales = new WhaleSound(m)
+        if (this.offshore || this.site?.id === 'hanauma-bay') this.whales = new WhaleSound(m)
       }
       this.volume()
     } else {
@@ -158,6 +159,10 @@ export class BaySound {
     }
   }
 
+  offshoreSong() {
+    return this.whales?.offshore() ?? false
+  }
+
   splash(size: number): void {
     this.active?.splash(size)
   }
@@ -184,6 +189,18 @@ export class BaySound {
       }
       this.activity = s.activity
       this.submerged = below ? time : -1
+    }
+    const towing = !drone && time !== before && s.powered
+    if (towing && !this.scooter) {
+      const gain = m.bus(m.close, 0)
+      const motor = new OscillatorNode(m.context, { type: 'triangle', frequency: 90 })
+      motor.connect(gain)
+      motor.start()
+      this.scooter = { gain, motor }
+    }
+    if (this.scooter) {
+      m.target(this.scooter.gain.gain, towing ? (below ? 0.054 : 0.025) : 0, 0.12)
+      m.target(this.scooter.motor.frequency, towing ? 132 + 6 * Math.hypot(s.velocity.x, s.velocity.z) : 70, 0.2)
     }
     if (time === before) {
       if (this.engine) m.target(this.engine.gain.gain, 0)

@@ -9,6 +9,7 @@ export interface Point {
   /** Radians clockwise from north. */
   bearing: number
   away: number
+  radius?: number
 }
 
 const NAMES = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
@@ -62,7 +63,7 @@ export class Compass {
     if (!this.fading.update(now)) return
     const ahead = -yaw
     const best = aheadOf(points, ahead)
-    const text = best ? `${best.name}, ${distanceIn(best.away, units)}` : ''
+    const text = best ? `${best.name}, ${distanceIn(best.away - (best.radius ?? 0), units)}` : ''
     if (this.label.textContent !== text) this.label.textContent = text
     this.draw(ahead, points, best)
   }
@@ -120,6 +121,16 @@ export class Compass {
       pen.beginPath()
       const r = p === best || goal ? 6 : 4.5
       const y = line + 15
+      if (p.radius) {
+        const width = Math.min(w / 4, Math.max(12, w * Math.atan2(p.radius, p.away) / SPAN))
+        const glow = pen.createLinearGradient(x - width, y, x + width, y)
+        glow.addColorStop(0, 'transparent')
+        glow.addColorStop(0.5, breath)
+        glow.addColorStop(1, 'transparent')
+        pen.fillStyle = glow
+        pen.fillRect(x - width, y - 5, 2 * width, 10)
+        continue
+      }
       if (p.kind === 'animal' || goal) pen.arc(x, y, r, 0, 7)
       else if (p.kind === 'water') pen.rect(x - 1.5, y - r, 3, r * 2)
       else {

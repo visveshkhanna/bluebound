@@ -22,3 +22,10 @@ test('the helm offers a headfirst dive only without a cylinder', () => {
   expect(helm('swim')['C + G']).toBe('dive')
   expect(helm('scuba')['C + G']).toBeUndefined()
 })
+
+test('the scooter hint gives way to fin swimming when the battery runs out', () => {
+  const s = { mode: 'surface', prone: 1, gear: { scooter: 'scooter' } } as Swimmer
+  expect(hintsFor(s, 5)).toContainEqual(['Shift + W', 'scooter'])
+  s.charge = 0
+  expect(hintsFor(s, 5)).toContainEqual(['Shift', 'faster'])
+})

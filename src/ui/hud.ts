@@ -1,3 +1,4 @@
+import { lengthIn } from './units'
 import { describe } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
@@ -25,6 +26,9 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
   if (s.ladder) return [['V', 'view']]
+  if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
+    return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
+  }
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
   const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
@@ -84,6 +88,7 @@ export class Hud {
   readonly gauge = new DepthGauge()
   private readonly meters = new Meters()
   private readonly racing = new RaceDisplay()
+  boatCall = ''
   private readonly hints = el('p', { className: 'hints' })
   private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
@@ -111,6 +116,9 @@ export class Hud {
   constructor(private readonly settings: Settings, boat: boolean) {
     this.guide = new Guide(settings, boat)
     this.notice.setAttribute('role', 'status')
+    this.notice.ontransitionend = () => {
+      if (!this.notice.classList.contains('on')) this.notice.textContent = ''
+    }
     this.toasts.setAttribute('role', 'status')
     this.captions.setAttribute('role', 'log')
     this.ring.setAttribute('class', 'danger')
@@ -137,6 +145,7 @@ export class Hud {
     if (s.passage || s.ladder) this.guide.root.hidden = true
     else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
 
+    this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
     const prompt = !captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra
@@ -148,6 +157,7 @@ export class Hud {
     }
 
     const hints = hintsFor(s, depth)
+    if (this.boatCall) hints.unshift(['R', this.boatCall])
     const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
     const key = named.join()
     if (key !== this.shown) {
@@ -155,7 +165,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}`
+    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) this.hinting.show(now, HINTS)
     this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
@@ -221,6 +231,15 @@ export class Hud {
   /** How a race stands, until called with nothing. */
   race(reading?: RaceReading): void {
     this.racing.show(reading, this.settings.units)
+  }
+
+  search(name: string, hint: string, inside: boolean, radius: number) {
+    this.goaling.show(this.last, 1)
+    const label = inside ? 'Likely here' : 'Search radius · ' + lengthIn(radius, this.settings.units, 0)
+    const text = name + label + hint
+    if (text === this.goalText) return
+    this.goalText = text
+    this.goal.replaceChildren(el('strong', {}, name), el('span', {}, label), el('span', { className: 'small' }, hint))
   }
 
   follow(goal: { name: string; progress: number } | undefined): void {

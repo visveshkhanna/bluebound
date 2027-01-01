@@ -1,3 +1,4 @@
+import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
@@ -57,6 +58,7 @@ export class Notebook implements Screen {
   readonly binding = 'notebook'
   back = () => {}
   private store?: Store
+  habitat!: Habitat
   private game!: Game
   private readonly pages = new Map<string, Page[]>()
   private readonly urls: string[] = []
@@ -80,6 +82,7 @@ export class Notebook implements Screen {
 
   connect(game: Game, store: Store) {
     this.game = game
+    this.habitat = new Habitat(game)
     this.store = store
     for (const { id: site } of PLACES) {
       const key = 'bluebound.notebook.' + site
@@ -129,6 +132,7 @@ export class Notebook implements Screen {
     store.put({ id: key, blob: jpeg(photo), site: this.site, at, species: [id], width, caption: '',
       activity: swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) })
     const met = profile.met[id] ??= { first: at, site: this.site, times: 0 }
+    if (this.habitat.id === id) this.habitat.stop()
     met.photo = key
     met.times++
     return first ? this.pages.get(this.site)!.find(p => p.id === id) : undefined
@@ -224,13 +228,15 @@ export class Notebook implements Screen {
       const tile = el('button', { type: 'button', className: photo ? 'tile' : 'tile unmet' }, ...(photo ? [this.image(photo, '')] : []), el('span', {}, p.name))
       tile.dataset.item = ''
       tile.onfocus = () => this.about(page, p, photo)
+      tile.onclick = () => this.about(page, p, photo)
       return tile
     }))
     if (order[0]) this.about(page, order[0], met(order[0]))
   }
 
   /** The page of one animal, as full as it has been watched. */
-  private about(page: HTMLElement, { id, name, latin, note, where }: Page, photo: Photo | undefined): void {
+  private about(page: HTMLElement, entry: Page, photo: Photo | undefined): void {
+    const { id, name, latin, note, where } = entry
     const { settings, profile } = this.game
     const seconds = profile.totals[`watched:${id}`] ?? 0
     const animal = pageOf(id)
@@ -238,10 +244,20 @@ export class Notebook implements Screen {
     const open = (line: Fact) => !!photo && known(line, seconds)
     const sizes = animal.length === undefined ? ['size', 'weight'] : []
     const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && !sizes.includes(line))
+    const follow = act(this.habitat.id === id ? 'Stop following' : 'Follow on compass', '', () => {
+      if (this.habitat.id === id) this.habitat.stop()
+      else if (!this.habitat.follow(entry)) {
+        follow.root.textContent = 'No sightings nearby. Try again later.'
+        return
+      }
+      if (this.game.mode === 'menu') this.back()
+      else this.game.play()
+    })
     page.replaceChildren(
       ...(photo ? [this.image(photo, name)] : []),
       el('div', {}, el('h3', {}, name), el('p', { className: 'latin' }, latin)),
       el('p', { className: 'story' }, photo ? note : `Not met yet. ${where ?? ''}`),
+      ...(!photo && this.selected === this.site ? [follow.root] : []),
       ...(photo ? [
         el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, LABELS[line]), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
         ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
