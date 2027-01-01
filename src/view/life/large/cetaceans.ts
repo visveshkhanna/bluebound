@@ -200,7 +200,7 @@ function disturb(stage: Stage, p: CetaceanPose, dt: number) {
 
 export async function cetaceans(range: Offshore, site: Site, stage: Stage): Promise<Layer> {
   const object = new Group()
-  const spray = new WhaleWater(stage.noise)
+  const spray = new WhaleWater(stage.noise, stage.light.ambient)
   object.add(spray.object)
   const [whale, dolphin] = await Promise.all([model(false, stage, spray), model(true, stage, spray)])
   const tone = { mother: 1, calf: 1.4, traveller: 0.9, singer: 0.81 }

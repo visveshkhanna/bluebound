@@ -36,7 +36,7 @@ export class WhaleWater {
   private readonly film = new BufferAttribute(new Float32Array((segments + 1) * (rows + 1) * 3), 3)
   private used = 0
 
-  constructor(noise: Texture) {
+  constructor(noise: Texture, tint: Node<'vec3'>) {
     const quads = new InstancedBufferGeometry()
     quads.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     quads.setIndex([0, 1, 2, 0, 2, 3])
@@ -55,7 +55,7 @@ export class WhaleWater {
     const radius = length(uv).add(swirl.sub(0.5).mul(cloud).mul(0.78))
     const alpha = varying(shape.y.mul(centre.w.div(size))).mul(smoothstep(1, cloud.oneMinus().mul(0.72), radius).pow(1.65))
     const lit = mix(vec3(0.58, 0.82, 0.94), vec3(1.65), smoothstep(-0.48, 0.62, uv.y))
-    drops.outputNode = vec4(mix(lit, vec3(1.52, 1.6, 1.65), cloud), alpha)
+    drops.outputNode = vec4(mix(lit, vec3(1.52, 1.6, 1.65), cloud).mul(tint), alpha)
     this.spray = new Mesh(quads, drops)
     this.spray.renderOrder = 5
 
@@ -76,7 +76,7 @@ export class WhaleWater {
     const pores = texture(noise, film.xy.mul(vec2(1.8, 4.6))).b
     const froth = strand.x.mul(0.5).add(strand.y.mul(0.22)).add(pores.mul(0.28))
     const cover = smoothstep(0.44, 0.72, froth.add(film.z.mul(0.19))).mul(smoothstep(0, 0.45, film.z))
-    skin.outputNode = vec4(mix(vec3(0.25, 0.53, 0.67), vec3(1.6), smoothstep(0.25, 0.64, froth)), cover.mul(0.72))
+    skin.outputNode = vec4(mix(vec3(0.25, 0.53, 0.67), vec3(1.6), smoothstep(0.25, 0.64, froth)).mul(tint), cover.mul(0.72))
     this.sheet = new Mesh(wall, skin)
     this.sheet.renderOrder = 4
     this.sheet.frustumCulled = this.spray.frustumCulled = false
