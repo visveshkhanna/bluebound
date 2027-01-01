@@ -209,8 +209,7 @@ export class Interface implements Feature {
         points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
           away: away(search), radius: search.radius })
       }
-    }
-    else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
+    } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
     else hud.follow(this.coming ? undefined : goal)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)

@@ -32,7 +32,7 @@ export const gearList: readonly GearItem[] = [
   { id: 'belt', slot: 'belt', name: 'Weight belt', description: 'Counter buoyancy to ease your descent.', effects: { weight: 2, depth: 2 } },
   { id: 'computer', slot: 'wrist', name: 'Dive computer', description: 'Track depth, time and ascent on your wrist.', effects: {} },
   { id: 'scooter', slot: 'scooter', name: 'Sea scooter', unlock: 'distance', effects: {},
-    description: 'Hold faster while swimming forward. Three minutes of power. Recharges on land or aboard. Stowed in races.' },
+    description: 'Use the sprint control while swimming forward. Three minutes of power. Recharges on land or aboard. Stowed in races.' },
   { id: 'softtop', slot: 'board', name: 'Soft-top 9′0″', description: 'A wide, forgiving board for learning to stand.', effects: {} },
   { id: 'longboard', slot: 'board', name: 'Longboard 9′6″', description: 'Glide on smaller waves.', effects: {} },
   { id: 'shortboard', slot: 'board', name: 'Shortboard 6′1″', description: 'Turn quickly in a steep pocket.', effects: {} },

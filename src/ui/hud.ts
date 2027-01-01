@@ -116,6 +116,9 @@ export class Hud {
   constructor(private readonly settings: Settings, boat: boolean) {
     this.guide = new Guide(settings, boat)
     this.notice.setAttribute('role', 'status')
+    this.notice.ontransitionend = () => {
+      if (!this.notice.classList.contains('on')) this.notice.textContent = ''
+    }
     this.toasts.setAttribute('role', 'status')
     this.captions.setAttribute('role', 'log')
     this.ring.setAttribute('class', 'danger')
@@ -232,7 +235,7 @@ export class Hud {
 
   search(name: string, hint: string, inside: boolean, radius: number) {
     this.goaling.show(this.last, 1)
-    const label = inside ? 'Likely here' : 'Search within ' + lengthIn(radius, this.settings.units, 0)
+    const label = inside ? 'Likely here' : 'Search radius · ' + lengthIn(radius, this.settings.units, 0)
     const text = name + label + hint
     if (text === this.goalText) return
     this.goalText = text
