@@ -1,13 +1,15 @@
 import { Group } from 'three/webgpu'
 import type { Site } from '../../../site/site'
-import type { Layer } from '../../stage'
+import type { Layer, Stage } from '../../stage'
+import { cetaceans } from './cetaceans'
 import { ray } from './ray'
 import { turtles } from './turtles'
 
-export async function largeAnimals(site: Site, seed: number): Promise<Layer> {
+export async function largeAnimals(site: Site, seed: number, stage: Stage): Promise<Layer> {
   const object = new Group()
   const loads = [turtles(site, seed)]
   if (site.info.eagleRay) loads.push(ray(site.info.eagleRay, seed))
+  if (site.info.offshore) loads.push(cetaceans(site.info.offshore, site, stage))
   const animals = await Promise.all(loads)
   for (const layer of animals) object.add(layer.object)
   return {

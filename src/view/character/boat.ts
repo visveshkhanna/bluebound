@@ -1,7 +1,7 @@
 import type { Build } from './posture'
 import { BONE } from './skeleton'
 import type { Passage } from '../../sim/boat'
-import { glide, idle, walk } from './clips'
+import { facing, glide, idle, walk } from './clips'
 import { mixPose, type Pose } from './pose'
 
 const ramp = (x: number) => Math.min(1, Math.max(0, x))
@@ -33,7 +33,13 @@ export function boatPose(
       limb.handX = 0.085
       limb.handZ = -0.36 * reach
       limb.handY = Math.max(-0.43, 0.03 - t * 0.38 + lift * 0.12)
-      limb.elbowX = 0.8
+      limb.elbowX = 0.5
+      limb.elbowY = -1
+      limb.elbowZ = 0.3
+      // Closed round a rung, as far as the hand has one to hold.
+      limb.curl = 0.35 + 0.75 * reach
+      limb.wrist = 0.25 * reach
+      facing(limb, 0, -0.55, -0.8)
       limb.footY += lift * 0.35 * reach
       limb.footZ = -0.23 * lift
       limb.level = 0
@@ -59,11 +65,24 @@ export function boatPose(
   } else if (!helm) {
     if (a.dive) glide(work)
     else
-      for (const limb of [work.left, work.right]) {
-        limb.handX = 0.12 + (air ? 0.33 * Math.sin(Math.PI * ramp(t / 0.68)) : 0)
-        limb.handY = -0.42
+      for (const [limb, lead] of [
+        [work.left, 1],
+        [work.right, 0.6],
+      ] as const) {
+        // Arms fly up for balance and the knees give, then both straighten for the water.
+        const up = air ? Math.sin(Math.PI * ramp(t / 0.75)) : 0
+        limb.handX = 0.1 + 0.26 * up
+        limb.handY = -0.45 + 0.36 * up * (0.7 + 0.3 * lead)
+        limb.handZ = -0.06 - 0.14 * up
+        limb.elbowX = 0.5
+        limb.elbowY = -0.6
+        facing(limb, -0.3, -1, 0)
+        limb.footY += 0.17 * up * lead
+        limb.footZ = (0.14 - 0.3 * lead) * up
+        limb.footX = 0.02
         limb.toe = 0.68
         limb.level = 0
+        work.trunk.flex = 0.1 * up
       }
   }
   if (grip) {

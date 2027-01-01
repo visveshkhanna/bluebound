@@ -5,6 +5,10 @@ import { reach } from './rig'
 const { sin, cos, min, max, floor, PI } = Math
 const TAU = 2 * PI
 const scratch: number[] = []
+/** Curl of a hand held flat to press on water. The fingers were modelled at rest, a little closed. */
+const PADDLE = -0.33
+/** Curl of a hand with nothing to press on. */
+const LOOSE = -0.12
 
 /** How a swimmer is swimming just now, so that no two strokes are quite the same. */
 export interface Feel {
@@ -47,6 +51,15 @@ function aim(rows: Track): Track {
     last = palm
     return [phase!, x!, y!, z!, ex!, ey!, ez!, wrist!, palm, curl!]
   })
+}
+
+const way = { solved: { upper: new Quaternion(), lower: new Quaternion() }, hand: new Vector3(), elbow: new Vector3(), palm: new Vector3() }
+/** Turns the palm of a placed hand towards x, y, z. */
+export function facing(limb: Limb, x: number, y: number, z: number): void {
+  const { solved, hand, elbow, palm } = way
+  reach(hand.set(limb.handX, limb.handY, limb.handZ), elbow.set(limb.elbowX, limb.elbowY, limb.elbowZ), [0.29, 0.255], false, solved)
+  palm.set(x, y, z).applyQuaternion(solved.lower.invert())
+  limb.palm = Math.atan2(palm.z, -palm.x)
 }
 
 function hand(limb: Limb, track: Track, phase: number): void {
@@ -156,27 +169,34 @@ export function run(pose: Pose, phase: number, length: number): void {
   }
 }
 
-/** Arms held clear of the water and swung wide for balance. */
-export function wadeArms(pose: Pose, phase: number, moving: number): void {
-  const swing = cos(TAU * phase) * moving
-  pose.trunk.twist = -0.16 * swing
-  pose.trunk.lean += 0.06 * moving
+/**
+ * Arms of someone on their feet in water whose surface is `surface` metres above the shoulders. Hands
+ * ride near the top of the water: they swing wide for balance while walking, and rest on it otherwise.
+ */
+export function wadeArms(pose: Pose, phase: number, moving: number, surface: number, time: number): void {
+  rest(pose)
+  const deep = between(-0.45, -0.1, surface)
+  const level = min(-0.24, max(-0.42, surface + 0.08 - 0.13 * deep))
   const arms: [Limb, number][] = [
     [pose.right, 1],
     [pose.left, -1],
   ]
   for (const [limb, side] of arms) {
-    limb.handX = 0.25
-    limb.handY = -0.3
-    limb.handZ = -0.24 + 0.14 * side * swing
-    limb.elbowX = 0.8
-    limb.elbowY = -0.9
-    limb.elbowZ = 0.6
+    const swing = side * cos(TAU * phase)
+    const lap = sin(time * 1.15 + side * 0.7)
+    // The arm going forward slices in close to the body, and the one going back presses wide.
+    const press = side * sin(TAU * phase)
+    limb.handX = 0.08 + 0.08 * deep + 0.02 * lap + moving * (0.03 + 0.04 * deep + 0.04 * press + 0.07 * max(0, swing))
+    limb.handY = level + 0.008 * lap + moving * (0.03 - 0.1 * swing)
+    limb.handZ = -0.2 - 0.06 * deep + 0.02 * sin(time * 0.8 + side) + moving * (0.21 - 0.07 * deep) * swing
+    limb.elbowX = 0.25 + 0.45 * deep
+    limb.elbowY = -0.5
+    limb.elbowZ = 1
+    limb.wrist = -0.1 - 0.12 * moving * swing
+    limb.curl = 0.1 - 0.35 * deep
+    facing(limb, -0.55 + 0.35 * deep, -0.45 - 0.5 * deep, 0.55 * moving * (1 - 0.5 * deep))
   }
 }
-
-/** Turns the palms to the bottom while an upright body holds its hands out in front. */
-const PRESSING = aim([[0, 0.24, -0.2, -0.28, 1, -0.35, 0.5, 0, 0, -1, -0.15, 0]])[0]![8]!
 
 /** Upright with the chin at the surface: hands scull flat, legs circle one after the other. */
 export function tread(pose: Pose, time: number): void {
@@ -194,40 +214,41 @@ export function tread(pose: Pose, time: number): void {
     const a = scull * 1.3 + offset
     // The hands are never quite together.
     const h = scull + 0.3 * slow + 0.12 * offset
-    limb.handX = 0.24 + 0.15 * sin(h)
-    limb.handY = -0.2 + 0.025 * cos(2 * h)
-    limb.handZ = -0.28 - 0.05 * cos(h)
-    limb.elbowX = 1
-    limb.elbowY = -0.35
-    limb.elbowZ = 0.5
-    // The leading edge of the hand lifts whichever way it goes.
-    limb.palm = PRESSING + 0.5 * cos(h)
-    limb.curl = 0.16
-    limb.footX = 0.17 + 0.13 * cos(a)
-    limb.footY = -0.6 + 0.09 * sin(a)
-    limb.footZ = 0.05 + 0.13 * sin(a + 0.9)
-    limb.kneeX = 0.75
-    limb.kneeY = 0.2
-    limb.toe = 0.55 + 0.45 * sin(a - 0.6)
+    // Upper arms stay down and the forearms sweep in and out, level and just under the surface.
+    limb.handX = 0.1 + 0.13 * sin(h)
+    limb.handY = -0.235 + 0.015 * cos(2 * h)
+    limb.handZ = -0.25 - 0.03 * cos(h)
+    limb.elbowX = 0.3
+    limb.elbowY = -1
+    limb.elbowZ = 0.35
+    limb.curl = PADDLE
+    // The palm leans into the way it is going.
+    facing(limb, 0.3 * cos(h), -1, -0.1)
+    limb.footX = 0.08 + 0.08 * cos(a)
+    limb.footY = -0.65 + 0.08 * sin(a)
+    limb.footZ = 0.02 + 0.14 * sin(a + 0.9)
+    limb.kneeX = 0.42
+    limb.kneeY = 0.25
+    limb.toe = 0.6 + 0.35 * sin(a - 0.6)
     limb.level = 0
   }
 }
 
 /** Written as a watcher at the surface sees it, with Z up, and turned with the shoulders afterwards. */
 const CRAWL = aim([
-  [0.0, -0.03, 0.47, 0.13, 1, 0.1, 0.9, -0.1, 0.1, -0.15, -1, 0.12],
-  [0.07, -0.03, 0.55, 0.06, 1, 0, 0.7, -0.03, 0.1, -0.1, -1, 0.1],
-  [0.18, -0.02, 0.595, 0.015, 1, 0, 0.7, 0, 0.1, -0.15, -1, 0.1],
-  [0.28, 0.01, 0.54, -0.1, 1, 0.3, 0.8, -0.2, 0.1, -0.5, -0.9, 0.1],
-  [0.38, 0.05, 0.35, -0.31, 1, 0.5, 0.7, -0.12, 0, -1, -0.3, 0.08],
-  [0.46, 0.01, 0.1, -0.41, 1, 0.3, 0.5, 0, -0.1, -1, 0, 0.08],
-  [0.53, -0.02, -0.16, -0.36, 1, 0, 0.6, 0.12, 0, -1, 0.1, 0.08],
-  [0.6, 0.05, -0.41, -0.2, 0.9, 0, 0.9, 0.3, -0.2, -1, 0.2, 0.1],
-  [0.66, 0.11, -0.47, 0.01, 0.7, 0.1, 1, 0.1, -0.9, -0.4, 0.2, 0.25],
-  [0.73, 0.19, -0.3, 0.08, 0.55, 0.2, 1, -0.1, -0.8, -0.6, 0, 0.4],
-  [0.81, 0.24, -0.02, 0.07, 0.5, 0.2, 1, -0.15, -0.6, -0.8, 0, 0.42],
-  [0.89, 0.18, 0.24, 0.09, 0.6, 0.2, 1, -0.12, -0.3, -0.7, -0.6, 0.32],
-  [0.95, 0.06, 0.39, 0.14, 0.8, 0.15, 1, -0.12, 0, -0.35, -1, 0.2],
+  [0.0, 0.03, 0.52, 0.09, 1, 0.1, 0.9, -0.05, 0.1, -0.15, -1, PADDLE],
+  [0.07, 0.01, 0.64, 0.04, 1, 0, 0.7, 0, 0.1, -0.1, -1, PADDLE],
+  [0.18, 0.0, 0.7, 0.0, 1, 0, 0.7, 0, 0.1, -0.1, -1, PADDLE],
+  [0.28, 0.03, 0.6, -0.12, 1, 0.3, 0.8, -0.08, 0.1, -0.5, -0.9, PADDLE],
+  [0.38, 0.07, 0.38, -0.29, 1, 0.5, 0.7, -0.08, 0, -1, -0.3, PADDLE],
+  [0.46, 0.06, 0.12, -0.4, 1, 0.3, 0.5, 0, -0.1, -1, 0, PADDLE],
+  [0.53, 0.04, -0.16, -0.36, 1, 0, 0.6, 0.1, 0, -1, 0.1, PADDLE],
+  [0.6, 0.06, -0.41, -0.2, 0.9, 0, 0.9, 0.16, -0.2, -1, 0.2, PADDLE],
+  [0.66, 0.11, -0.47, 0.01, 0.7, 0.1, 1, 0.06, -0.9, -0.4, 0.2, -0.25],
+  [0.73, 0.19, -0.3, 0.08, 0.55, 0.2, 1, -0.06, -0.8, -0.6, 0, LOOSE],
+  [0.81, 0.24, -0.02, 0.08, 0.5, 0.2, 1, -0.08, -0.6, -0.8, 0, LOOSE],
+  [0.89, 0.21, 0.26, 0.1, 0.6, 0.2, 1, -0.08, -0.3, -0.7, -0.6, -0.2],
+  [0.95, 0.12, 0.41, 0.12, 0.8, 0.15, 1, -0.06, 0, -0.35, -1, PADDLE],
 ])
 
 /** Each arm presses hardest as the simulation surges, at phase 1/8 and 5/8. */
@@ -304,17 +325,17 @@ function flutter(limb: Limb, angle: number, size: number): void {
   limb.level = 0
 }
 
-const AHEAD = [-0.135, 0.6, -0.075, 1, 0.1, 0.4, 0, 0.25, -0.1, -1, 0.06] as const
+const AHEAD = [-0.175, 0.72, -0.06, 1, 0.1, 0.4, 0, 0.1, -0.1, -1, PADDLE] as const
 
 /** Out, round and in, then forward out of sight of the water: the palms always face what they press. */
 const BREAST_ARMS = aim([
   [0.0, ...AHEAD],
-  [0.07, 0.03, 0.54, -0.1, 1, 0.2, 0.5, 0, 0.7, -0.4, -0.6, 0.06],
-  [0.15, 0.22, 0.42, -0.16, 1, 0.5, 0.5, -0.1, 0.3, -0.9, -0.4, 0.06],
-  [0.22, 0.24, 0.19, -0.3, 1, 0.5, 0.3, -0.05, -0.3, -1, 0, 0.08],
-  [0.29, 0.06, 0.05, -0.33, 0.9, -0.3, 0.2, 0, -0.9, -0.3, 0.4, 0.14],
-  [0.35, -0.05, 0.14, -0.28, 0.35, -1, 0.1, 0, -0.8, 0.1, 0.4, 0.2],
-  [0.43, -0.095, 0.38, -0.16, 0.5, -0.5, 0.2, 0, -0.5, -0.1, -0.7, 0.12],
+  [0.07, 0.03, 0.57, -0.08, 1, 0.2, 0.5, 0, 0.6, -0.4, -0.7, PADDLE],
+  [0.15, 0.22, 0.49, -0.1, 1, 0.1, 0.4, -0.03, 0.3, -0.7, -0.8, PADDLE],
+  [0.22, 0.27, 0.35, -0.16, 1, -0.1, 0.2, -0.03, -0.2, -0.9, -0.5, PADDLE],
+  [0.29, 0.12, 0.2, -0.25, 1, -0.6, 0.2, 0, -0.7, -0.6, -0.2, PADDLE],
+  [0.35, -0.04, 0.2, -0.25, 0.5, -1, 0.2, 0, -0.6, -0.3, -0.6, -0.28],
+  [0.43, -0.1, 0.42, -0.15, 0.5, -0.5, 0.2, 0, -0.3, -0.1, -0.9, PADDLE],
   [0.52, ...AHEAD],
   [0.9, ...AHEAD],
 ])
@@ -356,14 +377,14 @@ export function breaststroke(pose: Pose, phase: number, feel: Feel = STEADY): vo
 export function glide(pose: Pose): void {
   rest(pose)
   for (const limb of [pose.right, pose.left]) {
-    limb.handX = -0.135
-    limb.handY = 0.6
+    limb.handX = -0.175
+    limb.handY = 0.72
     limb.handZ = -0.03
     limb.elbowX = 1
     limb.elbowY = 0
     limb.elbowZ = 0.3
     limb.palm = PALMS_DOWN
-    limb.curl = 0.06
+    limb.curl = PADDLE
     limb.footX = -0.055
     limb.toe = 1.4
     limb.level = 0
@@ -371,6 +392,21 @@ export function glide(pose: Pose): void {
   pose.trunk.nod = -0.12
 }
 const PALMS_DOWN = BREAST_ARMS[0]![8]!
+
+/** Arms laid back along the thighs, as a freediver holds them once under way. */
+export function trail(pose: Pose, t: number): void {
+  for (const limb of [pose.right, pose.left]) {
+    // Brought round wide of the head, not through the chest.
+    const wide = sin(PI * t)
+    limb.handX += (0.03 - limb.handX) * t + 0.34 * wide
+    limb.handY += (-0.525 - limb.handY) * t
+    limb.handZ += (-0.04 - limb.handZ) * t - 0.12 * wide
+    limb.elbowX = 1
+    limb.elbowZ = 0.3 + 0.6 * t
+    limb.curl += (-0.2 - limb.curl) * t
+    facing(limb, -t, -wide, t * t - 1)
+  }
+}
 
 /** Long, loose, alternating kicks from the hips behind a streamlined body. */
 export function flutterKick(pose: Pose, phase: number, effort: number, feel: Feel = STEADY): void {
@@ -388,15 +424,15 @@ export function flutterKick(pose: Pose, phase: number, effort: number, feel: Fee
 const PULL = aim([
   [0.0, ...AHEAD],
   [0.13, ...AHEAD],
-  [0.2, 0.08, 0.53, -0.09, 1, 0.2, 0.5, 0, 0.7, -0.4, -0.6, 0.06],
-  [0.28, 0.27, 0.34, -0.17, 1, 0.5, 0.5, -0.1, 0.2, -1, -0.3, 0.06],
-  [0.35, 0.22, 0.02, -0.3, 1, 0.3, 0.5, 0, -0.2, -1, 0, 0.06],
-  [0.43, 0.05, -0.33, -0.2, 1, 0, 0.7, 0.15, -0.2, -1, 0.1, 0.08],
-  [0.5, 0.02, -0.51, -0.05, 0.9, 0, 0.8, 0.05, -0.8, -0.4, 0.1, 0.14],
-  [0.7, 0.015, -0.515, -0.04, 0.9, 0, 0.8, 0, -1, 0, 0, 0.16],
-  [0.8, -0.01, -0.2, -0.17, 0.9, -0.4, 0.5, 0, -0.8, 0, 0.6, 0.16],
-  [0.88, -0.05, 0.18, -0.19, 0.4, -0.9, 0.2, 0, -0.6, 0.1, 0.2, 0.12],
-  [0.95, -0.1, 0.47, -0.1, 0.6, -0.3, 0.3, 0, -0.1, -0.1, -1, 0.08],
+  [0.2, 0.08, 0.53, -0.09, 1, 0.2, 0.5, 0, 0.7, -0.4, -0.6, PADDLE],
+  [0.28, 0.27, 0.34, -0.17, 1, 0.5, 0.5, -0.1, 0.2, -1, -0.3, PADDLE],
+  [0.35, 0.22, 0.02, -0.3, 1, 0.3, 0.5, 0, -0.2, -1, 0, PADDLE],
+  [0.43, 0.05, -0.33, -0.2, 1, 0, 0.7, 0.15, -0.2, -1, 0.1, PADDLE],
+  [0.5, 0.02, -0.51, -0.05, 0.9, 0, 0.8, 0.05, -0.8, -0.4, 0.1, PADDLE],
+  [0.7, 0.015, -0.515, -0.04, 0.9, 0, 0.8, 0, -1, 0, 0, PADDLE],
+  [0.8, -0.01, -0.2, -0.17, 0.9, -0.4, 0.5, 0, -0.8, 0, 0.6, PADDLE],
+  [0.88, -0.05, 0.18, -0.19, 0.4, -0.9, 0.2, 0, -0.6, 0.1, 0.2, PADDLE],
+  [0.95, -0.1, 0.47, -0.1, 0.6, -0.3, 0.3, 0, -0.1, -0.1, -1, PADDLE],
 ])
 const LONG_LEGS: Track = [
   [0.0, 0.1, -0.44, 0.03, 0.6, -0.15],
@@ -423,25 +459,20 @@ export function underwaterBreaststroke(pose: Pose, phase: number, feel: Feel = S
   pose.trunk.flex = -0.03
 }
 
-/** Hands press down past the hips as the body folds over them to dive. */
-export function duck(pose: Pose, t: number): void {
-  glide(pose)
-  for (const limb of [pose.right, pose.left]) {
-    limb.handX = 0.14 + 0.1 * sin(PI * t)
-    limb.handY = 0.35 - 0.72 * t
-    limb.handZ = -0.16 - 0.26 * sin(PI * t)
-    limb.elbowZ = 0.6
-    limb.palm = PALMS_DOWN + 0.5
-  }
-  pose.trunk.nod = 0.3
-}
-
 /** Hanging in mid-water. */
 export function hover(pose: Pose, time: number): void {
   tread(pose, time * 0.6)
-  for (const limb of [pose.right, pose.left]) {
-    limb.handX += 0.04
-    limb.handZ += 0.06
+  pose.trunk.nod = -0.15
+  const scull = time * TAU * 0.4
+  for (const [limb, side] of [[pose.right, 0], [pose.left, 0.35]] as const) {
+    limb.handX = 0.2 + 0.05 * sin(scull + side)
+    limb.handY = -0.46 + 0.01 * cos(scull)
+    limb.handZ = -0.13 + 0.02 * cos(scull + side)
+    limb.elbowX = 1
+    limb.elbowY = -0.3
+    limb.elbowZ = 0.3
+    limb.curl = -0.25
+    facing(limb, -1, -0.15, 0.25 + 0.3 * cos(scull + side))
     limb.footX *= 0.6
     limb.footZ = limb.footZ * 0.6 + 0.06
     limb.footY = -0.76 + 0.3 * (limb.footY + 0.62)

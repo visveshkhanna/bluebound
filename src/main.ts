@@ -28,6 +28,7 @@ import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
 import { FixedClock, Interpolated, Fleet } from './view/loop'
+import { offshoreSights } from './view/life/large/cetaceans'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
@@ -63,7 +64,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   let company: Company | undefined
   let fish: Fish | undefined
   const hud = new Hud(settings, !!site.info.moorings?.length)
-  const sound = new BaySound(settings, stage.ground, site.sea)
+  const sound = new BaySound(settings, stage.ground, site.sea, site.info.offshore)
   controls.keys = settings.keys
   controls.onLook = () => { if (!flying) hud.guide.look() }
   canvas.addEventListener('click', () => {
@@ -201,6 +202,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const { honu: homes = [], eagleRay } = site.info
   const animalSights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
   if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  if (site.info.offshore) animalSights.push(...offshoreSights(site.info.offshore, site, () => drawn.time))
   const atlas = new Atlas(canvas, site.info.regions, {
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
@@ -441,7 +443,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     gather()
   }
   const animals = async () => {
-    const layer = await largeAnimals(site, SEED)
+    const layer = await largeAnimals(site, SEED, stage)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
     for (const sight of animalSights) atlas.add(sight)

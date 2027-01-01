@@ -101,6 +101,18 @@ export class Posture {
     if (from === 0) for (let k = 0; k < 3; k++) this.shift[k]! += (other.shift[k]! - this.shift[k]!) * t
   }
 
+  /** Lets no bone from `from` to `to` turn more than `most` away from `last`, which then follows. */
+  pace(last: Float32Array, most: number, from: number, to: number): void {
+    const { local } = this
+    for (let b = from; b < to; b++) {
+      const i = b * 4
+      const dot = Math.abs(local[i]! * last[i]! + local[i + 1]! * last[i + 1]! + local[i + 2]! * last[i + 2]! + local[i + 3]! * last[i + 3]!)
+      const angle = 2 * Math.acos(Math.min(1, dot))
+      if (angle > most) blend(local, i, last, i, 1 - most / angle)
+    }
+    last.set(local)
+  }
+
   solve(from = 0): void {
     for (let b = from; b < BONE_COUNT; b++) this.solveBone(b)
   }

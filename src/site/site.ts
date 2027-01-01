@@ -1,3 +1,4 @@
+import type { Offshore } from '../life/large/cetaceans'
 import type { Mooring } from '../sim/boat'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
@@ -83,6 +84,7 @@ export interface SiteInfo {
   moorings?: Mooring[]
   honu?: HonuHome[]
   eagleRay?: RayRange
+  offshore?: Offshore
   id: string
   name: string
   region: string
