@@ -26,3 +26,16 @@ test.each(['surface', 'underwater'] as const)('a boat never swallows the camera 
     }
   }
 })
+
+test('the view from the eyes turns a little towards something unseen, and not with reduced motion', () => {
+  const s = createSwimmer('me', { position: [0, 0], facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
+  const at = new Vector3(0, -2, 0)
+  const turned = (view: 'first' | 'third', reducedMotion: boolean) => {
+    const rig = Object.assign(new CameraRig(), { view, reducedMotion, aside: 0.17 })
+    for (let i = 0; i < 180; i++) rig.update(s, { centre: at, eye: at } as Character, 0, 0, { dt: 1 / 60, time: 0, groundAt: () => -8, waterAt: () => 0 })
+    return rig.camera.rotation.y
+  }
+  expect(turned('first', false)).toBeCloseTo(0.17, 2)
+  expect(turned('first', true)).toBe(0)
+  expect(turned('third', false)).toBe(0)
+})

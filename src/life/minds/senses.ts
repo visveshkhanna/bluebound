@@ -59,6 +59,18 @@ export function watched(a: Animal, s: Scene, p: Person): boolean {
   return ((x - p.x) * p.lookX + (y - p.y) * p.lookY + (z - p.z) * p.lookZ) / max(0.3, gap) > 0.8
 }
 
+/** Whether a swimmer has an animal plainly in view: well inside the picture, large in it, and near enough for the water and the light. */
+export function plain(a: Animal, s: Scene, p: Person): boolean {
+  const { x, y, z } = a.position
+  const gap = hypot(x - p.x, z - p.z)
+  if (gap > min(max(3.2, 0.7 * visibility(s, x, z)) + a.length * 0.2, a.length * 2.6)) return false
+  const flat = hypot(p.lookX, p.lookZ)
+  if ((x - p.x) * p.lookX + (z - p.z) * p.lookZ < 0.82 * gap * flat) return false
+  if (Math.abs(Math.atan2(y - p.y, gap) - Math.atan2(p.lookY, flat)) > 0.5) return false
+  // From above the surface only what breaks it can be told apart.
+  return p.over ? y > s.sea.height(x, z, s.time, s.terrain.heightAt(x, z)) - a.build.deep * a.length - 0.3 : !hidden(s, a, p)
+}
+
 /** How much a swimmer bothers an animal that does not hunt it: 0 not at all, 1 right at the limit, more is too close. */
 export function pressure(a: Animal, traits: Traits, p: Person, gap: number): number {
   const closing = ((a.position.x - p.x) * (p.vx - a.velocity.x) + (a.position.y - p.y) * (p.vy - a.velocity.y) + (a.position.z - p.z) * (p.vz - a.velocity.z)) / max(0.3, gap)

@@ -1,7 +1,7 @@
 import { Equipment } from './gear'
 import { Group, type Texture, type Vector3 } from 'three/webgpu'
 import { uniform } from 'three/tsl'
-import type { Swimmer } from '../../sim/types'
+import type { Swimmer, Vec3 } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
 import { Damp } from '../../people/damp'
 import { personMaterial } from '../../people/materials'
@@ -51,6 +51,8 @@ export class Avatar implements Character {
   private inside = false
   private under = 0
   manner: Manner | undefined
+  /** Something to turn the head to, whatever the body is doing. */
+  glance: Vec3 | undefined
   private tone: readonly number[] = [1, 1, 1]
   private cut = swimwearOf()
 
@@ -160,6 +162,7 @@ export class Avatar implements Character {
 
   pose(s: Readonly<Swimmer>, around: Surroundings): void {
     const { animator, table, hair } = this
+    animator.glance = this.glance
     animator.pose(s, around, this.manner)
     this.gear.pose(s, animator.root, animator.posture, around.time)
     const size = s.height / this.build.height

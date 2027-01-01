@@ -207,9 +207,10 @@ export class Options implements Screen {
         pick({ name: 'Sprint', help: 'Whether you hold the key to run and swim faster, or press it once.', options: [{ value: 'hold', label: 'Hold' }, { value: 'toggle', label: 'Press once' }], ...keep('sprint') }),
         ...bindings.map((k) => this.keyRow(k)),
       ]),
-      tab('comfort', 'Comfort', ['textSize', 'reducedMotion', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
+      tab('comfort', 'Comfort', ['textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
         slide({ name: 'Text size', help: 'For every screen and everything shown while you swim.', from: 0.8, to: 1.5, step: 0.05, text: percent, parts: 14, ...keep('textSize') }),
         flip({ name: 'Reduce motion', help: 'Steadies the camera and lets screens change without sliding.', ...keep('reducedMotion') }),
+        flip({ name: 'Look round', help: 'In first person, the view turns a little by itself towards a large animal that comes near out of sight. Never with reduced motion.', ...keep('lookRound') }),
         flip({ name: 'High contrast', help: 'Puts everything shown while you swim on solid dark plates, in brighter colours.', ...keep('highContrast') }),
         flip({ name: 'Colour-safe meters', help: 'Breath, strength and health in blue, yellow and orange, each with its own line pattern, so that they can be told apart without seeing red and green.', ...keep('safeColours') }),
         flip({ name: 'Captions', help: 'Writes out sounds that matter, such as a whale singing or a boat coming near.', ...keep('captions') }),

@@ -124,6 +124,12 @@ export interface Animal extends Creature {
   nerve: number
   /** How often it has been pushed away. */
   pushed: number
+  /** Hunters: how many good looks at it the swimmer it is after has had, the seconds of the latest one, and when that ended. */
+  shown: number
+  sight: number
+  looked: number
+  /** Comes, or came last, from where the swimmer was not looking. */
+  blind: boolean
 }
 
 /** A swimmer as animals perceive it. */
@@ -140,6 +146,8 @@ export interface Person {
   lookX: number
   lookY: number
   lookZ: number
+  /** Swims with the eyes above the surface. */
+  over: boolean
   height: number
   /** In the water, and not aboard a boat. */
   wet: boolean

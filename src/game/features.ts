@@ -3,6 +3,7 @@ import type { CreateFeature, Feature, Game } from './game'
 import { crossings } from './crossings'
 import { body } from './body'
 import { dive } from './dive'
+import { lookout } from './lookout'
 import { minds } from './minds'
 import { people } from './people'
 import { progress } from './progress'
@@ -19,4 +20,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, progress, surf, dive, body, minds, crossings, people, sounds]
+export const features: readonly CreateFeature[] = [conditions, progress, surf, dive, body, minds, lookout, crossings, people, sounds]

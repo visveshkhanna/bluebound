@@ -1,6 +1,7 @@
 import { between, limit, type Mixer } from '../sound/mixer'
 import type { Happenings } from './events'
 import type { Game, Feature } from './game'
+import { ASIDE, aside } from './lookout'
 
 function cry(m: Mixer, { kind, at }: Happenings['cry']) {
   if (m.distance(at) > (kind === 'whistle' ? 175 : kind === 'hoot' ? 95 : 62)) return
@@ -86,6 +87,18 @@ export function sounds(game: Game): Feature {
     m.rush(m.close, 440, 1.2 * power, 0.33, 0, 0.02)
     m.rush(m.close, 85, 1.4 * power, 1.2, 0.045)
     m.bubbles(m.close, power, 0.52)
+  })
+  events.on('noticed', ({ creature, mood }) => {
+    const m = sound.active
+    const p = mood === 'charge' && game.herd.find(creature)?.position
+    if (!m || !p || game.flying) return
+    // Swells from its side as it comes.
+    const to = m.at(m.close, p, 18)
+    m.rush(to, 92, 1.7, 3.4, 0, 0.8)
+    m.rush(to, 330, 0.6, 3.1, 0.3, 0.85)
+    m.tone(to, 38, 64, 0.5, 3.3, 0, 0.85, 'triangle')
+    const left = aside(game.swimmer.position, game.controls.yaw, p)
+    m.caption(`Rushing water ${Math.abs(left) < ASIDE ? 'ahead' : Math.abs(left) > 2.3 ? 'behind you' : left > 0 ? 'on your left' : 'on your right'}`)
   })
   events.on('defended', () => sound.splash(0.95))
   return {

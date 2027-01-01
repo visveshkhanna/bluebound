@@ -26,6 +26,9 @@ export class CameraRig {
   boats: readonly Boat[] = []
   /** A better place than behind the swimmer, the point to look at from there, and how much it counts. Third person only. */
   readonly follow = { at: new Vector3(), look: new Vector3(), weight: 0 }
+  /** Radians to the left that the view from the eyes turns by itself, towards something the player has not seen. */
+  aside = 0
+  private glance = 0
   private readonly target = new Vector3()
   private readonly third = new Vector3()
   private readonly first = new Vector3()
@@ -140,7 +143,8 @@ export class CameraRig {
     const frame = FRAME - 0.22 * pushed - 0.2 * min(1, 2 * trail)
     const held = min(swimmer + frame, max(swimmer - frame, pitch))
     let tilt = held
-    let way = yaw + beside * 0.75 * (1 - t)
+    this.glance = this.reducedMotion ? 0 : this.glance + (this.aside - this.glance) * settle(2.2)
+    let way = yaw + beside * 0.75 * (1 - t) + this.glance * t
     if (led > 0) {
       const dx = follow.look.x - third.x, dz = follow.look.z - third.z
       const turn = Math.atan2(-dx, -dz) - way

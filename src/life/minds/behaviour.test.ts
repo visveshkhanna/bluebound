@@ -149,7 +149,7 @@ test('dolphins ride with a boat under way', () => {
   expect(riding).toBeGreaterThan(3)
 })
 
-/** One shark brought to a swimmer, who splashes with their back to it or keeps calm eyes on it. */
+/** One shark brought to a swimmer, who splashes on without looking round, or keeps calm eyes on it. */
 function hunt(seed: number, demand: number, how: 'splash' | 'calm', seconds = 150, each?: (shark: Animal, time: number, push: () => unknown) => void | boolean) {
   const { world, herd, live, float, player } = bay(day('hanauma-bay'), seed)
   const at = { x: -150, y: -0.2, z: -150 }
@@ -162,7 +162,7 @@ function hunt(seed: number, demand: number, how: 'splash' | 'calm', seconds = 15
   live(seconds, () => {
     Object.assign(me.position, at)
     const { x, y, z } = shark.position
-    player.yaw = Math.atan2(at.x - x, at.z - z) + (how === 'calm' ? 0 : Math.PI)
+    player.yaw = how === 'calm' ? Math.atan2(at.x - x, at.z - z) : 2
     player.pitch = how === 'calm' ? Math.atan2(y - at.y, apart(shark.position, at)) : 0
     for (const n of herd.news) {
       if (n.mood) moods[n.mood] ??= world.time
@@ -257,7 +257,7 @@ test('predators come by themselves only now and then, and go again', () => {
 
 test('animals smell blood from a cut, and nothing from a shove, a sting or the cold', () => {
   const nerve = (cut: boolean, rescued = false) => {
-    const { world, herd, live, float } = bay(day('hanauma-bay'))
+    const { world, herd, live, float, player } = bay(day('hanauma-bay'))
     const me = float(-150, -0.2, -150)
     herd.animals.length = 0
     const shark = herd.summon(world, 'Tiger shark', { x: -150, z: -150, yaw: 0 })!
@@ -267,7 +267,10 @@ test('animals smell blood from a cut, and nothing from a shove, a sting or the c
     if (rescued) herd.news.push({ kind: 'struck', animal: shark, swimmer: me.id, harm: 0.4 })
     live(1 / 60)
     if (rescued) revive(me.vitals)
-    live(5, () => void Object.assign(me.position, { x: -150, y: -0.2, z: -150 }))
+    live(5, () => {
+      Object.assign(me.position, { x: -150, y: -0.2, z: -150 })
+      player.yaw = Math.atan2(shark.position.x - me.position.x, shark.position.z - me.position.z)
+    })
     return shark.nerve
   }
   expect(nerve(false)).toBeLessThan(0.1)
@@ -295,4 +298,93 @@ test('a shark that is far from somebody does not threaten them', () => {
     })
     expect(furthest).toBeLessThan(30)
   }
+})
+
+/** Somebody who only swims ahead, and the shark that comes to them. `turn` may change where they look. */
+function ahead(place: string, species: string, from: { x: number; z: number; yaw: number }, seed: number, seconds: number, each: (e: { shark: Animal; angle: number; gap: number; time: number; herd: ReturnType<typeof bay>['herd'] }) => void | boolean, turn?: (shark: Animal, me: { x: number; z: number }) => number) {
+  const { world, herd, live, float, player } = bay(day(place), seed)
+  const me = float(from.x, -0.15, from.z)
+  me.effort = 0.9
+  herd.animals.length = 0
+  const shark = herd.summon(world, species, from)
+  if (!shark) return
+  // Back and forth over the same stretch, as the water is only so wide.
+  const start = world.time
+  live(seconds, () => {
+    const lap = Math.floor((world.time - start) / 50)
+    me.yaw = player.yaw = turn?.(shark, me.position) ?? from.yaw + Math.PI * (lap % 2)
+    me.velocity.x = -Math.sin(from.yaw + Math.PI * (lap % 2)) * 1.1
+    me.velocity.z = -Math.cos(from.yaw + Math.PI * (lap % 2)) * 1.1
+    me.position.x += me.velocity.x / 60
+    me.position.z += me.velocity.z / 60
+    const dx = shark.position.x - me.position.x
+    const dz = shark.position.z - me.position.z
+    const off = Math.atan2(-dx, -dz) - player.yaw
+    return each({ shark, angle: Math.abs(Math.atan2(Math.sin(off), Math.cos(off))), gap: Math.hypot(dx, dz), time: world.time, herd })
+  })
+}
+const WATERS = [
+  ['hanauma-bay', 'Tiger shark', { x: -150, z: -150, yaw: 1 }],
+  ['trunk-bay', 'Caribbean reef shark', { x: -100, z: -160, yaw: 1.5 }],
+  ['la-jolla', 'White shark', { x: -620, z: 100, yaw: 0.5 }],
+] as const
+
+test.each(WATERS)('at %s a %s is plainly in front of somebody who only swims ahead, twice, before it charges', (place, species, from) => {
+  let charges = 0
+  for (const seed of SEEDS) {
+    let looks = 0
+    let since = 0
+    let away = Infinity
+    let before = ''
+    ahead(place, species, from, seed, 170, ({ shark, angle, gap, time }) => {
+      if (angle < 0.65 && gap < 9) {
+        since ||= time
+        if (time - since > 0.6 && away - since < 0) { looks++; away = Infinity }
+      } else {
+        since = 0
+        away = time
+      }
+      if (shark.plan === 'charge' && before !== 'charge') {
+        charges++
+        expect(looks).toBeGreaterThan(1)
+        looks = 0
+      }
+      before = shark.plan
+    })
+  }
+  expect(charges).toBeGreaterThan(3)
+})
+
+test('nobody is charged who never had the shark in view, and a bite from behind comes past the face', () => {
+  let bites = 0
+  for (const seed of SEEDS) {
+    const [place, species, from] = WATERS[0]
+    ahead(place, species, from, seed, 120, ({ shark }) => {
+      expect(shark.plan).not.toBe('charge')
+    }, (shark, me) => Math.atan2(shark.position.x - me.x, shark.position.z - me.z))
+    let least = Infinity
+    ahead(place, species, from, seed, 110, ({ shark, angle, gap, time, herd }) => {
+      if (shark.plan === 'charge' && shark.blind) {
+        expect(angle).toBeGreaterThan(0.3)
+        // Small fish clear out from that side of the swimmer.
+        const near: { x: number; y: number; z: number; r: number }[] = []
+        herd.threats(near)
+        expect(near.length).toBe(2)
+        expect(Math.hypot(near[1]!.x - shark.position.x, near[1]!.z - shark.position.z)).toBeLessThan(gap)
+      }
+      if (shark.plan !== 'bite' || !shark.blind) return
+      const me = herd.people.get('me')!
+      const x = shark.position.x + Math.sin(shark.yaw) * shark.length * 0.45 - me.x
+      const z = shark.position.z + Math.cos(shark.yaw) * shark.length * 0.45 - me.z
+      // From the eyes, which are ahead of the middle of the body.
+      const before = x * me.lookX + z * me.lookZ - 0.6
+      const beside = Math.abs(z * me.lookX - x * me.lookZ)
+      if (time - shark.began < 0.4) least = Math.min(least, Math.atan2(beside, before))
+      expect(shark.jaw).toBeGreaterThan(0.3)
+    })
+    if (least === Infinity) continue
+    bites++
+    expect(least).toBeLessThan(0.6)
+  }
+  expect(bites).toBeGreaterThan(2)
 })
