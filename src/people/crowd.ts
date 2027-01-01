@@ -13,6 +13,8 @@ const THINK = 6
 /** Nobody comes or goes nearer to a player than this, in metres. */
 const OUT_OF_SIGHT = 62
 export const PLATFORM = 2.1
+/** Tallest swell, in metres from rest to crest, that people who came for the beach go into. */
+const MILD = 0.45
 
 /** Something put down on the beach. */
 export interface Prop extends Spot {
@@ -137,10 +139,12 @@ export class Crowd {
       return out
     }
     this.gates = spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
-    this.waist = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -0.8 && d > -34), 4, 24)
+    // Nobody goes in where the waves would knock them over.
+    const mild = (s: Spot) => env.sea.reach(s.x, s.z) < MILD
+    this.waist = spaced(beach.find(entry, (h, d, s) => h < -0.6 && h > -0.8 && d > -34 && mild(s)), 4, 24)
     // Out of their depth if they can be. Some beaches stay chest deep a long way out.
     const swims = (most: number, far: number, gap: number, count: number) => {
-      const spots = (least: number) => spaced(beach.find(entry, (h, d) => h < -least && h > -most && d < -12 && d > -far), gap, count)
+      const spots = (least: number) => spaced(beach.find(entry, (h, d, s) => h < -least && h > -most && d < -12 && d > -far && mild(s)), gap, count)
       const deep = spots(1.6)
       return deep.length ? deep : spots(1.25)
     }
@@ -157,7 +161,7 @@ export class Crowd {
 
   private findLanes(): void {
     const { beach } = this
-    const starts = beach.find(this.entry, (h, d) => h < -1.6 && d < -16 && d > -85)
+    const starts = beach.find(this.entry, (h, d, s) => h < -1.6 && d < -16 && d > -85 && this.env.sea.reach(s.x, s.z) < MILD)
     for (const a of starts) {
       if (this.lanes.length > 5) return
       if (this.lanes.some(([p]) => hypot(p.x - a.x, p.z - a.z) < 10)) continue

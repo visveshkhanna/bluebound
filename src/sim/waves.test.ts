@@ -1,21 +1,11 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
-import { expect, test } from 'vitest'
-import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
-import { createSwimmer, createWorld, step } from './step'
+import { describe, expect, test } from 'vitest'
+import { DAYS, envOf } from '../site/fixture'
+import { createSwimmer, createWorld, step, within } from './step'
 import { TICK, type Intent } from './types'
-import { buildSwell, Sea } from './waves'
 
-const root = 'public/sites/hanauma-bay'
-const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
-const raw = gunzipSync(readFileSync(`${root}/height.dat`))
-const terrain = new HeightGrid(
-  info.grid,
-  decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
-)
+const { info, env, site } = DAYS[0]!
+const { terrain, sea } = env
 const ground = (x: number, z: number) => terrain.heightAt(x, z)
-const sea = new Sea(buildSwell(info.grid, ground, info.sea))
-const env = { terrain, sea, bounds: info.bounds }
 
 function range(x: number, z: number, seconds = 80): { low: number; high: number } {
   let low = Infinity
@@ -91,7 +81,7 @@ test('swimmers ride the swell smoothly, over the breaking reef too', () => {
 
 /** The roughest wading depth near the beaches, and how far someone standing there is moved in half a minute. */
 function shoved(size: number, deep: number): number {
-  const rough = new Sea(buildSwell(info.grid, ground, info.sea, size))
+  const rough = envOf(site, info.sea, size).sea
   let most = 0
   for (const entry of info.entries) {
     const [fx, fz] = entry.facing
@@ -140,4 +130,60 @@ test('a breaking wave rushes forward at the surface and passes over a diver', ()
   expect(top).toBeGreaterThan(1.5)
   expect(top).toBeLessThan(5.5)
   expect(deep).toBeLessThan(top * 0.6)
+})
+
+describe.each(DAYS)('$label', ({ info, env: { terrain, sea } }) => {
+  const around = info.far ?? info.grid
+  const { west, east, north, south } = {
+    west: around.x, east: around.x + around.width * around.cell, north: around.z, south: around.z + around.height * around.cell,
+  }
+  const water = function* (count: number) {
+    for (let i = 0; i < count; i++) {
+      // Half the places are in the fine part, where people swim.
+      const g = i % 2 ? info.grid : { x: west, z: north, width: east - west, height: south - north, cell: 1 }
+      const x = g.x + ((i * 0.7548776662) % 1) * g.width * g.cell
+      const z = g.z + ((i * 0.5698402909) % 1) * g.height * g.cell
+      if (terrain.heightAt(x, z) < 0) yield { x, z, t: (i * 0.37) % 300 }
+    }
+  }
+
+  test('waves are finite and bounded everywhere', () => {
+    for (const values of [sea.field.waves, sea.field.slopes, sea.field.breaking]) expect(values.every(Number.isFinite)).toBe(true)
+    const out = { x: 0, z: 0 }
+    let top = 0
+    let fastest = 0
+    for (const { x, z, t } of water(40_000)) {
+      const bed = terrain.heightAt(x, z)
+      top = Math.max(top, Math.abs(sea.height(x, z, t, bed)))
+      sea.flow(x, 0, z, t, bed, out)
+      fastest = Math.max(fastest, Math.hypot(out.x, out.z))
+    }
+    expect(top).toBeLessThan(6)
+    expect(fastest).toBeLessThan(9)
+  })
+
+  test('the surface has no steps in space or time, also where the fine sea meets the wide', () => {
+    let space = 0
+    let time = 0
+    const reachable = (x: number, z: number) => within(info.bounds, x, z).x === x && within(info.bounds, x, z).z === z
+    const look = (x: number, z: number, t: number) => {
+      const bed = terrain.heightAt(x, z)
+      const y = sea.height(x, z, t, bed)
+      for (const [dx, dz] of [[0.05, 0], [0, 0.05]] as const)
+        space = Math.max(space, Math.abs(sea.height(x + dx, z + dz, t, terrain.heightAt(x + dx, z + dz)) - y))
+      time = Math.max(time, Math.abs(sea.height(x, z, t + TICK, bed) - y))
+    }
+    for (const { x, z, t } of water(20_000)) if (terrain.heightAt(x, z) < -1 && reachable(x, z)) look(x, z, t)
+    const g = info.grid
+    for (let i = 0; i < 4000; i++) {
+      const k = (i * 0.618) % 1
+      const x = [g.x, g.x + (g.width - 1) * g.cell][i % 2]! - 0.025
+      const z = [g.z, g.z + (g.height - 1) * g.cell][i % 2]! - 0.025
+      const across = g.x + k * g.width * g.cell
+      const down = g.z + k * g.height * g.cell
+      for (const [u, v] of [[x, down], [across, z]] as const) if (terrain.heightAt(u, v) < -1) look(u, v, i * 0.37)
+    }
+    expect(space).toBeLessThan(0.1)
+    expect(time).toBeLessThan(0.15)
+  })
 })

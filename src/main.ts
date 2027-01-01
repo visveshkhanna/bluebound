@@ -7,17 +7,19 @@ import { Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
-import { loadSite, type Site } from './site/site'
+import { addressOf, placeIn, type Place } from './site/places'
+import { loadSite, swellOf, type Site } from './site/site'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
-import { buildSwell } from './sim/waves'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { Atlas, type Sight } from './ui/atlas'
+import { SHARED } from './ui/credits'
 import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
 import { Hud } from './ui/hud'
 import { createCredits, PauseMenu, StartScreen, type Choices } from './ui/menus'
+import { createPlaces } from './ui/places'
 import { loadSettings, saveSettings } from './ui/settings'
 import './ui/style.css'
 import { CameraRig } from './view/cameras'
@@ -31,8 +33,6 @@ import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
 const ME = 'me'
-const PEOPLE_CREDIT = 'People and their recorded movement: Microsoft Rocketbox avatar library, © 2020 Microsoft, used under the MIT licence. Changed for this game.'
-const FISH_CREDIT = 'Reef fish: made from iNaturalist photographs by Robin White, Dean Hester, Don Loarie, Cricket Raspet, Lee Ismail, Jan Ebr & Ivana Ebrová, Attila Oláh, Louis Imbeau, Alison Copeland, Roger Rittmaster and cello caruso-turiello, used under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), and one in the public domain. Cut out, recoloured and shaped for this game. Each photograph is listed in life/LICENSE.txt.'
 /** Decides who is on the beach, what they do, and where the fish are. */
 const SEED = 7
 const PEOPLE = `${import.meta.env.BASE_URL}people/`
@@ -41,15 +41,16 @@ const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
 document.documentElement.style.fontSize = settings.textSize * 100 + '%'
 let credits: HTMLDialogElement | undefined
-const start = new StartScreen(() => credits?.showModal())
-app.append(start.root)
+const { place, unknown } = placeIn(location.search)
+const start = place && new StartScreen(place, addressOf(undefined, location.search), () => credits?.showModal())
+app.append(start?.root ?? createPlaces(location.search, unknown))
 
 interface Bodies {
   first: Avatar
   motions: Motions
 }
 
-function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
+function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
   const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
@@ -71,7 +72,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   const debug = new DebugOverlay()
   const clock = new FixedClock()
-  const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
+  const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
   const droneLight = new DaylightControls(() => world.day)
   const pauseLight = new DaylightControls(() => world.day)
@@ -134,7 +135,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   /** Straight down on every region, in the part of the window the panel leaves free. */
   const overview = () => {
-    const { regions } = site.info
+    const regions = site.info.regions.filter((r) => !r.offshore)
     const west = Math.min(...regions.map((r) => r.x - r.radius))
     const east = Math.max(...regions.map((r) => r.x + r.radius))
     const north = Math.min(...regions.map((r) => r.z - r.radius))
@@ -176,13 +177,20 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     Object.assign(s, swims ? { prone: 1, mode: y < -0.8 ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
     place()
   }
+  /** What the waves are scaled by, as set from the drone. */
+  let size = 1
+  const raise = () => {
+    const day = [site.info.sea, ...(site.info.otherSeas ?? [])][choices.sea]
+    site.sea.field = swellOf(site.info, site.terrain, day, size)
+    stage.refreshSea()
+  }
   const panel = new DronePanel({
     daylight: droneLight.root,
     places: places(),
     time: (to) => (rate = to),
-    waves: (size) => {
-      site.sea.field = buildSwell(site.info.grid, (x, z) => site.terrain.heightAt(x, z), site.info.sea, size)
-      stage.refreshSea()
+    waves(to) {
+      size = to
+      raise()
     },
     land: () => {
       const { x, y, z } = drone.camera.position
@@ -244,6 +252,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       arrive()
       start.show(true)
     },
+    elsewhere: () => location.assign(addressOf(undefined, location.search)),
     credits: () => credits?.showModal(),
     changed: () => {
       applySettings()
@@ -453,6 +462,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   ]).then(() => {})
 
   start.ready(site, choices, {
+    sea() {
+      raise()
+      arrive()
+    },
     entry: arrive,
     company: filled,
     async character(sex) {
@@ -525,17 +538,17 @@ function loadAvatar(sex: Sex, motions: Motions, stage: Stage): Promise<Avatar> {
   return Avatar.load(sex, `${PEOPLE}${sex}.bin`, motions, stage.noise)
 }
 
-async function boot(): Promise<void> {
+async function boot(place: Place, start: StartScreen): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.tabIndex = -1
   app.prepend(canvas)
   const gpu = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)
   if (!gpu && !document.createElement('canvas').getContext('webgl2')) {
-    start.fail('Bluebound needs WebGPU or WebGL 2 to draw the bay. Try turning on hardware acceleration or opening the game in a newer browser.')
+    start.fail('Bluebound needs WebGPU or WebGL 2 to draw the sea. Try turning on hardware acceleration or opening the game in a newer browser.')
     return
   }
-  const site = await loadSite('hanauma-bay')
-  credits = createCredits([...site.info.credits, PEOPLE_CREDIT, FISH_CREDIT])
+  const site = await loadSite(place.id)
+  credits = createCredits([...site.info.credits, ...SHARED])
   app.append(credits)
   start.progress(2, 'Building the shore and waves…')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
@@ -547,10 +560,16 @@ async function boot(): Promise<void> {
   const motions = await moving
   const first = await loadAvatar(settings.character, motions, stage)
   await stage.prepare(first.object, cameras.camera)
-  run(site, stage, canvas, cameras, { first, motions })
+  // Kept pages would hold on to hundreds of megabytes of a place nobody is at.
+  window.addEventListener('pagehide', () => stage.dispose())
+  window.addEventListener('pageshow', (e) => e.persisted && location.reload())
+  run(start, site, stage, canvas, cameras, { first, motions })
 }
 
-boot().catch((error: unknown) => {
-  console.error(error)
-  start.fail('The bay could not be loaded. Check your connection, and that your browser allows WebGL or WebGPU.')
-})
+if (place && start) {
+  document.title = `${place.name} · Bluebound`
+  boot(place, start).catch((error: unknown) => {
+    console.error(error)
+    start.fail(`${place.name} could not be loaded. Check your connection, and that your browser allows WebGL or WebGPU.`)
+  })
+}

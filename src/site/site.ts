@@ -3,7 +3,7 @@ import type { Mooring } from '../sim/boat'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
-import { buildSwell, Sea, type SeaInfo } from '../sim/waves'
+import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
   id: string
@@ -22,6 +22,59 @@ export interface Region {
   x: number
   z: number
   radius: number
+  /** Too far out to be in the view of the whole place from above. */
+  offshore?: boolean
+}
+
+/** A grid of heights. x and z are the centre of the north-west cell. */
+export interface Grid {
+  width: number
+  height: number
+  cell: number
+  x: number
+  z: number
+  base: number
+}
+
+/** A rectangle on the map. */
+export interface Area {
+  west: number
+  east: number
+  north: number
+  south: number
+}
+
+/** What grows on the land, and where. */
+export interface Plants {
+  /** Lowest ground with plants, and the highest that gets any. */
+  from: number
+  to: number
+  /** Steepest ground, rise over run, that still holds plants. */
+  steep: number
+  /** Trees and bushes, by the number of places tried. Trees stand below the height `trees`. */
+  wood: Area & { tries: number; trees: number; size?: number }
+  /** Low bushes behind the sand. */
+  hedge: Area & { tries: number }
+  /** Where coconut palms stand among the trees. */
+  palms: Area
+}
+
+/** What grows on hard ground under water. */
+export interface ReefLook {
+  /** Share of the reef that carries coral and weed, 0 for bare rock and 1 for a full garden. */
+  cover: number
+  /** Colours that the corals take, as #rrggbb. */
+  corals: string[]
+}
+
+/** How the bare land of a place looks. */
+export interface Land {
+  /** Heights between which sand gives way to grass. */
+  grass: [number, number]
+  /** Metres above the sea up to which bare rock is dark lava, or none for pale rock right down to the water. */
+  lava?: number
+  /** 0 for dry scrub, 1 for a wet and green valley. */
+  lush: number
 }
 
 export interface SiteInfo {
@@ -35,10 +88,22 @@ export interface SiteInfo {
   id: string
   name: string
   region: string
-  /** x and z are the centre of the north-west cell. */
-  grid: { width: number; height: number; cell: number; x: number; z: number; base: number }
+  grid: Grid
+  /** A coarser grid of as many cells for the wider surroundings. The fine one lies inside it. */
+  far?: Grid
   bounds: Bounds
   sea: SeaInfo
+  /** Other days that can be chosen. */
+  otherSeas?: SeaInfo[]
+  /** Part of the map shown on the start screen. */
+  chart: Area
+  /** The square of sea that remembers its foam. */
+  surf: { x: number; z: number; size: number }
+  /** Beaches kept clear of loose rock. */
+  sands: Area[]
+  land: Land
+  reef: ReefLook
+  plants: Plants
   entries: Entry[]
   credits: string[]
 }
@@ -51,12 +116,21 @@ export interface Site {
 
 export class HeightGrid implements Terrain {
   constructor(
-    readonly grid: SiteInfo['grid'],
+    readonly grid: Grid,
     /** Metres, row by row from north to south, each row west to east. */
     readonly heights: Float32Array,
+    /** Takes over outside this grid. */
+    readonly far?: HeightGrid,
   ) {}
 
+  /** Whether the finest data reaches here. */
+  covers(x: number, z: number): boolean {
+    const { grid: g } = this
+    return x >= g.x && z >= g.z && x <= g.x + (g.width - 1.001) * g.cell && z <= g.z + (g.height - 1.001) * g.cell
+  }
+
   heightAt(x: number, z: number): number {
+    if (this.far && !this.covers(x, z)) return this.far.heightAt(x, z)
     const { width, height, cell } = this.grid
     const u = Math.min(width - 1.001, Math.max(0, (x - this.grid.x) / cell))
     const v = Math.min(height - 1.001, Math.max(0, (z - this.grid.z) / cell))
@@ -81,7 +155,7 @@ export class HeightGrid implements Terrain {
   }
 }
 
-export function decodeHeights(bytes: ArrayBuffer, grid: SiteInfo['grid']): Float32Array {
+export function decodeHeights(bytes: ArrayBuffer, grid: Grid): Float32Array {
   const { width, height, base } = grid
   const deltas = new Int16Array(bytes)
   if (deltas.length !== width * height) throw new Error('Height data does not match the site size')
@@ -109,13 +183,25 @@ async function get(url: string): Promise<Response> {
   return response
 }
 
+/** The land and the sea of a place, from its unpacked files. */
+export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer): Site {
+  const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
+  const terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
+  return { info, terrain, sea: new Sea(swellOf(info, terrain)) }
+}
+
+/** The swell of a place on one of its days. `size` scales the waves that arrive. */
+export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info.sea, size = 1): SwellField {
+  return buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), day, size, info.far)
+}
+
 export async function loadSite(id: string): Promise<Site> {
   const root = `${import.meta.env.BASE_URL}sites/${id}`
-  const [info, packed] = await Promise.all([
-    get(`${root}/site.json`).then((r) => r.json() as Promise<SiteInfo>),
-    get(`${root}/height.dat`),
-  ])
-  const bytes = await unpack(await packed.arrayBuffer())
-  const terrain = new HeightGrid(info.grid, decodeHeights(bytes, info.grid))
-  return { info, terrain, sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea)) }
+  const heights = async (name: string) => unpack(await (await get(`${root}/${name}`)).arrayBuffer())
+  const coming = heights('height.dat')
+  // Reported when it is awaited below.
+  coming.catch(() => {})
+  const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
+  const [near, far] = await Promise.all([coming, info.far && heights('far.dat')])
+  return buildSite(info, near, far)
 }

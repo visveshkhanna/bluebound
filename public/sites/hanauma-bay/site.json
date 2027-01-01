@@ -53,6 +53,19 @@
     "soften": 30,
     "maxLandHeight": 4
   },
+  "chart": { "west": -560, "east": 560, "north": -520, "south": 500 },
+  "surf": { "x": 60, "z": 60, "size": 1400 },
+  "sands": [{ "west": -800, "east": 50, "north": -750, "south": 96 }],
+  "reef": { "cover": 1, "corals": ["#ffcf89", "#e6a77c", "#d396ac", "#b88cc5", "#f5e9d7", "#d2be87"] },
+  "land": { "grass": [2.9, 5.2], "lush": 0 },
+  "plants": {
+    "from": 4.25,
+    "to": 138,
+    "steep": 0.59,
+    "wood": { "west": -565, "east": 365, "north": -498, "south": 262, "tries": 46000, "trees": 20 },
+    "hedge": { "west": -526, "east": 194, "north": -448, "south": 92, "tries": 56000 },
+    "palms": { "west": -800, "east": 50, "north": -750, "south": 0 }
+  },
   "regions": [
     { "name": "Backdoors", "about": "Clear shallows under the north cliff, with sand between the rocks.", "life": ["Convict tang", "Brown surgeonfish", "Green turtle"], "x": -240, "z": -325, "radius": 42 },
     { "name": "Keyhole", "about": "The big sandy pool inside the reef. Calm and easy to start in.", "life": ["Convict tang", "Goatfish", "Saddle wrasse"], "x": -350, "z": -200, "radius": 46 },
@@ -66,8 +79,8 @@
   ],
   "sea": {
     "swells": [
-      { "period": 8.3, "heading": -98, "amplitude": 0.59, "phase": 0 },
-      { "period": 13.3, "heading": -10, "amplitude": 0.31, "phase": 2 }
+      { "period": 8.3, "heading": -98, "amplitude": 0.59, "phase": 0, "from": ["south", "east"] },
+      { "period": 13.3, "heading": -10, "amplitude": 0.31, "phase": 2, "from": ["south", "east"] }
     ],
     "chop": [
       { "heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4 },
@@ -110,24 +123,8 @@
   ],
   "credits": [
     "Wave sizes, periods and directions fitted to the PacIOOS Oʻahu SWAN wave model, 2020 to 2025.",
-    "Skiff: original geometry and materials created for Bluebound. No third-party boat assets.",
-    "Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.",
-    "Flatback Turtle by DigitalLife3D — https://sketchfab.com/3d-models/442372b7f02b4730882d41d959726156 (https://creativecommons.org/licenses/by/4.0/). Head and neck adapted, reshaped and repainted.",
-    "Sea Turtle by chung_the_artist — https://sketchfab.com/3d-models/c12909c5b64943d6a11a9f2e3dded93e (https://creativecommons.org/licenses/by/4.0/). Rigged, animated and recoloured.",
     "Elevation: NOAA Office for Coastal Management, 2013 USACE NCMP Topobathy Lidar DEM, Oahu. Clipped, resampled and gap-filled.",
     "Gap fill: NOAA NCEI CUDEM Hawaii 2021.",
-    "Sky: Kloofendal 48d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest, Poly Haven, CC0. Cropped and recoloured.",
-    "Not for navigation. No endorsement by NOAA or USACE is implied.",
-    "https://polyhaven.com/a/sand_01 — Rob Tuytel (CC0).",
-    "https://polyhaven.com/a/coast_sand_01 — Rob Tuytel (CC0).",
-    "https://polyhaven.com/a/coral_ground_02 — Rob Tuytel (CC0).",
-    "https://polyhaven.com/a/coral_gravel — Rob Tuytel (CC0).",
-    "Pocillopora meandrina by thehydrous — https://sketchfab.com/3d-models/3bacf518167b46d78fef48ef9e0b7019 (https://creativecommons.org/licenses/by/4.0/). Simplified, resized and tinted.",
-    "Porites by Settide (S_Miller) — https://sketchfab.com/3d-models/d6ce4a26192d4d49b769b4cbed9c3687 (https://creativecommons.org/licenses/by/4.0/). Simplified, resized and tinted.",
-    "https://polyhaven.com/a/dense_sand — Dimitrios Savva (CC0).",
-    "https://polyhaven.com/a/rock_face_03 — Dario Barresi, Rico Cilliers (CC0).",
-    "https://polyhaven.com/a/seaside_rock — Dimitrios Savva (CC0).",
-    "https://polyhaven.com/a/withered_grass — Charlotte Baglioni (CC0).",
-    "https://polyhaven.com/a/palm_tree_bark — Dimitrios Savva, Rico Cilliers (CC0)."
+    "Not for navigation. No endorsement by NOAA or USACE is implied."
   ]
 }

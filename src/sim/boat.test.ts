@@ -1,24 +1,13 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
-import { expect, test } from 'vitest'
-import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
+import { describe, expect, test } from 'vitest'
+import { DAYS } from '../site/fixture'
 
 import { createBoat, point } from './boat'
 import { createSwimmer, createWorld, step } from './step'
 import type { Intent } from './types'
-import { buildSwell, Sea } from './waves'
 
-const root = 'public/sites/hanauma-bay'
-const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
-const raw = gunzipSync(readFileSync(`${root}/height.dat`))
-const terrain = new HeightGrid(
-  info.grid,
-  decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
-)
-const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea))
-const env = { terrain, sea, bounds: info.bounds }
+const { info, env } = DAYS[0]!
 
-function launch() {
+function launch({ info, env } = DAYS[0]!) {
   const world = createWorld()
   const b = createBoat(info.moorings![0]!)
   world.boats = [b]
@@ -46,38 +35,41 @@ function launch() {
   return { world, s, input, b, tick }
 }
 
-test('the initial heading clears the reef', () => {
-  const { b, tick, input } = launch()
-  input.forward = 1
-  tick(3430)
-  expect(terrain.heightAt(b.x, b.z)).toBeLessThan(-4)
-})
+describe.each(DAYS)('$label', (day) => {
+  const { info, env: { terrain } } = day
 
-test('the skiff stays inside the bay and afloat through repeated turns and reversals', () => {
-  function voyage() {
-    const { b, input, tick } = launch()
-    b.x = -120
-    b.z = -95
-    let seed = 155
-    const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 2 ** 32
-    for (let i = 0; i < 420; i++) {
-      input.forward = random() > 0.28 ? 1 : -1
-      input.strafe = random() > 0.55 ? random() * 2 - 1 : 0
-      for (let j = 0; j < 150; j++) {
-        tick()
-        let inside = false
-        const polygon = info.bounds.water
-        for (let k = 0; k < polygon.length; k++) {
-          const [x, z] = polygon[k]!
-          const [u, v] = polygon[(k + 1) % polygon.length]!
-          if (z > b.z !== v > b.z && b.x < x + ((u - x) * (b.z - z)) / (v - z)) inside = !inside
+  test('the initial heading leads to open water', () => {
+    const { b, tick, input } = launch(day)
+    input.forward = 1
+    tick(3430)
+    expect(terrain.heightAt(b.x, b.z)).toBeLessThan(-4)
+  })
+
+  test('the skiff stays inside the bay and afloat through repeated turns and reversals', () => {
+    function voyage() {
+      const { b, input, tick } = launch(day)
+      if (day.info === DAYS[0]!.info) Object.assign(b, { x: -120, z: -95 })
+      let seed = 155
+      const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 2 ** 32
+      for (let i = 0; i < 420; i++) {
+        input.forward = random() > 0.28 ? 1 : -1
+        input.strafe = random() > 0.55 ? random() * 2 - 1 : 0
+        for (let j = 0; j < 150; j++) {
+          tick()
+          let inside = false
+          const polygon = info.bounds.water
+          for (let k = 0; k < polygon.length; k++) {
+            const [x, z] = polygon[k]!
+            const [u, v] = polygon[(k + 1) % polygon.length]!
+            if (z > b.z !== v > b.z && b.x < x + ((u - x) * (b.z - z)) / (v - z)) inside = !inside
+          }
+          if (!inside || terrain.heightAt(b.x, b.z) > -0.279) throw Error('Left navigable water')
         }
-        if (!inside || terrain.heightAt(b.x, b.z) > -0.279) throw Error('Left navigable water')
       }
+      return b
     }
-    return b
-  }
-  expect(voyage()).toEqual(voyage())
+    expect(voyage()).toEqual(voyage())
+  })
 })
 
 for (const deep of [true, false])

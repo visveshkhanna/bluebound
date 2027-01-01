@@ -1,0 +1,41 @@
+/** What the start screen shows of a place before anything of it is downloaded. */
+export interface Place {
+  /** Folder in public/sites, and its name in the address. */
+  id: string
+  name: string
+  region: string
+  /** What makes it worth a visit. */
+  line: string
+}
+
+export const PLACES: readonly Place[] = [
+  {
+    id: 'hanauma-bay',
+    name: 'Hanauma Bay',
+    region: 'Oʻahu, Hawaiʻi',
+    line: 'A calm bay in an old crater, with a shallow reef full of fish and turtles. The easiest place to start.',
+  },
+  {
+    id: 'waimea-bay',
+    name: 'Waimea Bay',
+    region: 'Oʻahu, Hawaiʻi',
+    line: 'Big winter waves on the North Shore, a rock to jump from, and deep blue water to reach by boat.',
+  },
+]
+
+/** The place an address asks for, if there is one by that name. */
+export function placeIn(search: string): { place?: Place; unknown?: string } {
+  const id = new URLSearchParams(search).get('site')?.trim()
+  if (!id) return {}
+  const place = PLACES.find((p) => p.id === id.toLowerCase())
+  return place ? { place } : { unknown: id.slice(0, 40) }
+}
+
+/** The address of a place, or of the choice of places. Everything else in it stays. */
+export function addressOf(place: Place | undefined, search: string): string {
+  const query = new URLSearchParams(search)
+  if (place) query.set('site', place.id)
+  else query.delete('site')
+  const text = query.toString()
+  return text ? `?${text}` : import.meta.env.BASE_URL
+}

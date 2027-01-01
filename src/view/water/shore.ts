@@ -14,12 +14,10 @@ import { pass } from './ripples'
 import type { SwellNodes } from './swell'
 import type { Wakes } from './wakes'
 
-/** Metres covered by the detailed map that follows the eye, and by the one that holds the whole bay. */
+/** Metres covered by the detailed map that follows the eye. Another holds the whole place. */
 const NEAR = 120
-const WHOLE = 1400
 /** Metres per second that foam drifts. */
 const WIND = new Vector2(-0.09, 0.03)
-const WHOLE_CENTRE = new Vector2(60, 60)
 
 function target(size: number): RenderTarget {
   const t = new RenderTarget(size, size, { type: HalfFloatType, depthBuffer: false })
@@ -94,12 +92,16 @@ class Patch {
  */
 export class Shore {
   private readonly near = new Patch(NEAR, 1024)
-  private readonly whole = new Patch(WHOLE, 1024)
+  private readonly whole: Patch
   private readonly dt = uniform(0)
   /** How far the wind has carried floating foam. */
   readonly drift = uniform(new Vector2())
   private turn = 0
   private owed = 0
+
+  constructor(private readonly area: { x: number; z: number; size: number }) {
+    this.whole = new Patch(area.size, 1024)
+  }
 
   connect(ground: Ground, swell: SwellNodes, wakes: Wakes): void {
     for (const patch of [this.whole, this.near]) {
@@ -130,8 +132,8 @@ export class Shore {
         })() as unknown as Node<'vec4'>,
       )
     }
-    this.whole.centre(WHOLE_CENTRE.x, WHOLE_CENTRE.y)
-    this.whole.centre(WHOLE_CENTRE.x, WHOLE_CENTRE.y)
+    this.whole.centre(this.area.x, this.area.z)
+    this.whole.centre(this.area.x, this.area.z)
   }
 
   setPixels(pixels: number): void {

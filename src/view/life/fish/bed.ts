@@ -22,17 +22,15 @@ const smooth = (a: number, b: number, v: number) => {
 export class ReefBed implements Bed {
   private readonly tiles = new Map<number, Float32Array>()
   private readonly heads = new Map<number, Head[]>()
-  private readonly broken: Uint8Array
   private readonly relief: Uint8Array
   private readonly size: number
   private lastKey = NaN
   private last!: Float32Array
 
   constructor(
-    private readonly ground: Pick<Ground, 'site' | 'detail'>,
+    private readonly ground: Pick<Ground, 'site' | 'brokenAt' | 'raisedAt' | 'sandy' | 'reef'>,
     noise: DataTexture,
   ) {
-    this.broken = ground.detail.image.data as Uint8Array
     this.relief = noise.image.data as Uint8Array
     this.size = noise.image.width
   }
@@ -57,17 +55,10 @@ export class ReefBed implements Bed {
   }
 
   reefAt(x: number, z: number): number {
-    const { rough, raised } = this.detailAt(x, z)
+    const rough = this.ground.brokenAt(x, z)
+    const raised = this.ground.raisedAt(x, z)
     const y = Math.min(0, this.ground.site.heightAt(x, z))
     return Math.max(0, Math.min(1, (rough - 0.27 - Math.min(0.19, -y * 0.013)) * 1.9 + (raised - 0.5) * 0.48))
-  }
-
-  private detailAt(x: number, z: number) {
-    const { grid } = this.ground.site
-    const i = Math.min(grid.width - 1, Math.max(0, Math.round((x - grid.x) / grid.cell)))
-    const j = Math.min(grid.height - 1, Math.max(0, Math.round((z - grid.z) / grid.cell)))
-    const a = (j * grid.width + i) * 4
-    return { rough: this.broken[a + 2]! / 255, raised: this.broken[a + 3]! / 255 }
   }
 
   /** The same gentle unevenness that the land is drawn with. */
@@ -81,7 +72,7 @@ export class ReefBed implements Bed {
     const at = (i: number, j: number) => relief[(wrap(j) * size + wrap(i)) * 4 + 2]! / 255
     const north = at(a, b) + (at(a + 1, b) - at(a, b)) * (u - a)
     const south = at(a, b + 1) + (at(a + 1, b + 1) - at(a, b + 1)) * (u - a)
-    return (north + (south - north) * (v - b) - 0.5) * (smooth(1.4, 3, -y) * this.detailAt(x, z).rough * 0.19 + 0.03)
+    return (north + (south - north) * (v - b) - 0.5) * (smooth(1.4, 3, -y) * this.ground.brokenAt(x, z) * 0.19 + 0.03)
   }
 
   private raise(i: number, j: number, key: number): Float32Array {
