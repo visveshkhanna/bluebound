@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
-import { fresh, injure } from '../../sim/vitals'
+import { fresh, injure, revive } from '../../sim/vitals'
 import { TRAITS } from '../traits'
 import type { Animal } from './animal'
 import { bay, day } from './fixture'
@@ -256,7 +256,7 @@ test('predators come by themselves only now and then, and go again', () => {
 })
 
 test('animals smell blood from a cut, and nothing from a shove, a sting or the cold', () => {
-  const nerve = (cut: boolean) => {
+  const nerve = (cut: boolean, rescued = false) => {
     const { world, herd, live, float } = bay(day('hanauma-bay'))
     const me = float(-150, -0.2, -150)
     herd.animals.length = 0
@@ -264,10 +264,14 @@ test('animals smell blood from a cut, and nothing from a shove, a sting or the c
     me.vitals = fresh()
     live(6)
     injure(me.vitals, 0.03, 'something', world.time, 3, cut)
+    if (rescued) herd.news.push({ kind: 'struck', animal: shark, swimmer: me.id, harm: 0.4 })
+    live(1 / 60)
+    if (rescued) revive(me.vitals)
     live(5, () => void Object.assign(me.position, { x: -150, y: -0.2, z: -150 }))
     return shark.nerve
   }
   expect(nerve(false)).toBeLessThan(0.1)
+  expect(nerve(true, true)).toBeLessThan(0.1)
   expect(nerve(true)).toBeGreaterThan(nerve(false) + 0.2)
 })
 
