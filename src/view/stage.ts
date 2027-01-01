@@ -139,7 +139,7 @@ export class Stage {
   private pixels = 1
 
   async start(camera: PerspectiveCamera): Promise<void> {
-    await Promise.all([this.renderer.init(), this.sky.load()])
+    await Promise.all([this.renderer.init(), this.sky.load(), this.terrain.ready])
     this.skylight.color.copy(this.sky.ambient).multiplyScalar(0.72 * Math.PI)
     this.scene.environment = this.sky.surroundings
     this.scene.environmentIntensity = 0.4

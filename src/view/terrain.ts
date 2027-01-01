@@ -1,8 +1,5 @@
 import {
   Box3,
-  RepeatWrapping,
-  SRGBColorSpace,
-  TextureLoader,
   BufferAttribute,
   DynamicDrawUsage,
   Frustum,
@@ -36,6 +33,7 @@ import {
   vec3,
 } from 'three/tsl'
 import type { Ground } from './ground'
+import { TextureLayers } from './layers'
 
 const QUADS = 32
 const LEAF = 4
@@ -53,6 +51,8 @@ interface Level {
  */
 export class TerrainView {
   readonly mesh: Mesh
+  /** Settles once the ground's pictures are loaded. */
+  readonly ready: Promise<unknown>
   /** Nodes split when closer than this many times their own size. Must stay above 1.6. */
   private reach = 2.6
   private readonly geometry = new InstancedBufferGeometry()
@@ -91,7 +91,9 @@ export class TerrainView {
     this.geometry.setAttribute('patch_', this.patches)
     this.geometry.setIndex(index)
 
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, fallback))
+    const maps = new Surfaces(fallback)
+    this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
+    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, maps, fallback))
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
   }
@@ -174,7 +176,7 @@ export class TerrainView {
   }
 }
 
-function createMaterial(ground: Ground, noise: Texture, fallback: boolean): MeshLambertNodeMaterial {
+function createMaterial(ground: Ground, noise: Texture, maps: Surfaces, fallback: boolean): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
   const node = attribute('patch_', 'vec4') as unknown as Node<'vec4'>
@@ -218,20 +220,20 @@ function createMaterial(ground: Ground, noise: Texture, fallback: boolean): Mesh
   const grass = smoothstep(2.9, 5.2, y.add(grain.mul(2))).mul(float(1).sub(steep))
   const warp = broad.ba.sub(0.5).mul(0.52)
   const uv = p.add(warp)
-  const sand = surface('sand_01', uv.div(2.6), 113)
-  const damp = surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
-  const dry = surface('dense_sand', uv.div(1.85), 128, !fallback)
-  const prints = texture(loadMap('tracks', false), p.add(warp.mul(0.38)).div(9.65))
-  const reef = surface('coral_ground_02', uv.div(2.9), 122)
-  const rubble = surface('coral_gravel', uv.div(1.34), 115, !fallback)
-  const cliff = surface('rock_face_03', uv.div(4.8), 128, !fallback)
+  const sand = maps.surface('sand_01', uv.div(2.6), 113)
+  const damp = maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
+  const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
+  const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65))
+  const reef = maps.surface('coral_ground_02', uv.div(2.9), 122)
+  const rubble = maps.surface('coral_gravel', uv.div(1.34), 115, !fallback)
+  const cliff = maps.surface('rock_face_03', uv.div(4.8), 128, !fallback)
   const fractures = warp.mul(2.5).add(fine.ba.mul(0.085))
   const wall = mix(
-    cliff.albedo.sample(vec2(p.x, y).add(fractures).div(6.7)).rgb,
-    cliff.albedo.sample(vec2(p.y, y).add(fractures).div(8.1)).rgb,
+    maps.colours.at('rock_face_03', vec2(p.x, y).add(fractures).div(6.7)).rgb,
+    maps.colours.at('rock_face_03', vec2(p.y, y).add(fractures).div(8.1)).rgb,
     smoothstep(0.2, 0.75, tilt.x.abs()),
   )
-  const meadow = surface('withered_grass', uv.div(3.3), 128, false)
+  const meadow = maps.surface('withered_grass', uv.div(3.3), 128, false)
   const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12)
   const phase = p.x.mul(14).add(p.y.mul(21)).add(fine.a.mul(3)).add(broad.b.mul(17))
   const ripples = submerged
@@ -287,23 +289,35 @@ function createMaterial(ground: Ground, noise: Texture, fallback: boolean): Mesh
   return material
 }
 
-const loader = new TextureLoader()
-function loadMap(name: string, colour: boolean) {
-  const t = loader.load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
-  if (colour) t.colorSpace = SRGBColorSpace
-  t.wrapS = t.wrapT = RepeatWrapping
-  t.anisotropy = name === 'sand_01' || name === 'coral_ground_02' ? 2 : 1
-  return t
-}
-function surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {
-  const albedo = texture(loadMap(name, true), uv)
-  return {
-    albedo,
-    rgb: albedo.rgb,
-    xy: normal
-      ? texture(loadMap(name + '_n', false), uv)
-          .rg.sub(neutral / 255)
-          .mul(1.7)
-      : vec2(0),
+const COLOURS = [
+  'sand_01',
+  'coast_sand_01',
+  'dense_sand',
+  'coral_ground_02',
+  'coral_gravel',
+  'rock_face_03',
+  'withered_grass',
+]
+const RELIEF = ['sand_01_n', 'dense_sand_n', 'coral_ground_02_n', 'coral_gravel_n', 'rock_face_03_n', 'tracks']
+
+class Surfaces {
+  readonly colours: TextureLayers
+  readonly relief: TextureLayers
+
+  constructor(fallback: boolean) {
+    this.colours = new TextureLayers(COLOURS, fallback ? 1024 : 2048, true, fallback ? 1 : 2)
+    this.relief = new TextureLayers(RELIEF, 1024, false, 1)
+  }
+
+  surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {
+    return {
+      rgb: this.colours.at(name, uv).rgb,
+      xy: normal
+        ? this.relief
+            .at(name + '_n', uv)
+            .rg.sub(neutral / 255)
+            .mul(1.7)
+        : vec2(0),
+    }
   }
 }
