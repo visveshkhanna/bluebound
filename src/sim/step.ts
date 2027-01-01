@@ -1,5 +1,7 @@
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
+import { TICK as dt } from './types'
+import { surfaceHeight, WAVES, waveScale } from './waves'
 
 export function createWorld(): World {
   return { tick: 0, time: 0, swimmers: {} }
@@ -32,10 +34,193 @@ export function createSwimmer(id: string, entry: Entry, env: Environment): Swimm
   }
 }
 
+const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
+const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
+// Steep enough that a surface swimmer can look at the reef without diving.
+const DIVE_PITCH = -0.6
+const SCULL = 0.1
+const normal = { x: 0, y: 0, z: 0 }
+
+// Signed distance to the nearest edge, with a restoring acceleration across the buffer.
+function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
+  const { x, z } = s.position
+  let inside = false,
+    distance = Infinity,
+    nx = 0,
+    nz = 0
+  for (let i = 0; i < water.length; i++) {
+    const [a, b] = water[i]!
+    const [c, d] = water[(i + 1) % water.length]!
+    if (b > z !== d > z && x < a + ((z - b) * (c - a)) / (d - b)) inside = !inside
+    const dx = c - a,
+      dz = d - b
+    const t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz))
+    const rx = x - a - t * dx,
+      rz = z - b - t * dz
+    const r = Math.hypot(rx, rz)
+    if (r < distance) {
+      distance = r
+      nx = rx
+      nz = rz
+    }
+  }
+  if (!distance || !Number.isFinite(distance)) return
+  const sign = inside ? 1 : -1
+  const push = (12 * clamp(1 - (sign * distance) / soften) ** 2 * sign * dt) / distance
+  s.velocity.x += nx * push
+  s.velocity.z += nz * push
+}
+
+function move(s: Swimmer, env: Environment, floor: number) {
+  const { position: p, velocity: v } = s
+  const { terrain, bounds } = env
+  let x = p.x + dt * v.x,
+    z = p.z + dt * v.z
+  let next = terrain.heightAt(x, z)
+  // The position moves from the soles to the torso as the swimmer rolls forward.
+  const clearance = s.prone * (0.18 + 0.68 * Math.abs(Math.sin(s.pitch)))
+  const limit = Math.max(
+    floor,
+    Math.min(bounds.maxLandHeight, Math.max(p.y - clearance, floor) + 0.8 * Math.hypot(x - p.x, z - p.z)),
+  )
+  const { x: nx, y: ny, z: nz } = terrain.normalAt(x, z, normal)
+  const steep = ny < 1 / Math.hypot(1, 0.8) && next > Math.max(p.y - clearance, floor)
+  if (next > limit || steep) {
+    const into = Math.min(0, v.x * nx + v.z * nz) / Math.max(1e-6, nx * nx + nz * nz)
+    v.x -= nx * into
+    v.z -= nz * into
+    x = p.x + dt * v.x
+    z = p.z + dt * v.z
+    next = terrain.heightAt(x, z)
+    if (next > limit) {
+      x = p.x
+      z = p.z
+      next = floor
+    }
+  }
+  p.x = x
+  p.z = z
+  const bottom = Math.max(next + clearance, -s.abilities.maxDepth)
+  p.y += v.y * dt
+  // Feet follow the ground downhill instead of hopping off it each tick.
+  const onFoot = s.grounded && s.prone === 0 && p.y - bottom < 0.06
+  s.grounded = onFoot || p.y <= bottom
+  if (s.grounded) {
+    p.y = bottom
+    v.y = onFoot ? 0 : Math.max(0, v.y)
+  }
+}
+
+function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: number) {
+  const { position: p, velocity: v, abilities: a } = s
+  let forward = axis(input?.forward),
+    side = axis(input?.strafe)
+  const vertical = axis(input?.vertical)
+  const yaw = Number.isFinite(input?.yaw) ? input!.yaw : s.yaw
+  const pitch = clamp(Number.isFinite(input?.pitch) ? input!.pitch : 0, -Math.PI / 2, Math.PI / 2)
+  const fast = input?.fast === true
+  if (input?.stroke === 'freestyle' || input?.stroke === 'breaststroke') s.stroke = input.stroke
+  if (input?.activity === 'swim' || input?.activity === 'freedive') s.activity = input.activity
+  const free = s.activity === 'freedive'
+  const floor = env.terrain.heightAt(p.x, p.z)
+  const surface = surfaceHeight(p.x, p.z, time, floor)
+  const depth = surface - floor
+  const wasSwimming = s.mode === 'surface' || s.mode === 'underwater'
+  const diving = vertical < -0.1 || (forward > 0 && pitch < DIVE_PITCH)
+  const launch = diving || (fast && (forward !== 0 || side !== 0))
+  const standDepth = vertical > 0.5 ? 0.87 : 0.24
+  const swimDepth = launch && vertical <= 0.5 ? 0.55 : 1.02
+  const swim = depth > (wasSwimming ? standDepth : swimDepth)
+  const submerged = s.mode === 'underwater' ? surface - p.y > 0.29 : diving && surface - p.y > 0.43
+  const under = swim && s.prone === 1 && submerged
+  s.mode = swim
+    ? under
+      ? 'underwater'
+      : 'surface'
+    : depth > (s.mode === 'walk' ? 0.09 : 0.02)
+      ? 'wade'
+      : 'walk'
+  // No stroke drives a swimmer backwards or sideways, only sculling.
+  if (swim) {
+    forward = Math.max(forward, SCULL * forward)
+    side *= SCULL
+  }
+  s.prone += clamp(Number(swim) - s.prone, -1.4 * dt, 1.4 * dt)
+  const blend = s.prone ** 2 * (3 - 2 * s.prone)
+  const turn = yaw - s.yaw
+  s.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * 7 * dt
+  const look = swim && (diving || under) ? pitch : 0
+  let dy = swim ? vertical + forward * Math.sin(look) : 0
+  if (!under && dy > 0) dy = 0
+  const ahead = forward * Math.cos(look)
+  let dx = side * Math.cos(yaw) - ahead * Math.sin(yaw)
+  let dz = -side * Math.sin(yaw) - ahead * Math.cos(yaw)
+  const length = Math.hypot(dx, dy, dz)
+  const effort = Math.min(1, length)
+  dx /= Math.max(1, length)
+  dy /= Math.max(1, length)
+  dz /= Math.max(1, length)
+  s.effort += (effort - s.effort) * 5 * dt
+  const tilt = clamp((p.y - floor - 0.18) / 0.68)
+  s.pitch += (Math.asin(clamp(dy, -tilt, tilt)) * blend - s.pitch) * 5 * dt
+
+  const kick = under || diving
+  const breast = !kick && s.stroke === 'breaststroke'
+  const walkSpeed = fast ? a.runSpeed * (1 - 0.75 * clamp(depth)) : a.walkSpeed * (1 - 0.58 * clamp(depth))
+  const speed = (fast ? a.fastSwimSpeed : a.swimSpeed) * (breast ? 0.8 : kick && free ? 1.12 : 1)
+  const cadence = kick && free ? 0.49 : breast ? 0.6 : 0.55
+  s.phase =
+    (s.phase + dt * s.effort * (((1 - blend) * walkSpeed) / 1.6 + blend * cadence * (fast ? 1.45 : 1))) % 1
+  const cycle = s.phase * 2 * Math.PI
+  const pulse =
+    breast || (free && kick)
+      ? 1 + 0.85 * Math.sin(cycle)
+      : 1 + 0.34 * Math.sin(2 * cycle) + 0.1 * Math.sin(6 * cycle)
+
+  let flowX = 0,
+    flowZ = 0,
+    waveRate = 0
+  const scale = waveScale(floor)
+  for (const w of WAVES) {
+    const angle = w.k * (w.dx * p.x + w.dz * p.z) - w.omega * time + w.phase
+    waveRate += scale * w.amplitude * Math.cos(angle) * (w.k * (w.dx * v.x + w.dz * v.z) - w.omega)
+    const flow = scale * w.amplitude * w.omega * Math.exp(w.k * Math.min(0, p.y)) * Math.sin(angle)
+    flowX += w.dx * flow
+    flowZ += w.dz * flow
+  }
+  // Quadratic drag per unit mass, with extra resistance broadside.
+  const ux = v.x - flowX,
+    uz = v.z - flowZ
+  const drag = free && kick ? 0.36 : 0.53
+  const resistance = 0.22 + drag * Math.hypot(ux, uz, v.y)
+  const thrust = speed * (0.22 + drag * speed) * pulse
+  const cross = 1.6 * (ux * Math.cos(s.yaw) - uz * Math.sin(s.yaw))
+  v.x +=
+    dt *
+    ((1 - blend) * 8 * (dx * walkSpeed - v.x) +
+      blend * (dx * thrust - resistance * ux - cross * Math.cos(s.yaw)))
+  v.z +=
+    dt *
+    ((1 - blend) * 8 * (dz * walkSpeed - v.z) +
+      blend * (dz * thrust - resistance * uz + cross * Math.sin(s.yaw)))
+  if (depth > 0) boundary(s, env.bounds)
+
+  const thickness = (1 - blend) * s.height + blend * 0.36
+  s.immersion = clamp((surface - p.y + blend * 0.18) / thickness)
+  const lift = free ? 0.015 : 0.24
+  const buoyancy = (9.81 + lift) * s.immersion - 9.81
+  // Surface strokes hold the face above the moving waterline.
+  const trim = swim && !under && !diving ? 32 * Math.max(0, surface - p.y - 0.17) + 9 * (waveRate - v.y) : 0
+  v.y += dt * (buoyancy + blend * (dy * thrust - resistance * v.y + trim))
+  if (swim && v.y > 0 && s.prone === 1) {
+    v.y = Math.min(v.y, Math.max(0.45, 4 * (surface - p.y - 0.12)))
+  }
+  move(s, env, floor)
+}
+
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
-  void intents
-  void env
+  for (const id in world.swimmers) advance(world.swimmers[id]!, intents?.[id], env, world.time)
   world.tick++
-  world.time = world.tick / 60
+  world.time = world.tick * dt
 }

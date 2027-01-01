@@ -1,0 +1,356 @@
+:root {
+  --ink: #07222d;
+  --deep: #0e3e5c;
+  --foam: #eef6f2;
+  --sand: #ecd9ae;
+  --lagoon: #96d6cd;
+  --water-type: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  color-scheme: dark;
+  font: 400 16px/1.5 'Avenir Next', Seravek, 'Segoe UI', system-ui, sans-serif;
+  color: var(--foam);
+  background: var(--deep);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: linear-gradient(#9cc4d8, #2f7f93 48%, var(--deep));
+}
+
+#app > canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.2s;
+  outline: none;
+}
+
+#app > canvas.ready {
+  opacity: 1;
+}
+
+h1,
+h2,
+.place span {
+  /* Charts set the names of waters in italics and of land in upright type. */
+  font-family: var(--water-type);
+  font-style: italic;
+  font-weight: 400;
+  margin: 0;
+}
+
+h1 {
+  font-size: clamp(3rem, 7vh, 4.75rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0.6rem 1.1rem;
+  border: 1px solid rgb(238 246 242 / 0.35);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+button:hover {
+  background: rgb(238 246 242 / 0.12);
+}
+
+button.primary {
+  border-color: var(--sand);
+  background: var(--sand);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  background: #f8ebcb;
+}
+
+button.quiet {
+  justify-self: start;
+  padding: 0.2rem 0;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+button.quiet:hover {
+  background: none;
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible,
+label:has(:focus-visible) {
+  outline: 2px solid var(--foam);
+  outline-offset: 3px;
+}
+
+label input:focus-visible {
+  outline: none;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0 0 0.4rem;
+  font-size: 0.9rem;
+  color: var(--lagoon);
+}
+
+input {
+  accent-color: var(--sand);
+}
+
+.start {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  display: grid;
+  align-items: center;
+  background: linear-gradient(90deg, rgb(7 34 45 / 0.88), rgb(7 34 45 / 0.66) 27rem, transparent 46rem);
+}
+
+.start-column {
+  display: grid;
+  gap: 1rem;
+  width: min(25rem, 100vw - 3rem);
+  margin: 1.5rem clamp(1.5rem, 6vw, 6rem);
+}
+
+.start-body,
+.start form {
+  display: grid;
+  gap: 1rem;
+}
+
+.start-body:empty,
+.status:empty {
+  display: none;
+}
+
+.place span {
+  font-size: 1.35rem;
+}
+
+.sheet {
+  position: relative;
+}
+
+.sheet canvas {
+  display: block;
+  width: 100%;
+  max-height: 44vh;
+  aspect-ratio: 560 / 510;
+  border-radius: 3px;
+}
+
+.mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.7rem 0 0 -0.7rem;
+  padding: 0.1rem 0.6rem 0.1rem 0.25rem;
+  border-radius: 1rem;
+  background: rgb(7 34 45 / 0.72);
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mark input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+.mark:has(:checked) {
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--sand);
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice label {
+  flex: 1;
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgb(238 246 242 / 0.25);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.choice label:has(:checked) {
+  border-color: var(--sand);
+  background: rgb(236 217 174 / 0.12);
+}
+
+.choice small {
+  display: block;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  opacity: 0.8;
+}
+
+.panel {
+  width: min(30rem, 100vw - 2rem);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  padding: 1.75rem;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--foam);
+}
+
+.panel[open] {
+  display: grid;
+  gap: 1rem;
+}
+
+.panel::backdrop {
+  background: rgb(7 34 45 / 0.45);
+}
+
+.panel > button {
+  justify-self: start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.row span {
+  flex: 1;
+}
+
+.row output {
+  width: 1.8rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.row input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 1.25rem;
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid rgb(238 246 242 / 0.18);
+  font-size: 0.9rem;
+}
+
+.keys dt {
+  color: var(--sand);
+}
+
+.keys dd {
+  margin: 0;
+}
+
+.hud {
+  position: fixed;
+  inset: auto 0 1.1rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  pointer-events: none;
+  text-shadow:
+    0 0 2px rgb(7 34 45 / 0.9),
+    0 1px 8px rgb(7 34 45 / 0.75);
+}
+
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 1.4rem;
+  font-size: 0.9rem;
+}
+
+.hints kbd {
+  font: inherit;
+  font-weight: 600;
+  color: var(--sand);
+}
+
+.notice {
+  font-family: var(--water-type);
+  font-style: italic;
+  font-size: 1.4rem;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.notice.on {
+  opacity: 1;
+}
+
+.debug {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 4px;
+  background: rgb(7 34 45 / 0.8);
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

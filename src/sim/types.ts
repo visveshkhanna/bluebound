@@ -40,7 +40,7 @@ export interface Abilities {
 
 export interface Swimmer {
   id: string
-  /** Soles of the feet when upright. */
+  /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3
   velocity: Vec3
   /** Body direction, which follows the intent with some lag. Same convention as Intent. */
@@ -49,7 +49,7 @@ export interface Swimmer {
   mode: Mode
   activity: Activity
   stroke: Stroke
-  /** 0 to 1 through the current step, stroke or kick cycle. */
+  /** 0 to 1 through the current stroke or kick cycle. On foot it only paces effort, not each step. */
   phase: number
   /** 0 to 1, how hard the swimmer is working. Drives animation and sound. */
   effort: number

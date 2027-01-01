@@ -1,0 +1,85 @@
+import type { Swimmer, World } from '../sim/types'
+import { TICK } from '../sim/types'
+
+/** Longest stretch of real time one frame may simulate, so a stall never turns into a fast-forward. */
+const MAX_FRAME = 0.1
+
+/** Turns uneven frames into whole ticks. */
+export class FixedClock {
+  private owed = 0
+
+  /** Runs the ticks that are due and returns how far the present lies past the last one, 0 to 1. */
+  advance(seconds: number, tick: () => void): number {
+    this.owed += Math.min(MAX_FRAME, Math.max(0, seconds))
+    // The small allowance stops a display that matches the tick rate from alternating 0 and 2 ticks.
+    while (this.owed >= TICK - 1e-4) {
+      tick()
+      this.owed = Math.max(0, this.owed - TICK)
+    }
+    return this.owed / TICK
+  }
+
+  reset(): void {
+    this.owed = 0
+  }
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+export function mixAngle(a: number, b: number, t: number): number {
+  const d = b - a
+  return a + Math.atan2(Math.sin(d), Math.cos(d)) * t
+}
+
+/** Phases only run forwards, so a drop means a new cycle began. */
+function mixPhase(a: number, b: number, t: number): number {
+  const p = mix(a, b < a - 0.5 ? b + 1 : b, t)
+  return p % 1
+}
+
+/** A swimmer between two ticks, for drawing only. */
+export class Interpolated {
+  private readonly before: Swimmer
+  readonly now: Swimmer
+  private beforeTime: number
+  time: number
+
+  constructor(
+    private readonly world: World,
+    private readonly id: string,
+  ) {
+    this.before = structuredClone(this.source)
+    this.now = structuredClone(this.source)
+    this.time = this.beforeTime = world.time
+  }
+
+  private get source(): Swimmer {
+    return this.world.swimmers[this.id]!
+  }
+
+  /** Call just before each tick. */
+  remember(): void {
+    copy(this.source, this.before)
+    this.beforeTime = this.world.time
+  }
+
+  blend(t: number): void {
+    const { before, now, source } = this
+    copy(source, now)
+    for (const k of ['x', 'y', 'z'] as const) {
+      now.position[k] = mix(before.position[k], source.position[k], t)
+      now.velocity[k] = mix(before.velocity[k], source.velocity[k], t)
+    }
+    for (const k of ['pitch', 'effort', 'prone', 'immersion'] as const) now[k] = mix(before[k], source[k], t)
+    now.yaw = mixAngle(before.yaw, source.yaw, t)
+    now.phase = mixPhase(before.phase, source.phase, t)
+    this.time = mix(this.beforeTime, this.world.time, t)
+  }
+}
+
+function copy(from: Swimmer, to: Swimmer): void {
+  const { position, velocity } = to
+  Object.assign(to, from)
+  to.position = Object.assign(position, from.position)
+  to.velocity = Object.assign(velocity, from.velocity)
+}

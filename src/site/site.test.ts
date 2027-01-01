@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, test } from 'vitest'
-import { decodeHeights, HeightGrid, type SiteInfo } from './site'
+import { decodeHeights, HeightGrid, unpack, type SiteInfo } from './site'
 
 const root = 'public/sites/hanauma-bay'
 const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
@@ -23,4 +23,11 @@ test('every entry starts on dry, walkable sand', () => {
     expect(y).toBeGreaterThan(0.5)
     expect(y).toBeLessThan(info.bounds.maxLandHeight)
   }
+})
+
+test('height data loads whether or not the host already unpacked it', async () => {
+  const packed = new Uint8Array(readFileSync(`${root}/height.dat`)).buffer
+  const once = await unpack(packed)
+  expect(once.byteLength).toBe(info.grid.width * info.grid.height * 2)
+  expect(await unpack(once)).toBe(once)
 })

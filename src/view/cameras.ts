@@ -1,0 +1,147 @@
+import { PerspectiveCamera, Vector3 } from 'three/webgpu'
+import type { Swimmer } from '../sim/types'
+import type { Character, Surroundings } from './character/character'
+
+export type View = 'third' | 'first'
+
+const { sin, cos, asin, exp, max, min, PI } = Math
+/** The eye is kept at least this far from the ground. */
+const CLEARANCE = 0.3
+/** In third person, distance kept from the water line so waves do not lap across the view. */
+const WATERLINE = 0.32
+/** Radians the swimmer may sit above or below the middle of the picture. */
+const FRAME = 0.4
+
+const smooth = (t: number) => t * t * (3 - 2 * t)
+
+export class CameraRig {
+  readonly camera = new PerspectiveCamera(60, 1, 0.08, 9000)
+  view: View = 'third'
+  reducedMotion = false
+  /** Metres from the swimmer in third person. */
+  private reach = 3.4
+  private readonly target = new Vector3()
+  private readonly third = new Vector3()
+  private readonly first = new Vector3()
+  private readonly back = new Vector3()
+  /** 0 is third person, 1 is first. */
+  private blend = 0
+  /** 0 keeps the camera under water, 1 above. */
+  private side = 1
+  private submerged = false
+  private clear = 1
+  private fresh = true
+  private speed = 0
+
+  reset(): void {
+    this.fresh = true
+  }
+
+  zoom(steps: number): void {
+    this.reach = min(6, max(2, this.reach * 1.1 ** steps))
+  }
+
+  /** True once the view is close enough to the eyes that the head would block it. */
+  get insideHead(): boolean {
+    return this.blend > 0.75
+  }
+
+  update(s: Readonly<Swimmer>, body: Character, yaw: number, pitch: number, around: Surroundings): void {
+    const { dt } = around
+    const { camera, target, third, first, back } = this
+    const settle = (rate: number) => (this.fresh ? 1 : 1 - exp(-rate * dt))
+
+    const goal = this.view === 'first' ? 1 : 0
+    if (this.fresh || this.reducedMotion) this.blend = goal
+    else this.blend += max(-dt / 0.45, min(dt / 0.45, goal - this.blend))
+
+    // Third person: behind the look direction, eased vertically so steps and waves do not shake it.
+    const swim = s.prone
+    target.x = body.centre.x
+    target.z = body.centre.z
+    const height = body.centre.y + 0.42 + 0.3 * swim
+    target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
+    const reach = this.reach * (1 - 0.2 * (1 - this.side))
+    // Looking up stops lowering the camera at the ground or the surface, or it would close in on the swimmer.
+    const ground = around.groundAt(target.x, target.z) + CLEARANCE
+    const surface = around.waterAt(target.x, target.z) + WATERLINE
+    const lowest = ground + max(0, surface - ground) * this.side
+    const orbit = min(pitch, asin(max(-1, min(1, (target.y - lowest) / reach))))
+    back.set(sin(yaw) * cos(orbit), -sin(orbit), cos(yaw) * cos(orbit))
+    third.copy(target).addScaledVector(back, reach)
+
+    const bed = around.groundAt(third.x, third.z)
+    const water = around.waterAt(third.x, third.z)
+    const room = s.mode === 'underwater' && water - bed > 2 * CLEARANCE + WATERLINE
+    // Stays on its own side of the surface until the view has clearly moved to the other.
+    if (!room) this.submerged = false
+    else if (Math.abs(third.y - water) > 0.12 || this.fresh) this.submerged = third.y < water
+    this.side += (Number(!this.submerged) - this.side) * settle(9)
+    const above = max(third.y, water + WATERLINE)
+    const below = min(third.y, water - WATERLINE)
+    third.y = below + (above - below) * this.side
+    third.y = max(third.y, bed + CLEARANCE)
+
+    const open = this.sight(target, third, around)
+    this.clear += (open - this.clear) * (open < this.clear ? settle(30) : settle(4))
+    third.lerpVectors(target, third, this.clear)
+    third.y = max(third.y, around.groundAt(third.x, third.z) + CLEARANCE * 0.7)
+
+    // First person: at the eyes, held off the water line while swimming at the surface.
+    first.copy(body.eye)
+    const over = around.waterAt(first.x, first.z)
+    if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
+    first.y = max(first.y, around.groundAt(first.x, first.z) + 0.16)
+
+    const t = smooth(this.blend)
+    camera.position.lerpVectors(third, first, t)
+    // Where the ground or the surface pushed the camera off its line, tilt to keep the swimmer in view.
+    const away = Math.hypot(body.centre.x - third.x, body.centre.z - third.z)
+    const swimmer = Math.atan2(body.centre.y - third.y, max(0.2, away))
+    const held = min(swimmer + FRAME, max(swimmer - FRAME, pitch))
+    camera.rotation.set(held + (pitch - held) * t, yaw, 0, 'YXZ')
+    this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
+    const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
+    camera.fov = 58 + 14 * t + rush
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    this.fresh = false
+  }
+
+  /** How much of the line from the swimmer to the camera is free of ground. */
+  private sight(from: Vector3, to: Vector3, around: Surroundings): number {
+    const steps = 14
+    for (let i = 2; i <= steps; i++) {
+      const t = i / steps
+      const ground = around.groundAt(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)
+      if (from.y + (to.y - from.y) * t < ground + 0.12) return max(0.12, (i - 1.5) / steps)
+    }
+    return 1
+  }
+
+  /** A slow view over the bay, behind the start screen. */
+  drift(time: number, anchor: { x: number; z: number }, around: Surroundings): void {
+    const t = this.reducedMotion ? 0 : time
+    const { camera } = this
+    camera.position.set(anchor.x + 26 * sin(t * 0.021), 0, anchor.z + 26 * cos(t * 0.021))
+    camera.position.y = max(around.groundAt(camera.position.x, camera.position.z), 0) + 15
+    camera.rotation.set(-0.14, -PI * 0.72 + 0.1 * sin(t * 0.03), 0, 'YXZ')
+    camera.fov = 52
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    this.fresh = true
+  }
+
+  /** A fixed view, for automated checks. */
+  place(x: number, y: number, z: number, yaw: number, pitch: number): void {
+    this.camera.position.set(x, y, z)
+    this.camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    this.camera.updateMatrixWorld()
+    this.fresh = true
+  }
+
+  resize(aspect: number): void {
+    this.camera.aspect = aspect
+    this.camera.updateProjectionMatrix()
+  }
+}

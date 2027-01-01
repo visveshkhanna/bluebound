@@ -72,6 +72,13 @@ export function decodeHeights(bytes: ArrayBuffer, grid: SiteInfo['grid']): Float
   return heights
 }
 
+/** Some hosts mark the file as gzip, so the browser has already unpacked it. */
+export async function unpack(bytes: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(bytes, 0, 2)
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return bytes
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
 async function get(url: string): Promise<Response> {
   const response = await fetch(url)
   if (!response.ok || !response.body) throw new Error(`Could not load ${url} (${response.status})`)
@@ -84,6 +91,6 @@ export async function loadSite(id: string): Promise<Site> {
     get(`${root}/site.json`).then((r) => r.json() as Promise<SiteInfo>),
     get(`${root}/height.dat`),
   ])
-  const bytes = await new Response(packed.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  const bytes = await unpack(await packed.arrayBuffer())
   return { info, terrain: new HeightGrid(info.grid, decodeHeights(bytes, info.grid)) }
 }
