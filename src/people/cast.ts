@@ -17,7 +17,13 @@ export interface Member {
   chair: boolean
   snorkel: boolean
   /** How much wider than the modelled athlete. */
-  girth: { upper: number; waist: number; legs: number }
+  girth: { upper: number; waist: number; legs: number; neck: number }
+  /** From slim, a little below 0, to heavy at 1. */
+  full: number
+  /** 0 in their twenties to 1 in their late sixties. */
+  age: number
+  /** 0 is dark brown eyes, 1 is blue. */
+  iris: number
   /** 0 is an athlete's definition, 1 is smooth. */
   softness: number
   /** Hair colour and how much of the painted colour it replaces. */
@@ -25,8 +31,8 @@ export interface Member {
   /** What is worn at the waist: close-fitting trunks, longer ones, or loose board shorts. */
   trunks: 'short' | 'long' | 'loose'
   onePiece: boolean
-  /** A short-sleeved swim shirt. */
-  shirt: boolean
+  /** Metres of sleeve on a swim shirt, or 0 without one. */
+  sleeve: number
   top: Colour
   topPattern: number
   bottom: Colour
@@ -53,11 +59,16 @@ const CLOTHS: readonly Colour[] = [
   [0.62, 0.55, 0.42], [0.1, 0.12, 0.16], [0.6, 0.38, 0.05], [0.16, 0.07, 0.24], [0.05, 0.28, 0.45], [0.42, 0.42, 0.44], [0.55, 0.2, 0.2],
 ]
 const ACCENTS: readonly Colour[] = [[0.75, 0.72, 0.64], [0.02, 0.05, 0.12], [0.7, 0.45, 0.1], [0.08, 0.35, 0.36], [0.7, 0.2, 0.14]]
+/** Heads whose hair reads as black, with dark eyes. */
+const DARK = new Set(['f014', 'm007', 'm006', 'm016', 'm300', 'm002', 'f013', 'f022', 'm017'])
+/** Heads that look old enough to go grey. */
+const GREY = new Set(['m012', 'm018', 'm016', 'm014', 'm024', 'f018', 'f008', 'f002', 'f006'])
 const DYES: readonly (readonly [number, number, number])[] = [[0.045, 0.026, 0.016], [0.02, 0.013, 0.01], [0.12, 0.06, 0.03], [0.3, 0.19, 0.09], [0.2, 0.075, 0.03], [0.24, 0.23, 0.22]]
 
 /** The same people for the same seed. */
 export function createCast(seed: number, count = 32): Member[] {
   const chance = new Chance(seed ^ 0x51ed27)
+  const looks = new Chance(seed ^ 0x2c9a41)
   const shuffled = <T>(list: readonly T[]) => {
     const out = [...list]
     for (let i = out.length - 1; i > 0; i--) {
@@ -85,7 +96,13 @@ export function createCast(seed: number, count = 32): Member[] {
     const heavy = chance.next() ** 1.7
     const top = cloth()
     const matching = chance.next() < 0.6
-    const light = head === 'f014' || head === 'm007' || head === 'm006' || head === 'm016' || head === 'm300'
+    const light = DARK.has(head)
+    const age = dressed || guard ? 0.2 * looks.next() : GREY.has(head) ? looks.between(0.25, 1) : looks.next() * 0.35
+    const full = dressed || guard ? 0 : Math.min(1, -0.3 + 1.25 * heavy + 0.25 * age)
+    const grey = age > 0.5
+    const patterns = { 0: 5, 1: 1, 2: 1, 3: 1, 4: 1 }
+    const onePiece = !man && looks.next() < 0.5
+    const topPattern = Number(looks.weigh(patterns))
     return {
       id: `p${i}`,
       head,
@@ -96,19 +113,22 @@ export function createCast(seed: number, count = 32): Member[] {
       chair: !guard && chance.next() < (dressed ? 0.5 : 0.1),
       snorkel: !dressed && chance.next() < 0.34,
       girth: dressed
-        ? { upper: chance.between(0.97, 1.05), waist: chance.between(0.97, 1.08), legs: 1 }
+        ? { upper: chance.between(0.97, 1.05), waist: chance.between(0.97, 1.08), legs: 1, neck: 1 }
         : man
-          ? { upper: 0.94 + 0.2 * heavy, waist: 0.97 + 0.38 * heavy, legs: 0.93 + 0.18 * heavy }
-          : { upper: 0.97 + 0.16 * heavy, waist: 0.98 + 0.27 * heavy, legs: 0.97 + 0.2 * heavy },
+          ? { upper: 0.94 + 0.05 * heavy, waist: 0.97 + 0.12 * heavy, legs: 0.95 + 0.07 * heavy, neck: 1 + 0.05 * Math.max(0, full) }
+          : { upper: 0.97 + 0.05 * heavy, waist: 0.98 + 0.08 * heavy, legs: 0.97 + 0.07 * heavy, neck: 1 + 0.03 * Math.max(0, full) },
+      full,
+      age,
+      iris: light ? 0 : looks.next() ** 1.5,
       softness: dressed ? 0 : Math.min(1, 0.25 + heavy * 0.9 + chance.between(0, 0.3)),
-      hair: twin ? [...chance.pick(DYES), 0.85] : [...chance.pick(light ? DYES.slice(0, 2) : DYES), chance.next() < 0.3 ? 0.6 : 0],
+      hair: grey ? [0.27, 0.265, 0.26, 0.55 + 0.4 * age] : twin ? [...chance.pick(DYES), 0.85] : [...chance.pick(light ? DYES.slice(0, 2) : DYES), chance.next() < 0.3 ? 0.6 : 0],
       trunks: man ? chance.weigh({ loose: 6, long: 2, short: 1.5 }) : 'short',
-      onePiece: !man && chance.next() < 0.5,
-      shirt: man && chance.next() < 0.28,
+      onePiece,
+      sleeve: looks.next() < (guard ? 0 : man ? 0.3 : 0.16) ? looks.pick([0.17, 0.2, 0.47]) : 0,
       top,
-      topPattern: Number(chance.weigh({ 0: 5, 1: 1, 2: 1, 3: 1, 4: 1 })),
-      bottom: man || !matching ? cloth() : top,
-      bottomPattern: Number(chance.weigh({ 0: 4, 1: 1, 2: man ? 3 : 1, 3: 1, 4: 1 })),
+      topPattern,
+      bottom: man || !(matching || onePiece) ? cloth() : top,
+      bottomPattern: onePiece ? topPattern : Number(chance.weigh({ 0: 4, 1: 1, 2: man ? 3 : 1, 3: 1, 4: 1 })),
       accent: chance.pick(ACCENTS),
       hat: guard ? 'cap' : chance.next() < 0.3 ? (man && chance.next() < 0.7 ? 'cap' : 'straw') : undefined,
       glasses: guard || twin || chance.next() < 0.3,

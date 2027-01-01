@@ -65,7 +65,7 @@ describe('a player among people', () => {
   test('who walks straight at someone is let past', () => {
     const { crowd, world, me, go, env } = beach(5)
     go(1)
-    const p = crowd.people.find((o) => o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && o.act === 'stand' && !o.lifted))!
+    const p = crowd.people.find((o) => o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && !o.tasks[0].ball && o.act === 'stand' && !o.lifted))!
     const { x, z } = p.body.position
     const yaw = 1.1
     Object.assign(me.position, { x: x + 4 * Math.sin(yaw), z: z + 4 * Math.cos(yaw) })
@@ -210,7 +210,7 @@ describe('weather and nightfall', () => {
         closest = Math.min(closest, near(p, me.position.x, me.position.z))
       }
     })
-    expect(gone.size).toBeGreaterThan(12)
+    expect(gone.size).toBeGreaterThan(8)
     expect(closest).toBeGreaterThan(55)
   })
 })

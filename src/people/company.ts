@@ -28,6 +28,7 @@ interface HeadInfo {
   tone: number[]
   layer: number
   cards: number
+  eyes: number[]
   mesh: MeshInfo
   hair: MeshInfo | null
 }
@@ -38,18 +39,28 @@ interface DressedInfo {
   lower: number[]
   headLayer: number
   cards: number
+  eyes: number[]
   layer: number
+  worn: number
   mesh: MeshInfo
   hair: MeshInfo | null
 }
 interface CrowdPack {
   joints: Record<Sex, number[]>
-  bodies: Record<Sex, { mesh: MeshInfo; tone: number[]; chest: number; layer: number }>
+  bodies: Record<Sex, { mesh: MeshInfo; tone: number[]; collar: number[]; chest: number; layer: number; worn: number[] }>
   garments: { shorts: { mesh: MeshInfo } }
   heads: Record<string, HeadInfo>
   dressed: Record<string, DressedInfo>
-  layers: Record<'head' | 'body', { colour: Slice; detail: Slice | null; mask: Slice | null }[]>
-  size: { head: number; body: number }
+  /** Metres that a smile and a heavy body span. */
+  reach: { face: number; build: number }
+  /** `worn` is the relief and the cloth of a body in one cut of swimwear. */
+  layers: {
+    head: { colour: Slice; detail: Slice }[]
+    cards: { colour: Slice }[]
+    body: { colour: Slice }[]
+    worn: { detail: Slice; mask: Slice }[]
+  }
+  size: { head: number; headDetail: number; cards: number; body: number }
 }
 
 /** How each picture quality spends its time: when detail drops, in metres, and how often people far away move. */
@@ -153,14 +164,14 @@ export class Company implements Layer {
       if (!shapes.has(info)) shapes.set(info, loadShape(pack, info))
       return shapes.get(info)!
     }
-    const { layers, size } = head
-    const pictures = (kind: 'head' | 'body', what: 'colour' | 'detail' | 'mask', px: number) => loadLayers(pack, layers[kind].map((l) => l[what]), px, what === 'colour')
+    const { layers, size, reach } = head
     // One after another, so that decoding never crowds out the game.
-    const headColour = await pictures('head', 'colour', size.head)
-    const bodyColour = await pictures('body', 'colour', size.body)
-    const headDetail = await pictures('head', 'detail', size.head / 2)
-    const bodyDetail = await pictures('body', 'detail', 512)
-    const mask = await pictures('body', 'mask', 512)
+    const headColour = await loadLayers(pack, layers.head.map((l) => l.colour), size.head, true)
+    const cards = await loadLayers(pack, layers.cards.map((l) => l.colour), size.cards, true)
+    const bodyColour = await loadLayers(pack, layers.body.map((l) => l.colour), size.body, true)
+    const headDetail = await loadLayers(pack, layers.head.map((l) => l.detail), size.headDetail, false)
+    const bodyDetail = await loadLayers(pack, layers.worn.map((l) => l.detail), size.body, false)
+    const mask = await loadLayers(pack, layers.worn.map((l) => l.mask), size.body, false)
     const table = new Table(cast.length)
     const pics = { head: headColour, headDetail, body: bodyColour, bodyDetail, mask, noise }
 
@@ -172,10 +183,10 @@ export class Company implements Layer {
     }
     const bodyOf = async (sex: Sex) => {
       const b = head.bodies[sex]
-      return troops(b.mesh, personMaterial('skin', table, pics, { body: b.tone, chest: b.tone, chestLayer: b.chest }))
+      return troops(b.mesh, personMaterial('skin', table, pics, { body: b.tone, chest: b.tone, chestLayer: b.chest, reach: reach.build, builds: true, crowd: true }))
     }
     const bodies = { man: await bodyOf('man'), woman: await bodyOf('woman') }
-    const shorts = await troops(head.garments.shorts.mesh, personMaterial('shorts', table, pics))
+    const shorts = await troops(head.garments.shorts.mesh, personMaterial('shorts', table, pics, { reach: reach.build, builds: true, crowd: true }))
 
     const parts = { heads: [] as { row: number; shape: Shape }[], hair: [] as { row: number; shape: Shape }[], dressed: [] as { row: number; shape: Shape }[] }
     const put = async (list: { row: number; shape: Shape }[], row: number, info: MeshInfo | null) => (info ? list.push({ row, shape: await shape(info) }) - 1 : -1)
@@ -183,9 +194,9 @@ export class Company implements Layer {
     for (const [row, member] of cast.entries()) {
       const whole = member.dressed ? head.dressed[member.head]! : undefined
       const face = head.heads[member.head]!
-      dress(table, row, member, face, whole, head.bodies[member.sex].layer)
+      dress(table, row, member, face, whole, head.bodies[member.sex])
       const animator = new Animator(member.sex, builds[member.sex], rigs[member.sex], motions, true)
-      animator.girth = Math.max(0, 0.06 * (member.girth.waist - 1) + 0.09 * (member.girth.legs - 1)) + (member.trunks === 'loose' || member.dressed ? 0.015 : 0)
+      animator.girth = Math.max(0, 0.06 * (member.girth.waist - 1) + 0.09 * (member.girth.legs - 1)) + Math.max(0, 0.02 * member.full) + (member.trunks === 'loose' || member.dressed ? 0.015 : 0)
       actors.push({
         member, animator, damp: new Damp(),
         skull: measure(await shape(face.mesh), face.hair ? await shape(face.hair) : undefined),
@@ -197,9 +208,9 @@ export class Company implements Layer {
     }
     return new Company(
       env, around, noise, cast, actors, builds, table, bodies, shorts,
-      new Patchwork(parts.heads, personMaterial('skin', table, { head: headColour, headDetail, noise })),
-      new Patchwork(parts.hair, personMaterial('cards', table, { head: headColour, noise })),
-      new Patchwork(parts.dressed, personMaterial('skin', table, pics, { dressed: true })),
+      new Patchwork(parts.heads, personMaterial('skin', table, { head: headColour, headDetail, noise }, { reach: reach.face, crowd: true, collar: [head.bodies.woman.collar, head.bodies.man.collar] })),
+      new Patchwork(parts.hair, personMaterial('cards', table, { head: cards, noise })),
+      new Patchwork(parts.dressed, personMaterial('skin', table, pics, { dressed: true, reach: reach.face, crowd: true })),
     )
   }
 
@@ -322,6 +333,7 @@ export class Company implements Layer {
         table.setW(row, 'skin', damp.skin)
         table.setW(row, 'cover', damp.line)
         table.setW(row, 'hat', damp.hairShare)
+        table.setW(row, 'head', animator.smile)
         table.bones(row, animator.posture, a.member.girth)
         posedAt.set(x, y, z)
       }
@@ -524,17 +536,19 @@ function measure(shape: Shape, hair: Shape | undefined): Skull {
 const luma = (c: readonly number[]) => c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11
 
 /** Writes someone's looks into their row. */
-function dress(table: Table, row: number, m: Member, face: HeadInfo, whole: DressedInfo | undefined, body: number): void {
+function dress(table: Table, row: number, m: Member, face: HeadInfo, whole: DressedInfo | undefined, body: CrowdPack['bodies'][Sex]): void {
   const [r, g, b] = face.tone as [number, number, number]
   table.set(row, 'skin', r, g, b, 0)
   table.set(row, 'head', 1, 1, 1, 0)
   table.set(row, 'hair', ...m.hair)
   table.set(row, 'top', ...m.top, m.topPattern)
   table.set(row, 'bottom', ...m.bottom, whole ? m.tint : m.bottomPattern)
-  const long = m.sex === 'man' ? m.trunks !== 'short' : m.onePiece
+  const long = Number(m.sex === 'man' ? m.trunks !== 'short' : m.onePiece)
+  table.set(row, 'eyes', ...(face.eyes as [number, number, number]), m.iris)
+  table.set(row, 'build', m.full, m.age, Number(m.sex === 'man'), whole ? whole.worn : body.worn[long]!)
   if (whole) table.set(row, 'cover', luma(whole.cloth), luma(whole.lower), 0, 0)
-  else table.set(row, 'cover', Number(long), Number(m.shirt), m.softness, 0)
-  table.set(row, 'layers', whole ? whole.layer : body, whole ? whole.headLayer : face.layer, Math.max(0, face.cards), (row * 0.618) % 1)
+  else table.set(row, 'cover', long, m.sleeve, m.softness, 0)
+  table.set(row, 'layers', whole ? whole.layer : body.layer, whole ? whole.headLayer : face.layer, Math.max(0, face.cards), (row * 0.618) % 1)
   table.set(row, 'hat', ...m.accent, 0)
 }
 

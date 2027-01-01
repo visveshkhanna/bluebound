@@ -5,7 +5,7 @@ import { BONE, BONE_COUNT } from '../view/character/skeleton'
 /** Texels before the bones: placement, then looks. */
 export const FIRST_BONE = 16
 export const HAIR_BONES = 96
-export const FIELD = { skin: 3, hair: 4, top: 5, bottom: 6, cover: 7, head: 8, layers: 9, hat: 10 } as const
+export const FIELD = { skin: 3, hair: 4, top: 5, bottom: 6, cover: 7, head: 8, layers: 9, hat: 10, eyes: 11, build: 14 } as const
 export type Field = keyof typeof FIELD
 
 /** How much wider than modelled each bone's flesh is, across it and from front to back. */
@@ -15,6 +15,7 @@ export interface Girth {
   /** Waist and hips, more to the front than the back. */
   waist: number
   legs: number
+  neck: number
 }
 
 const LIMBS: readonly (readonly [number, number, 'upper' | 'legs'])[] = (['R', 'L'] as const).flatMap((s) => [
@@ -88,6 +89,7 @@ export class Table {
           // Grows from the spine, so a belly goes forward and the back stays put.
           back = (0.05 * (1 - deep)) / deep
         } else {
+          if (b === BONE.neck) scale(m, girth.neck, 1, girth.neck)
           const limb = LIMBS.find((l) => l[0] === b)
           if (limb) stretchAcross(m, build.at, limb[0], limb[1], girth[limb[2]])
         }
