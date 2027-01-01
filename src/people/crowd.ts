@@ -498,9 +498,9 @@ export class Crowd {
 
     lookouts.length = 0
     for (const { id, body, member, away, lifted, duty } of this.people) {
-      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && body.position.y < -0.3, guard: member.guard && !!duty })
+      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && immersed(body), guard: member.guard && !!duty })
     }
-    for (const { id, position } of this.guests) if (position.y < -0.3) lookouts.push({ id, x: position.x, z: position.z, wet: true, guard: false })
+    for (const guest of this.guests) if (immersed(guest)) lookouts.push({ id: guest.id, x: guest.position.x, z: guest.position.z, wet: true, guard: false })
     const was = alarm.phase
     const by = alarm.look(time, LOOK_ROUND * TICK, world.creatures, this.dangerOf, lookouts, (x, z) => this.beach.toShore(x, z), chance)
     if (alarm.phase === 'alarm' && was !== 'alarm') this.warn(by)
@@ -1534,6 +1534,9 @@ export class Crowd {
 
 const isUmbrella = (of: unknown) => (of as Partial<Prop>).kind === 'umbrella'
 const stands = (of: unknown) => typeof of === 'object' && isUmbrella(of) && (of as Prop).out
+
+/** In the water, where a swimmer at the surface may ride above its mean level. */
+const immersed = ({ mode, position }: Readonly<Swimmer>) => mode === 'surface' || mode === 'underwater' || position.y < -0.3
 
 /** Where to look to meet someone's eyes. */
 const face = ({ position: { x, y, z }, prone, height }: Readonly<Swimmer>) => ({ x, y: y + (prone > 0.5 ? 0.15 : 0.92 * height), z })

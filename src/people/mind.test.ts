@@ -134,6 +134,28 @@ describe('danger in the water', () => {
     expect(wet().length).toBeGreaterThan(1)
   })
 
+  test('is not over while a shark is beside a player at the surface, and is over once it has gone', () => {
+    const { world, crowd, me, go } = beach()
+    go(1)
+    const spot = crowd.beach.find(crowd.entry, (h, d) => h < -2 && d < -60)[0]!
+    Object.assign(me.position, { ...spot, y: -0.1 })
+    Object.assign(me, { prone: 1, mode: 'surface', grounded: false })
+    const shark = creature('White shark', spot.x + 10, -0.6, spot.z)
+    world.creatures = { shark }
+    go(25, () => crowd.alarm.phase === 'alarm')
+    expect(crowd.alarm.phase).toBe('alarm')
+    const beside = () => {
+      me.position.y = -0.1
+      Object.assign(shark.position, { x: me.position.x + 10, z: me.position.z })
+      return crowd.alarm.phase !== 'alarm'
+    }
+    go(110, beside)
+    expect(crowd.alarm.phase).toBe('alarm')
+    delete world.creatures.shark
+    go(70, () => crowd.alarm.phase === 'clear')
+    expect(crowd.alarm.phase).toBe('clear')
+  })
+
   test('is not seen in animals that do no harm', () => {
     const { world, crowd, heard, go, wet } = beach()
     go(5)
