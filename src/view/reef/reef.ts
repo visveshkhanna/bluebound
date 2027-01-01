@@ -33,6 +33,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Afar, grown, type Put } from './afar'
 import { BRAIN, FORMS, GRASS, garden, growth } from './caribbean'
+import { Standing } from './standing'
 import { trail } from './trail'
 import type { SwellNodes } from '../water/swell'
 import type { Ground } from '../ground'
@@ -196,6 +197,8 @@ export class Reef implements Layer {
   /** How many times its own radius away a thing can be seen. */
   private sight = 170
   private readonly afar: Afar
+  private readonly rocks: Standing
+  private readonly mounds?: Standing
   private frustum = new Frustum()
   private matrix = new Matrix4()
   private sphere = new Sphere()
@@ -208,7 +211,8 @@ export class Reef implements Layer {
     /** Metres at which things disappear in the clearest water. */
     private clear = 20,
   ) {
-    this.afar = new Afar(CELL, (i, j) => this.grow(i, j), (hex) => tint.setHex(hex))
+    this.afar = new Afar(CELL, (i, j) => this.grow(i, j), (hex) => tint.setHex(hex), (kind) =>
+      kind === LEDGE ? this.rocks : kind >= LOBES && kind < TURF ? this.mounds : undefined)
     const map = new TextureLoader().load(root + 'coral_ground_02.webp')
     map.wrapS = map.wrapT = RepeatWrapping
     map.colorSpace = SRGBColorSpace
@@ -278,8 +282,14 @@ export class Reef implements Layer {
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
     add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
     add(DISTANT_BASALT, crag(3, 19), basalt, 6144)
-    add(FAR, crag(1, 8), stone, 36000, false)
-    if (!ground.reef.garden) add(MOUND, crag(2, 5), living, 16384, false)
+    const rock = crag(1, 8)
+    add(FAR, rock, stone, 4096, false)
+    this.rocks = new Standing(this.object, rock, stone, this.afar.view)
+    if (!ground.reef.garden) {
+      const mound = crag(2, 5)
+      add(MOUND, mound, living, 4096, false)
+      this.mounds = new Standing(this.object, mound, living, this.afar.view)
+    }
     if (ground.reef.trail) this.object.add(trail(ground, ground.reef.trail))
     if (ground.reef.garden) {
       garden(add, swell, randomAt(943, 106), fallback, roughNormal, surface)
@@ -471,7 +481,7 @@ export class Reef implements Layer {
   }
   private sightOf = (kind: number) => (kind === GRASS ? Math.min(MEADOW, this.sight) : kind >= LOBES && kind <= TURF ? this.sight * CORAL : this.sight)
   private readonly putFar: Put = (kind, form, rows, at, scale) => {
-    const batch = kind === LEDGE ? FAR : kind === BASALT ? DISTANT_BASALT : kind >= LOBES && kind < TURF ? MOUND : kind
+    const batch = kind === BASALT ? DISTANT_BASALT : kind
     const forms = this.batches[batch]!
     forms[batch === kind ? (kind === BRAIN ? form + FORMS : form) : 0]?.copy(rows, at, scale)
   }
@@ -540,6 +550,8 @@ export class Reef implements Layer {
         }
       }
     }
+    this.rocks.sight.value = this.sightOf(LEDGE)
+    if (this.mounds) this.mounds.sight.value = this.sightOf(LOBES)
     this.afar.draw(p, reach, p.y < -1 ? this.clear * 1.8 : Infinity, this.sightOf, this.sight, this.frustum, this.sphere, this.putFar)
     this.cells = next
     for (const parts of this.batches) for (const b of parts) b.flush()
