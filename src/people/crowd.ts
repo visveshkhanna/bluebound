@@ -394,7 +394,7 @@ export class Crowd {
     const t = p.tasks[0]
     if (!t) return
     if (t.kind !== 'do' && p.act !== 'stand' && t.kind !== 'swim') {
-      if (ON_SAND.has(p.act) || p.act === 'chair') p.busyUntil = this.time + 1.9
+      if (ON_SAND.has(p.act) || p.act === 'chair') p.busyUntil = this.time + 2.2
       p.act = 'stand'
     }
     // Swimmers still have to stay afloat while they wait.
@@ -619,7 +619,7 @@ export class Crowd {
         if (turns && ON_SAND.has(p.act)) {
           p.act = 'stand'
           p.after = next
-          p.actUntil = time + 3.4
+          p.actUntil = time + 4.4
         } else {
           p.act = next
           p.actUntil = time + (ON_SAND.has(next) || next === 'chair' ? chance.between(28, 90) : chance.between(5, 12))

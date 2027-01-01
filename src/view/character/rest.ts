@@ -1,5 +1,5 @@
 import type { Ground } from '../../people/manner'
-import { rest, type Limb, type Pose } from './pose'
+import { mixPose, rest, type Limb, type Pose } from './pose'
 
 const { sin, PI } = Math
 
@@ -12,8 +12,33 @@ const both = (pose: Pose, set: Partial<Limb>) => {
 const SEAT = 0.1
 const PIVOT_ABOVE_HIPS = 0.205
 
+/** Turns feet between the body's axes and level ones, `way` 1 to level and -1 back. */
+function level(pose: Pose, way: 1 | -1, hips: number): void {
+  const { lean, rise } = pose.trunk
+  const c = Math.cos(lean)
+  const s = Math.sin(lean) * way
+  for (const limb of [pose.right, pose.left]) {
+    const down = way > 0 ? 0 : hips + PIVOT_ABOVE_HIPS + rise
+    const y = limb.footY - (way > 0 ? PIVOT_ABOVE_HIPS : down)
+    const z = limb.footZ
+    limb.footY = y * c + z * s + (way > 0 ? hips + PIVOT_ABOVE_HIPS + rise : PIVOT_ABOVE_HIPS)
+    limb.footZ = z * c - y * s
+  }
+}
+
+/** Mixes as `mixPose` does, but moves the feet over the ground, so that they stay on it while the body tilts. */
+export function mixGrounded(pose: Pose, other: Pose, t: number, hips: number, bow = 0): void {
+  if (t <= 0) return
+  level(pose, 1, hips)
+  level(other, 1, hips)
+  mixPose(pose, other, t)
+  level(other, -1, hips)
+  pose.trunk.lean += bow
+  level(pose, -1, hips)
+}
+
 /** Poses on the sand. `hips` is how high they are modelled above the soles, in metres. */
-export function onGround(pose: Pose, way: Ground, hips: number, time: number, seed: number): void {
+export function onGround(pose: Pose, way: Ground | 'fours', hips: number, time: number, seed: number): void {
   rest(pose)
   const t = pose.trunk
   const breath = sin(time * 1.3 + seed * 20)
@@ -40,6 +65,12 @@ export function onGround(pose: Pose, way: Ground, hips: number, time: number, se
     both(pose, { handX: 0.13, handY: -0.5, handZ: 0.17, elbowX: 0.6, elbowZ: 1, palm: 1.9, wrist: 0, level: 0, toe: 0.45 })
     Object.assign(pose.right, { footX: 0.02, footY: -0.36, footZ: -0.74, kneeX: 0.1 })
     Object.assign(pose.left, { footX: 0.03, footY: -0.3, footZ: -0.42, kneeX: 0.18, level: 0.7, toe: 0 })
+  } else if (way === 'fours') {
+    // Hands and knees, on the way down to lying or up from it.
+    t.lean = 1.15
+    t.rise = 0.5 - hips - PIVOT_ABOVE_HIPS * (1 - Math.cos(t.lean))
+    t.nod = -0.1
+    both(pose, { footX: 0.03, footY: -0.5, footZ: -0.24, toe: 1.1, level: 0, handX: 0.02, handY: -0.14, handZ: -0.52, elbowX: 1, elbowZ: 0.4, palm: 1.2 })
   } else if (way === 'cross') {
     sit(0.02)
     t.flex += 0.3

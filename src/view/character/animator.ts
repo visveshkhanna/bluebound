@@ -6,11 +6,13 @@ import * as clips from './clips'
 import type { Clip, Motions } from './motion'
 import { createPose, mixPose, type Pose } from './pose'
 import { Posture, type Build } from './posture'
-import { onGround } from './rest'
+import { mixGrounded, onGround } from './rest'
 import type { Rig } from './rig'
 import { BONE } from './skeleton'
 
 const { PI, min, max, hypot, sin, cos, exp, abs } = Math
+/** Seconds to get down onto the sand or back up. */
+const GETTING_UP = 2
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
 const ARMS: readonly [number, number] = [BONE.clavR, BONE.tipsL + 1]
@@ -42,6 +44,9 @@ export class Animator {
   private readonly water: Pose = createPose()
   private readonly stroke: Pose = createPose()
   private readonly sand: Pose = createPose()
+  private readonly ground: Pose = createPose()
+  /** Whether `sand` holds a pose to ease from. */
+  private settled = false
   private readonly turn = new Quaternion()
   private readonly facing = new Quaternion()
   private readonly offset = new Vector3()
@@ -142,9 +147,10 @@ export class Animator {
     // Sitting and lying are entered and left through the written poses.
     const sand = ON_SAND.has(act)
     if (sand) this.sandWay = act as Ground
-    towards('sand', sand ? 1 : 0, 2.4)
+    const down = sand ? 1 : 0
+    e.sand = this.fresh ? down : e.sand + max(-dt / GETTING_UP, min(dt / GETTING_UP, down - e.sand))
     towards('chair', act === CHAIR ? 1 : 0, 2.6)
-    const low = e.sand < 0.002 ? 0 : e.sand
+    const low = between(0, 1, e.sand)
 
     const stroking = between(0.06, 0.4, s.effort) * between(-0.3, 0.15, e.ahead + e.under)
     towards('moving', stroking, stroking > e.moving ? 5 : 2.2)
@@ -166,18 +172,23 @@ export class Animator {
       mixPose(p, this.water, swim)
     }
     if (low > 0) {
-      onGround(this.sand, this.sandWay, hips, time, seed)
-      mixPose(p, this.sand, low)
-      // Getting up, the body leans over its feet.
-      const half = 4 * low * (1 - low)
-      if (this.sandWay !== 'supine') p.trunk.lean += 0.25 * half
+      onGround(this.ground, this.sandWay, hips, time, seed)
+      mixGrounded(this.sand, this.ground, this.settled ? settle(2.6) : 1, hips)
+      // Down by way of sitting, or of hands and knees.
+      const fours = this.sandWay === 'prone'
+      const first = between(0.1, 0.62, e.sand)
+      onGround(this.ground, fours ? 'fours' : 'knees', hips, time, seed)
+      mixGrounded(p, this.ground, first, hips, fours ? 0 : 2.4 * first * (1 - first))
+      mixGrounded(p, this.sand, between(0.55, 1, e.sand), hips)
     }
+    this.settled = low > 0
     const tilt = swim * (lay + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
     p.trunk.turn += e.yawRate * 0.1
     p.trunk.bend += e.yawRate * -0.05 * (1 - swim)
     p.trunk.pike += min(1.1, max(-0.25, e.dive * 0.34)) * swim
 
-    const dry = (1 - swim) * (1 - low)
+    // Recorded poses give way before the body starts to tilt.
+    const dry = (1 - swim) * (1 - between(0, 0.22, e.sand))
     const landRise = dry > 0 ? this.land(s, around, dx, dz, aside, act, seed, dry) : 0
 
     // Root first, since hands and feet are placed against the ground.
@@ -375,12 +386,14 @@ export class Animator {
         limb.elbowZ = -0.1
       }
       other.trunk.nod = -0.3
+      other.trunk.rise = 0.05
       other.trunk.turn = 0.25 * sin(time * 0.31)
       mixPose(water, other, 1)
     } else {
       onGround(other, 'supine', 0, time, 0)
       other.trunk.lean = 0
-      other.trunk.rise = 0.02 * sin(time * 1.1)
+      // The chest and face ride above the water.
+      other.trunk.rise = 0.13 + 0.02 * sin(time * 1.1)
       other.trunk.nod = -0.05
       for (const [limb, offset] of [[other.right, 0], [other.left, 2]] as const) {
         limb.handX = 0.42
