@@ -8,6 +8,7 @@ import { advance, current, destination, goals, rewards, type Observation } from 
 import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, Swim, swimming } from './records'
 import { Store } from './store'
+import { held } from './travel'
 
 interface Tracked {
   name: string
@@ -123,17 +124,19 @@ export const progress: CreateFeature = async game => {
     store.save()
   })
 
+  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
   const end = (finished = false) => {
-    if (!race) return
+    if (!race) return offer()
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
     race = undefined
     buoy = undefined
+    offer()
     hud.race()
     buoys.show()
   }
-  const begin = (course?: Course) => {
+  const begin = (course: Course) => {
     end()
-    if (!course) return
+    climbing = 0
     for (const boat of game.world.boats ?? []) boat.pickup = undefined
     const to = course.marks[1]!
     controls.activity = game.swimmer.activity = 'swim'
@@ -144,17 +147,24 @@ export const progress: CreateFeature = async game => {
     race = new Race(course, profile.records[course.id]?.value)
     buoys.show(course, 1)
     buoy = to
+    near = true
+    offer()
   }
   store.onReplace = () => {
     swim.reset()
     climbing = 0
     end()
   }
-  events.on('blackout', () => { swim.reset(); end() })
+  events.on('blackout', () => {
+    near = false
+    climbing = 0
+    swim.reset()
+    end()
+  })
   const screen = new GoalsScreen({
     site: game.site, profile, courses,
     racing: () => race?.course,
-    held: () => game.swimmer.passage ? 'Leave the boat to race.' : game.swimmer.ride ? 'Leave the board to race.' : '',
+    held: () => game.flying ? 'Land the drone to race.' : held(game),
     near: () => near || !!race,
     start(course) {
       game.play()
@@ -167,9 +177,9 @@ export const progress: CreateFeature = async game => {
     },
     back: () => game.back(),
   })
-  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
   return {
     arrive() {
+      near = false
       end()
       swim.reset()
       game.swimmer.gear ??= profile.gear
