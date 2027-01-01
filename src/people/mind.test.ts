@@ -128,7 +128,10 @@ describe('danger in the water', () => {
       early += wet().length
     })
     expect(early).toBe(0)
+    go(25, () => crowd.alarm.phase === 'clear')
+    const cleared = world.time
     go(25)
+    expect(heard.some((c) => c.kind === 'shout' && c.time > cleared)).toBe(false)
     expect(crowd.alarm.phase).toBe('calm')
     go(260, () => wet().length > 1)
     expect(wet().length).toBeGreaterThan(1)

@@ -1261,7 +1261,8 @@ export class Crowd {
     }
     if (time > p.habitUntil) {
       const fits: Habits = {}
-      for (const k in t.habits) if (k === 'none' || suits(k as Gesture, p.act)) fits[k as Gesture] = t.habits[k as Gesture]!
+      const loud = this.alarm.phase === 'alarm'
+      for (const k in t.habits) if (k === 'none' || (suits(k as Gesture, p.act) && (k !== 'shout' || loud))) fits[k as Gesture] = t.habits[k as Gesture]!
       const next = chance.weigh(fits as Record<Gesture | 'none', number>)
       p.habit = next === 'none' ? undefined : next
       p.habitUntil = time + (next === 'read' ? chance.between(40, 150) : next === 'lotion' ? chance.between(9, 18) : next === 'shout' ? 1.5 : chance.between(3, t.vigil ? 9 : 14))
