@@ -71,6 +71,8 @@ export class Lens {
   private readonly level = uniform(0)
   private readonly drowned = uniform(0)
   private readonly texel = uniform(new Vector2())
+  /** One pixel of the half size picture. */
+  private readonly grain = uniform(new Vector2())
   private readonly size = new Vector2()
   private readonly camera: { matrix: Node<'mat4'>; position: Node<'vec3'> }
   private settled = false
@@ -132,7 +134,7 @@ export class Lens {
       const cell = screenCoordinate.xy.floor().mod(4).toVar()
       const half = cell.mod(2).toVar()
       const quarter = cell.div(2).floor().toVar()
-      const order = (v: Node<'vec2'>) => v.x.add(v.y.mul(2)).sub(v.x.mul(v.y).mul(4)).add(v.y).abs()
+      const order = (v: Node<'vec2'>) => v.x.mul(2).add(v.y.mul(3)).sub(v.x.mul(v.y).mul(4))
       const jitter = order(half).mul(4).add(order(quarter)).add(0.5).div(16).toVar()
       const beam = float(0).toVar()
       If(this.drowned.greaterThan(0), () => {
@@ -168,8 +170,10 @@ export class Lens {
           const far = metres(shifted).toVar()
           const beam = float(0).toVar()
           const open = vec2(1e-3).toVar()
+          // From the corner between four pixels, the four taps weigh each jittered block of 4 by 4 evenly.
+          const corner = shifted.div(this.grain).add(0.5).floor().mul(this.grain).toVar()
           for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-            const near = (texture(this.half.texture, shifted.add(vec2(x, y).mul(this.texel))) as unknown as Node<'vec4'>).toVar()
+            const near = (texture(this.half.texture, corner.add(vec2(x, y).mul(this.grain))) as unknown as Node<'vec4'>).toVar()
             beam.addAssign(near.r.mul(0.25))
             // Only what is as far away counts, or dark rims would bleed past every outline.
             const weight = exp(abs(near.b.sub(far)).div(far).mul(-14))
@@ -234,6 +238,7 @@ export class Lens {
       this.target.setSize(x, y)
       this.half.setSize(Math.ceil(x / 2), Math.ceil(y / 2))
       this.texel.value.set(2 / x, 2 / y)
+      this.grain.value.set(1 / this.half.width, 1 / this.half.height)
     }
     renderer.setRenderTarget(this.target)
     renderer.render(scene, camera)
