@@ -1,0 +1,630 @@
+import { Chance } from '../../people/chance'
+import { TICK, type Terrain } from '../../sim/types'
+import type { Sea } from '../../sim/waves'
+import { KINDS, type FishInfo, type Kind, type KindId, type Resident } from './species'
+
+/** The bottom as fish meet it, with everything solid that stands on it. */
+export interface Bed {
+  topAt(x: number, z: number): number
+  /** 0 on clean sand, 1 on broken reef. */
+  reefAt(x: number, z: number): number
+}
+
+/** Someone the fish are kept alive around. */
+export interface Watcher {
+  x: number
+  z: number
+}
+
+/** Places in a row of `now` and `before`. Angles are in radians, as for a swimmer. */
+export const X = 0, Y = 1, Z = 2, YAW = 3, PITCH = 4, ROLL = 5, BEND = 6
+/** Phase and strength of the swimming wave and of the side fins, and how far the fins are raised. */
+export const TAIL = 7, BEAT = 8, SIDE = 9, FLAP = 10, FINS = 11
+export const ROW = 12
+
+/** The body turns about this point, as a share of its length from the snout. */
+export const PIVOT = 0.42
+export const ROOM = 2400
+
+const CELL = 8
+/** Ticks between the thoughts of one fish. */
+const THINK = 6
+const PAUSE = THINK * TICK
+const REACH = 1.2
+const FOLLOW = 0, GO = 1, BITE = 2, LOOK = 3
+
+const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math
+const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp((v - a) / (b - a), 0, 1)
+  return t * t * (3 - 2 * t)
+}
+const turnTo = (from: number, to: number) => {
+  const d = (to - from) % (2 * PI)
+  return d > PI ? d - 2 * PI : d < -PI ? d + 2 * PI : d
+}
+/** Share of the gap closed in one tick at a given rate a second. */
+const ease = (rate: number) => 1 - exp(-rate * TICK)
+
+interface Group {
+  kind: Kind
+  home: Resident
+  members: number[]
+  cell: Cell
+  chance: Chance
+  homeX: number
+  homeZ: number
+  x: number
+  y: number
+  z: number
+  yaw: number
+  speed: number
+  /** Height over the ground that this journey keeps. */
+  high: number
+  moving: boolean
+  left: number
+  goalX: number
+  goalZ: number
+  /** Metres over which it spreads. */
+  wide: number
+}
+
+interface Cell {
+  i: number
+  j: number
+  groups: number
+}
+
+/** Water too shallow for a fish of this size to choose. */
+const needs = (kind: Kind, length: number) => max(0.42, kind.deep * length * 2 + 0.28)
+
+/** How well a place suits a kind of fish, 0 to 1. */
+export function suits({ depth, ground }: Resident, down: number, reef: number): number {
+  const level = smooth(depth[0] * 0.75, depth[0] * 1.25, down) * (1 - smooth(depth[1] * 0.85, depth[1] * 1.9, down))
+  if (ground === 'reef') return level * smooth(0.05, 0.4, reef)
+  if (ground === 'sand') return level * (1 - smooth(0.25, 0.7, reef))
+  if (ground === 'edge') return level * (0.25 + 3 * reef * (1 - reef))
+  return level * (0.35 + 0.65 * reef)
+}
+
+/**
+ * Every fish near the watchers. It is plain numbers moved in fixed ticks: the same seed, site and
+ * watchers always give the same fish. Nothing here knows how they are drawn.
+ */
+export class Shoals {
+  /** One row for each fish, used or not, after the latest tick and before it. */
+  readonly now = new Float64Array(ROOM * ROW)
+  readonly before = new Float64Array(ROOM * ROW)
+  readonly alive = new Uint8Array(ROOM)
+  readonly length = new Float32Array(ROOM)
+  /** Which resident of the site, and which of its looks. */
+  readonly who = new Uint8Array(ROOM)
+  readonly look = new Uint8Array(ROOM)
+  /** A lasting random number for each fish, 0 to 1. */
+  readonly quirk = new Float32Array(ROOM)
+  /** Rows at and past this one are empty. */
+  top = 0
+
+  private readonly groups = new Set<Group>()
+  private readonly cells = new Map<string, Cell>()
+  private readonly band: (Group | undefined)[] = new Array(ROOM)
+  private readonly mode = new Uint8Array(ROOM)
+  private readonly speed = new Float32Array(ROOM)
+  private readonly turning = new Float32Array(ROOM)
+  private readonly rise = new Float32Array(ROOM)
+  private readonly push = new Float32Array(ROOM)
+  private readonly beat = new Float32Array(ROOM)
+  private readonly wait = new Float32Array(ROOM)
+  private readonly bites = new Float32Array(ROOM)
+  private readonly slot = new Float32Array(ROOM * 3)
+  private readonly goal = new Float32Array(ROOM * 2)
+  private readonly wantYaw = new Float64Array(ROOM)
+  private readonly wantSpeed = new Float32Array(ROOM)
+  private readonly wantY = new Float32Array(ROOM)
+  private readonly wantPitch = new Float32Array(ROOM)
+  private readonly lid = new Float32Array(ROOM)
+  /** Speed of the water around each fish, and the nudge that keeps it off its neighbours. */
+  private readonly surge = new Float32Array(ROOM * 2)
+  private readonly drift = new Float32Array(ROOM * 2)
+  private readonly nudge = new Float32Array(ROOM * 2)
+  private readonly heads = new Int32Array(4096)
+  private readonly next = new Int32Array(ROOM)
+  private readonly flow = { x: 0, z: 0 }
+  private readonly total: number
+  private ticks = 0
+  private share = 1
+  private radius = 22
+
+  constructor(
+    private readonly seed: number,
+    private readonly info: FishInfo,
+    private readonly bed: Bed,
+    private readonly terrain: Pick<Terrain, 'heightAt'>,
+    private readonly sea: Pick<Sea, 'height' | 'flow'>,
+  ) {
+    this.total = info.species.reduce((sum, s) => sum + s.count, 0)
+  }
+
+  /** What part of the surveyed number of fish to keep, and out to how many metres. */
+  setRoom(share: number, radius: number): void {
+    this.share = share
+    this.radius = radius
+  }
+
+  /** Starts afresh around the watchers. */
+  enter(time: number, watchers: readonly Watcher[]): void {
+    this.alive.fill(0)
+    this.band.fill(undefined)
+    this.groups.clear()
+    this.cells.clear()
+    this.top = this.ticks = 0
+    this.populate(watchers, true)
+    this.sort()
+    for (let i = 0; i < this.top; i++) if (this.alive[i]) this.think(i, time)
+    this.remember()
+  }
+
+  /** Call just before each tick. */
+  remember(): void {
+    this.before.set(this.now.subarray(0, this.top * ROW))
+  }
+
+  tick(time: number, watchers: readonly Watcher[]): void {
+    const turn = this.ticks++ % THINK
+    if (this.ticks % 20 === 0) this.populate(watchers, false)
+    if (turn === 0) this.sort()
+    for (const g of this.groups) this.lead(g)
+    for (let i = 0; i < this.top; i++) {
+      if (!this.alive[i]) continue
+      if (i % THINK === turn) this.think(i, time)
+      this.move(i)
+    }
+  }
+
+  /** How many of each kind are alive. */
+  census(): Partial<Record<KindId, number>> {
+    const found: Partial<Record<KindId, number>> = {}
+    for (let i = 0; i < this.top; i++) {
+      if (!this.alive[i]) continue
+      const { id } = this.info.species[this.who[i]!]!
+      found[id] = (found[id] ?? 0) + 1
+    }
+    return found
+  }
+
+  private near(x: number, z: number, watchers: readonly Watcher[]): number {
+    let best = Infinity
+    for (const w of watchers) best = min(best, hypot(w.x - x, w.z - z))
+    return best
+  }
+
+  private populate(watchers: readonly Watcher[], all: boolean): void {
+    for (const g of this.groups) if (this.near(g.x, g.z, watchers) > this.radius + 10 + g.wide) this.release(g)
+    for (const [key, cell] of this.cells) {
+      if (!cell.groups && this.near((cell.i + 0.5) * CELL, (cell.j + 0.5) * CELL, watchers) > this.radius + 12) this.cells.delete(key)
+    }
+    const span = Math.ceil((this.radius + 6) / CELL)
+    for (const w of watchers) {
+      const ci = floor(w.x / CELL)
+      const cj = floor(w.z / CELL)
+      for (let i = ci - span; i <= ci + span; i++) {
+        for (let j = cj - span; j <= cj + span; j++) {
+          const away = hypot((i + 0.5) * CELL - w.x, (j + 0.5) * CELL - w.z)
+          if (away > this.radius + 6 || this.cells.has(`${i},${j}`)) continue
+          this.settle(i, j)
+          // A few at a time, so that no tick is slow.
+          if (!all) return
+        }
+      }
+    }
+  }
+
+  private settle(i: number, j: number): void {
+    const cell: Cell = { i, j, groups: 0 }
+    this.cells.set(`${i},${j}`, cell)
+    const chance = new Chance(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(this.seed, 83492791))
+    const spots = Array.from({ length: 12 }, () => {
+      const x = (i + chance.next()) * CELL
+      const z = (j + chance.next()) * CELL
+      return { x, z, down: -this.terrain.heightAt(x, z), reef: this.bed.reefAt(x, z) }
+    })
+    if (spots.every((s) => s.down < 0.35)) return
+    this.info.species.forEach((home, who) => {
+      const fit = spots.map((s) => suits(home, s.down, s.reef))
+      const sum = fit.reduce((a, b) => a + b, 0)
+      const [few, many] = home.group
+      const fish = ((this.info.density * home.count) / this.total) * CELL * CELL * (sum / spots.length)
+      const groups = floor(fish / ((few + many) / 2) + chance.next())
+      for (let n = 0; n < groups && sum > 0; n++) {
+        let left = chance.next() * sum
+        const at = spots[max(0, fit.findIndex((f) => (left -= f) < 0))]!
+        this.found(home, who, cell, at.x, at.z, new Chance((chance.next() * 2 ** 32) | 0))
+      }
+    })
+  }
+
+  private found(home: Resident, who: number, cell: Cell, x: number, z: number, chance: Chance): void {
+    const kind: Kind = KINDS[home.id]
+    const size = floor(chance.between(home.group[0], home.group[1] + 1))
+    const g: Group = {
+      kind, home, members: [], cell, chance, homeX: x, homeZ: z, x, z, y: this.bed.topAt(x, z) + kind.low + 0.1,
+      yaw: chance.between(-PI, PI), speed: 0, high: chance.between(...kind.high), moving: chance.next() < 0.35, left: 0, goalX: x, goalZ: z,
+      wide: max(kind.habit === 'graze' ? 0.34 : 0.5, kind.spacing * home.length * 0.9) * sqrt(size),
+    }
+    const looks = Object.entries(kind.looks)
+    const weights = Object.fromEntries(looks)
+    for (let n = 0; n < size; n++) {
+      const rank = chance.next()
+      const look = looks.findIndex(([name]) => name === chance.weigh(weights))
+      const wide = chance.next() + chance.next() + chance.next() - 1.5
+      const turn = chance.between(0, 2 * PI)
+      const out = sqrt(chance.next())
+      const quirk = chance.next()
+      const lift = chance.between(-1, 1)
+      if (rank >= this.share) continue
+      const i = this.alive.indexOf(0)
+      if (i < 0) break
+      this.top = max(this.top, i + 1)
+      this.alive[i] = 1
+      this.band[i] = g
+      g.members.push(i)
+      this.who[i] = who
+      this.look[i] = look
+      this.quirk[i] = quirk
+      this.length[i] = home.length * (1 + kind.spread * wide * 1.6)
+      this.slot.set([cos(turn) * out, lift, sin(turn) * out], i * 3)
+      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites]) a[i] = 0
+      for (const a of [this.surge, this.drift, this.nudge]) a.fill(0, i * 2, i * 2 + 2)
+      const X0 = x + cos(turn) * out * g.wide
+      const Z0 = z + sin(turn) * out * g.wide
+      const fits = -this.terrain.heightAt(X0, Z0) > needs(kind, this.length[i]!)
+      const o = i * ROW
+      this.now.fill(0, o, o + ROW)
+      this.now[o + X] = fits ? X0 : x
+      this.now[o + Z] = fits ? Z0 : z
+      this.now[o + YAW] = g.yaw + (g.moving ? 0 : lift * 2.5)
+      const body = kind.deep * this.length[i]! + 0.01
+      const floor = this.bed.topAt(this.now[o + X]!, this.now[o + Z]!) + body
+      this.now[o + Y] = max(floor, min(floor + (g.moving ? g.high : kind.low), -body - 0.25))
+      this.now[o + TAIL] = this.now[o + SIDE] = quirk * 20
+      this.before.set(this.now.subarray(o, o + ROW), o)
+      this.mode[i] = g.moving || kind.habit === 'hover' ? FOLLOW : GO
+      this.browse(i, g)
+    }
+    if (!g.members.length) return
+    cell.groups++
+    this.groups.add(g)
+    if (g.moving) this.depart(g)
+    else g.left = chance.between(0, kind.stay[1])
+  }
+
+  private release(g: Group): void {
+    for (const i of g.members) {
+      this.alive[i] = 0
+      this.band[i] = undefined
+    }
+    while (this.top && !this.alive[this.top - 1]) this.top--
+    g.cell.groups--
+    this.groups.delete(g)
+  }
+
+  private depart(g: Group): void {
+    const { chance, home, kind } = g
+    let best = -1
+    for (let n = 0; n < 7; n++) {
+      const a = chance.between(0, 2 * PI)
+      const r = home.range * sqrt(chance.next())
+      const x = g.homeX + cos(a) * r
+      const z = g.homeZ + sin(a) * r
+      const score = suits(home, -this.terrain.heightAt(x, z), this.bed.reefAt(x, z)) * (0.4 + chance.next()) * min(1, hypot(x - g.x, z - g.z) / (home.range * 0.5))
+      if (score <= best) continue
+      best = score
+      g.goalX = x
+      g.goalZ = z
+    }
+    g.moving = true
+    g.high = chance.between(...kind.high)
+    g.left = (hypot(g.goalX - g.x, g.goalZ - g.z) / kind.travel) * 2 + 3
+  }
+
+  private lead(g: Group): void {
+    const { kind, chance } = g
+    g.left -= TICK
+    if (g.moving) {
+      const dx = g.goalX - g.x
+      const dz = g.goalZ - g.z
+      if (g.left < 0 || hypot(dx, dz) < 0.5) {
+        g.moving = false
+        g.left = chance.between(...kind.stay)
+      }
+      let want = atan2(-dx, -dz)
+      const shallow = needs(kind, g.home.length) + 0.08
+      // Feels ahead for water that is too thin, and bears away towards the deeper side.
+      const deep = (turn: number, far: number) => -this.terrain.heightAt(g.x - sin(g.yaw + turn) * far, g.z - cos(g.yaw + turn) * far)
+      if (deep(0, 1.5) < shallow) want = g.yaw + (deep(0.9, 1.5) > deep(-0.9, 1.5) ? 1.2 : -1.2)
+      g.yaw += clamp(turnTo(g.yaw, want) * 1.5, -0.9, 0.9) * TICK
+      g.speed += (kind.travel - g.speed) * ease(0.9)
+    } else {
+      const creep = kind.habit === 'hover' ? 0 : 0.035
+      g.speed += (creep - g.speed) * ease(0.8)
+      if (g.left < 0) this.depart(g)
+    }
+    const x = g.x - sin(g.yaw) * g.speed * TICK
+    const z = g.z - cos(g.yaw) * g.speed * TICK
+    if (-this.terrain.heightAt(x, z) > needs(kind, g.home.length) || this.terrain.heightAt(x, z) < this.terrain.heightAt(g.x, g.z)) {
+      g.x = x
+      g.z = z
+    } else g.yaw += 1.2 * TICK
+  }
+
+  /** Lists the fish by half metre squares, to find neighbours quickly. */
+  private sort(): void {
+    this.heads.fill(-1)
+    for (let i = this.top - 1; i >= 0; i--) {
+      if (!this.alive[i]) continue
+      const key = bucket(floor(this.now[i * ROW + X]! * 2), floor(this.now[i * ROW + Z]! * 2))
+      this.next[i] = this.heads[key]!
+      this.heads[key] = i
+    }
+  }
+
+  private crowding(i: number): void {
+    const { now, nudge } = this
+    const o = i * ROW
+    const x = now[o + X]!
+    const y = now[o + Y]!
+    const z = now[o + Z]!
+    let px = 0
+    let pz = 0
+    const cx = floor(x * 2)
+    const cz = floor(z * 2)
+    for (let a = cx - 1; a <= cx + 1; a++) {
+      for (let b = cz - 1; b <= cz + 1; b++) {
+        for (let n = this.heads[bucket(a, b)]!; n >= 0; n = this.next[n]!) {
+          if (n === i || !this.alive[n]) continue
+          const q = n * ROW
+          const dx = x - now[q + X]!
+          const dy = (y - now[q + Y]!) * 1.5
+          const dz = z - now[q + Z]!
+          const room = (this.length[i]! + this.length[n]!) * 0.62
+          const d = sqrt(dx * dx + dy * dy + dz * dz)
+          if (d >= room || d < 1e-5) continue
+          const w = (1 - d / room) / max(d, 0.02)
+          px += dx * w
+          pz += dz * w
+        }
+      }
+    }
+    const k = 0.16 / max(1, hypot(px, pz))
+    nudge[i * 2] = px * k
+    nudge[i * 2 + 1] = pz * k
+  }
+
+  /** Chooses the next place to feed. */
+  private browse(i: number, g: Group): void {
+    const { chance, kind } = g
+    const o = i * ROW
+    const x = this.now[o + X]!
+    const z = this.now[o + Z]!
+    const L = this.length[i]!
+    const far = hypot(g.x - x, g.z - z)
+    const astray = far > g.wide
+    let best = -Infinity
+    for (let n = 0; n < 4; n++) {
+      const yaw = astray ? atan2(x - g.x, z - g.z) + chance.between(-0.7, 0.7) : this.now[o + YAW]! + (chance.next() + chance.next() - 1) * 2
+      const d = PIVOT * L + chance.between(...kind.stride)
+      const a = x - sin(yaw) * d
+      const b = z - cos(yaw) * d
+      const down = -this.terrain.heightAt(a, b)
+      const score = suits(g.home, down, this.bed.reefAt(a, b)) + chance.next() * 0.3 - (down < needs(kind, L) ? 9 : 0)
+      if (score <= best) continue
+      best = score
+      this.goal[i * 2] = a
+      this.goal[i * 2 + 1] = b
+    }
+    this.bites[i] = floor(chance.between(kind.bites[0], kind.bites[1] + 1))
+    this.wait[i] = 2 + kind.stride[1] / kind.hop
+  }
+
+  private think(i: number, time: number): void {
+    const g = this.band[i]!
+    const { kind, chance } = g
+    const o = i * ROW
+    const { now, terrain, bed } = this
+    const x = now[o + X]!
+    const y = now[o + Y]!
+    const z = now[o + Z]!
+    const yaw = now[o + YAW]!
+    const L = this.length[i]!
+    const body = kind.deep * L
+    const ground = terrain.heightAt(x, z)
+    const quirk = this.quirk[i]!
+
+    this.sea.flow(x, y, z, time, ground, this.flow)
+    const carry = this.mode[i] === FOLLOW ? 0.8 : 0.5
+    this.surge[i * 2] = clamp(this.flow.x * carry, -0.45, 0.45)
+    this.surge[i * 2 + 1] = clamp(this.flow.z * carry, -0.45, 0.45)
+    this.lid[i] = this.sea.height(x, z, time, ground) - body - 0.07 - L * 0.1
+    this.crowding(i)
+
+    // Each fish notices in its own time that the others are leaving or settling.
+    const follow = g.moving || kind.habit === 'hover'
+    if (follow !== (this.mode[i] === FOLLOW)) {
+      const keen = 1 / (0.5 + quirk * 2.5)
+      if (chance.next() < keen * PAUSE * 2) {
+        this.mode[i] = follow ? FOLLOW : GO
+        if (!follow) this.browse(i, g)
+      }
+    }
+    this.wait[i]! -= PAUSE
+
+    let want = 0
+    let wantYaw = this.wantYaw[i]!
+    let high = kind.low
+    let pitch = 0
+    const mode = this.mode[i]!
+    if (mode === FOLLOW) {
+      const settled = !g.moving
+      const sway = time * (0.13 + quirk * 0.12) + quirk * 50
+      const across = this.slot[i * 3]! * g.wide + sin(sway) * L * 1.2
+      const along = this.slot[i * 3 + 2]! * g.wide + sin(sway * 0.77 + 2) * L * (settled ? 3 : 1.5)
+      const s = sin(g.yaw)
+      const c = cos(g.yaw)
+      const lead = g.speed * 0.9 + (settled ? 0 : L * 1.5)
+      const dx = g.x + across * c - (along + lead) * s - x
+      const dz = g.z - across * s - (along + lead) * c - z
+      const d = hypot(dx, dz)
+      const ahead = -dx * sin(yaw) - dz * cos(yaw)
+      if (settled) {
+        want = d > L * 0.8 ? min(kind.hop, d * 0.8) : 0
+        if (d > L * 0.8) wantYaw = atan2(-dx, -dz)
+        else if (chance.next() < 0.02) wantYaw += chance.between(-0.9, 0.9)
+      } else {
+        want = clamp(g.speed + (ahead - lead) * 0.9, kind.travel * 0.35, kind.travel * 2.3)
+        wantYaw = atan2(-dx, -dz)
+      }
+      high = max(kind.low, g.high + this.slot[i * 3 + 1]! * min(0.35, g.wide * 0.3))
+    } else {
+      const dx = this.goal[i * 2]! - x
+      const dz = this.goal[i * 2 + 1]! - z
+      const d = hypot(dx, dz)
+      const stop = PIVOT * L * cos(kind.tilt) + 0.01
+      if (d > stop * 0.7) wantYaw = atan2(-dx, -dz)
+      const facing = cos(turnTo(yaw, wantYaw))
+      if (mode === GO) {
+        want = d - stop > 0 ? min(kind.hop * (0.8 + quirk * 0.5), (d - stop) * 1.6 + 0.02) * max(0.25, facing) : -0.03
+        high = kind.low + min(0.25, max(0, d - L * 2) * 0.22)
+        pitch = d < L * 2 && this.bites[i]! > 0 ? -kind.tilt * smooth(L * 2, stop, d) * 0.7 : 0
+        if (abs(d - stop) < 0.035 && facing > 0.8) {
+          this.mode[i] = this.bites[i]! > 0 ? BITE : LOOK
+          this.wait[i] = this.bites[i]! > 0 ? 0.3 : chance.between(0.2, 1.4)
+        } else if (this.wait[i]! < 0) this.browse(i, g)
+      } else if (mode === BITE) {
+        want = clamp((d - stop) * 1.5, -0.05, kind.hop)
+        pitch = -kind.tilt * (0.85 + quirk * 0.3)
+        if (this.wait[i]! < 0) {
+          this.wait[i] = chance.between(0.28, 0.75)
+          if ((this.bites[i]! -= 1) < 0 || d > L * 2.5) {
+            const rest = chance.next() < 0.22
+            this.mode[i] = rest ? LOOK : GO
+            if (rest) this.wait[i] = chance.between(0.5, 2.5)
+            else this.browse(i, g)
+          }
+        }
+      } else {
+        high = kind.low + 0.05 + quirk * 0.06
+        pitch = 0.05
+        if (this.wait[i]! < 0) {
+          this.mode[i] = GO
+          this.browse(i, g)
+        }
+      }
+    }
+
+    // Looks where it is really going, which the water has a say in.
+    const vx = -sin(yaw) * max(0.05, this.speed[i]!) + this.drift[i * 2]!
+    const vz = -cos(yaw) * max(0.05, this.speed[i]!) + this.drift[i * 2 + 1]!
+    let floor = bed.topAt(x, z)
+    for (const t of [0.25, 0.55, 0.95]) floor = max(floor, bed.topAt(x + vx * t, z + vz * t) - 0.04 * t)
+    const thin = -terrain.heightAt(x + vx * REACH, z + vz * REACH)
+    if (thin < needs(kind, L) && thin < -ground) {
+      wantYaw = atan2(x - g.x, z - g.z)
+      if (mode === GO) this.browse(i, g)
+      want = max(want, kind.hop * 0.6)
+    }
+    this.wantSpeed[i] = want
+    this.wantYaw[i] = wantYaw
+    this.wantPitch[i] = pitch
+    this.wantY[i] = min(this.lid[i]! - 0.03, floor + body + high)
+  }
+
+  private move(i: number): void {
+    const g = this.band[i]!
+    const { kind } = g
+    const { now, bed, speed, turning, rise } = this
+    const o = i * ROW
+    const L = this.length[i]!
+    const quirk = this.quirk[i]!
+    const mode = this.mode[i]!
+    const want = this.wantSpeed[i]!
+
+    // Tails work in bursts with a glide after each.
+    this.beat[i]! -= TICK
+    if (this.beat[i]! < 0) {
+      const gliding = this.push[i]! > 0.5
+      const brisk = want > kind.travel * 1.3
+      this.push[i] = gliding && !brisk ? 0 : 1
+      this.beat[i] = gliding ? g.chance.between(0.25, 0.9) : g.chance.between(0.45, 1.3)
+    }
+    const tail = kind.stroke === 'tail'
+    const push = tail && mode === FOLLOW ? this.push[i]! : 1
+    const goal = tail && mode === FOLLOW ? want * (push ? 1.22 : 0.72) : want
+    speed[i]! += (goal - speed[i]!) * ease(goal > speed[i]! ? 3.2 : want < 0.05 ? 2.6 : 1.1)
+    const v = speed[i]!
+    const pace = max(0, v) / L
+
+    const yaw = now[o + YAW]!
+    const most = 2.9 * (0.14 / L) ** 0.3 * (0.42 + 0.58 * min(1, pace / 1.6))
+    const turn = clamp(turnTo(yaw, this.wantYaw[i]!) * 2.6, -most, most)
+    turning[i]! += (turn - turning[i]!) * ease(6)
+    const w = turning[i]!
+    now[o + YAW] = yaw + w * TICK
+
+    const still = ease(4.5)
+    this.drift[i * 2]! += (this.surge[i * 2]! + this.nudge[i * 2]! - this.drift[i * 2]!) * still
+    this.drift[i * 2 + 1]! += (this.surge[i * 2 + 1]! + this.nudge[i * 2 + 1]! - this.drift[i * 2 + 1]!) * still
+    const pitch = now[o + PITCH]!
+    const ahead = v * cos(pitch)
+    let x = now[o + X]! + (-sin(yaw) * ahead + this.drift[i * 2]!) * TICK
+    let z = now[o + Z]! + (-cos(yaw) * ahead + this.drift[i * 2 + 1]!) * TICK
+    const from = this.terrain.heightAt(now[o + X]!, now[o + Z]!)
+    const to = this.terrain.heightAt(x, z)
+    if (-to < needs(kind, L) * 0.85 && to > from) {
+      x = now[o + X]!
+      z = now[o + Z]!
+    }
+
+    const nose = PIVOT * L * cos(pitch)
+    const sunk = PIVOT * L * sin(pitch)
+    const snout = bed.topAt(x - sin(yaw) * nose, z - cos(yaw) * nose) - sunk
+    let wanted = this.wantY[i]!
+    let lean = this.wantPitch[i]!
+    if (mode === BITE) {
+      const peck = sin(now[o + SIDE]! * 0.9 + quirk * 9)
+      wanted = snout + 0.012 + 0.012 * peck
+      lean += 0.07 * peck
+    } else if (mode !== GO || lean === 0) lean += atan2(rise[i]! * 0.9, max(0.02, v) + L * 1.1)
+    const limit = 0.1 + 0.75 * max(0, v)
+    rise[i]! += (clamp((wanted - now[o + Y]!) * 2.6, -limit, limit) - rise[i]!) * ease(5)
+    const tip = now[o + PITCH]! + (lean - pitch) * ease(mode === BITE || mode === GO ? 3.6 : 2.6)
+    let y = now[o + Y]! + rise[i]! * TICK
+    y = min(y, max(this.lid[i]! + 0.03, now[o + Y]! - 0.02))
+    const back = (1 - PIVOT) * L * cos(pitch)
+    const stern = bed.topAt(x + sin(yaw) * back, z + cos(yaw) * back) + (1 - PIVOT) * L * sin(pitch)
+    const least = max(snout + 0.006, bed.topAt(x, z) + kind.deep * L * cos(pitch) + 0.008, stern + 0.01)
+    if (y < least) {
+      y = least
+      rise[i] = max(rise[i]!, 0)
+    }
+    now[o + X] = x
+    now[o + Y] = y
+    now[o + Z] = z
+    now[o + PITCH] = tip
+
+    const settle = ease(5)
+    const lower = (slot: number, value: number) => (now[o + slot]! += (value - now[o + slot]!) * settle)
+    lower(ROLL, clamp(w * (0.05 + 0.07 * pace), -0.45, 0.45))
+    lower(BEND, clamp(w * 0.3, -0.7, 0.7))
+    const hard = clamp((goal - v) / (0.5 * L), 0, 1)
+    const oars = !tail && want < kind.travel * 1.5
+    const work = (push ? 0.3 + 0.24 * pace : 0.03) + hard * 0.3
+    lower(BEAT, oars ? 0.1 + 0.05 * pace + hard * 0.25 : clamp(pace < 0.25 ? 0.09 + abs(w) * 0.08 : work, 0, 1.15))
+    now[o + TAIL]! += 2 * PI * (oars ? 1 + 0.35 * pace : 1 + 0.92 * min(pace, 8)) * (0.92 + quirk * 0.16) * TICK
+    const row = tail ? clamp(1.1 - pace * 0.55, 0.12, 1) * (push ? 1 : 0.55) : 0.95
+    lower(FLAP, oars || tail ? row : 0.15)
+    now[o + SIDE]! += 2 * PI * (tail ? 1.7 : 1.9 + 0.55 * min(pace, 5)) * (0.88 + quirk * 0.24) * TICK
+    lower(FINS, clamp(0.95 - pace * 0.28 + abs(w) * 0.25 + (mode === LOOK ? 0.2 : 0), 0.2, 1))
+  }
+}
+
+const bucket = (a: number, b: number) => (Math.imul(a, 73856093) ^ Math.imul(b, 19349663)) & 4095
