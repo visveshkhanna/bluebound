@@ -58,6 +58,7 @@ export interface Vitals {
   stamina: number
   /** 0 to 1 of a full scuba tank. Only while diving with one. */
   tank?: number
+  unsafe?: boolean
   /** World time of the last injury, and what caused it. */
   hurt?: { at: number; by: string }
   /** World time at which the swimmer lost consciousness. */

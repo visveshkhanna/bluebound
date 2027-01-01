@@ -1,3 +1,6 @@
+import type { Game } from '../game/game'
+import { held, landing, requestBoat } from '../game/travel'
+import { nameOf } from '../input/keys'
 import type { Area, Region, Site } from '../site/site'
 import type { Vec3 } from '../sim/types'
 import { drawChart, put, sheet } from './chart'
@@ -13,6 +16,7 @@ export interface Found {
 }
 
 interface MapSource {
+  game(): Game
   /** The player, and which way they face in radians, as for a swimmer. */
   me(): { position: Vec3; yaw: number }
   boats(): readonly { x: number; z: number }[]
@@ -61,6 +65,12 @@ export class MapScreen implements Screen {
   }
 
   key(e: KeyboardEvent): boolean | void {
+    const game = this.source.game()
+    if (e.code === game.settings.keys.call && !e.repeat && !e.ctrlKey && !e.metaKey && !game.swimmer.passage) {
+      requestBoat(game)
+      game.play()
+      return true
+    }
     if (e.code !== 'KeyZ' || e.repeat || e.ctrlKey || e.metaKey) return
     this.near = !this.near
     this.fill()
@@ -70,6 +80,7 @@ export class MapScreen implements Screen {
   private fill(): void {
     const { site, source, near } = this
     const { info } = site
+    const game = source.game()
     const area = near ? this.area.near : this.area.whole
     const units = source.units()
     const shape = (area.east - area.west) / (area.south - area.north)
@@ -93,6 +104,14 @@ export class MapScreen implements Screen {
       put(node, area, x, z)
       face.append(node)
       return node
+    }
+    const search = game.notebook.habitat.area()
+    if (search) {
+      const patch = pin('patch', search.x, search.z)
+      if (patch) {
+        patch.replaceChildren()
+        patch.style.width = 200 * search.radius / (area.east - area.west) + '%'
+      }
     }
     for (const region of info.regions) if (source.visited(region)) pin('visited', region.x, region.z)
     // Names go over the land, where they hide nothing.
@@ -131,6 +150,33 @@ export class MapScreen implements Screen {
       el('dl', {}, ...rows.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
       el('ul', { className: 'map-key' }, ...([['me', 'You'], ['way', 'Way in'], ['visited', 'Visited'], ['animal', 'Animal met'], ...(boats.length ? [['boat', 'Boat']] : [])] as [string, string][]).map(([kind, text]) => el('li', { className: `pin ${kind}` }, el('i'), text))),
     )
+    const boat = game.world.boats?.[0]
+    const button = (text: string, onclick: () => void) => {
+      const item = el('button', { type: 'button', onclick }, text)
+      item.dataset.item = ''
+      this.title.append(item)
+    }
+    if (search) this.title.append(el('p', { className: 'small' }, 'Search area · ' + search.name))
+    if (boat && !boat.pilot && !game.swimmer.passage) {
+      button((boat.pickup ? 'Stop boat' : 'Call boat') + ' · ' + nameOf(game.settings.keys.call), () => {
+        requestBoat(game)
+        game.play()
+      })
+    }
+    if (seen) {
+      const reason = held(game)
+      this.title.append(el('p', { className: 'small' }, reason || 'Travel to visited waters'))
+      if (!reason) for (const region of info.regions) {
+        if (!source.visited(region)) continue
+        const stop = landing(game, region)
+        if (stop) button(region.name, () => {
+          if (held(game)) return
+          if (boat) boat.pickup = undefined
+          game.drop(stop.x, stop.z, 0)
+          game.play()
+        })
+      }
+    }
     face.append(bar)
     face.querySelectorAll('.map-scale').forEach((b) => b !== bar && b.remove())
   }

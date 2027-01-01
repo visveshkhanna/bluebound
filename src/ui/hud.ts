@@ -88,6 +88,7 @@ export class Hud {
   readonly gauge = new DepthGauge()
   private readonly meters = new Meters()
   private readonly racing = new RaceDisplay()
+  boatCall = ''
   private readonly hints = el('p', { className: 'hints' })
   private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
@@ -153,6 +154,7 @@ export class Hud {
     }
 
     const hints = hintsFor(s, depth)
+    if (this.boatCall) hints.unshift(['R', this.boatCall])
     const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
     const key = named.join()
     if (key !== this.shown) {
@@ -160,7 +162,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}`
+    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) this.hinting.show(now, HINTS)
     this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
