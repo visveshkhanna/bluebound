@@ -109,11 +109,13 @@ export class Shore implements Layer {
   constructor(ground: Ground, { from, to, steep, wood, hedge, palms }: Plants, light: Node<'vec3'>, fallback = false) {
     this.object.add(this.detail)
     const rand = randomAt(943, 81)
+    // A wider wood needs more plants to look as dense.
+    const more = Math.max(1, Math.min(2, Math.ceil(wood.tries / 46000)))
     const stem = stand(
       this.object,
       new CylinderGeometry(0.72, 1, 1, 8).translate(0, 0.5, 0),
       new MeshLambertNodeMaterial(),
-      4400,
+      4400 * more,
     )
     const bark = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/palm_tree_bark.webp')
     bark.colorSpace = SRGBColorSpace
@@ -122,8 +124,8 @@ export class Shore implements Layer {
     const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
     const palm = stand(this.object, leaf(), foliage('frond', this.wind, light), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 18000, !fallback)
-    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), 14000)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 18000 * more, !fallback)
+    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), 14000 * more)
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     const site = ground.site
     const shade = (x: number, z: number, r: number) => ground.shade(x, z, r)

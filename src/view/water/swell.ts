@@ -228,12 +228,21 @@ export class SwellNodes {
 
   /** Where foam forms now: `crest` is the steep front of each wave, `made` only where it is breaking. */
   breaking(xz: Node<'vec2'>, s: Node<'vec4'>): { made: Node<'float'>; crest: Node<'float'> } {
+    // Long swell breaks in wide fronts, which would otherwise end in a straight cut. None at trade-wind periods.
+    const wild = float(1).sub(this.shape.x.mul(2)).mul(2).clamp(0, 1).toVar()
+    const ragged = sin(xz.x.mul(0.21).add(sin(xz.y.mul(0.13)).mul(1.7)))
+      .mul(sin(xz.y.mul(0.17).add(sin(xz.x.mul(0.09)).mul(2.1))))
+      .mul(wild)
+      .mul(0.2)
+      .toVar()
     const front = (n: 0 | 1) => {
       const angle = this.angle(n, s).toVar()
       const a = this.pace(this.ridge(angle).a).toVar()
       // Only the larger waves of a set break.
-      const tall = smoothstep(0.42, 0.85, this.set(angle, xz))
-      return smoothstep(-0.62, -0.25, a).mul(smoothstep(0.55, -0.1, a)).mul(tall)
+      const tall = smoothstep(0.42, 0.85, this.set(angle, xz).add(ragged)).toVar()
+      // Towards its ends the white water is only a thin line along the crest.
+      const late = wild.mul(tall.oneMinus()).mul(0.5)
+      return smoothstep(late.sub(0.62), late.mul(0.7).sub(0.25), a).mul(smoothstep(0.55, -0.1, a)).mul(tall)
     }
     const crest = front(0).add(front(1).mul(0.3)).toVar()
     return { made: crest.mul(texture(this.breaks, this.soft(xz)).level(float(0)).r), crest }

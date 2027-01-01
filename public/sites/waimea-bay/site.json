@@ -28,7 +28,7 @@
     "from": 6.4,
     "to": 120,
     "steep": 1.1,
-    "wood": {"west": 80, "east": 900, "north": -420, "south": 1000, "tries": 42000, "trees": 75, "size": 1.8},
+    "wood": {"west": -700, "east": 900, "north": -640, "south": 1000, "tries": 70000, "trees": 75, "size": 1.8},
     "hedge": {"west": 80, "east": 700, "north": -420, "south": 660, "tries": 20000},
     "palms": {"west": 80, "east": 460, "north": -420, "south": 660}
   },
