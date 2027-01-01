@@ -1,0 +1,90 @@
+/** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
+export interface Vec3 {
+  x: number
+  y: number
+  z: number
+}
+
+export type Activity = 'swim' | 'freedive'
+export type Stroke = 'freestyle' | 'breaststroke'
+export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
+
+/** What a swimmer is trying to do this tick. Any source can produce it: keys, touch, network. */
+export interface Intent {
+  /** -1 to 1, relative to where the swimmer looks. */
+  forward: number
+  /** -1 to 1, positive is right. */
+  strafe: number
+  /** -1 dives, 1 rises or jumps. */
+  vertical: number
+  /** Radians. 0 looks north (-Z), positive turns left. */
+  yaw: number
+  /** Radians. Positive looks up. */
+  pitch: number
+  fast: boolean
+  stroke: Stroke
+  activity: Activity
+}
+
+/** Limits and strengths. Gear and progression change these numbers, not the movement code. */
+export interface Abilities {
+  walkSpeed: number
+  runSpeed: number
+  swimSpeed: number
+  fastSwimSpeed: number
+  /** Seconds. Infinity while oxygen is unlimited. */
+  breath: number
+  /** Metres. Infinity while depth is unlimited. */
+  maxDepth: number
+}
+
+export interface Swimmer {
+  id: string
+  /** Soles of the feet when upright. */
+  position: Vec3
+  velocity: Vec3
+  /** Body direction, which follows the intent with some lag. Same convention as Intent. */
+  yaw: number
+  pitch: number
+  mode: Mode
+  activity: Activity
+  stroke: Stroke
+  /** 0 to 1 through the current step, stroke or kick cycle. */
+  phase: number
+  /** 0 to 1, how hard the swimmer is working. Drives animation and sound. */
+  effort: number
+  /** 0 is upright, 1 is stretched out flat in the water. */
+  prone: number
+  /** 0 to 1, how much of the body is under water. */
+  immersion: number
+  grounded: boolean
+  height: number
+  abilities: Abilities
+}
+
+/** Plain data only, so it can be saved, replayed or sent over a network. */
+export interface World {
+  tick: number
+  time: number
+  swimmers: Record<string, Swimmer>
+}
+
+export interface Terrain {
+  heightAt(x: number, z: number): number
+  /** Writes the unit surface normal into `out`. */
+  normalAt(x: number, z: number, out: Vec3): Vec3
+}
+
+export interface Bounds {
+  water: [number, number][]
+  /** Metres over which the swimmer is eased back inside. */
+  soften: number
+  maxLandHeight: number
+}
+
+export interface Environment {
+  terrain: Terrain
+  bounds: Bounds
+}
+
+export const TICK = 1 / 60
