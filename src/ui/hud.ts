@@ -74,8 +74,7 @@ export function promptFor(s: Readonly<Swimmer>): Hint | undefined {
 export interface Toast {
   title: string
   text: string
-  /** Address of a picture. */
-  picture?: string | undefined
+  picture?: Blob | undefined
 }
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -211,10 +210,14 @@ export class Hud {
   }
 
   private raise({ title, text, picture }: Toast): void {
-    const node = el('div', { className: 'toast' }, ...(picture ? [el('img', { src: picture, alt: '' })] : []), el('div', {}, el('strong', {}, title), el('span', {}, text)))
+    const src = picture && URL.createObjectURL(picture)
+    const node = el('div', { className: 'toast' }, ...(src ? [el('img', { src, alt: '' })] : []), el('div', {}, el('strong', {}, title), el('span', {}, text)))
     this.toasts.append(node)
     setTimeout(() => node.classList.add('gone'), 5000)
-    setTimeout(() => node.remove(), 5600)
+    setTimeout(() => {
+      node.remove()
+      if (src) URL.revokeObjectURL(src)
+    }, 5600)
   }
 
   caption(text: string): void {

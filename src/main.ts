@@ -30,6 +30,7 @@ import { PhotoPanel } from './ui/photo'
 import { foot, Screens, type Screen } from './ui/screens'
 import { loadSettings, saveSettings, type Settings } from './ui/settings'
 import { trial } from './game/trial'
+import { Sketch, SHAPE } from './ui/sketch'
 import { SwimmerScreen } from './ui/swimmer'
 import { leaveFor, takeTrip } from './ui/visit'
 import { lastVisit } from './game/store'
@@ -341,9 +342,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!
   const attention = new Attention(murk)
-  const sketch = document.createElement('canvas')
-  sketch.width = 224
-  sketch.height = 168
+  const sketch = new Sketch()
   const spot = new Vector3()
   let sinceLook = 0
   const sight = new Line3()
@@ -394,18 +393,23 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     sinceLook = 0
     notebook.observe(glimpses)
     const best = glimpses.find((g) => notebook.wants(g.id, g.width))
-    if (!best) return
+    if (!best || sketch.busy) return
     const { width, height } = canvas
     const tall = Math.min(height, Math.max(height * 0.14, (best.width / (cameras.camera.fov * Math.PI / 180)) * height * 1.25))
-    const wide = Math.min(width, tall * (sketch.width / sketch.height))
+    const wide = Math.min(width, tall * SHAPE)
     const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
-    sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)
-    const page = notebook.add(best.id, sketch.toDataURL('image/jpeg', 0.82), best.width)
-    if (page) welcome(page)
+    const cut = {
+      x: inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), y: inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall),
+      width: wide, height: tall,
+    }
+    sketch.take(canvas, cut).then((picture) => {
+      const page = notebook.add(best.id, picture, best.width)
+      if (page) welcome(page, picture)
+    }, (error: unknown) => console.error('The sighting could not be sketched.', error))
   }
 
-  const welcome = ({ id, name }: { id: string; name: string }) => {
-    hud.toast({ title: name, text: 'Added to your notebook', picture: sketch.toDataURL('image/jpeg', 0.82) })
+  const welcome = ({ id, name }: { id: string; name: string }, picture: Blob) => {
+    hud.toast({ title: name, text: 'Added to your notebook', picture })
     shown.met(id)
   }
 
