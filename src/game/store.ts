@@ -164,18 +164,34 @@ async function replay(db: IDBDatabase) {
     if (!changes.result.length) return
     const p = readProfile(saved.result)
     const edits = new Map<string, Photo | undefined>()
+    const captions = new Map<string, string>()
     for (const change of changes.result) {
       if (!object(change) || change.stamp !== (generation.result ?? '')) continue
       combine(p, readProfile(change.before), readProfile(change.now))
       if (!Array.isArray(change.edits)) continue
       for (const edit of change.edits) {
         if (!object(edit) || !id(edit.id)) continue
+        if (typeof edit.caption === 'string' && edit.caption.length <= 240) {
+          captions.set(edit.id, edit.caption)
+          continue
+        }
         if (edit.photo === undefined) edits.set(edit.id, undefined)
         else if (picture(edit.photo) && edit.id === edit.photo.id &&
           (edit.photo.width === undefined || edit.photo.width > (edits.get(edit.id)?.width ?? 0))) edits.set(edit.id, edit.photo)
       }
     }
     slot.put(p, 'player')
+    for (const [id, caption] of captions) {
+      if (edits.has(id)) {
+        const photo = edits.get(id)
+        if (photo) photo.caption = caption
+      } else {
+        const old = photos.get(id)
+        old.onsuccess = () => {
+          if (picture(old.result)) photos.put({ ...old.result, caption })
+        }
+      }
+    }
     for (const [id, photo] of edits) {
       if (!photo) photos.delete(id)
       else if (photo.width === undefined) photos.put(photo)
@@ -263,8 +279,10 @@ export class Store {
   private before = createProfile()
   private timer?: number
   private changed = new Set<string>()
+  private captions = new Set<string>()
   private writes = 0
   onReplace = () => {}
+  onLook = () => {}
 
   get persistent() { return !!this.db }
 
@@ -292,15 +310,19 @@ export class Store {
   }
 
   private apply({ profile, photos }: Save, generation: string) {
-    const gear = this.profile.gear
+    const { gear, look } = this.profile
+    const changedLook = JSON.stringify(look) !== JSON.stringify(profile.look)
+    for (const key of Object.keys(look) as (keyof typeof look)[]) delete look[key]
+    Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { visit: undefined, tracked: undefined, dives: undefined }, profile, { gear })
+    Object.assign(this.profile, { visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     this.generation = generation
     this.photos.clear()
     for (const p of photos) this.photos.set(p.id, p)
+    if (changedLook) this.onLook()
     if (replaced) this.onReplace()
   }
 
@@ -316,13 +338,17 @@ export class Store {
     if (writes !== this.writes) return
     const stamp = generation.result ?? ''
     const saved = readProfile(p.result)
-    if (stamp !== this.generation) this.changed.clear()
+    if (stamp !== this.generation) {
+      this.changed.clear()
+      this.captions.clear()
+    }
     const profile = stamp === this.generation ? combine(structuredClone(saved), this.before, this.profile) : saved
-    const pending = new Map([...this.changed].map(id => [id, this.photos.get(id)]))
+    const pending = new Map([...this.changed, ...this.captions].map(id => [id, this.photos.get(id)]))
     this.apply({ profile, photos: photos.result.filter(picture) }, stamp)
     if (profile !== saved) this.before = saved
     for (const [id, photo] of pending) {
-      if (photo) this.photos.set(id, photo)
+      if (this.captions.has(id) && !this.photos.has(id)) this.captions.delete(id)
+      else if (photo) this.photos.set(id, photo)
       else this.photos.delete(id)
     }
   }
@@ -337,7 +363,16 @@ export class Store {
     this.save()
   }
 
+  caption(id: string, caption: string) {
+    const photo = this.photos.get(id)
+    if (!photo) return
+    photo.caption = caption
+    if (!this.changed.has(id)) this.captions.add(id)
+    this.save()
+  }
+
   delete(id: string) {
+    this.captions.delete(id)
     this.photos.delete(id)
     this.changed.add(id)
     this.save()
@@ -349,9 +384,13 @@ export class Store {
     if (!this.db) return
     const now = structuredClone(this.profile)
     const before = this.before
-    const edits = [...this.changed].map(id => ({ id, photo: this.photos.get(id) }))
+    const edits = [
+      ...[...this.changed].map(id => ({ id, photo: this.photos.get(id) })),
+      ...[...this.captions].map(id => ({ id, photo: null, caption: this.photos.get(id)!.caption })),
+    ]
     if (!edits.length && JSON.stringify(before) === JSON.stringify(now)) return
     this.changed.clear()
+    this.captions.clear()
     this.before = now
     this.writes++
     try {
@@ -389,6 +428,7 @@ export class Store {
       await done(tx)
     }
     this.changed.clear()
+    this.captions.clear()
     this.apply(save, generation)
   }
 }

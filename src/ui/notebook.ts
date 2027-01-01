@@ -286,10 +286,7 @@ export class Notebook implements Screen {
     this.clear()
     const caption = el('input', { type: 'text', maxLength: 240, value: p.caption, placeholder: 'Write a caption', ariaLabel: 'Caption' })
     caption.dataset.item = ''
-    caption.oninput = () => {
-      p = { ...store.photos.get(p.id)!, caption: caption.value }
-      store.put(p)
-    }
+    caption.oninput = () => store.caption(p.id, caption.value)
     const animals = p.species.map((id) => entryOf(id)?.name ?? id)
     const facts: [string, string][] = [['Place', place(p.site)], ['Taken', date(p.at)], ['Depth', lengthIn(p.depth, this.game.settings.units, 1)], ['While', activity(p.activity)], ...(animals.length ? [['In view', animals.join(', ')] as [string, string]] : [])]
     const back = act('Back to all photographs', '', () => this.escape())

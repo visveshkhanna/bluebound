@@ -60,3 +60,28 @@ test('upgrading a profile without a photo or pending store preserves progress', 
   await store.flush()
   expect((await tab()).profile.totals.metres).toBe(750)
 })
+
+test('editing a caption cannot restore a photo deleted in another tab', async () => {
+  const a = await tab()
+  const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
+  a.put({ id: 'photo', blob, caption: '', site: 'la-jolla', at: 1, depth: 0, activity: 'swim', species: [] })
+  await a.flush()
+  a.caption('photo', 'the cove')
+  await a.flush()
+  const b = await tab()
+  expect(b.photos.get('photo')?.caption).toBe('the cove')
+  a.delete('photo')
+  await a.flush()
+  b.caption('photo', 'a late edit')
+  await b.flush()
+  expect((await tab()).photos.size).toBe(0)
+})
+
+test('an open outfit editor still saves changes after a tab refresh', async () => {
+  const a = await tab()
+  const look = a.profile.look
+  await a.export()
+  look.skin = 'tan'
+  await a.flush()
+  expect((await tab()).profile.look.skin).toBe('tan')
+})

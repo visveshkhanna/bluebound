@@ -28,6 +28,7 @@ export const progress: CreateFeature = async game => {
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   await store.load()
+  store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
   const local = goals.filter(g => !g.site || g.site === site)
