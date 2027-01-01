@@ -13,15 +13,22 @@ import { DepthGauge, Fading, Meters } from './vitals'
 type Hint = [key: string, does: string]
 
 const PAUSE: Hint = ['Esc', 'pause']
-const KEEP: readonly Hint[] = [['P', 'photo'], ['X', 'study'], ['N', 'notebook']]
+const KEEP: readonly Hint[] = [['E', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
-  if (s.passage?.phase === 'helm') return [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump'], ['C + G', 'dive'], ['V', 'view']]
+  if (s.passage?.phase === 'helm') {
+    const helm: Hint[] = [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump']]
+    if (s.activity !== 'scuba') helm.push(['C + G', 'dive'])
+    return [...helm, ['V', 'view']]
+  }
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
   if (s.ladder) return [['V', 'view']]
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
+  const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
+  const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
+  const stroke = s.stroke === 'freestyle' ? frog : flutter
   switch (s.mode) {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
@@ -33,7 +40,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
       return [
         ['C', 'dive'],
         depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', 'faster'],
-        ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'freestyle'],
+        ['Q', stroke],
         ['V', 'view'],
         ...KEEP,
         PAUSE,
@@ -44,8 +51,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
         ['Space', 'rise'],
         ['C', 'deeper'],
         ['T', 'torch'],
-        ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'flutter kick'],
-        ['E', 'activity'],
+        ['Q', stroke],
         ...KEEP,
         PAUSE,
       ]
@@ -117,8 +123,9 @@ export class Hud {
       this.arcs.push(arc)
     }
     this.root.append(
-      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.kit, this.rate,
-      el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints, this.meters.root),
+      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.rate,
+      el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints,
+        el('div', { className: 'hud-readings' }, this.kit, this.meters.root)),
     )
   }
 
@@ -146,11 +153,11 @@ export class Hud {
     if (key !== this.shown) {
       this.shown = key
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
-      // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-      const mode = `${s.mode}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}`
-      if (mode !== this.mode) this.hinting.show(now, HINTS)
-      this.mode = mode
     }
+    // Small changes, such as of stroke, were asked for and need no reminder of everything else.
+    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}`
+    if (mode !== this.mode) this.hinting.show(now, HINTS)
+    this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
     this.hinting.update(now)
     this.kitting.update(now)
@@ -214,7 +221,6 @@ export class Hud {
   /** How a race stands, until called with nothing. */
   race(reading?: RaceReading): void {
     this.racing.show(reading, this.settings.units)
-    if (reading) this.compass.keep()
   }
 
   follow(goal: { name: string; progress: number } | undefined): void {

@@ -110,6 +110,13 @@ test('kinds turn up in the proportions of the survey', () => {
   expect(found.brown).toBeGreaterThan(found.palenose!)
 })
 
+test('the fish to photograph at the reef crest is there even with less reef life', () => {
+  const shoals = create(7, 0.25)
+  shoals.setRoom(0.25, 15)
+  shoals.enter(0, [{ x: -222, z: -238 }])
+  expect([...shoals.around(-222, -1, -238, 6)].some(f => f.id === 'trigger')).toBe(true)
+})
+
 test('a lower share keeps fewer of the same fish', () => {
   const at = [{ x: -270, z: -310 }]
   const count = (share: number) => {

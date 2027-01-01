@@ -34,6 +34,7 @@ export interface Goal {
 const step = (text: string, test: Step['test']): Step => ({ text, test })
 const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'underwater'
 const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
+const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.vitals?.out
 const afloat = ({ swimmer }: Observation) => swimming(swimmer)
 const see = (text: string, species: string) => step(text, o => o.seen === species)
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
@@ -55,8 +56,8 @@ export const goals: Goal[] = [
   { id: 'gaps', site: hanauma, name: 'Two doors in the reef',
     story: 'The breakers draw a white line across the bay. A sandy channel leads through it to the open water where the ray feeds.',
     steps: [
-      region('Wade into the sandy pool at Keyhole', 'Keyhole', o => o.swimmer.mode !== 'walk' && !o.swimmer.passage),
-      region('Find the gap at Cable channel', 'Cable channel'),
+      region('Wade into the sandy pool at Keyhole', 'Keyhole', inWater),
+      region('Find the gap at Cable channel', 'Cable channel', inWater),
       region('Follow the sand out to Ray sands', 'Ray sands'),
     ],
   },
@@ -65,7 +66,7 @@ export const goals: Goal[] = [
     steps: [
       region('Cross the reef crest to Coral gardens', 'Coral gardens'),
       see('Watch a green turtle glide by', 'Green turtle'),
-      region('Return to the shallows at Backdoors', 'Backdoors', o => o.swimmer.mode !== 'walk' && !o.swimmer.passage),
+      region('Return to the shallows at Backdoors', 'Backdoors', inWater),
     ],
   },
   { id: 'trigger', site: hanauma, name: 'Humuhumunukunukuāpuaʻa',

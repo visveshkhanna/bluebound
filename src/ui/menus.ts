@@ -179,6 +179,7 @@ export class ActivityScreen implements Screen {
         return button
       }),
     )
+    this.list.querySelector('[data-first]')?.scrollIntoView({ block: 'nearest' })
   }
 }
 

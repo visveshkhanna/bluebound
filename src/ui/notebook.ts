@@ -299,7 +299,7 @@ export class Notebook implements Screen {
     const long = (key: string) => lengthIn(best(key), units, 1)
     const stats: [string, string][] = [
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
-      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest on one breath', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
+      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
       ['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet'],
     ]
     const recent = dives.slice(0, 40)

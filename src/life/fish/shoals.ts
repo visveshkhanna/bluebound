@@ -336,7 +336,7 @@ export class Shoals {
       const out = sqrt(chance.next())
       const quirk = chance.next()
       const lift = chance.between(-1, 1)
-      if (!home.station && rank >= this.share) continue
+      if (!home.station && !home.essential && rank >= this.share) continue
       const i = this.alive.indexOf(0)
       if (i < 0) break
       this.top = max(this.top, i + 1)
