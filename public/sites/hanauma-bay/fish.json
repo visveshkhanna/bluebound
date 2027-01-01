@@ -12,7 +12,7 @@
     { "id": "toby", "count": 25, "length": 0.06, "depth": [0.5, 5], "ground": "reef", "group": [1, 2], "range": 1.5 },
     { "id": "bird", "count": 21, "length": 0.14, "depth": [0.6, 6], "ground": "reef", "group": [1, 2], "range": 8 },
     { "id": "trevally", "count": 19, "length": 0.36, "depth": [0.8, 20], "ground": "any", "group": [1, 2], "range": 18 },
-    { "id": "trigger", "count": 19, "length": 0.18, "depth": [0.6, 6], "ground": "edge", "group": [1, 1], "range": 5 },
+    { "id": "trigger", "essential": true, "count": 19, "length": 0.18, "depth": [0.6, 6], "ground": "edge", "group": [1, 1], "range": 5 },
     { "id": "ringtail", "count": 17, "length": 0.27, "depth": [0.8, 12], "ground": "edge", "group": [2, 4], "range": 10 },
     { "id": "goat", "count": 11, "length": 0.16, "depth": [0.5, 10], "ground": "edge", "group": [2, 3], "range": 6 },
     { "id": "redlip", "count": 11, "length": 0.41, "depth": [0.8, 12], "ground": "reef", "group": [1, 1], "range": 12 }

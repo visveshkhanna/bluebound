@@ -3,6 +3,7 @@
   --halo: 0 0 2px var(--ink), 0 0 3px var(--ink), 0 1px 7px rgb(6 32 43 / 0.85);
   --health: #ff9d8a;
   --plate: transparent;
+  --toast-width: min(21rem, 37vw - 1.8rem);
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -46,10 +47,18 @@
   gap: 0.55rem;
 }
 
+.hud-readings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  width: 100%;
+}
+
 /* Meters */
 
 .meters {
   position: relative;
+  grid-column: 2;
   width: 21rem;
   height: 3.9rem;
 }
@@ -252,7 +261,7 @@
   display: grid;
   justify-items: center;
   width: 30rem;
-  max-width: 46vw;
+  max-width: min(46vw, 100vw - 2 * (var(--toast-width) + 2.3rem));
   translate: -50% 0;
   background: var(--plate);
 }
@@ -263,6 +272,8 @@
 }
 
 .compass p {
+  text-align: center;
+  text-wrap: balance;
   min-height: 1.5em;
   font-size: 0.95rem;
   font-weight: 500;
@@ -415,12 +426,16 @@
 }
 
 .kit {
-  position: absolute;
-  bottom: 1.4rem;
-  left: 1.8rem;
   display: grid;
+  margin: 0 0.7rem 0.5rem 1.8rem;
   max-width: 20rem;
+  overflow-wrap: anywhere;
   background: var(--plate);
+}
+
+.kit:not(.on) {
+  display: none;
+  transition: opacity 0.7s, visibility 0s 0.7s, display 0.7s allow-discrete;
 }
 
 .kit strong {
@@ -436,7 +451,8 @@
   right: 1.8rem;
   display: grid;
   gap: 0.6rem;
-  width: 21rem;
+  width: var(--toast-width);
+  overflow-wrap: anywhere;
 }
 
 .toast {
@@ -458,7 +474,7 @@
 }
 
 .toast img {
-  width: 7rem;
+  width: min(7rem, 36%);
   aspect-ratio: 4 / 3;
   object-fit: cover;
 }
@@ -981,15 +997,7 @@ button.quiet {
 }
 
 @media (max-width: 1150px) {
-  .toasts {
-    width: 17rem;
+  .hud {
+    --toast-width: min(17rem, 37vw - 1.8rem);
   }
-
-  .compass {
-    max-width: 38vw;
-  }
-}
-
-.hud:has(.guide:not([hidden])) .kit {
-  bottom: 6.5rem;
 }

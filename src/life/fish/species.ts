@@ -90,6 +90,8 @@ export interface Resident {
   group: readonly [number, number]
   range: number
   station?: [number, number]
+  /** Keep at every level of reef detail. */
+  essential?: boolean
 }
 
 export interface FishInfo {

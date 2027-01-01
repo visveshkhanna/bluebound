@@ -18,6 +18,21 @@ const TICK = Math.PI / 36
 
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
+export function aheadOf(points: readonly Point[], bearing: number): Point | undefined {
+  let best: Point | undefined
+  let nearest = 0.2
+  for (const p of points) {
+    const angle = Math.abs(turn(p.bearing - bearing))
+    if (angle >= 0.2) continue
+    if (p.kind === 'goal') return p
+    if (angle < nearest) {
+      nearest = angle
+      best = p
+    }
+  }
+  return best
+}
+
 /** A strip of the compass ahead, with names where they lie. It rests while the view does. */
 export class Compass {
   readonly root = el('div', { className: 'compass' })
@@ -33,11 +48,6 @@ export class Compass {
     this.root.append(this.canvas, this.label)
   }
 
-  /** Holds it in sight a little longer. */
-  keep(): void {
-    this.fading.show(performance.now() / 1000, 1)
-  }
-
   /** `yaw` as a swimmer has it: 0 looks north, and positive turns left. */
   update(yaw: number, points: readonly Point[], units: Units, dt: number): void {
     const now = performance.now() / 1000
@@ -48,10 +58,10 @@ export class Compass {
       this.fading.show(now, 5)
     }
     this.moved = Math.max(0, this.moved - dt * 0.1)
+    if (points.some((p) => p.kind === 'goal')) this.fading.show(now, 1)
     if (!this.fading.update(now)) return
     const ahead = -yaw
-    let best: Point | undefined
-    for (const p of points) if (Math.abs(turn(p.bearing - ahead)) < Math.abs(best ? turn(best.bearing - ahead) : 0.2)) best = p
+    const best = aheadOf(points, ahead)
     const text = best ? `${best.name}, ${distanceIn(best.away, units)}` : ''
     if (this.label.textContent !== text) this.label.textContent = text
     this.draw(ahead, points, best)
