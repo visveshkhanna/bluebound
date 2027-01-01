@@ -32,8 +32,8 @@ export interface Tones {
   dressed?: boolean
   /** Middles of the eyeballs as modelled, right then left, for eyes drawn in depth, and the colour of the iris. */
   eyes?: { at: readonly (readonly number[])[]; iris: readonly [number, number, number] }
-  /** 1 while the view is from these eyes and the body lies behind them. */
-  behind?: Node<'float'>
+  /** How far out from the middle the trunk is left out to the right and to the left, in metres, while the view is from these eyes and the body lies behind them. Else below 0. */
+  behind?: Node<'vec2'>
   /** Height of the water around loose hair. */
   level?: Node<'float'>
   /** Metres that the mesh's extra shape spans: a smile on skin, clinging when wet on hair. */
@@ -494,8 +494,8 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   material.aoNode = shade
   if (tones.behind) {
     // A chest level with the eyes would only graze the view, as long slivers of skin.
-    const trunk = step(abs(model.x), 0.24).mul(step(0.8, model.y)).mul(step(length(positionView), 0.5))
-    material.maskNode = tones.behind.mul(trunk).lessThan(0.5) as never
+    const trunk = step(abs(model.x), select(model.x.greaterThan(0), tones.behind.x, tones.behind.y)).mul(step(0.8, model.y)).mul(step(length(positionView), 0.5))
+    material.maskNode = trunk.lessThan(0.5) as never
   }
   material.side = FrontSide
   material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3, ...(tones.eyes ? { thin: rim.mul(isSkin) as Float } : {}) }
