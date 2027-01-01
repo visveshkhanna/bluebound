@@ -31,3 +31,8 @@ test('height data loads whether or not the host already unpacked it', async () =
   expect(once.byteLength).toBe(info.grid.width * info.grid.height * 2)
   expect(await unpack(once)).toBe(once)
 })
+
+test('the structure the survey caught on the north beach is gone, and the cliff behind it is not', () => {
+  for (let dx = -3; dx <= 3; dx += 0.5) expect(terrain.heightAt(-315.5 + dx, -361.5 + dx / 2)).toBeLessThan(2.4)
+  expect(terrain.heightAt(-315.5, -367.5)).toBeGreaterThan(8)
+})
