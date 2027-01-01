@@ -185,8 +185,10 @@ export class Company implements Layer {
       const whole = member.dressed ? head.dressed[member.head]! : undefined
       const face = head.heads[member.head]!
       dress(table, row, member, face, whole, head.bodies[member.sex].layer)
+      const animator = new Animator(member.sex, builds[member.sex], rigs[member.sex], motions)
+      animator.girth = Math.max(0, 0.06 * (member.girth.waist - 1) + 0.09 * (member.girth.legs - 1)) + (member.trunks === 'loose' || member.dressed ? 0.015 : 0)
       actors.push({
-        member, animator: new Animator(member.sex, builds[member.sex], rigs[member.sex], motions), damp: new Damp(),
+        member, animator, damp: new Damp(),
         skull: measure(await shape(face.mesh), face.hair ? await shape(face.hair) : undefined),
         head: whole ? -1 : await put(parts.heads, row, face.mesh),
         hair: await put(parts.hair, row, whole ? whole.hair : face.hair),

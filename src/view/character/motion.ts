@@ -2,7 +2,7 @@ import { openPack, unzip } from '../../people/pack'
 import { blend } from './posture'
 import type { Posture } from './posture'
 
-interface ClipInfo {
+export interface ClipInfo {
   frames: number
   duration: number
   /** Ground covered by one stride, for walks and runs. */
