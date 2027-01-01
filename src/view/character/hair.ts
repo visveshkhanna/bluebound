@@ -3,6 +3,7 @@ import type { Table } from '../../people/table'
 import type { Surroundings } from './character'
 import type { Posture } from './posture'
 import { BONE } from './skeleton'
+import { tankCentre } from './gearShapes'
 
 const STEP = 1 / 90
 
@@ -26,7 +27,7 @@ export class Hair {
   private readonly head = new Matrix4()
   private readonly lastHead = new Vector3()
   private readonly drift = new Vector3()
-  private readonly balls: Ball[] = Array.from({ length: 10 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
+  private readonly balls: Ball[] = Array.from({ length: 11 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
   private fresh = true
   private owed = 0
 
@@ -52,7 +53,7 @@ export class Hair {
   }
 
   /** `wet` is 0 to 1. Heavy wet hair hangs; hair under water floats and trails. */
-  update(posture: Posture, root: Matrix4, size: number, wet: number, around: Surroundings): void {
+  update(posture: Posture, root: Matrix4, size: number, wet: number, around: Surroundings, tank = false): void {
     const { now, was, goal, rest, head, links, lengths, balls, drift, lastHead } = this
     boneMatrix(posture, BONE.head, head)
     head.premultiply(root)
@@ -65,7 +66,7 @@ export class Hair {
       this.fresh = false
       this.owed = 0
     }
-    this.shapes(posture, root, size)
+    this.shapes(posture, root, size, tank)
     this.owed = Math.min(this.owed + around.dt, 5 * STEP)
     const level = around.waterAt(centre.x, centre.z)
     const bed = around.groundAt(centre.x, centre.z) + 0.02
@@ -115,7 +116,7 @@ export class Hair {
     }
   }
 
-  private shapes(posture: Posture, root: Matrix4, size: number): void {
+  private shapes(posture: Posture, root: Matrix4, size: number, tank: boolean): void {
     const end = (p: Vector3, bone: number, turned: number, x: number, y: number, z: number) => {
       turnBy.fromArray(posture.turn, turned * 4)
       p.fromArray(posture.at, bone * 3).add(delta.set(x, y, z).applyQuaternion(turnBy)).applyMatrix4(root)
@@ -138,7 +139,7 @@ export class Hair {
       end(shoulder.b, BONE.chest, BONE.chest, side * 0.062, -0.088, 0.018)
       shoulder.r = 0.104 * size
     }
-    const [, , , , , , bust, sight] = this.balls
+    const [, , , , , , bust, sight, , , worn] = this.balls
     end(bust!.a, BONE.chest, BONE.chest, 0.068, 0.002, -0.052)
     end(bust!.b, BONE.chest, BONE.chest, -0.068, 0.002, -0.052)
     bust!.r = 0.078 * size
@@ -146,6 +147,9 @@ export class Hair {
     end(sight!.a, BONE.head, BONE.head, 0, 0.075, -0.06)
     end(sight!.b, BONE.head, BONE.head, 0, 0.06, -0.24)
     sight!.r = 0.078 * size
+    end(worn!.a, BONE.chest, BONE.chest, 0, -0.2, tankCentre(true))
+    end(worn!.b, BONE.chest, BONE.chest, 0, 0.2, tankCentre(true))
+    worn!.r = tank ? 0.088 * size : 0
   }
 
   /** Writes each point as a bone: how it has turned and moved from where it was modelled. */

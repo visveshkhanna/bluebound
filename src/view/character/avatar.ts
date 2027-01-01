@@ -165,7 +165,7 @@ export class Avatar implements Character {
     table.place(0, animator.root)
     table.bones(0, animator.posture, undefined, this.inside)
     if (hair && !this.inside) {
-      hair.update(animator.posture, animator.root, size, this.damp.hair, around)
+      hair.update(animator.posture, animator.root, size, this.damp.hair, around, s.gear?.tank === 'tank')
       hair.write(table, 0, animator.root)
     } else hair?.reset()
     table.commit()
