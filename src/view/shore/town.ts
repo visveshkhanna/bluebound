@@ -48,6 +48,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { STOREY, type Town, type TownInfo } from '../../site/town'
 import { randomAt } from '../reef/reef'
+import { scatter } from '../scatter'
 import type { SkyLight } from '../sky'
 import type { Frame, Layer } from '../stage'
 import type { Daylight } from '../water/sun'
@@ -55,6 +56,8 @@ import { Block, GLASS, GRAVEL, PLAIN, raise, SHINGLES, TILES, WALL, watch } from
 
 /** Metres across the squares that buildings are drawn in. */
 const SQUARE = 500
+/** The same for street lamps and palms. */
+const GROVE = 200
 const LAMPLIGHT = [1, 0.58, 0.25] as const
 
 /** How far the lights of a town are switched on, which they are from dusk. */
@@ -310,8 +313,8 @@ export class TownView implements Layer {
       mesh.setMatrixAt(i, o.matrix)
     }
     mesh.castShadow = mesh.receiveShadow = true
-    mesh.computeBoundingSphere()
-    this.object.add(mesh)
+    this.object.add(...scatter(mesh, GROVE))
+    mesh.dispose()
   }
 
   update({ time }: Frame): void {

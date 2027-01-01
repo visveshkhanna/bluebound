@@ -20,6 +20,7 @@ import type { Ground } from '../ground'
 import type { Frame, Layer, Quality } from '../stage'
 import { broadleaf } from './seaGrape'
 import { randomAt } from '../reef/reef'
+import { scatterAll } from '../scatter'
 
 const transform = new Object3D()
 const clock = () => uniform(0)
@@ -30,6 +31,8 @@ const STEMS = 4
 const TOP = 6
 const LEAVES = TOP + 3 * (STEMS - 1)
 const SHRUB = 8
+/** Metres across the squares that plants are drawn in. */
+const SQUARE = 150
 const gold = new Color(0xa3b562)
 const lime = new Color(0xd3d68d)
 
@@ -262,6 +265,7 @@ export class Shore implements Layer {
         if (Y > from - 0.25) grass(X, Y - 0.23, Z, r, r * 0.72, a, 0, rand() < 0.5 ? 0xffdb94 : 0xc4cc77)
       }
     }
+    scatterAll(this.object, SQUARE, 1)
   }
   setQuality(q: Quality) {
     this.detail.visible = q !== 'low'
