@@ -31,3 +31,23 @@ spinner.glb: Original spinner dolphin geometry and colours for Bluebound.
 
 sharks/white.glb, sharks/tiger.glb, sharks/reef.glb and sharks/leopard.glb:
 Original meshes, skin maps and skeletons for Bluebound, made by scripts/sharks.py.
+
+ray_eagle.glb
+Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.
+
+turtle_honu.glb
+Flatback Turtle by DigitalLife3D — https://sketchfab.com/3d-models/442372b7f02b4730882d41d959726156 (https://creativecommons.org/licenses/by/4.0/). Head and neck adapted, reshaped and repainted.
+Sea Turtle by chung_the_artist — https://sketchfab.com/3d-models/c12909c5b64943d6a11a9f2e3dded93e (https://creativecommons.org/licenses/by/4.0/). Rigged, animated and recoloured.
+
+caribbean.bin
+Reef fish from iNaturalist photographs, cut out, traced, recoloured and animated. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ and CC0 https://creativecommons.org/publicdomain/zero/1.0/.
+Blue tang by Don Loarie — https://www.inaturalist.org/photos/58916152 (CC BY 4.0).
+Sergeant major by Jay Brasher — https://www.inaturalist.org/photos/276426487 (CC BY 4.0).
+Stoplight parrotfish — https://www.inaturalist.org/photos/109595534 (CC0 1.0).
+Bluehead wrasse by Pauline Walsh Jacobson — https://www.inaturalist.org/photos/323848392 (CC BY 4.0).
+French grunt by Pauline Walsh Jacobson — https://www.inaturalist.org/photos/168245287 (CC BY 4.0).
+Yellowtail snapper — https://www.inaturalist.org/photos/109596062 (CC0 1.0).
+Great barracuda by Dan Schofield — https://www.inaturalist.org/photos/459229520 (CC BY 4.0).
+
+california.bin — Original fish made with scripts/fish/california.py.
+lion-lie.glb, lion-sit.glb and lion-swim.glb — Original sea lion models made with scripts/fish/cove.py.
