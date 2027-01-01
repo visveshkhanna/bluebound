@@ -6,6 +6,7 @@ import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, length, max, min, mix, positionGeometry,
   select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
+import { sendAll, sendRow } from '../sent'
 import type { Wakes } from './wakes'
 
 const BREATH = 640
@@ -130,7 +131,9 @@ export class Bubbles {
     this.launch.setXYZW(i, vx, vy, vz, size)
     this.kind.setXYZW(i, surface, life, this.random(), sand)
     this.until = Math.max(this.until, now + life)
-    this.start.needsUpdate = this.launch.needsUpdate = this.kind.needsUpdate = true
+    sendRow(this.start, i)
+    sendRow(this.launch, i)
+    sendRow(this.kind, i)
   }
 
   /** Keep a reserve for breath so a splash cannot erase a diver's whole trail. */
@@ -168,7 +171,7 @@ export class Bubbles {
     if (time < this.time.value) {
       this.popAt.fill(0)
       for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
-      this.start.needsUpdate = true
+      sendAll(this.start)
       this.until = -1
     }
     this.time.value = time

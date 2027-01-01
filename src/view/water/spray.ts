@@ -27,6 +27,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { sendRow } from '../sent'
 
 /** Drops and mist thrown up from the water. Each flies on its own once launched. */
 export class Spray {
@@ -106,7 +107,8 @@ export class Spray {
     this.next = (i + 1) % this.count
     this.start.setXYZW(i, x, y, z, this.time.value)
     this.launch.setXYZW(i, vx, vy, vz, size)
-    this.start.needsUpdate = this.launch.needsUpdate = true
+    sendRow(this.start, i)
+    sendRow(this.launch, i)
   }
 
   /** A splash. `power` is roughly how fast the drops leave, in metres per second. */
