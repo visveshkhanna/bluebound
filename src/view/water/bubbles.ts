@@ -26,7 +26,7 @@ export class Bubbles {
   private until = -1
   enabled = true
 
-  constructor() {
+  constructor(tint: Node<'vec3'>) {
     const geometry = new InstancedBufferGeometry()
     geometry.instanceCount = COUNT
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
@@ -77,7 +77,7 @@ export class Bubbles {
       blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
     })
     material.vertexNode = select(shown, cameraProjectionMatrix.mul(view.add(vec4(positionGeometry.xy.mul(shape).mul(size), 0, 0))), vec4(0, 0, -10, 1))
-    material.outputNode = vec4(colour.mul(deep), mix(ball, puff.mul(0.2), step(0.5, grain)).mul(varying(life.mul(murk).mul(faint))))
+    material.outputNode = vec4(colour.mul(tint).mul(deep), mix(ball, puff.mul(0.2), step(0.5, grain)).mul(varying(life.mul(murk).mul(faint))))
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
   }

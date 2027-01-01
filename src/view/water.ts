@@ -15,7 +15,6 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   RedFormat,
-  type Color,
   type Node,
 } from 'three/webgpu'
 import {
@@ -61,7 +60,6 @@ import type { Medium } from './medium'
 import { foamTexture } from './water/foam'
 import type { Ripples } from './water/ripples'
 import type { Shore } from './water/shore'
-import { SUN } from './water/sun'
 import type { Wakes } from './water/wakes'
 
 const INNER = 0.1
@@ -95,12 +93,6 @@ function disc(spokes: number, rings: number): BufferGeometry {
   return geometry
 }
 
-interface Lights {
-  sun: Color
-  sunlight: number
-  ambient: Color
-}
-
 export class WaterView {
   readonly mesh: Mesh
   private readonly fine = disc(448, 380)
@@ -118,7 +110,6 @@ export class WaterView {
     shore: Shore,
     wakes: Wakes,
     count: number,
-    lights: Lights,
   ) {
     this.footprints = Array.from({ length: count }, () => uniform(new Vector4(1e5, 1e5, 1, 0)))
     const material = new MeshBasicNodeMaterial({
@@ -162,12 +153,19 @@ export class WaterView {
       return { uv: uv.clamp(0.002, 0.998), free: uv, shown }
     }
     const relief = this.relief()
-    const white = vec3(
-      (lights.sun.r * lights.sunlight) / Math.PI,
-      (lights.sun.g * lights.sunlight) / Math.PI,
-      (lights.sun.b * lights.sunlight) / Math.PI,
-    )
-    const shade = vec3(lights.ambient.r, lights.ambient.g, lights.ambient.b)
+    const { direct, ambient, direction, water: tint } = sky.light
+    const white = direct.div(Math.PI)
+    // A low sun may be behind the headland even when the waves reflect open sky.
+    const shelter = varying(Fn(() => {
+      const blocked = float(0).toVar()
+      If(direction.y.lessThan(0.48), () => {
+        for (let d = 10; d < 960; d *= 1.31) {
+          const hill = relief(xz.add(direction.xz.mul(d)))
+          blocked.assign(max(blocked, smoothstep(0, 1 + d * 0.025, hill.sub(direction.y.mul(d)))))
+        }
+      })
+      return blocked.mul(smoothstep(0.48, 0.33, direction.y))
+    })() as unknown as Node<'float'>)
 
     material.outputNode = Fn(() => {
       const at = rest.toVar()
@@ -245,12 +243,12 @@ export class WaterView {
 
         // Light that comes through the back of a wave as it stands up.
         const low = normalize(vec3(view.x, 0, view.z))
-        const against = max(dot(low.negate(), normalize(vec3(SUN.x, 0, SUN.z))), 0).mul(0.75).add(0.25)
+        const against = max(dot(low.negate(), normalize(vec3(direction.x, 0, direction.z))), 0).mul(0.75).add(0.25)
         const standing = smoothstep(0.05, 0.5, surface).mul(smoothstep(0.02, 0.28, length(slope)))
-        const glow = vec3(0.03, 0.3, 0.27).mul(standing).mul(against).mul(float(1).sub(fresnel))
+        const glow = vec3(0.03, 0.3, 0.27).mul(tint).mul(standing).mul(against).mul(float(1).sub(fresnel))
         // Bubbles just below fresh foam make the water milky.
         const milk = smoothstep(0.1, 1.1, marks.r.add(marks.b.mul(0.12))).mul(0.55).mul(smoothstep(0.04, 0.7, depth))
-        const water = mix(floor.add(glow), vec3(0.34, 0.62, 0.66).mul(pattern.mul(0.5).add(0.75)), milk)
+        const water = mix(floor.add(glow), vec3(0.34, 0.62, 0.66).mul(tint).mul(pattern.mul(0.5).add(0.75)), milk)
 
         // Sky and shore, mirrored.
         const mirrored = reflect(view.negate(), up).toVar()
@@ -263,21 +261,22 @@ export class WaterView {
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
 
         // The sun, broken up by ripples too small to draw.
-        const half = normalize(view.add(medium.sun)).toVar()
+        const half = normalize(view.add(direction)).toVar()
         const nh = max(dot(half, up), 0).toVar()
         const a2 = rough.mul(2).add(0.0009).toVar()
         const lobe = nh.mul(nh).mul(a2.sub(1)).add(1)
         const peak = a2.div(lobe.mul(lobe).mul(Math.PI))
         const sunFresnel = float(0.02).add(pow(float(1).sub(max(dot(half, view), 0)), 5).mul(0.98))
-        const glint = min(peak.mul(sunFresnel).div(max(facing, 0.12).mul(4)), 30).mul(SUN.y)
+        const glint = min(peak.mul(sunFresnel).div(max(facing, 0.12).mul(4)), 30).mul(direction.y.max(0.25)).mul(shelter.oneMinus())
 
         // Froth is lumpy: compare it with itself a step towards the sun to light the lumps.
-        const step1 = vec2(SUN.x, SUN.z).mul(0.16)
+        const step1 = direction.xz.mul(0.16)
         const lumps = cells.r.sub(texture(lace, drift.add(step1).div(3.4)).r).mul(1.5).add(froth.g.sub(texture(lace, drift.add(step1.mul(0.35)).div(1.15)).g).mul(0.9))
         const relit = lumps.mul(smoothstep(60, 12, distance)).add(1).clamp(0.45, 1.5)
-        const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, medium.sun), 0).mul(0.92).add(0.08)).mul(relit).add(shade)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75))
+        const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, direction), 0).mul(0.92).add(0.08)).mul(relit).add(ambient)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75))
         const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))))
-        const above = mix(water.mul(float(1).sub(fresnel)).add(medium.seen(shine, positionWorld, positionWorld.y, seabed)), medium.seen(lit, positionWorld, positionWorld.y, seabed), foam)
+        const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed)
+        const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected)
         // The last film of water thins out to nothing.
         const cover = max(smoothstep(0.0, 0.012, depth), foam)
         out.assign(vec4(above.mul(cover), cover))
@@ -293,9 +292,9 @@ export class WaterView {
         const ray = view.negate().toVar()
         const leaving = ray.mul(1.333).add(down.mul(inward.mul(1.333).sub(through))).toVar()
         const outward = normalize(vec3(leaving.x, max(leaving.y, 0.01), leaving.z)).toVar()
-        const towards = max(dot(outward, medium.sun), 0)
+        const towards = max(dot(outward, direction), 0)
         const burst = pow(towards, 220).mul(7).add(pow(towards, 24).mul(0.7))
-        const window = sky.radiance(outward, log2(fine.z.mul(6000).add(2))).add(vec3(1, 0.94, 0.82).mul(burst)).toVar()
+        const window = sky.radiance(outward, log2(fine.z.mul(6000).add(2))).add(direct.mul(vec3(1, 0.94 / 0.93, 1)).mul(burst.div(4.1))).toVar()
 
         const bounced = reflect(ray, down).toVar()
         const fall = depth.clamp(0, 12).div(max(bounced.y.negate(), 0.12)).toVar()
@@ -304,7 +303,7 @@ export class WaterView {
         const deep = medium.glow(float(1.2), seabed).mul(1.05)
         const passed = exp(vec3(0.3, 0.06, 0.045).mul(fall).negate())
         const mirror = mix(deep, mix(deep, bottom.rgb, passed), seen.shown.mul(step(bottom.a, 0.02)).mul(step(bounced.y, -0.02)))
-        const veil = vec3(0.75, 0.88, 0.9).mul(white.add(shade)).mul(0.55)
+        const veil = vec3(0.75, 0.88, 0.9).mul(white.add(ambient)).mul(0.55)
         const below = mix(mix(window, mirror, fresnel), veil, foam.mul(0.75).add(marks.r.mul(0.12).min(0.12)))
         const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed)
         // With the eye at the water line, whoever stands up through the surface stays in one piece.
@@ -373,7 +372,7 @@ export class WaterView {
       const seen = look(land.uv).toVar()
       // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
       const bed = float(-10).toVar()
-      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11), positionWorld.add(direction.mul(reach)), float(0), bed)
+      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), float(0), bed)
       // Whoever stands in front of the hill is not part of it.
       const expected = positionWorld.y.add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))
