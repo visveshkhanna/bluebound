@@ -17,6 +17,8 @@ export interface Happenings {
   surfaced: { seconds: number; depth: number; activity: string }
   photo: { species: string[]; blob: Blob }
   ride: { seconds: number; metres: number; topSpeed: number; waveHeight: number }
+  /** A sound that someone nearby makes, for others to hear. */
+  cry: { kind: 'whistle' | 'shout' | 'laugh'; at: Vec3 }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }
   unlocked: { id: string; name: string }
