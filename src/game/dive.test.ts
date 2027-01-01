@@ -55,3 +55,16 @@ test('the tank and dive computer agree during flight and when limits are off', a
     trial.limits = true
   }
 })
+
+test('changing activity with the keyboard survives a change of entry', async () => {
+  const game = {
+    stage: { add() {}, renderer: { domElement: { style: {} } } }, hud: { say() {} },
+    profile: createProfile(), choices: { activity: 'swim' }, controls: { activity: 'swim' },
+    swimmer: { activity: 'swim' },
+  }
+  const feature = await dive(game as unknown as Game)
+  feature.action!('activity')
+  expect(game.swimmer.activity).toBe('freedive')
+  feature.arrive!()
+  expect(game.swimmer.activity).toBe('freedive')
+})

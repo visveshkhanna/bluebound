@@ -139,7 +139,7 @@ export const progress: CreateFeature = async game => {
     climbing = 0
     for (const boat of game.world.boats ?? []) boat.pickup = undefined
     const to = course.marks[1]!
-    controls.activity = game.swimmer.activity = 'swim'
+    controls.activity = game.choices.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
     game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw), 0)

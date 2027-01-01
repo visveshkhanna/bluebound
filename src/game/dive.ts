@@ -80,7 +80,7 @@ export const dive: CreateFeature = (game) => {
       for (let i = 1; i <= activities.length; i++) {
         const next = activities[(index + i) % activities.length]!
         if (!next.allowed(game)) continue
-        game.controls.activity = next.id
+        game.controls.activity = game.choices.activity = next.id
         dress(next.id)
         game.hud.say(next.name)
         break

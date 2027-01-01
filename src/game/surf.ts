@@ -353,9 +353,10 @@ const { units } = settings
       const s = game.swimmer
       const press = !!intent.board && !held
       held = !!intent.board
+      if (s.vitals?.out) return intent
       if (!s.ride) {
         if (press && atRack() && !s.passage) {
-          controls.activity = 'surf'
+          controls.activity = game.choices.activity = 'surf'
           hud.say(BOARDS[mine()]!.name)
           return { ...intent, board: false, activity: 'surf' }
         }
@@ -389,12 +390,11 @@ const { units } = settings
         part(s)
       }
     },
-    action(action) {
-      const phase = game.swimmer.ride?.phase
-      // Nobody changes their kit in the middle of a wave.
-      return action === 'activity' && !!phase && phase !== 'carry' && phase !== 'paddle'
-    },
     arrive() {
+      held = sunk = false
+      marks.clear()
+      inside = over = risen = bubbled = gloom = 0
+      dark.style.opacity = '0'
       follow.weight = 0
       shown = undefined
       told = ''

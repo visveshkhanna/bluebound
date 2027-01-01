@@ -217,7 +217,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       },
     ]
   }
-  const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
+  const drop = (x: number, z: number, y = 0) => {
     if (site.terrain.walls) ({ x, z } = site.terrain.walls.near(x, z))
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
