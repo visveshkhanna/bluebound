@@ -191,6 +191,12 @@ export class HeightGrid implements Terrain {
     return (this.caves?.land ?? this).heightAt(x, z)
   }
 
+  /** Whether things can stand here. Against the wall of a cave the ground leaps, and they would hang in the water. */
+  firm(x: number, z: number): boolean {
+    const floor = this.caves?.floorAt(x, z)
+    return floor === undefined || Math.abs(this.heightAt(x, z) - floor) < 0.2
+  }
+
   /** Whether the finest data reaches here. */
   covers(x: number, z: number): boolean {
     const { grid: g } = this

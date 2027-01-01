@@ -23,7 +23,7 @@ export interface Character {
   /** Eye point in world space, without the sway of the stroke. */
   readonly eye: Vector3
   /** Hides what would block the view from the eyes. */
-  setFirstPerson(on: boolean): void
+  setFirstPerson(on: boolean, yaw?: number): void
   /** Forgets motion history after a teleport. */
   reset(): void
 }

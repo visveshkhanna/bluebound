@@ -1,5 +1,5 @@
 import { Equipment } from './gear'
-import { Group, type Texture, type Vector3 } from 'three/webgpu'
+import { Group, Vector2, type Texture, type Vector3 } from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import type { Swimmer, Vec3 } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
@@ -17,6 +17,7 @@ import { hairOf, linear, patternOf, skinOf, swimwearOf } from './looks'
 import type { Figure } from '../water/limbs'
 import { Build } from './posture'
 import { Rig } from './rig'
+import { BONE } from './skeleton'
 
 interface AvatarPack {
   sex: Sex
@@ -33,7 +34,22 @@ interface AvatarPack {
 /** Standing heights of the two modelled bodies. */
 export const TALL: Record<Sex, number> = { man: 1.8, woman: 1.72 }
 
+/** Metres from the middle that are left out of the view from the eyes: little when the arms reach ahead, and up to the elbows when they hang. */
+const CUT = { ahead: 0.17, hanging: 0.34 } as const
 const IRIS: Record<Sex, readonly [number, number, number]> = { man: [0.075, 0.085, 0.05], woman: [0.063, 0.059, 0.038] }
+
+/** How far out from its middle a body is left out of the view from its eyes along `yaw`, or -1, on the side whose hand is `ahead` of its shoulder by so many metres. */
+export function leftOut(eye: Readonly<Vec3>, centre: Readonly<Vec3>, yaw: number, ahead: number): number {
+  const x = eye.x - centre.x
+  const z = eye.z - centre.z
+  const long = Math.hypot(x, z)
+  // Upright, the eyes are right above the middle of the body.
+  if (eye.y - centre.y >= 1.5 * long) return -1
+  // Over the shoulder one sees all of oneself.
+  const along = -(x * Math.sin(yaw) + z * Math.cos(yaw)) / long
+  if (along < 0.2) return -1
+  return (CUT.hanging + (CUT.ahead - CUT.hanging) * Math.min(1, Math.max(0, (ahead + 0.1) / 0.2))) * Math.min(1, (along - 0.2) / 0.4)
+}
 
 /** The player's own realistic body. */
 export class Avatar implements Character {
@@ -64,7 +80,7 @@ export class Avatar implements Character {
     private readonly body: Troop,
     private readonly locks: readonly Troop[],
     private readonly hair: Hair | undefined,
-    private readonly behind: { value: number },
+    private readonly behind: { value: Vector2 },
     private readonly level: { value: number },
   ) {
     this.gear = new Equipment(sex === 'woman')
@@ -89,7 +105,7 @@ export class Avatar implements Character {
     const build = new Build(head.joints, TALL[sex])
     const table = new Table(1, true)
     const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
-    const behind = uniform(0)
+    const behind = uniform(new Vector2(-1, -1))
     const level = uniform(0)
     const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind }), 1)
     const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach!, level }), 1))
@@ -145,10 +161,10 @@ export class Avatar implements Character {
     return this.animator
   }
 
-  setFirstPerson(on: boolean): void {
-    const { eye, centre } = this
-    // Upright, the eyes are right above the middle of the body.
-    this.behind.value = Number(on && eye.y - centre.y < 1.5 * Math.hypot(eye.x - centre.x, eye.z - centre.z))
+  setFirstPerson(on: boolean, yaw = 0): void {
+    const { at } = this.animator.posture
+    const side = (hand: number, shoulder: number) => (on ? leftOut(this.eye, this.centre, yaw, at[hand * 3 + 1]! - at[shoulder * 3 + 1]!) : -1)
+    this.behind.value.set(side(BONE.handR, BONE.armR), side(BONE.handL, BONE.armL))
     this.gear.inside(on)
     this.inside = this.animator.inside = on
     for (const { mesh } of this.locks) mesh.visible = !on

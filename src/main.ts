@@ -733,7 +733,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
     }
     if (fixed) cameras.place(...fixed)
-    human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && cameras.insideHead)
+    human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && cameras.insideHead, cameras.camera.rotation.y)
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
     if (flying) focus.y = Math.min(focus.y, Math.max(0, stage.groundAt(focus.x, focus.z)) + 20)

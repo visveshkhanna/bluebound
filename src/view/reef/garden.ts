@@ -385,7 +385,8 @@ export class Garden implements Layer {
     const out: Growing[] = []
     const { bed, ground } = this
     const add = (kind: number, x: number, z: number, size: number, colour: number, flat = false) => {
-      const y = bed.topAt(x, z)
+      if (!ground.site.firm(x, z)) return
+      const y = bed.solidAt(x, z)
       const d = 0.12
       const up = new Vector3(bed.topAt(x - d, z) - bed.topAt(x + d, z), 2 * d, bed.topAt(x, z - d) - bed.topAt(x, z + d)).normalize()
       if (!flat) up.set(up.x * 0.35, 1, up.z * 0.35).normalize()
