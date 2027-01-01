@@ -8,6 +8,7 @@ import { Build } from '../view/character/posture'
 import { Rig } from '../view/character/rig'
 import { BONE } from '../view/character/skeleton'
 import { Interpolated } from '../view/loop'
+import type { Carried } from '../view/boards'
 import type { Bather, Figure } from '../view/water/limbs'
 import type { Frame, Layer, Quality } from '../view/stage'
 import { createCast, type Member } from './cast'
@@ -105,6 +106,8 @@ interface Actor {
   posedAt: Vector3
   /** -1 when out of sight. */
   shown: number
+  /** Their surfboard, for those who have one. */
+  board?: { at: Carried; ankle: Vector3 }
 }
 
 /** Metres from the player over which real shadows give way to painted ones. */
@@ -270,6 +273,25 @@ export class Company implements Layer {
     return a && a.shown >= 0 ? a.animator : undefined
   }
 
+  /** Someone's surfboard where it is now, if they are in sight. */
+  carried(id: string): Carried | undefined {
+    const a = this.actors.find((a) => a.person?.id === id)
+    const last = a && a.shown >= 0 ? a.animator.board : undefined
+    if (!last) return undefined
+    // The body was posed some frames ago, and both have moved on together since.
+    const { x, y, z } = a!.drawn!.now.position
+    const by = this.v.set(x, y, z).sub(a!.posedAt)
+    const { at, ankle } = (a!.board ??= { at: { board: '', place: new Matrix4() }, ankle: new Vector3() })
+    at.board = last.board
+    const e = at.place.copy(last.place).elements
+    e[12]! += by.x
+    e[13]! += by.y
+    e[14]! += by.z
+    if (last.ankle) at.ankle = ankle.copy(last.ankle).add(by)
+    else delete at.ankle
+    return at
+  }
+
   /** Places everyone between two ticks. */
   blend(t: number): void {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
@@ -320,7 +342,8 @@ export class Company implements Layer {
       const edge = (at: number, lod: number) => far > at * (a.lod > lod ? 0.92 : 1.05)
       a.lod = edge(distant, 2) ? 3 : edge(mid, 1) ? 2 : edge(near, 0) ? 1 : 0
       const still = s.prone < 0.5 && Math.hypot(s.velocity.x, s.velocity.z) < 0.1
-      const every = Math.min(12, Math.floor((far / 16) * level.calm * (still ? 1.6 : 1)) + 1)
+      const quick = s.ride && s.ride.phase !== 'paddle' && s.ride.phase !== 'carry'
+      const every = Math.min(quick ? 2 : 12, Math.floor((far / 16) * level.calm * (still ? 1.6 : 1)) + 1)
       const { animator, damp, posedAt } = a
       if (a.shown < 0 || --a.wait <= 0) {
         a.wait = a.shown < 0 ? 1 + (row % every) : every
@@ -345,7 +368,7 @@ export class Company implements Layer {
       }
       if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
       const away = Math.hypot(x - focus.x, z - focus.z)
-      if (y > 0 && !person.lifted) this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
+      if (y > 0 && !person.lifted && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
     this.placeBalls(crowd, time)
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
@@ -381,9 +404,9 @@ export class Company implements Layer {
     const { member, skull } = a
     const build = this.builds[member.sex]
     const rest = build.at
-    const bare = member.hat && skull.fits && !person.geared && person.body.prone < 0.1 && a.damp.hair < 0.3
+    const bare = member.hat && !person.surf && skull.fits && !person.geared && person.body.prone < 0.1 && a.damp.hair < 0.3
     const head = BONE.head * 3
-    if (bare || member.glasses || person.geared) {
+    if (bare || (member.glasses && !person.surf) || person.geared) {
       const on = this.hang(a, BONE.head, dx, dy, dz)
       if (bare) {
         m.compose(
@@ -393,7 +416,7 @@ export class Company implements Layer {
         )
         things[member.hat!].add(m.premultiply(on), member.accent)
       }
-      if (person.geared || (member.glasses && person.body.prone < 0.1)) {
+      if (person.geared || (member.glasses && !person.surf && person.body.prone < 0.1)) {
         const eye = BONE.eyeR * 3
         m.makeTranslation(-rest[head]!, rest[eye + 1]! - rest[head + 1]!, rest[eye + 2]! - rest[head + 2]! - (person.geared ? 0.006 : 0))
         things[person.geared ? 'mask' : 'glasses'].add(m.premultiply(on), GEAR[Math.floor(person.seed * GEAR.length)]!)

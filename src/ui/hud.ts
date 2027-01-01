@@ -126,8 +126,8 @@ export class Hud {
   update(s: Readonly<Swimmer>, depth: number, time: number, captured = true): void {
     if (this.root.hidden) return
     const now = performance.now() / 1000
-    // The boat's own hints matter more while on or beside it.
-    if (s.passage || s.ladder) this.guide.root.hidden = true
+    // The boat and the board have hints of their own, which matter more.
+    if (s.passage || s.ladder || s.ride) this.guide.root.hidden = true
     else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
 
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)

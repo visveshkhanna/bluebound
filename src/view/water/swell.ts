@@ -56,8 +56,10 @@ export class SwellNodes {
   /** How far the front and the back of a breaking wave reach, and how low the water between lies. */
   private readonly shape = uniform(new Vector3())
   private readonly along = uniform(new Vector2())
-  /** Height and hollow of the break, and the phase of its sets. */
+  /** Height and hollow of the break, and the mean of its sets. */
   private readonly spot = uniform(new Vector3(1, 0, 0))
+  /** Depth and phase of both waves in those sets. */
+  private readonly sets = uniform(new Vector4())
   private readonly lumps = uniform(new Vector2())
   private readonly surfed: boolean
   /** For each ripple, how its phase grows along x and z, its height in metres and its radians per metre. */
@@ -122,7 +124,11 @@ export class SwellNodes {
     this.tall.value.set(a.amplitude, b.amplitude)
     this.shape.value.set(ridge.front, ridge.back, ridge.sag)
     this.along.value.set(along.x, along.z)
-    if (peel) this.spot.value.set(peel.spot.height, peel.spot.hollow, peel.set)
+    if (peel) {
+      const { spot, sets: { mean, once, twice } } = peel
+      this.spot.value.set(spot.height, spot.hollow, mean)
+      this.sets.value.set(...once, ...twice)
+    }
     chop.forEach((w, i) => this.ripples[i]!.value.set(w.dx * w.k, w.dz * w.k, w.amplitude, w.k))
   }
 
@@ -197,9 +203,13 @@ export class SwellNodes {
   private set(angle: Node<'float'>, xz: Node<'vec2'>, mark?: Node<'float'>): Node<'float'> {
     const set = this.sea.field.along
     const along = dot(xz, this.along).toVar()
-    const share = (phase: Node<'float'>) => float(1).sub(float(1).sub(cos(angle.div(SET).add(phase))).mul(SET_DEPTH))
-    const open = share(along.add(set.start).add(sin(along.mul(set.bend)).mul(set.wander)))
-    return mark ? mix(open, share(this.spot.z), smoothstep(0, 0.5, mark)) : open
+    const turn = angle.div(SET).toVar()
+    const ahead = along.add(set.start).add(sin(along.mul(set.bend)).mul(set.wander))
+    const open = float(1).sub(float(1).sub(cos(turn.add(ahead))).mul(SET_DEPTH))
+    if (!mark) return open
+    const { x, y, z, w } = this.sets
+    const surfed = this.spot.z.add(cos(turn.add(y)).mul(x)).add(cos(turn.mul(2).add(w)).mul(z))
+    return mix(open, surfed, smoothstep(0, 0.5, mark))
   }
 
   /** Metres past the break, and the mark that `peelAt` gives a place. */

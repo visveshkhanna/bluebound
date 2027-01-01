@@ -1,8 +1,8 @@
 import { Vector3 } from 'three/webgpu'
 import { distanceIn, speedIn } from '../ui/units'
 import { describe } from '../input/keys'
-import { BOARDS, coming, leaveBoard, lineup, takeBoard, type Surfing } from '../sim/surf'
-import type { Intent } from '../sim/types'
+import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, takeBoard, type Surfing } from '../sim/surf'
+import type { Intent, Swimmer } from '../sim/types'
 import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
 import { activities } from './activities'
@@ -13,6 +13,8 @@ import { gearList } from './gear'
 const LESSONS = 4
 /** Metres from the rack at which a board can be taken from it. */
 const AT_RACK = 4.5
+/** Metres at which the spray of other surfers can be made out. */
+const SEEN = 120
 /** Further than this from the place to wait, paddling there may be skipped. */
 const FAR = 45
 
@@ -37,10 +39,10 @@ export const surf: CreateFeature = async (game) => {
   if (!surfable) return {}
 
   const key = (names: string) => describe(settings.keys, names)
-  const figure = (id: string) => (id === game.me ? game.human.figure : game.company?.figure(id)) as { board?: Carried } | undefined
   function* riders(): Iterable<readonly [string, Carried]> {
     for (const id in game.world.swimmers) {
-      const board = game.world.swimmers[id]!.ride && figure(id)?.board
+      if (!game.world.swimmers[id]!.ride) continue
+      const board = id === game.me ? (game.human.figure as { board?: Carried }).board : game.company?.carried(id)
       if (board?.board) yield [id, board]
     }
   }
@@ -61,11 +63,11 @@ export const surf: CreateFeature = async (game) => {
   let toldAt = -99
   let shown: Surfing['done']
   let heading = 0
-  let fell = false
-  let sprayed = 0
+  /** Whether each surfer has made their splash, and the drops still to be thrown. */
+  const marks = new Map<string, { fell: boolean; owed: number }>()
   let inside = 0
   let over = 0
-  const wave = { seconds: 0, tall: 0, yaw: 0 }
+  const wave = createComing()
   const face = createFace()
   const { follow } = cameras
   const at = new Vector3()
@@ -91,7 +93,7 @@ export const surf: CreateFeature = async (game) => {
   }
   const give = () => {
     const s = game.swimmer
-    const r = takeBoard(s, mine(), { demand: settings.demand, skill: profile.skills.surfing, time: game.world.time })
+    const r = takeBoard(s, mine(), { demand: settings.demand, skill: profile.skills.surfing, stance: settings.stance, time: game.world.time })
     shown = undefined
     heading = s.yaw
     return r
@@ -128,15 +130,22 @@ export const surf: CreateFeature = async (game) => {
         if (r.caught) return say('up', `${key('Space')} to stand up!`, 2.5)
         if (time - toldAt < 2.2) return
         if (away() > FAR) return say('far', `${key('W')} to paddle. ${key('G')} takes you out`, 6)
-        const sees = coming(environment, x, z, time, wave) && wave.tall > 0.6 * line.height
+        const on = coming(environment, x, z, time, wave)
+        const sees = on && wave.share > RIDEABLE
         const faces = abs(wrap(wave.yaw - s.yaw)) < 0.7
         if (sees && environment.sea.faceAt(x, z, time, face) && face.since > 1 && !faces && wave.seconds < 4) return say('under', `White water! Hold ${key('C')} to go under`, 2.5)
         if (!learning()) return
-        if (sees && wave.seconds < 6.5) {
+        if (sees && wave.seconds < 7) {
           if (!faces) return say('turn', 'A wave! Turn to the beach', 3)
           return wave.seconds < 3.4 ? say('go', `Paddle now! ${key('W')} + ${key('Shift')}`, 2.5) : say('ready', 'Here comes a good one', 2.5)
         }
-        return say('wait', 'Wait here and watch for a set', 5)
+        if (!on || wave.seconds < 2.5) return
+        for (let n = sees ? 0 : 1; n < 3; n++) {
+          if (!coming(environment, x, z, time, wave, n) || wave.seconds > 17) break
+          if (wave.share > 0.95) return say('set', 'Set coming! Watch the horizon', 3.5)
+          if (wave.share > RIDEABLE) return say('next', wave.seconds > 9 ? 'The wave after this one is for you' : 'The next one is for you', 3)
+        }
+        return say('wait', 'Sit up, breathe, and watch for a set', 4)
       }
       case 'stand':
         if (r.tube) return say('tube', `In the barrel! Hold ${key('C')} to stay low`, 2.5)
@@ -215,15 +224,16 @@ const { units } = settings
   }
 
   /** Water off the rail, and the white line a board draws on the face. */
-  const splash = (dt: number) => {
-    const s = game.drawn
+  const splash = (s: Readonly<Swimmer>, dt: number) => {
     const r = s.ride
     if (!r || dt <= 0) return
-    if (r.phase === 'wipeout' && !fell) {
-      fell = true
+    let mark = marks.get(s.id)
+    if (!mark) marks.set(s.id, (mark = { fell: false, owed: 0 }))
+    if (r.phase === 'wipeout' && !mark.fell) {
+      mark.fell = true
       stage.plunge(s.position.x, s.position.z, 3 + min(6, r.speed * 0.6), 1.2)
     }
-    if (r.phase !== 'wipeout') fell = false
+    if (r.phase !== 'wipeout') mark.fell = false
     if (r.phase !== 'stand' && r.phase !== 'popup') return
     const { speed } = r
     if (speed < 2.5 || r.airborne) return
@@ -238,9 +248,9 @@ const { units } = settings
     const px = r.at.x - fx * tail + rx * out * b.width * 0.4, pz = r.at.z - fz * tail + rz * out * b.width * 0.4
     const level = stage.waterAt(px, pz)
     stage.wakes.touch(r.at.x - fx * tail, r.at.z - fz * tail, 0.3, dt * speed * 1.4, dt * speed * (0.1 + 0.22 * hard))
-    sprayed += dt * (20 + 90 * quick + 420 * hard * quick)
+    mark.owed += dt * (20 + 90 * quick + 420 * hard * quick)
     const { spray } = stage
-    for (; sprayed >= 1; sprayed--) {
+    for (; mark.owed >= 1; mark.owed--) {
       const k = Math.random()
       // The rail throws water out of the turn and up, the fins a thin line straight back.
       const thrown = (0.25 + 0.55 * hard * k) * speed
@@ -271,6 +281,7 @@ const { units } = settings
       }
       if ((r.phase === 'carry' || r.phase === 'paddle') && r.board !== mine() && r.mount === 1) r = give()
       r.demand = settings.demand
+      if (r.phase === 'carry' || r.phase === 'paddle') r.stance = settings.stance
       r.skill = profile.skills.surfing
       if (r.done && r.done !== shown) {
         shown = r.done
@@ -308,7 +319,12 @@ const { units } = settings
     frame(dt) {
       if (game.mode === 'photo') return
       film(dt)
-      splash(dt)
+      splash(game.drawn, dt)
+      const eye = cameras.camera.position
+      for (const id in game.world.swimmers) {
+        const s = game.world.swimmers[id]!
+        if (id !== game.me && s.ride && hypot(s.position.x - eye.x, s.position.z - eye.z) < SEEN) splash(s, dt)
+      }
     },
     action(action) {
       const phase = game.swimmer.ride?.phase

@@ -7,6 +7,7 @@ import type { Member } from './cast'
 import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
+import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
 
 const { PI, sin, cos, hypot, abs, min, max, atan2 } = Math
@@ -48,7 +49,9 @@ export type Doing =
   | 'rest' | 'chat' | 'stroll' | 'jog' | 'photo' | 'catch' | 'paddle' | 'float' | 'bob' | 'laps' | 'snorkel' | 'leave' | 'guard'
   // Answers to rain and danger, never chosen freely.
   | 'shelter' | 'flee' | 'gather' | 'help'
-type Choice = Exclude<Doing, 'leave' | 'guard' | 'shelter' | 'flee' | 'gather' | 'help'>
+  // Out on a board all day.
+  | 'surf'
+type Choice = Exclude<Doing, 'leave' | 'guard' | 'shelter' | 'flee' | 'gather' | 'help' | 'surf'>
 /** Not for people in their everyday clothes. */
 const SEAGOING: ReadonlySet<Doing> = new Set<Doing>(['paddle', 'float', 'bob', 'laps', 'snorkel'])
 /** Nothing else calls people away from these. */
@@ -119,6 +122,8 @@ export interface Person extends Manner {
   alert: number | undefined
   /** A lifeguard's watch, or a rescue. */
   duty: Duty | undefined
+  /** For those who came to surf. */
+  surf: Surf | undefined
   /** Took their things home. */
   packed: boolean
   veer: number
@@ -141,7 +146,7 @@ export interface Hazard {
 const CAPS: Record<Choice, number> = { rest: 99, chat: 10, stroll: 5, jog: 2, photo: 2, catch: 3, paddle: 5, float: 2, bob: 3, laps: 4, snorkel: 4 }
 
 /** Something others can hear, or a rescue. */
-export type Cue = { kind: 'whistle' | 'shout' | 'laugh'; at: Vec3 } | { kind: 'rescued'; by: 'lifeguard' | 'friend' }
+export type Cue = { kind: 'whistle' | 'shout' | 'laugh' | 'hoot'; at: Vec3 } | { kind: 'rescued'; by: 'lifeguard' | 'friend' }
 
 interface Game extends Spot {
   ball: Ball
@@ -184,6 +189,7 @@ export class Crowd {
   readonly cues: Cue[] = []
   readonly games: Game[] = []
   private readonly lifeguard: Lifeguard
+  private readonly lineup: Lineup | undefined
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
   private laughed = -Infinity
@@ -220,8 +226,14 @@ export class Crowd {
 
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
-    this.settleParties(cast)
+    const surfers = surfersOf(cast, entry, env, seed)
+    this.settleParties(cast.filter((m) => !surfers.includes(m)))
     this.begin()
+    if (surfers.length) {
+      this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of surfers) this.lineup.join(this.person(m, party, undefined))
+    }
   }
 
   // ---- setting up
@@ -366,7 +378,7 @@ export class Crowd {
       id: member.id, member, body, place, party, seed: chance.next(), act: 'stand', doing: 'rest', away: false, carrying: false, geared: false, lifted: 0,
       intent: { forward: 0, strafe: 0, vertical: 0, yaw: body.yaw, pitch: 0, fast: false, stroke: body.stroke, activity: 'swim' },
       mind, tasks: [], actUntil: 0, after: undefined, busyUntil: 0, veer: 0, gesture: undefined, since: 0, habit: undefined, habitUntil: 0,
-      dodge: undefined, alert: undefined, duty: undefined, packed: false,
+      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, packed: false,
       stuck: { x: 0, z: 0, since: 0, tries: 0 },
     }
     party.members.push(p)
@@ -437,8 +449,10 @@ export class Crowd {
     this.converse()
     for (const game of this.games) this.play(game)
     if (this.games.some((g) => this.finished(g))) this.games.splice(0, this.games.length, ...this.games.filter((g) => !this.finished(g)))
+    this.lineup?.begin(world, this.guests, jumped)
     this.people.forEach((p, i) => {
-      if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
+      if (p.surf) this.lineup!.think(p, world, this.guests, i % THINK)
+      else if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.lifeguard.climb(p)
       this.intents[p.id] = p.intent
       // Those off the sand are not held by the ground, so they stay out of the simulation.
@@ -498,7 +512,7 @@ export class Crowd {
 
     lookouts.length = 0
     for (const { id, body, member, away, lifted, duty } of this.people) {
-      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && body.position.y < -0.3, guard: member.guard && !!duty })
+      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && (body.position.y < -0.3 || (!!body.ride && body.ride.phase !== 'carry')), guard: member.guard && !!duty })
     }
     for (const { id, position } of this.guests) if (position.y < -0.3) lookouts.push({ id, x: position.x, z: position.z, wet: true, guard: false })
     const was = alarm.phase
@@ -570,7 +584,7 @@ export class Crowd {
   }
 
   /** Lets others hear someone. */
-  cry(kind: 'whistle' | 'shout' | 'laugh', p: Person): void {
+  cry(kind: 'whistle' | 'shout' | 'laugh' | 'hoot', p: Person): void {
     if (kind === 'shout') {
       if (this.time - this.shouted < 0.8) return
       this.shouted = this.time
@@ -606,6 +620,15 @@ export class Crowd {
   /** Hurries someone to a moving goal by land and water. True once they are there. */
   race(p: Person, goal: Spot, near: number): boolean {
     return this.make(p, goal, near, 'run')
+  }
+
+  /** One step on foot towards a place, round whatever is in the way. */
+  steer(p: Person, goal: Spot): void {
+    const { body: { position: { x, z } }, intent } = p
+    if (this.beach.isOpen(x, z)) return this.head(p, goal, 1, false)
+    // Too far along the coast for anybody to be in the way.
+    intent.yaw = atan2(x - goal.x, z - goal.z)
+    intent.forward = 1
   }
 
   amble(p: Person, goal: Spot, near: number): boolean {

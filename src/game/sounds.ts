@@ -3,7 +3,7 @@ import type { Happenings } from './events'
 import type { Game, Feature } from './game'
 
 function cry(m: Mixer, { kind, at }: Happenings['cry']) {
-  if (m.distance(at) > (kind === 'whistle' ? 175 : 62)) return
+  if (m.distance(at) > (kind === 'whistle' ? 175 : kind === 'hoot' ? 95 : 62)) return
   const whistle = kind === 'whistle'
   const to = m.at(m.voices, at, whistle ? 30 : 9)
   if (whistle) {
@@ -13,6 +13,16 @@ function cry(m: Mixer, { kind, at }: Happenings['cry']) {
       m.tone(to, 2630, 2670, 0.044, 0.32, delay, 0.4)
       m.rush(to, 3200, 0.082, 0.35, delay)
     }
+    return
+  }
+  if (kind === 'hoot') {
+    // A rising "yew", drawn out at the top.
+    m.caption('A surfer cheers')
+    const voice = m.filter(to, 'bandpass', 1250, 0.9)
+    const pitch = between(330, 430)
+    m.tone(voice, pitch, pitch * 1.75, 0.2, 0.26, 0, 0.2, 'sawtooth')
+    m.tone(voice, pitch * 1.75, pitch * 1.6, 0.22, 0.5, 0.2, 0.12, 'sawtooth')
+    m.rush(voice, 1900, 0.07, 0.55, 0.05)
     return
   }
   const laugh = kind === 'laugh'

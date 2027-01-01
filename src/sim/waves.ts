@@ -141,8 +141,8 @@ export interface Peel {
   spot: Break
   /** Two per sample: metres that a wave has come since it broke, negative before, and the mark that `peelAt` gives. */
   past: Float32Array<ArrayBuffer>
-  /** Added to the phase of a set, which here is the same all along a crest. */
-  set: number
+  /** The sets here, which are the same all along a crest. */
+  sets: Sets
 }
 
 /** Metres that `past` can hold either side of the line where waves break. */
@@ -539,14 +539,15 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
     }
   }
   const along = setAlong(swells[0])
-  const line = spot && setAt(spot.from[0], spot.from[1], along)
+  // The largest wave of a set is the one that is largest out at sea too.
+  const biggest = spot && -Math.round((setAt(spot.from[0], spot.from[1], along) * SET) / TAU)
   const field: SwellField = {
     swells,
     chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
     along,
     ridge: ridgeOf(swells[0]),
     width, height, cell: step, x: x0, z: z0, waves, slopes, breaking,
-    ...(spot && { peel: { spot, past: past!, set: line! } }),
+    ...(spot && { peel: { spot, past: past!, sets: setsOf(wavesOf(swells[0].period), biggest!) } }),
   }
   return { field, reached, flux }
 }
@@ -596,6 +597,33 @@ function waveShape(angle: number, steep: number, { front, back, sag }: Ridge): n
   return swell + (2 * exp(-r * r) - sag - swell) * steep
 }
 
+/** The sets of a break, as a mean and two waves over the cycle of a set: depth and phase of each. */
+export interface Sets {
+  mean: number
+  once: [depth: number, phase: number]
+  twice: [depth: number, phase: number]
+}
+
+/** Shares of five waves in a row, the largest first. Learners get one about every 15 to 25 seconds, whatever the period. */
+function wavesOf(period: number): readonly number[] {
+  if (period < 11) return [1, 0.38, 0.76, 0.36, 0.52]
+  return period < 14.5 ? [1, 0.88, 0.62, 0.32, 0.64] : [1, 0.86, 0.66, 0.7, 0.64]
+}
+
+/** The smooth curve through the shares of a set, which begins with the wave `first`. */
+function setsOf(shares: readonly number[], first: number): Sets {
+  const part = (n: number): [number, number] => {
+    let c = 0, s = 0
+    shares.forEach((v, m) => {
+      const a = (TAU * n * (m + first)) / SET
+      c += (2 / SET) * v * cos(a)
+      s += (2 / SET) * v * sin(a)
+    })
+    return [hypot(c, s), Math.atan2(-s, c)]
+  }
+  return { mean: shares.reduce((a, b) => a + b) / SET, once: part(1), twice: part(2) }
+}
+
 /** How far a set runs ahead at a place, in radians. */
 function setAt(x: number, z: number, set: SwellField['along']): number {
   const along = x * set.x + z * set.z
@@ -604,9 +632,12 @@ function setAt(x: number, z: number, set: SwellField['along']): number {
 
 /** Share of its full height that a wave has here, as sets come and go. */
 function setShare(angle: number, x: number, z: number, set: SwellField['along'], peel?: Peel): number {
-  const share = (phase: number) => 1 - SET_DEPTH * (1 - cos(angle / SET + phase))
-  const open = share(setAt(x, z, set))
-  return peel && at[9] ? open + (share(peel.set) - open) * ramp(0, 0.5, at[9]) : open
+  const turn = angle / SET
+  const open = 1 - SET_DEPTH * (1 - cos(turn + setAt(x, z, set)))
+  if (!peel || !at[9]) return open
+  const { mean, once, twice } = peel.sets
+  const surfed = mean + once[0] * cos(turn + once[1]) + twice[0] * cos(2 * turn + twice[1])
+  return open + (surfed - open) * ramp(0, 0.5, at[9])
 }
 
 /**
@@ -700,6 +731,8 @@ export interface Face {
   share: number
   /** Heights travelled since the lip fell, negative before. */
   since: number
+  /** Metres from here to where the largest waves break, negative before. */
+  past: number
   /** Metres per second, and the way it goes. */
   speed: number
   nx: number
@@ -707,7 +740,15 @@ export interface Face {
   /** Metres. */
   length: number
 }
-export const createFace = (): Face => ({ weight: 0, ahead: 0, tall: 0, share: 0, since: 0, speed: 1, nx: 0, nz: 1, length: 1 })
+export const createFace = (): Face => ({ weight: 0, ahead: 0, tall: 0, share: 0, since: 0, past: 0, speed: 1, nx: 0, nz: 1, length: 1 })
+
+/** A wave on its way. */
+export interface Arriving {
+  seconds: number
+  /** Trough to crest in metres, and as a share of the largest waves. */
+  tall: number
+  share: number
+}
 
 /** Arrivals, amplitude, steepness, four slopes, metres past the break and its weight. */
 const at: [number, number, number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -792,6 +833,7 @@ export class Sea {
     face.ahead = (-a * swell.period) / (TAU * slow)
     face.tall = tall
     face.share = share
+    face.past = at[8]!
     face.since = since(at[8], share, tall, peel!.spot)
     face.speed = 1 / slow
     face.nx = at[4] / slow
@@ -809,6 +851,20 @@ export class Sea {
     const angle = (TAU / swell.period) * (time - at[0]) + swell.phase
     this.measure(angle, setShare(angle, x, z, along, peel))
     Object.assign(out, face)
+    return true
+  }
+
+  /** The wave after `n` others, counted from the next one to come to a place. Returns whether there are waves to surf. */
+  waveAfter(x: number, z: number, time: number, n: number, out: Arriving): boolean {
+    const { peel, along, swells: [swell] } = this.field
+    if (!peel || this.fieldAt(x, z) !== this.field) return false
+    this.sample(x, z)
+    if (at[9] <= 0.5) return false
+    const angle = (TAU / swell.period) * (time - at[0]) + swell.phase
+    const crest = TAU * (Math.floor(angle / TAU) + 1 + n)
+    out.seconds = ((crest - angle) * swell.period) / TAU
+    out.share = setShare(crest, x, z, along, peel)
+    out.tall = 2 * swell.amplitude * at[2] * out.share
     return true
   }
 
