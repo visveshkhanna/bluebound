@@ -1,0 +1,412 @@
+import {
+  PlaneGeometry,
+  DoubleSide,
+  Box3,
+  Color,
+  Group,
+  IcosahedronGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshLambertNodeMaterial,
+  Object3D,
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
+  Vector3,
+  Frustum,
+  Matrix4,
+  Sphere,
+  type BufferGeometry,
+} from 'three/webgpu'
+import {
+  positionGeometry,
+  normalWorld,
+  texture,
+  vec3,
+  positionWorld,
+  smoothstep,
+  mix,
+  transformNormalToView,
+  normalize,
+} from 'three/tsl'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Ground } from '../ground'
+import type { Frame, Layer, Quality } from '../stage'
+
+export function randomAt(x: number, z: number) {
+  let seed = Math.imul(x, 73856093) ^ Math.imul(z, 19349663)
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+}
+
+const root = import.meta.env.BASE_URL + 'ground/'
+const palette = [0xffcf89, 0xe6a77c, 0xbdc67c, 0xcb9aaf, 0xf5e9d7, 0xd2be87]
+const transform = new Object3D()
+const tint = new Color()
+
+function crag(detail: number, seed: number) {
+  const geo = new IcosahedronGeometry(1, detail)
+  const p = geo.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const folds = Math.sin(4 * x + seed) * Math.cos(5 * y + z) + 0.72 * Math.sin(z * 8 + x * 5)
+    const pits =
+      Math.sin(14 * x + 8 * y) * Math.cos(17 * z + y) + 0.6 * Math.sin(31 * y + z * 9) * Math.cos(x * 23)
+    const r = 1 + folds * 0.16 + pits * 0.042 + 0.044 * Math.sin(17 * y + folds)
+    p.setXYZ(i, x * r, y * r * (1.27 - 0.27 * y * y), z * r)
+  }
+  geo.deleteAttribute('uv')
+  geo.deleteAttribute('normal')
+  const smooth = mergeVertices(geo)
+  smooth.computeVertexNormals()
+  return smooth
+}
+
+function colony(fingers: boolean) {
+  const parts: BufferGeometry[] = []
+  const rand = randomAt(4, 17)
+  for (let i = 0; i < 19; i++) {
+    const a = i * 2.4,
+      d = Math.sqrt(i / 19) * 0.8
+    const r = fingers ? 0.105 + rand() * 0.075 : 0.27 + rand() * 0.14
+    const h = (1 - d * 0.57) * (0.6 + rand() * 0.4)
+    const g = new IcosahedronGeometry(1, fingers ? 1 : 2)
+    g.scale(r, h, r)
+      .rotateZ(-d * 0.42)
+      .translate(d, 0, 0)
+      .rotateY(a)
+    parts.push(g)
+  }
+  return mergeGeometries(parts)
+}
+
+interface Head {
+  x: number
+  y: number
+  z: number
+  r: number
+  h: number
+  angle: number
+  aspect: number
+  kind: number
+  colour: number
+  shelf?: Head
+}
+
+class Batch {
+  readonly mesh: InstancedMesh
+  constructor(group: Group, geometry: BufferGeometry, material: MeshLambertNodeMaterial, limit: number) {
+    const mesh = (this.mesh = new InstancedMesh(geometry, material, limit))
+    mesh.count = 0
+    mesh.frustumCulled = false
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.setColorAt(0, tint)
+    group.add(mesh)
+  }
+  put(head: Head, scale: number, attached = 1) {
+    const m = this.mesh
+    if (m.count >= m.instanceMatrix.count) return
+    transform.position.set(head.x, head.y, head.z)
+    if (head.shelf) transform.position.lerp(head.shelf, 1 - attached)
+    transform.rotation.set(0, head.angle, 0)
+    transform.scale.set(head.r, head.h, head.r * head.aspect).multiplyScalar(scale)
+    transform.updateMatrix()
+    m.setMatrixAt(m.count, transform.matrix)
+    m.setColorAt(m.count++, tint.setHex(head.colour))
+  }
+  flush() {
+    const m = this.mesh
+    m.visible = m.count > 0
+    for (const [a, n] of [
+      [m.instanceMatrix, 16],
+      [m.instanceColor!, 3],
+    ] as const) {
+      a.clearUpdateRanges()
+      if (m.count) a.addUpdateRange(0, m.count * n)
+      a.needsUpdate = true
+    }
+  }
+}
+
+const CELL = 6
+const RUBBLE = 0,
+  ROCK = 1,
+  PLATE = 4,
+  SCAN = 5,
+  TURF = 7,
+  LEDGE = 8,
+  BASALT = 9,
+  FAR = 10,
+  DISTANT_BASALT = 11
+export class Reef implements Layer {
+  readonly object = new Group()
+  private cells = new Map<string, Head[]>()
+  private batches: Batch[][] = Array.from({ length: 12 }, () => [])
+  private distance = 18
+  private frustum = new Frustum()
+  private matrix = new Matrix4()
+  private sphere = new Sphere()
+  private direction = new Vector3()
+  private previous = new Vector3(Infinity, 0, 0)
+  constructor(
+    private ground: Ground,
+    private fallback = false,
+  ) {
+    const map = new TextureLoader().load(root + 'coral_ground_02.webp')
+    map.wrapS = map.wrapT = RepeatWrapping
+    map.colorSpace = SRGBColorSpace
+    const lava = new TextureLoader().load(root + 'seaside_rock.webp')
+    const normal = new TextureLoader().load(root + 'seaside_rock_n.webp')
+    lava.colorSpace = SRGBColorSpace
+    for (const t of [lava, normal]) t.wrapS = t.wrapT = RepeatWrapping
+    const uv = positionWorld.mul(0.92)
+    const weight = normalWorld.mul(normalWorld)
+    const project = (t: typeof map) =>
+      texture(t, uv.yz)
+        .rgb.mul(weight.x)
+        .add(texture(t, uv.xz).rgb.mul(weight.y))
+        .add(texture(t, uv.xy).rgb.mul(weight.z))
+    const surface = project(map)
+    const shade = smoothstep(-0.15, 0.84, positionGeometry.y).mul(0.86).add(0.38)
+    const stone = new MeshLambertNodeMaterial()
+    stone.colorNode = surface.mul(shade).mul(vec3(1.12, 1.28, 1.55))
+    const living = new MeshLambertNodeMaterial()
+    living.colorNode = surface.mul(vec3(1.65, 2.12, 2.45)).mul(shade)
+    const polypMap = new TextureLoader().load(root + 'coral_gravel_n.webp')
+    polypMap.wrapS = polypMap.wrapT = RepeatWrapping
+    const pores = texture(polypMap, positionWorld.xz.add(positionWorld.y.mul(0.65)).mul(3.7)).rg.sub(0.45)
+    const roughNormal = transformNormalToView(
+      normalize(normalWorld.add(vec3(pores.x, pores.y.mul(0.42), pores.y).mul(1.25))),
+    )
+    living.normalNode = roughNormal
+    if (!fallback) stone.normalNode = roughNormal
+    const basalt = new MeshLambertNodeMaterial()
+    basalt.colorNode = project(lava)
+      .mul(shade)
+      .mul(mix(vec3(0.58, 0.62, 0.72), vec3(2.85, 2.68, 2.4), smoothstep(0.12, 0.87, positionWorld.y)))
+    const bumps = project(normal).rg.sub(0.5)
+    basalt.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bumps.x, bumps.y, bumps.x.mul(0.4)))))
+    const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {
+      const batch = new Batch(this.object, g, m, limit)
+      batch.mesh.castShadow = shadow
+      this.batches[kind] = [batch]
+    }
+    add(RUBBLE, crag(1, 3), stone, 1024, false)
+    add(ROCK, crag(3, 8), stone, 2048)
+    add(2, colony(false), living, 256, !fallback)
+    add(3, colony(true), living, 256, !fallback)
+    add(PLATE, crag(fallback ? 2 : 4, 5), living, 512, false)
+    add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
+    add(BASALT, crag(fallback ? 9 : 15, 8), basalt, 512)
+    add(DISTANT_BASALT, crag(3, 8), basalt, 1024, false)
+    add(FAR, crag(1, 8), stone, 4096, false)
+    const blade = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
+    const grass = new TextureLoader().load(root + 'grass.webp')
+    grass.colorSpace = SRGBColorSpace
+    const tufts = mergeGeometries([blade, blade.clone().rotateY(1.57)])
+    this.batches[TURF] = [
+      new Batch(
+        this.object,
+        tufts,
+        new MeshLambertNodeMaterial({ map: grass, side: DoubleSide, alphaTest: 0.4, alphaToCoverage: false }),
+        1024,
+      ),
+    ]
+    this.batches[TURF][0]!.mesh.castShadow = false
+    for (const [i, name] of ['porites', 'pocillopora'].entries()) {
+      new GLTFLoader().load(root + 'coral_' + name + '.glb', ({ scene }) => {
+        const box = new Box3().setFromObject(scene)
+        const centre = box.getCenter(new Vector3()),
+          size = box.getSize(new Vector3())
+        const parts: Batch[] = []
+        scene.traverse((obj) => {
+          const child = obj as Mesh<BufferGeometry, MeshLambertNodeMaterial>
+          if (!child.isMesh || !child.material.map) return
+          const g = child.geometry.clone().applyMatrix4(child.matrixWorld)
+          g.translate(-centre.x, -box.min.y, -centre.z)
+            .scale(2 / size.x, 1.24 / size.y, 2 / size.z)
+            .translate(0, -0.23, 0)
+          if (!g.attributes.normal) g.computeVertexNormals()
+          const m = new MeshLambertNodeMaterial({ map: child.material.map })
+          const part = new Batch(this.object, g, m, 96)
+          part.mesh.castShadow = !fallback
+          parts.push(part)
+        })
+        this.batches[SCAN + i] = parts
+        this.previous.x = Infinity
+      })
+    }
+  }
+  setQuality(q: Quality) {
+    this.distance = q === 'high' ? (this.fallback ? 13 : 18) : q === 'medium' ? 13 : 9
+    this.previous.x = Infinity
+  }
+  private populate(i: number, j: number) {
+    const rand = randomAt(i, j),
+      heads: Head[] = []
+    const { site, detail } = this.ground
+    const { grid } = site
+    for (let k = 0; k < 125; k++) {
+      const x = (i + rand()) * CELL,
+        z = (j + rand()) * CELL
+      const y = site.heightAt(x, z)
+      if (y > 3.5) continue
+      const a = (Math.round((z - grid.z) / grid.cell) * grid.width + Math.round((x - grid.x) / grid.cell)) * 4
+      const rough = detail.image.data![a + 2]! / 255
+      if (y > -0.38) {
+        // Keep the sandy crescent clear even where the survey has small pits.
+        if ((x < 50 && z < 96) || rough < 0.43 || rand() > 0.22) continue
+        const r = 0.12 + rand() ** 2 * 0.92
+        const slope = Math.hypot(site.heightAt(x + 0.6, z) - y, site.heightAt(x, z + 0.6) - y)
+        if (slope > 0.48) continue
+        heads.push({
+          x,
+          y: y - 0.12 * r,
+          z,
+          r,
+          h: r * (0.43 + rand() * 0.51),
+          angle: rand() * 6.28,
+          aspect: 0.57 + rand() * 0.46,
+          kind: BASALT,
+          colour: 0xf3ebe3,
+        })
+        continue
+      }
+      const raised = detail.image.data![a + 3]! / 255
+      const reef = Math.max(
+        0,
+        Math.min(1, (rough - 0.27 - Math.min(0.19, -y * 0.013)) * 1.9 + (raised - 0.5) * 0.48),
+      )
+      const cluster = Math.sin(x * 1.9 + z * 0.8) * Math.sin(z * 1.53 - x * 0.43)
+      if (rand() > reef * (0.74 + cluster * 0.35) + 0.009) continue
+      const angle = rand() * 6.28
+      if (reef < 0.16 || rand() < 0.23) {
+        const r = 0.025 + rand() * 0.076
+        heads.push({ x, y, z, r, h: r * 0.58, aspect: 0.67, angle, kind: RUBBLE, colour: 0xd4c8ae })
+        continue
+      }
+      // Broad low shelves overlap in broken ground, with gaps in depressions.
+      const r = (0.26 + rand() * 0.57) * (0.7 + reef * 0.43)
+      const clearance = Math.max(0.034, (-y - 0.36) * 0.31)
+      const h = Math.min(r * (0.31 + rand() * 0.39), clearance * 0.75)
+      const aspect = 0.64 + rand() * 0.47
+      const base = y - h * 0.19
+      const colour = rand() < 0.48 ? 0x92aa73 : rand() < 0.5 ? 0xb59886 : 0xbdb084
+      const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
+      heads.push(shelf)
+      const count = 2 + Math.floor(rand() * 4)
+      const species = 2 + Math.floor(rand() * 5)
+      for (let k = 0; k < count; k++) {
+        const a = angle + k * 2.4
+        const d = 0.15 + rand() * 0.68
+        const X = x + r * d * Math.cos(a),
+          Z = z + r * d * Math.sin(a)
+        const R = r * (0.19 + rand() * 0.39)
+        const kind = rand() < 0.23 ? TURF : rand() < 0.44 ? species : 2 + Math.floor(rand() * 5)
+        const height = Math.min(
+          clearance * 0.42,
+          R * (kind === PLATE ? 0.24 : kind === TURF ? 0.44 : 0.6 + rand() * 0.46),
+        )
+        const Y = base + h * (0.87 - 0.65 * d * d) - height * 0.12
+        if (Y + height < site.heightAt(X, Z)) continue
+        heads.push({
+          shelf,
+          x: X,
+          y: Y,
+          z: Z,
+          r: R,
+          h: height,
+          angle: a,
+          aspect: 0.67 + rand() * 0.48,
+          kind,
+          colour: kind === TURF ? 0x89a64d : palette[Math.floor(rand() * palette.length)]!,
+        })
+      }
+    }
+    return heads
+  }
+
+  /** Conservative top of nearby loaded colonies for a future collision pass. */
+  obstacleAt(x: number, z: number, radius = 0) {
+    let top = -Infinity
+    for (let i = Math.floor((x - radius - 1.7) / CELL); i <= Math.floor((x + radius + 1.7) / CELL); i++) {
+      for (let j = Math.floor((z - radius - 1.7) / CELL); j <= Math.floor((z + radius + 1.7) / CELL); j++) {
+        const cell = this.cells.get(i + ',' + j)
+        if (!cell) continue
+        for (const head of cell) {
+          if (head.kind === TURF) continue
+          if ((head.x - x) ** 2 + (head.z - z) ** 2 < (head.r * 1.35 + radius) ** 2) {
+            top = Math.max(top, head.y + head.h * 1.4)
+          }
+        }
+      }
+    }
+    return top
+  }
+  update({ camera }: Frame) {
+    const p = camera.position
+    const forward = camera.getWorldDirection(this.sphere.center)
+    if (p.distanceToSquared(this.previous) < 0.001 && this.direction.dot(forward) > 0.999) return
+    this.direction.copy(forward)
+    this.frustum.setFromProjectionMatrix(
+      this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
+      camera.reversedDepth,
+    )
+    this.previous.copy(p)
+    const reach = this.distance,
+      range = Math.ceil(reach / CELL)
+    const next = new Map<string, Head[]>()
+    for (const parts of this.batches) for (const b of parts) b.mesh.count = 0
+    for (let i = Math.floor(p.x / CELL) - range; i <= Math.floor(p.x / CELL) + range; i++) {
+      for (let j = Math.floor(p.z / CELL) - range; j <= Math.floor(p.z / CELL) + range; j++) {
+        const key = i + ',' + j
+        const cell = this.cells.get(key) ?? this.populate(i, j)
+        next.set(key, cell)
+        for (const head of cell) {
+          const kind = head.kind
+          const colony = kind >= 2 && kind <= TURF
+          const limit = kind === RUBBLE ? reach * 0.34 : colony ? reach * 0.39 : reach
+          this.sphere.center.set(head.x, head.y, head.z)
+          this.sphere.radius = head.r * 1.5 + 0.8
+          const d = this.sphere.center.distanceTo(p)
+          if (d >= limit || !this.frustum.intersectsSphere(this.sphere)) continue
+          const fade = Math.min(1, (limit - d) / (limit * 0.3))
+          const root = head.shelf ?? head
+          const distance = head.shelf ? Math.hypot(p.x - root.x, p.y - root.y, p.z - root.z) : d
+          const attached = Math.min(1, Math.max(0, (distance - 0.15) / (root.r * 1.5)))
+          const scale = fade * attached
+          if (!scale) continue
+          // The same displaced hull at both resolutions keeps the silhouette steady.
+          const near = this.batches[kind]!
+          const lod = d / Math.max(0.35, head.r)
+          if (kind === LEDGE || kind === BASALT) {
+            const transition = this.fallback ? 5 : 7
+            const high = Math.min(1, Math.max(0, (transition + 2 - lod) * 0.5))
+            const mid = Math.min(1, Math.max(0, (18 - lod) * 0.25))
+            if (high > 0) near[0]!.put(head, scale * Math.sqrt(high))
+            if (kind === BASALT) {
+              if (high < 1) this.batches[DISTANT_BASALT]![0]!.put(head, scale * (1 - high * high))
+              continue
+            }
+            if (high < 1 && mid > 0) this.batches[ROCK]![0]!.put(head, scale * (1 - high * high) * Math.sqrt(mid))
+            if (mid < 1) this.batches[FAR]![0]!.put(head, scale * (1 - mid * mid))
+          } else if (kind === RUBBLE || kind === PLATE || kind === TURF) {
+            near[0]!.put(head, scale, attached)
+          } else {
+            const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.226 - d) * 0.86)) : 0
+            if (blend < 1) this.batches[PLATE]![0]!.put(head, scale * (1 - blend * blend), attached)
+            if (blend > 0) for (const b of near) b.put(head, scale * Math.sqrt(blend), attached)
+          }
+        }
+      }
+    }
+    this.cells = next
+    for (const parts of this.batches) for (const b of parts) b.flush()
+  }
+}

@@ -16,6 +16,8 @@ import { Lens } from './lens'
 import { Medium } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
+import { Reef } from './reef/reef'
+import { Shore as Coast } from './shore/shore'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
@@ -62,6 +64,7 @@ export class Stage {
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
   readonly ground: Ground
+  readonly reef: Reef
   private readonly medium: Medium
   private readonly terrain: TerrainView
   private readonly water: WaterView
@@ -92,17 +95,21 @@ export class Stage {
     this.renderer.shadowMap.enabled = true
 
     this.ground = new Ground(site.terrain)
+    const fallback = forceWebGL || !('gpu' in navigator)
     this.sea = site.sea
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, noiseTexture())
+    this.terrain = new TerrainView(this.ground, noiseTexture(), fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, {
       sun: SUNLIGHT,
       sunlight: SUN_POWER,
       ambient: this.sky.ambient,
     })
     this.lens = new Lens(this.medium, this.ripples, 4)
+    this.reef = new Reef(this.ground, fallback)
+    this.add(this.reef)
+    this.add(new Coast(this.ground, fallback))
     this.scene.fogNode = this.medium.fog()
 
     const { sun } = this
