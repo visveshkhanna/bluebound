@@ -24,6 +24,12 @@ import { randomAt } from '../reef/reef'
 const transform = new Object3D()
 const clock = () => uniform(0)
 const tint = new Color()
+/** Most trees in a wood. Each takes its share of the stems and leaves, so none is left without a trunk. */
+const TREES = 2000
+const STEMS = 4
+const LEAVES = 9
+const LYING = -1.45
+
 function foliage(name: string, wind: ReturnType<typeof clock>, light: Node<'vec3'>) {
   const map = name === 'sea-grape'
     ? seaGrape(randomAt(87, 346))
@@ -53,10 +59,10 @@ function stand(group: Group, g: BufferGeometry, m: MeshLambertNodeMaterial, capa
   mesh.castShadow = castShadow
   mesh.receiveShadow = true
   group.add(mesh)
-  return (x: number, y: number, z: number, w: number, h: number, yaw: number, lean: number, c: number) => {
+  return (x: number, y: number, z: number, w: number, h: number, yaw: number, lean: number, c: number, pitch = 0) => {
     if (mesh.count >= capacity) return
     transform.position.set(x, y, z)
-    transform.rotation.set(0, yaw, lean, 'YXZ')
+    transform.rotation.set(pitch, yaw, lean, 'YXZ')
     transform.scale.set(w, h, w)
     transform.updateMatrix()
     mesh.setMatrixAt(mesh.count, transform.matrix)
@@ -118,7 +124,7 @@ export class Shore implements Layer {
       this.object,
       new CylinderGeometry(0.72, 1, 1, 8).translate(0, 0.5, 0),
       new MeshLambertNodeMaterial(),
-      4400 * more,
+      TREES * STEMS * more,
     )
     const bark = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/palm_tree_bark.webp')
     bark.colorSpace = SRGBColorSpace
@@ -127,9 +133,9 @@ export class Shore implements Layer {
     const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
     const palm = stand(this.object, leaf(), foliage('frond', this.wind, light), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 18000 * more, !fallback)
-    const beach = bush && stand(this.object, crown(fallback), foliage(bush, this.wind, light), 9200, !fallback)
-    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), 14000 * more)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 22500 * more, !fallback)
+    const beach = bush && stand(this.object, crown(fallback), foliage(bush, this.wind, light), 11500, !fallback)
+    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), TREES * LEAVES * more)
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     const site = ground.site
     const shade = (x: number, z: number, r: number) => ground.shade(x, z, r)
@@ -142,7 +148,7 @@ export class Shore implements Layer {
       }
       const leaf = tree ? kiawe : beach && y < from + 4 && r < 2.1 ? beach : shrub
       const colour = tree ? (rand() < 0.42 ? 0xb1b66b : 0x83935a) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
-      const count = tree ? 7 : 4
+      const count = tree ? LEAVES - 2 : 4
       for (let k = 0; k < count; k++) {
         const a = (k * 6.28) / count + rand() * 0.37
         const d = tree ? r * (0.22 + rand() * 0.73) : 0
@@ -156,6 +162,12 @@ export class Shore implements Layer {
           rand() * 0.37 - 0.19,
           colour,
         )
+      }
+      // The rest stand upright, so from above the middle would be a hole.
+      for (let k = 0; k < (tree ? 2 : 1); k++) {
+        const a = x + z + k * 2.5
+        const w = r * (tree ? 1.45 : 1.15)
+        leaf(x + 0.5 * w * Math.sin(a), y + h + r * (tree ? 0.12 + 0.16 * k : 0.25), z + 0.5 * w * Math.cos(a), w, w, a, 0, colour, LYING)
       }
     }
     const within = (a: Area) => [a.west + rand() * (a.east - a.west), a.north + rand() * (a.south - a.north)] as const
