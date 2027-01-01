@@ -273,6 +273,7 @@ export class Boards implements Layer {
   /** A wooden rack with a board of each kind, standing at a point of the sand. */
   rack(x: number, z: number, yaw: number, groundAt: (x: number, z: number) => number): Object3D {
     const root = new Group()
+    root.name = 'rack'
     const wood = new MeshStandardNodeMaterial({ color: 0x8a6b48, roughness: 0.85 })
     const beam = (length: number, px: number, py: number, pz: number, rx: number, rz: number, thick = 0.035) => {
       const m = new Mesh(new CylinderGeometry(thick, thick * 1.08, length, 10), wood)

@@ -300,6 +300,7 @@ export const surf: CreateFeature = async (game) => {
           hud.say(BOARDS[mine()]!.name)
           return { ...intent, board: false, activity: 'surf' }
         }
+        if (atRack() && !s.passage) say('rack', `${key('G')} to take a board`, 4)
         return intent
       }
       const { phase } = s.ride
