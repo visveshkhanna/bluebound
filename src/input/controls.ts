@@ -1,13 +1,13 @@
 import type { Activity, Intent, Stroke } from '../sim/types'
 
-export type Action = 'camera' | 'debug' | 'stroke' | 'activity'
+export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone'
 
 export interface LookSettings {
   sensitivity: number
   invert: boolean
 }
 
-const ACTIONS: Record<string, Action> = { KeyV: 'camera', Backquote: 'debug', F3: 'debug', KeyQ: 'stroke', KeyE: 'activity' }
+const ACTIONS: Record<string, Action> = { KeyV: 'camera', Backquote: 'debug', F3: 'debug', KeyQ: 'stroke', KeyE: 'activity', KeyF: 'drone' }
 const MOVES = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
   'ShiftLeft', 'ShiftRight', 'Space', 'KeyC', 'ControlLeft', 'ControlRight',
@@ -30,6 +30,7 @@ export class Controls {
   private readonly held = new Set<string>()
   private active = false
   private locked = false
+  private free = false
 
   constructor(private readonly surface: HTMLElement) {
     const { document, window } = globalThis
@@ -58,6 +59,13 @@ export class Controls {
     if (this.locked) document.exitPointerLock()
   }
 
+  /** Leaves the pointer visible for on-screen controls. The view then turns by dragging. */
+  setFree(on: boolean): void {
+    this.free = on
+    if (on && this.locked) document.exitPointerLock()
+    if (!on && this.active) this.lock()
+  }
+
   read(): Intent {
     const on = (...codes: string[]) => Number(codes.some((c) => this.held.has(c)))
     return {
@@ -73,6 +81,7 @@ export class Controls {
   }
 
   private lock(): void {
+    if (this.free) return
     // Refused right after Escape and in some embedded views. Dragging still turns the view, and
     // the next click asks again.
     Promise.resolve(this.surface.requestPointerLock()).catch(() => {})
@@ -89,7 +98,7 @@ export class Controls {
   private lockChanged = (): void => {
     const was = this.locked
     this.locked = document.pointerLockElement === this.surface
-    if (was && !this.locked) this.release()
+    if (was && !this.locked && !this.free) this.release()
   }
 
   private down = (e: KeyboardEvent): void => {
@@ -125,7 +134,7 @@ export class Controls {
   }
 
   private move = (e: MouseEvent): void => {
-    if (!this.active || (!this.locked && !(e.buttons & 1))) return
+    if (!this.active || (!this.locked && !(e.buttons & 1 && e.target === this.surface))) return
     if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return
     const scale = 0.0021 * this.look.sensitivity
     this.yaw -= e.movementX * scale

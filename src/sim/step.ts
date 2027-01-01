@@ -37,6 +37,8 @@ const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
 // Steep enough that a surface swimmer can look at the reef without diving.
 const DIVE_PITCH = -0.6
+/** Moving water slower than this, in m/s over the whole body, is held by the feet. */
+const GRIP = 0.16
 const SCULL = 0.2
 const normal = { x: 0, y: 0, z: 0 }
 const flow = { x: 0, z: 0 }
@@ -216,13 +218,17 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const resistance = 0.22 + drag * Math.hypot(ux, uz, v.y)
   const thrust = speed * (0.22 + drag * speed) * pulse
   const cross = 1.6 * (ux * Math.cos(s.yaw) - uz * Math.sin(s.yaw))
+  // Someone on their feet is carried by whatever the sea does beyond what their feet can hold.
+  const wet = (1 - blend) * clamp((depth - 0.25) / 0.9)
+  const force = wet * Math.hypot(flow.x, flow.z)
+  const carried = force > GRIP ? wet * (1 - GRIP / force) : 0
   v.x +=
     dt *
-    ((1 - blend) * 8 * (dx * walkSpeed - v.x) +
+    ((1 - blend) * 8 * (dx * walkSpeed + carried * flow.x - v.x) +
       blend * (dx * thrust - resistance * ux - cross * Math.cos(s.yaw)))
   v.z +=
     dt *
-    ((1 - blend) * 8 * (dz * walkSpeed - v.z) +
+    ((1 - blend) * 8 * (dz * walkSpeed + carried * flow.z - v.z) +
       blend * (dz * thrust - resistance * uz + cross * Math.sin(s.yaw)))
   if (depth > 0) boundary(s, env.bounds)
 

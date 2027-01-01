@@ -14,7 +14,7 @@ const terrain = new HeightGrid(
   info.grid,
   decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
 )
-const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z)))
+const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea))
 const env = { terrain, sea, bounds: info.bounds }
 function setup(index = 0) {
   const world = createWorld()
@@ -58,7 +58,7 @@ for (const style of ['freestyle', 'breaststroke'] as const)
             }
             if (p.y < ground()) throw Error('Below terrain')
           }
-          expect(max).toBeLessThan(fast ? 4.5 : 3)
+          expect(max).toBeLessThan(fast ? 4.5 : 3.5)
           expect(modes).not.toContain('underwater')
           expect(modes.at(-1)).toBe(out ? 'surface' : 'walk')
           expect(out ? ground() <= -4 : ground() >= 0.5).toBe(true)

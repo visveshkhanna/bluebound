@@ -12,7 +12,7 @@ import {
   type Node,
 } from 'three/webgpu'
 import { clamp, cos, dot, exp, float, floor, fract, ivec2, mix, round, select, sin, smoothstep, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
-import { BACK, CHOP, FRONT, LOBES, PEAK, SAG, SET, SET_ALONG, SET_DEPTH, SWELLS, type Sea } from '../../sim/waves'
+import { BACK, FRONT, LOBES, PEAK, SAG, SET, SET_DEPTH, type Sea, type Swell as Train } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
 const AXES = ['x', 'y', 'z', 'w'] as const
@@ -36,26 +36,44 @@ export class SwellNodes {
   private readonly lobe = uniform(new Vector4())
 
   constructor(private readonly sea: Sea) {
-    const { width, height, waves, slopes, breaking } = sea.field
+    const { width, height } = sea.field
+    const { waves, slopes, breaking } = this.pack()
     this.waves = new DataTexture(waves, width, height, RGBAFormat, FloatType)
     this.waves.minFilter = this.waves.magFilter = NearestFilter
     this.waves.needsUpdate = true
-    const packed = Uint16Array.from(slopes, (v) => DataUtils.toHalfFloat(v))
-    this.slopes = new DataTexture(packed, width, height, RGBAFormat, HalfFloatType)
+    this.slopes = new DataTexture(slopes, width, height, RGBAFormat, HalfFloatType)
     this.slopes.minFilter = this.slopes.magFilter = LinearFilter
     this.slopes.wrapS = this.slopes.wrapT = ClampToEdgeWrapping
     this.slopes.needsUpdate = true
-    this.breaks = new DataTexture(Uint8Array.from(breaking, (v) => v * 255), width, height, RedFormat)
+    this.breaks = new DataTexture(breaking, width, height, RedFormat)
     this.breaks.minFilter = this.breaks.magFilter = LinearFilter
     this.breaks.unpackAlignment = 1
     this.breaks.needsUpdate = true
   }
 
+  private pack() {
+    const { waves, slopes, breaking } = this.sea.field
+    return {
+      waves,
+      slopes: Uint16Array.from(slopes, (v) => DataUtils.toHalfFloat(v)),
+      breaking: Uint8Array.from(breaking, (v) => v * 255),
+    }
+  }
+
+  /** Call after the field of the sea is replaced by another of the same place. */
+  refresh(): void {
+    const packed = this.pack()
+    for (const key of ['waves', 'slopes', 'breaks'] as const) {
+      this[key].image.data = packed[key === 'breaks' ? 'breaking' : key]
+      this[key].needsUpdate = true
+    }
+  }
+
   setTime(time: number): void {
-    const [a, b] = SWELLS
-    const wrap = (s: (typeof SWELLS)[number]) => ((TAU / s.period) * time + s.phase) % (TAU * SET)
+    const [a, b] = this.sea.field.swells
+    const wrap = (s: Train) => ((TAU / s.period) * time + s.phase) % (TAU * SET)
     this.trains.value.set(wrap(a), wrap(b), 0, 0)
-    const p = CHOP.map((w) => (w.phase - w.omega * time) % TAU)
+    const p = this.sea.field.chop.map((w) => (w.phase - w.omega * time) % TAU)
     const l = LOBES.map((w) => (w.rate * time) % TAU)
     this.lobe.value.set(l[0]!, l[1]!, l[2]!, 0)
     this.chop.value.set(p[0]!, p[1]!, p[2]!, p[3]!)
@@ -91,13 +109,14 @@ export class SwellNodes {
   }
 
   private angle(n: 0 | 1, s: Node<'vec4'>): Node<'float'> {
-    return this.trains[AXES[n]].sub(s[AXES[n]].mul(TAU / SWELLS[n].period))
+    return this.trains[AXES[n]].sub(s[AXES[n]].mul(TAU / this.sea.field.swells[n].period))
   }
 
   /** The same as setShare in sim/waves.ts. */
   private set(angle: Node<'float'>, xz: Node<'vec2'>): Node<'float'> {
-    const along = dot(xz, vec2(SET_ALONG.x, SET_ALONG.z)).toVar()
-    const phase = angle.div(SET).add(SET_ALONG.start).add(along).add(sin(along.mul(SET_ALONG.bend)).mul(SET_ALONG.wander))
+    const set = this.sea.field.along
+    const along = dot(xz, vec2(set.x, set.z)).toVar()
+    const phase = angle.div(SET).add(set.start).add(along).add(sin(along.mul(set.bend)).mul(set.wander))
     return float(1).sub(float(1).sub(cos(phase)).mul(SET_DEPTH))
   }
 
@@ -125,9 +144,9 @@ export class SwellNodes {
   /** Same as Sea.height. */
   height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>): Node<'float'> {
     const s = sample ?? this.sample(xz).toVar()
-    let y = this.train(0, s, xz).mul(SWELLS[0].amplitude).add(this.train(1, s, xz).mul(SWELLS[1].amplitude)).mul(s.z)
+    let y = this.train(0, s, xz).mul(this.sea.field.swells[0].amplitude).add(this.train(1, s, xz).mul(this.sea.field.swells[1].amplitude)).mul(s.z)
     let chop: Node<'float'> = float(0)
-    CHOP.forEach((w, i) => {
+    this.sea.field.chop.forEach((w, i) => {
       chop = chop.add(sin(dot(xz, vec2(w.dx * w.k, w.dz * w.k)).add(this.chop[AXES[i]!])).mul(w.amplitude))
     })
     let lobes: Node<'float'> = float(0)
@@ -146,11 +165,11 @@ export class SwellNodes {
     for (const n of [0, 1] as const) {
       const angle = this.angle(n, s).toVar()
       const swell = sin(angle.add(sin(angle).mul(PEAK))).mul(cos(angle).mul(PEAK).add(1))
-      const steep = mix(swell, this.ridge(angle).rate.mul(-2), s.w).mul(this.set(angle, xz)).mul((SWELLS[n].amplitude * TAU) / SWELLS[n].period).mul(s.z)
+      const steep = mix(swell, this.ridge(angle).rate.mul(-2), s.w).mul(this.set(angle, xz)).mul((this.sea.field.swells[n].amplitude * TAU) / this.sea.field.swells[n].period).mul(s.z)
       total = total.add(along[n].mul(steep))
     }
     let chop: Node<'vec2'> = vec2(0)
-    CHOP.forEach((w, i) => {
+    this.sea.field.chop.forEach((w, i) => {
       const steep = cos(dot(xz, vec2(w.dx * w.k, w.dz * w.k)).add(this.chop[AXES[i]!])).mul(exp(distance.mul(-w.k / 260)))
       chop = chop.add(vec2(w.dx, w.dz).mul(steep.mul(w.amplitude * w.k)))
     })
@@ -179,7 +198,7 @@ export class SwellNodes {
     const angle = this.angle(0, s).toVar()
     const set = this.set(angle, xz).toVar()
     const { rise, a } = this.ridge(angle)
-    const tall = s.z.mul(SWELLS[0].amplitude * 2).mul(set).toVar()
+    const tall = s.z.mul(this.sea.field.swells[0].amplitude * 2).mul(set).toVar()
     const near = smoothstep(-1.5, -0.6, ground).mul(smoothstep(0.25, -0.15, ground))
     const broken = texture(this.breaks, this.soft(xz)).level(float(0)).r
     const lip = s.w.mul(near.max(broken)).mul(rise.mul(rise).mul(rise)).mul(smoothstep(0.35, 0.8, set))
@@ -191,10 +210,10 @@ export class SwellNodes {
   sway(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>): Node<'vec2'> {
     const g = this.gentle(xz).toVar()
     const depth = ground.negate().max(0.5)
-    const w = TAU / SWELLS[0].period
+    const w = TAU / this.sea.field.swells[0].period
     const slow = dot(g.xy, g.xy).sqrt().max(1e-4)
     const kh = slow.mul(w).mul(depth).min(3)
-    const reach = s.z.mul(SWELLS[0].amplitude).div(kh.mul(float(1).add(kh.mul(kh).mul(0.16)))).min(1.1)
+    const reach = s.z.mul(this.sea.field.swells[0].amplitude).div(kh.mul(float(1).add(kh.mul(kh).mul(0.16)))).min(1.1)
     return g.xy.div(slow).mul(sin(this.angle(0, s)).mul(reach))
   }
 }

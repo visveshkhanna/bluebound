@@ -14,7 +14,7 @@ const terrain = new HeightGrid(
   decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
 )
 const ground = (x: number, z: number) => terrain.heightAt(x, z)
-const sea = new Sea(buildSwell(info.grid, ground))
+const sea = new Sea(buildSwell(info.grid, ground, info.sea))
 const env = { terrain, sea, bounds: info.bounds }
 
 function range(x: number, z: number, seconds = 80): { low: number; high: number } {
@@ -87,4 +87,57 @@ test('swimmers ride the swell smoothly, over the breaking reef too', () => {
       expect(jolt).toBeLessThan(6)
     }
   }
+})
+
+/** The roughest wading depth near the beaches, and how far someone standing there is moved in half a minute. */
+function shoved(size: number, deep: number): number {
+  const rough = new Sea(buildSwell(info.grid, ground, info.sea, size))
+  let most = 0
+  for (const entry of info.entries) {
+    const [fx, fz] = entry.facing
+    for (let k = -2; k <= 2; k += 2) {
+      const a = Math.atan2(fz - entry.z, fx - entry.x) + k * 0.2
+      let d = 0
+      while (d < 120 && ground(entry.x + Math.cos(a) * d, entry.z + Math.sin(a) * d) > -deep) d += 0.5
+      const world = createWorld()
+      const s = (world.swimmers.a = createSwimmer('a', entry, env))
+      const x = entry.x + Math.cos(a) * d
+      const z = entry.z + Math.sin(a) * d
+      Object.assign(s.position, { x, y: ground(x, z), z })
+      for (let i = 0; i < 1800; i++) {
+        step(world, {}, { ...env, sea: rough })
+        most = Math.max(most, Math.hypot(s.position.x - x, s.position.z - z))
+      }
+    }
+  }
+  return most
+}
+
+test('waves push someone standing waist deep, less so when they are small, and not ankle deep', () => {
+  const calm = shoved(1, 0.85)
+  expect(calm).toBeGreaterThan(0.1)
+  expect(shoved(0.3, 0.85)).toBeLessThan(calm / 2)
+  expect(shoved(2, 0.85)).toBeGreaterThan(calm)
+  expect(shoved(1, 0.1)).toBeLessThan(0.25)
+}, 20_000)
+
+test('a breaking wave rushes forward at the surface and passes over a diver', () => {
+  const { breaking, width, cell, x: x0, z: z0 } = sea.field
+  const out = { x: 0, z: 0 }
+  let top = 0
+  let deep = 0
+  for (let a = 0; a < breaking.length; a++) {
+    const x = x0 + (a % width) * cell
+    const z = z0 + Math.floor(a / width) * cell
+    if (breaking[a]! < 0.8 || ground(x, z) > -1.5) continue
+    for (let t = 0; t < 40; t += 0.5) {
+      sea.flow(x, 0, z, t, ground(x, z), out)
+      top = Math.max(top, Math.hypot(out.x, out.z))
+      sea.flow(x, -1.4, z, t, ground(x, z), out)
+      deep = Math.max(deep, Math.hypot(out.x, out.z))
+    }
+  }
+  expect(top).toBeGreaterThan(1.5)
+  expect(top).toBeLessThan(5)
+  expect(deep).toBeLessThan(top * 0.6)
 })

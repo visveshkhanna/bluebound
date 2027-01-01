@@ -1,7 +1,7 @@
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
-import { buildSwell, Sea } from '../sim/waves'
+import { buildSwell, Sea, type SeaInfo } from '../sim/waves'
 
 export interface Entry {
   id: string
@@ -21,6 +21,7 @@ export interface SiteInfo {
   /** x and z are the centre of the north-west cell. */
   grid: { width: number; height: number; cell: number; x: number; z: number; base: number }
   bounds: Bounds
+  sea: SeaInfo
   entries: Entry[]
   credits: string[]
 }
@@ -99,5 +100,5 @@ export async function loadSite(id: string): Promise<Site> {
   ])
   const bytes = await unpack(await packed.arrayBuffer())
   const terrain = new HeightGrid(info.grid, decodeHeights(bytes, info.grid))
-  return { info, terrain, sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z))) }
+  return { info, terrain, sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea)) }
 }

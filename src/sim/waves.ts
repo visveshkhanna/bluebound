@@ -12,7 +12,7 @@ const { PI, sqrt, sin, cos, min, max, hypot, exp, sinh, cosh } = Math
 const TAU = 2 * PI
 const G = 9.81
 
-interface Swell {
+export interface Swell {
   /** Seconds. */
   period: number
   /** Degrees from north that it travels towards in open water. */
@@ -22,18 +22,14 @@ interface Swell {
   phase: number
 }
 
-export const SWELLS: readonly [Swell, Swell] = [
-  { period: 8, heading: -42, amplitude: 0.42, phase: 0 },
-  { period: 5.1, heading: -58, amplitude: 0.19, phase: 2 },
-]
 /** Swell arrives in sets: each train swells and fades once every this many waves. */
 export const SET = 5
 export const SET_DEPTH = 0.4
 /** Radians by which a set runs ahead, per metre along a crest. Crests rise and fall along their length. */
-export const SET_ALONG = (() => {
-  const a = (SWELLS[0].heading * PI) / 180
-  return { x: 0.052 * cos(a), z: 0.052 * sin(a), wander: 1.1, bend: 1.9, start: 3 } as const
-})()
+function setAlong(heading: number) {
+  const a = (heading * PI) / 180
+  return { x: 0.052 * cos(a), z: 0.052 * sin(a), wander: 1.1, bend: 1.9, start: 3 }
+}
 
 export interface Wave {
   /** Unit direction of travel. */
@@ -53,13 +49,19 @@ function wave(heading: number, length: number, amplitude: number, phase: number)
   return { dx: sin(a), dz: -cos(a), amplitude, k, omega: sqrt(G * k), phase }
 }
 
-/** Trade wind over the crater rim, blowing towards the west-south-west. */
-export const CHOP: readonly [Wave, Wave, Wave, Wave] = [
-  wave(-112, 8.7, 0.034, 0.4),
-  wave(-88, 5.9, 0.024, 2.1),
-  wave(-131, 4.1, 0.015, 4.4),
-  wave(-101, 2.9, 0.009, 1.2),
-]
+/** What reaches a place from open water. Its own depths do the rest. */
+export interface SeaInfo {
+  /** The main swell, then a lesser one. */
+  swells: [Swell, Swell]
+  /** Short waves raised by the local wind: heading in degrees, then metres. */
+  chop: [Ripple, Ripple, Ripple, Ripple]
+}
+interface Ripple {
+  heading: number
+  length: number
+  amplitude: number
+  phase: number
+}
 
 /** Metres between samples of the swell field. */
 const CELL = 2
@@ -72,6 +74,9 @@ const DRY = 2.5
 
 /** Swell at each grid point, interpolated between them. */
 export interface SwellField {
+  swells: SeaInfo['swells']
+  chop: [Wave, Wave, Wave, Wave]
+  along: ReturnType<typeof setAlong>
   width: number
   height: number
   cell: number
@@ -216,36 +221,36 @@ function arrivals(ground: Float32Array, width: number, height: number, swell: Sw
   return { time, order: order.subarray(0, count) }
 }
 
-/** Builds the swell field for a place. Takes a fraction of a second, once per visit. */
-export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: number) => number): SwellField {
+/** Builds the swell field for a place. Takes a fraction of a second. `size` scales the swell that arrives. */
+export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: number) => number, { swells, chop }: SeaInfo, size = 1): SwellField {
   const width = Math.floor(((grid.width - 1) * grid.cell) / CELL)
   const height = Math.floor(((grid.height - 1) * grid.cell) / CELL)
   const x0 = grid.x + CELL / 2
   const z0 = grid.z + CELL / 2
-  const size = width * height
-  const raw = new Float32Array(size)
+  const cells = width * height
+  const raw = new Float32Array(cells)
   for (let j = 0, a = 0; j < height; j++) for (let i = 0; i < width; i++, a++) raw[a] = heightAt(x0 + i * CELL, z0 + j * CELL)
   // Waves feel the general depth, not each coral head.
   const ground = smooth(raw, width, height, 6, () => true)
   const reached = (a: number) => Number.isFinite(first.time[a]!)
 
-  const first = arrivals(ground, width, height, SWELLS[0])
-  const second = arrivals(ground, width, height, SWELLS[1])
+  const first = arrivals(ground, width, height, swells[0])
+  const second = arrivals(ground, width, height, swells[1])
   const times = [smooth(first.time, width, height, 8, reached), smooth(second.time, width, height, 8, reached)]
 
   // Where wave fronts meet over the sand they leave creases, which the edge of the wash would trace.
   for (const t of times) {
     const soft = smooth(t, width, height, 36, reached)
-    for (let a = 0; a < size; a++) if (reached(a)) t[a] = t[a]! + (soft[a]! - t[a]!) * ramp(-1.4, -0.3, ground[a]!)
+    for (let a = 0; a < cells; a++) if (reached(a)) t[a] = t[a]! + (soft[a]! - t[a]!) * ramp(-1.4, -0.3, ground[a]!)
   }
 
-  const waves = new Float32Array(size * 4)
-  const slopes = new Float32Array(size * 4)
-  const breaking = new Float32Array(size)
+  const waves = new Float32Array(cells * 4)
+  const slopes = new Float32Array(cells * 4)
+  const breaking = new Float32Array(cells)
   const late = [first, second].map(({ order }) => times[0]![order[order.length - 1]!]! + 1)
   for (let n = 0; n < 2; n++) {
     const t = times[n]!
-    for (let a = 0; a < size; a++) if (!Number.isFinite(t[a]!)) t[a] = late[n]!
+    for (let a = 0; a < cells; a++) if (!Number.isFinite(t[a]!)) t[a] = late[n]!
     for (let j = 0, a = 0; j < height; j++) {
       for (let i = 0; i < width; i++, a++) {
         if (!reached(a)) continue
@@ -263,15 +268,15 @@ export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: numb
   }
 
   // Height follows each wave inwards: it spreads round corners, grows as it slows, and breaks.
-  const omega = TAU / SWELLS[0].period
-  const base = SWELLS[0].amplitude
+  const omega = TAU / swells[0].period
+  const base = swells[0].amplitude * size
   const unit = (a: number, axis: 0 | 1) => {
     const gx = slopes[a * 4]!
     const gz = slopes[a * 4 + 1]!
     return (axis ? gz : gx) / max(1e-6, hypot(gx, gz))
   }
-  const flux = new Float32Array(size)
-  const amplitude = new Float32Array(size)
+  const flux = new Float32Array(cells)
+  const amplitude = new Float32Array(cells)
   const reference = sqrt(speed(40, omega) * group(40, omega))
   for (const a of first.order) {
     const i = a % width
@@ -305,18 +310,23 @@ export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: numb
   }
   // Enough always gets through to lap at the sand.
   // It stands up once more before it falls on the beach.
-  for (let a = 0; a < size; a++) {
+  for (let a = 0; a < cells; a++) {
     const shoal = ramp(-1.9, -0.8, ground[a]!) * (1 - ramp(-0.3, 0.5, ground[a]!))
-    amplitude[a] = max(amplitude[a]!, (LAP * (1 + 0.65 * shoal)) / base)
+    amplitude[a] = max(amplitude[a]!, (LAP * min(2, size) * (1 + 0.65 * shoal)) / base)
   }
   const height1 = smooth(amplitude, width, height, 10, reached)
   const foam = smooth(breaking, width, height, 5, reached)
-  for (let a = 0; a < size; a++) {
+  for (let a = 0; a < cells; a++) {
     const tall = (height1[a]! * base) / max(0.3, -ground[a]!)
-    waves.set([times[0]![a]!, times[1]![a]!, height1[a]!, ramp(0.06, 0.26, tall)], a * 4)
+    waves.set([times[0]![a]!, times[1]![a]!, height1[a]! * size, ramp(0.06, 0.26, tall)], a * 4)
     breaking[a] = min(1, foam[a]! * 2)
   }
-  return { width, height, cell: CELL, x: x0, z: z0, waves, slopes, breaking }
+  return {
+    swells,
+    chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
+    along: setAlong(swells[0].heading),
+    width, height, cell: CELL, x: x0, z: z0, waves, slopes, breaking,
+  }
 }
 
 /** Chop dies out over shallow ground: 0 on dry land, 1 from 3 m depth. */
@@ -357,16 +367,16 @@ export function waveShape(angle: number, steep: number): number {
 }
 
 /** Share of its full height that a wave has here, as sets come and go. */
-function setShare(angle: number, x: number, z: number): number {
-  const along = x * SET_ALONG.x + z * SET_ALONG.z
-  return 1 - SET_DEPTH * (1 - cos(angle / SET + SET_ALONG.start + along + SET_ALONG.wander * sin(along * SET_ALONG.bend)))
+function setShare(angle: number, x: number, z: number, set: SwellField['along']): number {
+  const along = x * set.x + z * set.z
+  return 1 - SET_DEPTH * (1 - cos(angle / SET + set.start + along + set.wander * sin(along * set.bend)))
 }
 
 const at: [number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0]
 
 /** Plain data and lookups for one place. */
 export class Sea {
-  constructor(readonly field: SwellField) {}
+  constructor(public field: SwellField) {}
 
   /** Fills `at` with the two arrivals, amplitude, steepness and the four slopes. */
   private sample(x: number, z: number): void {
@@ -394,9 +404,9 @@ export class Sea {
   }
 
   private train(n: 0 | 1, x: number, z: number, time: number, steep = at[3]): number {
-    const { period, amplitude, phase } = SWELLS[n]
+    const { period, amplitude, phase } = this.field.swells[n]
     const angle = (TAU / period) * (time - at[n]!) + phase
-    return amplitude * at[2] * setShare(angle, x, z) * waveShape(angle, steep)
+    return amplitude * at[2] * setShare(angle, x, z, this.field.along) * waveShape(angle, steep)
   }
 
   /** Height of the water at a point. Over dry land it is how far the last wave can reach up. */
@@ -406,7 +416,7 @@ export class Sea {
     const chop = chopScale(ground)
     const wash = lobeScale(ground)
     if (wash > 0) for (const l of LOBES) y += wash * l.height * sin(l.x * x + l.z * z + l.rate * time)
-    if (chop > 0) for (const w of CHOP) y += chop * w.amplitude * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
+    if (chop > 0) for (const w of this.field.chop) y += chop * w.amplitude * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
     return y
   }
 
@@ -420,7 +430,7 @@ export class Sea {
       const gz = at[5 + n * 2]!
       const slow = hypot(gx, gz)
       if (slow < 1e-5) continue
-      const omega = TAU / SWELLS[n].period
+      const omega = TAU / this.field.swells[n].period
       const kh = min(8, omega * slow * depth)
       const reach = cosh(kh * min(1, max(0, (y - ground) / depth))) / sinh(kh)
       // The whole wave carries a swimmer along, not the sharp ridge on it, which would jerk.
@@ -428,12 +438,32 @@ export class Sea {
       const u = (min(0.9, omega * reach * Math.abs(rise)) * Math.sign(rise)) / slow
       out.x += u * gx
       out.z += u * gz
+      if (n === 0) this.surge(x, y, z, time, out)
     }
     const chop = chopScale(ground)
-    for (const w of CHOP) {
+    for (const w of this.field.chop) {
       const u = chop * w.amplitude * w.omega * exp(w.k * min(0, y)) * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
       out.x += w.dx * u
       out.z += w.dz * u
     }
+  }
+  /** The white water of a breaking wave rushes forward with it, near the surface. */
+  private surge(x: number, y: number, z: number, time: number, out: { x: number; z: number }): void {
+    const { width, height, cell, breaking, swells, along } = this.field
+    const i = Math.round((x - this.field.x) / cell)
+    const j = Math.round((z - this.field.z) / cell)
+    if (i < 1 || j < 1 || i > width - 2 || j > height - 2) return
+    const a = j * width + i
+    const broken = (2 * breaking[a]! + breaking[a - 1]! + breaking[a + 1]! + breaking[a - width]! + breaking[a + width]!) / 6
+    if (broken < 0.01) return
+    const angle = (TAU / swells[0].period) * (time - at[0]) + swells[0].phase
+    const share = setShare(angle, x, z, along)
+    const near = angle - TAU * Math.round(angle / TAU)
+    const front = ramp(-0.75, -0.2, near) * (1 - ramp(0.1, 1, near))
+    const tall = 2 * swells[0].amplitude * at[2] * share
+    const slow = max(0.12, hypot(at[4], at[5]))
+    const push = (broken * front * min(1, tall / 0.5) * 0.45 * exp(2.5 * min(0, y + 0.2))) / slow
+    out.x += (push * at[4]) / slow
+    out.z += (push * at[5]) / slow
   }
 }

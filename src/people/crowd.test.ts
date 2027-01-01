@@ -17,7 +17,7 @@ const terrain = new HeightGrid(
 )
 const env: Environment = {
   terrain,
-  sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z))),
+  sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea)),
   bounds: info.bounds,
 }
 

@@ -9,8 +9,8 @@ export class FixedClock {
   private owed = 0
 
   /** Runs the ticks that are due and returns how far the present lies past the last one, 0 to 1. */
-  advance(seconds: number, tick: () => void): number {
-    this.owed += Math.min(MAX_FRAME, Math.max(0, seconds))
+  advance(seconds: number, tick: () => void, rate = 1): number {
+    this.owed += rate * Math.min(MAX_FRAME, Math.max(0, seconds))
     // The small allowance stops a display that matches the tick rate from alternating 0 and 2 ticks.
     while (this.owed >= TICK - 1e-4) {
       tick()

@@ -76,7 +76,7 @@ export class Stage {
   private readonly shore = new Shore()
   private readonly spray = new Spray()
   private readonly wakes = new Wakes(this.spray)
-  private readonly surf: Surf
+  private surf: Surf
   private readonly lens: Lens
   private readonly sea: Sea
   private readonly sun = new DirectionalLight(SUNLIGHT, SUN_POWER)
@@ -205,6 +205,12 @@ export class Stage {
 
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
   groundAt = (x: number, z: number): number => this.ground.heightAt(x, z)
+
+  /** Call after the sea of the site has changed size. */
+  refreshSea(): void {
+    this.medium.swell.refresh()
+    this.surf = new Surf(this.sea, this.groundAt, this.spray)
+  }
 
   setTime(time: number): void {
     this.time = time

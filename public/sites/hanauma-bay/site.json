@@ -51,6 +51,18 @@
     "soften": 30,
     "maxLandHeight": 4
   },
+  "sea": {
+    "swells": [
+      { "period": 8, "heading": -42, "amplitude": 0.42, "phase": 0 },
+      { "period": 5.1, "heading": -58, "amplitude": 0.19, "phase": 2 }
+    ],
+    "chop": [
+      { "heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4 },
+      { "heading": -88, "length": 5.9, "amplitude": 0.024, "phase": 2.1 },
+      { "heading": -131, "length": 4.1, "amplitude": 0.015, "phase": 4.4 },
+      { "heading": -101, "length": 2.9, "amplitude": 0.009, "phase": 1.2 }
+    ]
+  },
   "entries": [
     {
       "id": "north-beach",

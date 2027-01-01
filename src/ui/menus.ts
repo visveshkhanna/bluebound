@@ -19,6 +19,7 @@ interface StartActions {
   /** Settles once everyone else is on the beach, or cannot be. */
   company: Promise<void>
   start(): void
+  drone(): void
 }
 
 const KEYS: [string, string][] = [
@@ -31,6 +32,7 @@ const KEYS: [string, string][] = [
   ['E', 'Swimming or freediving'],
   ['V', 'First or third person'],
   ['Wheel', 'Camera distance'],
+  ['F', 'Drone view'],
 ]
 
 export class StartScreen {
@@ -50,6 +52,8 @@ export class StartScreen {
 
   ready(site: Site, choices: Choices, actions: StartActions): void {
     const go = el('button', { type: 'submit', className: 'primary' })
+    const fly = el('button', { type: 'button' }, 'Look around by drone')
+    fly.addEventListener('click', actions.drone)
     const name = () => {
       const entry = site.info.entries.find((e) => e.id === choices.entry)
       go.textContent = `Walk in from ${entry?.name ?? 'the beach'}`
@@ -59,7 +63,7 @@ export class StartScreen {
     const pending = new Set<string>()
     const wait = async (message: string, until: Promise<unknown>, failed: () => string = () => '') => {
       const show = (text: string) => {
-        go.disabled = pending.size > 0
+        fly.disabled = go.disabled = pending.size > 0
         this.status.textContent = [...pending].at(-1) ?? text
       }
       pending.add(message)
@@ -111,6 +115,7 @@ export class StartScreen {
         (activity) => (choices.activity = activity),
       ),
       go,
+      fly,
     )
     form.addEventListener('submit', (e) => {
       e.preventDefault()
@@ -144,6 +149,7 @@ export class StartScreen {
 interface PauseActions {
   resume(): void
   leave(): void
+  drone(): void
   credits(): void
   changed(): void
 }
@@ -156,6 +162,8 @@ export class PauseMenu {
     resume.addEventListener('click', actions.resume)
     const leave = el('button', { type: 'button' }, 'Change entry point')
     leave.addEventListener('click', actions.leave)
+    const drone = el('button', { type: 'button' }, 'Drone view')
+    drone.addEventListener('click', actions.drone)
     const credits = el('button', { type: 'button' }, 'Credits')
     credits.addEventListener('click', actions.credits)
 
@@ -180,7 +188,7 @@ export class PauseMenu {
     this.root.setAttribute('aria-label', 'Paused')
     this.root.append(
       el('h2', {}, 'Paused'),
-      el('div', { className: 'actions' }, resume, leave, credits),
+      el('div', { className: 'actions' }, resume, drone, leave, credits),
       el('label', { className: 'row' }, el('span', {}, 'Mouse sensitivity'), speed, shown),
       toggle('Invert look', 'invert'),
       toggle('Reduce camera motion', 'reducedMotion'),

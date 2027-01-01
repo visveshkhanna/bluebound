@@ -13,7 +13,7 @@ const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
 const raw = gunzipSync(readFileSync(`${root}/height.dat`))
 const terrain = new HeightGrid(info.grid, decodeHeights(new Uint8Array(raw).buffer, info.grid))
 const ground = (x: number, z: number) => terrain.heightAt(x, z)
-const sea = new Sea(buildSwell(info.grid, ground))
+const sea = new Sea(buildSwell(info.grid, ground, info.sea))
 
 test('the same instant gives the same pose after a skip or a replay', () => {
   const home = info.honu![0]!

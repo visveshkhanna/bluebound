@@ -209,6 +209,8 @@ function createMaterial(
   const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
   const fine = texture(noise, p.div(5)).toVar()
   const broad = texture(noise, p.div(77)).toVar()
+  // Turned and stretched against `broad`, so that cover never repeats when seen from high above.
+  const vast = texture(noise, vec2(p.x.mul(0.83).add(p.y.mul(0.56)), p.y.mul(0.83).sub(p.x.mul(0.56))).div(337)).toVar()
   const grain = fine.b.add(broad.a).sub(1).toVar()
   const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2))))
   const wet = float(1).sub(smoothstep(0.05, 0.58, y.add(grain.mul(0.32))))
@@ -270,7 +272,7 @@ function createMaterial(
     .mul(erosion.mul(0.48).add(0.78))
   const lava = tuff.mul(mix(vec3(1), vec3(0.12, 0.15, 0.2), wet))
   const scrub = meadow.rgb.mul(
-    mix(vec3(0.26, 0.47, 0.18), vec3(0.96, 1.03, 0.83), smoothstep(0.28, 0.68, broad.a.add(grain.mul(0.31)))),
+    mix(vec3(0.26, 0.47, 0.18), vec3(0.96, 1.03, 0.83), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
   )
   const trail = smoothstep(0.32, 0.91, y).mul(
     float(1).sub(smoothstep(7, 16, length(positionWorld.sub(cameraPosition)))),

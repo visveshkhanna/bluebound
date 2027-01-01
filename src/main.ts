@@ -3,9 +3,13 @@ import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { loadSite, type Site } from './site/site'
+import { glide } from './life/large/ray'
+import { honu } from './life/large/honu'
+import { buildSwell } from './sim/waves'
 import { createSwimmer, createWorld, step } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { DebugOverlay } from './ui/debug'
+import { DronePanel, type DronePlace } from './ui/drone'
 import { Hud } from './ui/hud'
 import { createCredits, PauseMenu, StartScreen, type Choices } from './ui/menus'
 import { loadSettings, saveSettings } from './ui/settings'
@@ -13,6 +17,7 @@ import './ui/style.css'
 import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
+import { Drone } from './view/drone'
 import { FixedClock, Interpolated } from './view/loop'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
@@ -69,17 +74,111 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const setPlaying = (on: boolean) => {
     mode = on ? 'play' : 'pause'
     clock.reset()
-    hud.root.hidden = !on
+    show()
     if (on) controls.start()
     else controls.stop()
   }
+
+  const drone = new Drone(cameras.camera, stage.groundAt)
+  let flying = false
+  let rate = 1
+  const show = () => {
+    hud.root.hidden = mode !== 'play' || flying
+    panel.root.hidden = mode !== 'play' || !flying
+  }
+  const fly = (on: boolean) => {
+    if (flying === on) return
+    flying = on
+    controls.setFree(on)
+    drone.stop()
+    if (!on) {
+      controls.yaw = world.swimmers[ME]!.yaw
+      controls.pitch = -0.08
+      cameras.reset()
+    }
+    debug.root.hidden = !on
+    show()
+  }
+  /** Looks at a point from `away` metres behind, and `up` metres above it. */
+  const visit = (x: number, y: number, z: number, yaw: number, away: number, up: number) => {
+    drone.stop()
+    drone.camera.position.set(x + Math.sin(yaw) * away, y + up, z + Math.cos(yaw) * away)
+    controls.yaw = yaw
+    controls.pitch = Math.max(-1.5, -Math.atan2(up, away))
+  }
+  const places = (): DronePlace[] => {
+    const { bounds, entries, honu: homes, eagleRay } = site.info
+    const middle = (k: 0 | 1) => bounds.water.reduce((sum, p) => sum + p[k]!, 0) / bounds.water.length
+    let next = 0
+    return [
+      { name: 'Top view', go: () => visit(middle(0), 0, middle(1), 0, 0, 900) },
+      ...entries.map((e) => ({
+        name: e.name,
+        // From over the water, looking back at the beach.
+        go: () => visit(e.x, stage.groundAt(e.x, e.z), e.z, Math.atan2(e.facing[0] - e.x, e.facing[1] - e.z), 55, 16),
+      })),
+      {
+        name: 'Swimmer',
+        go: () => {
+          const { x, y, z } = drawn.now.position
+          visit(x, y, z, drawn.now.yaw, 6, 2)
+        },
+      },
+      ...(homes?.length
+        ? [{
+            name: 'Next turtle',
+            go: () => {
+              const p = honu(homes[next++ % homes.length]!, SEED, site.terrain, site.sea, drawn.time)
+              visit(p.x, p.y, p.z, p.yaw - 1.2, 2.6, 0.5)
+            },
+          }]
+        : []),
+      ...(eagleRay
+        ? [{
+            name: 'Eagle ray',
+            go: () => {
+              const p = glide(eagleRay, drawn.time, SEED)
+              visit(p.x, p.y, p.z, p.yaw - 1.2, 5, 1)
+            },
+          }]
+        : []),
+    ]
+  }
+  const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
+    const s = world.swimmers[ME]!
+    const floor = site.terrain.heightAt(x, z)
+    Object.assign(s.position, { x, y: floor < -1.1 ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
+    Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
+    Object.assign(s, floor < -1.1 ? { prone: 1, mode: 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
+    place()
+  }
+  const panel = new DronePanel({
+    places: places(),
+    time: (to) => (rate = to),
+    waves: (size) => {
+      site.sea.field = buildSwell(site.info.grid, (x, z) => site.terrain.heightAt(x, z), site.info.sea, size)
+      stage.refreshSea()
+    },
+    land: () => {
+      const { x, y, z } = drone.camera.position
+      fly(false)
+      drop(x, z, y)
+    },
+    leave: () => fly(false),
+  })
   const pause = new PauseMenu(settings, {
+    drone: () => {
+      pause.show(false)
+      fly(true)
+      setPlaying(true)
+    },
     resume: () => {
       pause.show(false)
       setPlaying(true)
     },
     leave: () => {
       pause.show(false)
+      fly(false)
       arrive()
       start.show(true)
     },
@@ -90,7 +189,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
   })
   applySettings()
-  app.append(hud.root, debug.root, pause.root)
+  app.append(hud.root, panel.root, debug.root, pause.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
@@ -146,9 +245,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     setPlaying(false)
     pause.show(true)
   }
-  controls.onZoom = (steps) => cameras.zoom(steps)
+  controls.onZoom = (steps) => (flying ? drone.zoom(steps) : cameras.zoom(steps))
   controls.onAction = (action) => {
+    if (action === 'drone') return fly(!flying)
     if (action === 'debug') debug.toggle()
+    if (flying) return
     if (action === 'camera') {
       cameras.view = cameras.view === 'third' ? 'first' : 'third'
       hud.say(cameras.view === 'third' ? 'Third person' : 'First person')
@@ -165,7 +266,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const tick = () => {
     drawn.remember()
-    const mine = mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    const mine = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
@@ -184,7 +285,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       stage.setDensity()
     }
     if (mode !== 'pause') {
-      const t = clock.advance(seconds, tick)
+      const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       company?.blend(t)
     } else around.dt = 0
@@ -192,13 +293,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.setTime(drawn.time)
     human.pose(drawn.now, around)
     if (mode === 'menu') cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around)
-    else {
+    else if (flying) {
+      if (mode === 'play') drone.update(Math.min(seconds, 0.1), controls.read())
+      panel.setSpeed(drone.speed)
+    } else {
       const look = forced ?? {}
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
     }
     if (fixed) cameras.place(...fixed)
-    human.setFirstPerson(!fixed && mode !== 'menu' && cameras.insideHead)
-    focus.copy(human.centre)
+    human.setFirstPerson(!fixed && mode !== 'menu' && !flying && cameras.insideHead)
+    // Shadows, ripples and foam are finest around here.
+    focus.copy(flying ? cameras.camera.position : human.centre)
     stage.draw(cameras.camera, focus, around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
@@ -248,6 +353,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       }
     },
     start: enter,
+    drone() {
+      fly(true)
+      enter()
+    },
   })
 
   // Fetched early so that changing who you are is quick. Choosing them tries again if this fails.
@@ -277,6 +386,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         setCamera(...at: Parameters<CameraRig['place']> | []) {
           fixed = at.length ? at : undefined
         },
+        fly,
+        visit,
         teleport(x: number, z: number, y = site.terrain.heightAt(x, z)) {
           const s = world.swimmers[ME]
           if (!s) return
