@@ -83,7 +83,13 @@ export function readProfile(raw: unknown): Profile {
 
 // Inside the write transaction, add only this tab's new distance, dives and sightings.
 export function combine(saved: Profile, before: Profile, now: Profile): Profile {
-  for (const k of Object.keys(now.skills) as Skill[]) saved.skills[k] = Math.max(now.skills[k], saved.skills[k])
+  for (const k of Object.keys(now.skills) as Skill[]) {
+    const start = before.skills[k], end = now.skills[k]
+    if (end <= start) continue
+    // Practice closes a fraction of the remaining gap to full skill.
+    const gain = (end - start) / (1 - start)
+    saved.skills[k] = saved.skills[k] <= start ? end : saved.skills[k] + (1 - saved.skills[k]) * gain
+  }
   for (const [k, v] of Object.entries(now.totals)) saved.totals[k] = (saved.totals[k] ?? 0) + (v - (before.totals[k] ?? 0))
   for (const [k, v] of Object.entries(now.goals)) if ((saved.goals[k]?.progress ?? -1) < v.progress) saved.goals[k] = v
   for (const [k, v] of Object.entries(now.records)) {
