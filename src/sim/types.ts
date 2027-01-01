@@ -108,6 +108,8 @@ export interface Creature {
 }
 
 export interface Swimmer {
+  /** Litres above or below neutral trim in the buoyancy jacket. */
+  jacket?: number
   vitals?: Vitals
   gear?: Gear
   ride?: Ride
