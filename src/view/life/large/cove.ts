@@ -1,4 +1,4 @@
-import { Bone, CustomBlending, MathUtils, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Skeleton, SkinnedMesh, SrcAlphaFactor, type BufferGeometry, type Color, type Object3D, Vector3, ZeroFactor } from 'three/webgpu'
+import { CustomBlending, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, SkinnedMesh, SrcAlphaFactor, type Object3D, Vector3, ZeroFactor } from 'three/webgpu'
 import { length, materialColor, mix, normalGeometry, normalView, normalize, positionGeometry, smoothstep, texture, uv, vec2, vec3, vec4, vertexColor } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
@@ -7,74 +7,41 @@ import type { Site } from '../../../site/site'
 import { CLOSE } from '../../shadows'
 import type { Stage } from '../../stage'
 import type { Body, Kin } from './kin'
-import { cutMouth } from './mouth'
 
 const { sin, cos, min, max, PI } = Math
 
-/** Where the leopard shark's mouth begins in front, and where its jaw hangs from, in body lengths. */
-const LIP = 0.372, HINGE = 0.296
-
-/** Gives the closed skin of a shark a lower jaw. */
-function openMouth(parts: SkinnedMesh[]) {
-  const { skeleton, bindMatrix } = parts[0]!
-  const jaw = new Bone()
-  jaw.name = 'jaw'
-  jaw.position.set(0, -0.006, HINGE)
-  skeleton.bones[0]!.add(jaw)
-  jaw.updateWorldMatrix(true, false)
-  skeleton.bones.push(jaw)
-  skeleton.boneInverses.push(jaw.matrixWorld.clone().invert())
-  const grown = new Skeleton(skeleton.bones, skeleton.boneInverses)
-  for (const part of parts) {
-    part.bind(grown, bindMatrix)
-    cutMouth(part.geometry as BufferGeometry, {
-      lower: (x, y, z) => Math.min(-0.004 - 0.05 * (z - HINGE) - y, z - HINGE, LIP - 9 * x * x - z),
-      held: (z) => MathUtils.smoothstep(z, HINGE, HINGE + 0.022),
-      palate: [0, 0.008, HINGE - 0.02], tongue: [0, -0.014, HINGE - 0.012],
-      head: 0, jaw: grown.bones.length - 1, lining: [0.11, 0.028, 0.03],
-    })
-  }
-}
-
-async function model(file: string, stage: Stage) {
-  const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/' + file + '.glb')
-  const parts = scene.children.filter((o): o is SkinnedMesh => o instanceof SkinnedMesh)
-  if (file === 'leopard-shark') openMouth(parts)
-  const near = parts[0]!.geometry
-  const far = parts[1]?.geometry
-  parts[1]?.removeFromParent()
+async function model(pose: 'swim' | 'sit' | 'lie', stage: Stage) {
+  const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/lion-' + pose + '.glb')
   const material = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.48 })
-  if (file !== 'leopard-shark') {
-    const p = positionGeometry
-    const weight = normalize(normalGeometry).pow2()
-    const side = file === 'lion-sit' ? vec2(p.z.mul(0.68).add(p.y), p.z.sub(p.y.mul(0.59))) : p.zy
-    const sample = (x: number, y: number) => {
-      const rate = vec2(x, y)
-      const shift = materialColor.r
-      return texture(stage.noise, side.mul(rate).add(shift)).mul(weight.x)
-        .add(texture(stage.noise, p.zx.mul(rate).add(shift)).mul(weight.y))
-        .add(texture(stage.noise, p.yx.mul(rate).add(shift)).mul(weight.z))
-    }
-    const mottling = sample(1.6, 1.6)
-    const clumps = sample(7, 19)
-    const hair = sample(18, 58)
-    const pigment = vertexColor().r
-    const fur = smoothstep(0.012, 0.075, pigment)
-    const patches = mottling.a.mul(0.52).add(mottling.b.mul(0.33)).add(clumps.b.mul(0.15))
-    const dry = fur.mul(smoothstep(0.35, 0.79, patches.add(materialColor.g.sub(1).mul(0.15))))
-      .mul(file === 'lion-swim' ? 0.44 : 1)
-    const colour = mix(vec3(0.48, 0.48, 0.51), vec3(1.6, 1.51, 1.43), dry)
-    const fibre = hair.b.sub(0.5).mul(1.42).add(clumps.b.sub(0.5).mul(0.82))
-    const flank = p.z.add(materialColor.r.mul(0.29)).add(0.13)
-    const line = p.y.sub(file === 'lion-swim' ? 0.072 : 0.275).sub(flank.mul(0.65)).add(clumps.a.mul(0.013))
-    const scar = smoothstep(0.001, 0.005, line.abs()).oneMinus().mul(smoothstep(0.018, 0.069, flank.abs()).oneMinus())
-    const pigmentVariation = fibre.mul(fur).add(1).add(scar.mul(0.88)).max(0.08)
-    material.colorNode = materialColor.mul(colour).mul(pigmentVariation)
-    const roughness = dry.mul(file === 'lion-swim' ? 0.09 : 0.4).add(0.31).add(fibre.mul(0.19))
-    const gloss = mix(0.11, roughness, smoothstep(0.003, 0.012, pigment))
-    material.roughnessNode = file === 'lion-swim' ? gloss : mix(0.83, gloss, smoothstep(0, 0.095, p.y))
-    material.normalNode = normalize(normalView.add(vec3(hair.rg.sub(0.5), clumps.r.sub(0.5)).mul(fur.mul(0.16))))
+  const p = positionGeometry
+  const weight = normalize(normalGeometry).pow2()
+  const side = pose === 'sit' ? vec2(p.z.mul(0.68).add(p.y), p.z.sub(p.y.mul(0.59))) : p.zy
+  const sample = (x: number, y: number) => {
+    const rate = vec2(x, y)
+    const shift = materialColor.r
+    return texture(stage.noise, side.mul(rate).add(shift)).mul(weight.x)
+      .add(texture(stage.noise, p.zx.mul(rate).add(shift)).mul(weight.y))
+      .add(texture(stage.noise, p.yx.mul(rate).add(shift)).mul(weight.z))
   }
+  const mottling = sample(1.6, 1.6)
+  const clumps = sample(7, 19)
+  const hair = sample(18, 58)
+  const pigment = vertexColor().r
+  const fur = smoothstep(0.012, 0.075, pigment)
+  const patches = mottling.a.mul(0.52).add(mottling.b.mul(0.33)).add(clumps.b.mul(0.15))
+  const dry = fur.mul(smoothstep(0.35, 0.79, patches.add(materialColor.g.sub(1).mul(0.15))))
+    .mul(pose === 'swim' ? 0.44 : 1)
+  const colour = mix(vec3(0.48, 0.48, 0.51), vec3(1.6, 1.51, 1.43), dry)
+  const fibre = hair.b.sub(0.5).mul(1.42).add(clumps.b.sub(0.5).mul(0.82))
+  const flank = p.z.add(materialColor.r.mul(0.29)).add(0.13)
+  const line = p.y.sub(pose === 'swim' ? 0.072 : 0.275).sub(flank.mul(0.65)).add(clumps.a.mul(0.013))
+  const scar = smoothstep(0.001, 0.005, line.abs()).oneMinus().mul(smoothstep(0.018, 0.069, flank.abs()).oneMinus())
+  const pigmentVariation = fibre.mul(fur).add(1).add(scar.mul(0.88)).max(0.08)
+  material.colorNode = materialColor.mul(colour).mul(pigmentVariation)
+  const roughness = dry.mul(pose === 'swim' ? 0.09 : 0.4).add(0.31).add(fibre.mul(0.19))
+  const gloss = mix(0.11, roughness, smoothstep(0.003, 0.012, pigment))
+  material.roughnessNode = pose === 'swim' ? gloss : mix(0.83, gloss, smoothstep(0, 0.095, p.y))
+  material.normalNode = normalize(normalView.add(vec3(hair.rg.sub(0.5), clumps.r.sub(0.5)).mul(fur.mul(0.16))))
   return (tone: number) => {
     const object = clone(scene)
     const mesh = object.children.find((o): o is SkinnedMesh => o instanceof SkinnedMesh)!
@@ -84,45 +51,11 @@ async function model(file: string, stage: Stage) {
     mesh.castShadow = mesh.receiveShadow = true
     const bones = Object.fromEntries(mesh.skeleton.bones.map((b) => [b.name, b]))
     mesh.layers.set(CLOSE)
-    return { object, bones, mesh, near, far }
+    return { object, bones, mesh }
   }
 }
 
 type Model = Awaited<ReturnType<typeof model>>
-
-/** Shape of a shark drawn with the leopard shark's skin, as shares of its own. */
-export interface Cut {
-  stout: number
-  tall: number
-  tint?: readonly [number, number, number]
-  /** Metres out to which it is drawn. */
-  far: number
-}
-
-export function shark(model: Model, a: Animal, { stout, tall, tint, far: reach }: Cut): Body {
-  const { object, bones, mesh, near, far } = model(a.tone)
-  if (tint) (mesh.material as MeshStandardNodeMaterial).color.multiply({ r: tint[0], g: tint[1], b: tint[2] } as Color)
-  object.scale.set(a.length * stout, a.length * tall, a.length)
-  return {
-    object,
-    update(p, { camera }) {
-      object.position.set(p.position.x, p.position.y, p.position.z)
-      const distance = camera.position.distanceTo(object.position)
-      object.visible = distance < reach
-      mesh.geometry = far && distance > 7 * max(1, a.length / 1.4) ? far : near
-      if (!object.visible) return
-      const { effort, hunch } = p.pose
-      const reachOfTail = 0.62 + 0.62 * effort
-      const bend = -0.075 * max(-1.4, min(1.4, p.turning))
-      object.rotation.set(-p.pitch, p.yaw + 0.046 * reachOfTail * sin(p.beat), p.roll, 'YXZ')
-      for (let k = 1; k <= 8; k++) {
-        bones['tail' + k]!.rotation.y = (0.049 + 0.014 * k) * reachOfTail * sin(p.beat - 0.66 * k) + bend
-      }
-      bones.tail1!.rotation.x = 0.13 * hunch
-      bones.jaw!.rotation.x = p.jaw * 0.72
-    },
-  }
-}
 
 function rest(a: Animal, site: Site, object: Object3D, mesh: SkinnedMesh) {
   const material = new MeshBasicNodeMaterial({
@@ -221,13 +154,6 @@ function lion(model: Model, a: Animal, site: Site, stage: Stage): Body {
 }
 
 export async function seaLions(site: Site, stage: Stage): Promise<Kin> {
-  const [swim, sit, lie] = await Promise.all(['swim', 'sit', 'lie'].map((pose) => model('lion-' + pose, stage)))
+  const [swim, sit, lie] = await Promise.all((['swim', 'sit', 'lie'] as const).map((pose) => model(pose, stage)))
   return { body: (a) => lion(a.stance === 'sit' ? sit! : a.stance ? lie! : swim!, a, site, stage) }
-}
-
-export const sharkModel = (stage: Stage) => model('leopard-shark', stage)
-
-export async function leopardSharks(_: Site, stage: Stage): Promise<Kin> {
-  const skin = await sharkModel(stage)
-  return { body: (a) => shark(skin, a, { stout: 1, tall: 1, far: 32 }) }
 }

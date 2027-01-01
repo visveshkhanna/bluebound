@@ -8,13 +8,14 @@ export function transmission(distance: number) {
 
 export class WhaleSound {
   private song?: AudioBuffer
-  private source?: AudioBufferSourceNode
   private next = 0
+  private readonly side
   private readonly gain
   private readonly filter
 
   constructor(private mix: Mixer) {
-    this.filter = mix.filter(mix.reef, 'lowpass', 800)
+    this.side = mix.stereo(mix.reef, 0)
+    this.filter = mix.filter(this.side, 'lowpass', 800)
     this.gain = mix.bus(this.filter, 0)
     void fetch(import.meta.env.BASE_URL + 'life/humpback.ogg')
       .then((response) => response.arrayBuffer())
@@ -26,10 +27,7 @@ export class WhaleSound {
   update(world: World, time: number, previous: number, ear: Vec3, below: boolean) {
     const { mix } = this
     const dt = time - previous
-    if (dt < 0) {
-      this.source?.stop()
-      this.next = 0
-    }
+    const now = mix.context.currentTime
     let singing = false
     for (const id in world.creatures) {
       const c = world.creatures[id]!
@@ -39,32 +37,36 @@ export class WhaleSound {
       // Only males sing, and only while they hang in one place.
       if (c.sex === 'male' && c.mood === 'rest') {
         singing = true
+        mix.target(this.side.pan, mix.pan(p.x, p.z), 0.25)
         const { gain, cutoff } = transmission(distance)
         mix.target(this.gain.gain, gain * Math.min(1, Math.max(0, (-p.y - 4) / 4)), 0.45)
         mix.target(this.filter.frequency, cutoff, 0.35)
-        if (below && this.song && time >= this.next && p.y < -8) {
-          this.source?.stop()
-          this.source = new AudioBufferSourceNode(mix.context, { buffer: this.song })
+        if (below && this.song && now >= this.next && p.y < -8) {
+          mix.caption(distance > 160 ? 'Whale song, far off' : 'Whale song')
+          const source = new AudioBufferSourceNode(mix.context, { buffer: this.song })
           const envelope = mix.bus(this.gain, 0)
-          const now = mix.context.currentTime
           envelope.gain.setValueAtTime(0, now)
           envelope.gain.linearRampToValueAtTime(1, now + 1.5)
           envelope.gain.setValueAtTime(1, now + this.song.duration - 2)
           envelope.gain.linearRampToValueAtTime(0, now + this.song.duration)
-          this.source.connect(envelope)
-          this.source.start()
-          this.next = time + this.song.duration + 47 + 19 * Math.sin(time)
+          source.connect(envelope)
+          source.start(now)
+          this.next = now + this.song.duration + 47 + 19 * Math.sin(time)
         }
       }
-      if (dt >= 0.5 || distance > 240) continue
+      if (dt <= 0 || dt >= 0.5 || distance > 240) continue
       const power = (c.length / 14) / (1 + distance / 26)
       if (c.breathed !== undefined && c.breathed > previous && c.breathed <= time) {
-        mix.rush(mix.nature, 410, power * 0.74, 1.48, 0, 0.1, 0.65)
-        mix.rush(mix.nature, 2180, power * 0.38, 1.12, 0.04, 0.16, 0.54)
+        mix.caption('Whale blowing')
+        const to = mix.stereo(mix.nature, mix.pan(p.x, p.z))
+        mix.rush(to, 410, power * 0.74, 1.48, 0, 0.1, 0.65)
+        mix.rush(to, 2180, power * 0.38, 1.12, 0.04, 0.16, 0.54)
       }
       if (c.landed !== undefined && c.landed > previous && c.landed <= time) {
-        mix.rush(mix.nature, 115, power * 1.9, 2.4)
-        mix.rush(mix.nature, 1220, power * 0.72, 2.9, 0.14)
+        mix.caption('Whale landing')
+        const to = mix.stereo(mix.nature, mix.pan(p.x, p.z))
+        mix.rush(to, 115, power * 1.9, 2.4)
+        mix.rush(to, 1220, power * 0.72, 2.9, 0.14)
         mix.rush(mix.reef, 92, power * 1.2, 2.8)
       }
     }

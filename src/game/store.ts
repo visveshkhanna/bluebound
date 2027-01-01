@@ -1,0 +1,384 @@
+import { PLACES } from '../site/places'
+import type { Activity } from '../sim/types'
+import { activities } from './activities'
+import { gearList } from './gear'
+import { createProfile, type Dive, type Profile, type Skill, type Visit } from './profile'
+
+export interface Photo {
+  id: string
+  blob: Blob
+  site: string
+  at: number
+  depth: number
+  activity: Activity
+  species: string[]
+  caption: string
+  /** Angular width for the automatic notebook pictures only. */
+  width?: number
+}
+
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+const id = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !(v in Object.prototype)
+const entriesBySite: Record<string, string[]> = {
+  'hanauma-bay': ['north-beach', 'west-beach'],
+  'waimea-bay': ['river-mouth', 'beach', 'jump-rock', 'three-tables'],
+  'trunk-bay': ['trail', 'strand'],
+  'la-jolla': ['cove', 'shores'],
+}
+const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
+const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)
+const time = (v: unknown): v is number => number(v) && v < 8.64e15
+const entries = (v: unknown) => object(v) ? Object.entries(v).filter(([k]) => id(k)) : []
+const dive = (v: unknown): v is Dive =>
+  object(v) && site(v.site) && activity(v.activity) && time(v.at) && number(v.depth) && number(v.seconds)
+
+function picture(v: unknown): v is Photo {
+  return object(v) && id(v.id) && v.blob instanceof Blob && v.blob.type === 'image/jpeg' && v.blob.size > 0 &&
+    site(v.site) && time(v.at) && number(v.depth) && activity(v.activity) && Array.isArray(v.species) &&
+    v.species.every(id) && typeof v.caption === 'string' && v.caption.length <= 240 &&
+    (v.width === undefined ? !v.id.includes('/') : number(v.width) && v.species.length === 1 && v.id === portrait(v.site, v.species[0]!))
+}
+
+export const portrait = (site: string, species: string) => site + '/' + species
+
+export function readProfile(raw: unknown): Profile {
+  const p = createProfile()
+  if (!object(raw) || raw.version !== 1) return p
+  const { skills, unlocked, look, gear, visit, dives, tracked } = raw
+  if (id(tracked)) p.tracked = tracked
+  if (object(visit) && site(visit.site) && id(visit.entry) && entriesBySite[visit.site]?.includes(visit.entry) && activity(visit.activity))
+    p.visit = { site: visit.site, entry: visit.entry, activity: visit.activity }
+  if (Array.isArray(dives)) p.dives = dives.filter(dive).slice(0, 100)
+  for (const k of Object.keys(p.skills) as Skill[]) {
+    const value = object(skills) && skills[k]
+    if (number(value)) p.skills[k] = Math.min(1, value)
+  }
+  if (Array.isArray(unlocked)) p.unlocked = [...new Set(unlocked.filter(id))]
+  for (const item of gearList) {
+    if (object(gear) && gear[item.slot] === item.id && (!item.unlock || p.unlocked.includes(item.id))) p.gear[item.slot] = item.id
+  }
+  for (const k of ['skin', 'hair', 'hairColour', 'swimwear', 'swimwearColour'] as const) {
+    if (object(look) && id(look[k])) p.look[k] = look[k]
+  }
+  for (const [k, v] of entries(raw.totals)) if (number(v)) p.totals[k] = v
+  for (const [k, v] of entries(raw.met)) {
+    if (object(v) && time(v.first) && site(v.site) && number(v.times))
+      p.met[k] = { first: v.first, site: v.site, times: v.times, photo: id(v.photo) ? v.photo : undefined }
+  }
+  for (const [k, v] of entries(raw.goals)) {
+    if (object(v) && number(v.progress) && v.progress <= 1)
+      p.goals[k] = { progress: v.progress, done: v.progress === 1 && time(v.done) ? v.done : undefined }
+  }
+  for (const [k, v] of entries(raw.records)) {
+    if (object(v) && number(v.value) && time(v.at) && site(v.site))
+      p.records[k] = { value: v.value, at: v.at, site: v.site }
+  }
+  return p
+}
+
+// Inside the write transaction, add only this tab's new distance, dives and sightings.
+export function combine(saved: Profile, before: Profile, now: Profile): Profile {
+  for (const k of Object.keys(now.skills) as Skill[]) saved.skills[k] = Math.max(now.skills[k], saved.skills[k])
+  for (const [k, v] of Object.entries(now.totals)) saved.totals[k] = (saved.totals[k] ?? 0) + (v - (before.totals[k] ?? 0))
+  for (const [k, v] of Object.entries(now.goals)) if ((saved.goals[k]?.progress ?? -1) < v.progress) saved.goals[k] = v
+  for (const [k, v] of Object.entries(now.records)) {
+    const was = saved.records[k]
+    if (!was || (k.startsWith('race/') ? v.value < was.value : v.value > was.value)) saved.records[k] = v
+  }
+  for (const [k, v] of Object.entries(now.met)) {
+    const was = saved.met[k]
+    const extra = v.times - (before.met[k]?.times ?? 0)
+    if (!was) saved.met[k] = v
+    else if (extra) saved.met[k] = { ...(was.first < v.first ? was : v), photo: v.photo, times: was.times + extra }
+  }
+  saved.unlocked = [...new Set([...saved.unlocked, ...now.unlocked])]
+  if (now.dives?.length) {
+    const log = new Map((saved.dives ?? []).map(d => [d.at, d]))
+    for (const d of now.dives) log.set(d.at, d)
+    saved.dives = [...log.values()].sort((a, b) => b.at - a.at).slice(0, 100)
+  }
+  for (const group of ['gear', 'look'] as const) {
+    const next = now[group] as Record<string, string>, old = before[group] as Record<string, string>
+    const out = saved[group] as Record<string, string>
+    for (const k of Object.keys({ ...old, ...next })) {
+      if (old[k] === next[k]) continue
+      if (next[k]) out[k] = next[k]
+      else delete out[k]
+    }
+  }
+  if (now.tracked !== before.tracked) saved.tracked = now.tracked
+  if (JSON.stringify(now.visit) !== JSON.stringify(before.visit)) saved.visit = now.visit
+  return saved
+}
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('bluebound', 3)
+    request.onupgradeneeded = e => {
+      if (e.oldVersion < 1) request.result.createObjectStore('profile')
+      if (e.oldVersion < 2) request.result.createObjectStore('photos', { keyPath: 'id' })
+      if (e.oldVersion < 3) request.result.createObjectStore('pending', { autoIncrement: true })
+    }
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => {
+      request.onsuccess = () => request.result.close()
+      reject(new Error('Storage blocked'))
+    }
+    request.onsuccess = () => {
+      const db = request.result
+      db.onversionchange = () => db.close()
+      resolve(db)
+    }
+  })
+}
+
+function done(tx: IDBTransaction) {
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onabort = () => reject(tx.error)
+  })
+}
+
+// Page teardown can stop JS before a read-modify-write finishes. Replay committed
+// changes in order, clearing them only in the transaction that applies them.
+async function replay(db: IDBDatabase) {
+  const tx = db.transaction(['profile', 'photos', 'pending'], 'readwrite')
+  const pending = tx.objectStore('pending')
+  const slot = tx.objectStore('profile')
+  const photos = tx.objectStore('photos')
+  const generation = slot.get('generation')
+  const saved = slot.get('player')
+  const changes = pending.getAll()
+  changes.onsuccess = () => {
+    if (!changes.result.length) return
+    const p = readProfile(saved.result)
+    const edits = new Map<string, Photo | undefined>()
+    for (const change of changes.result) {
+      if (!object(change) || change.stamp !== (generation.result ?? '')) continue
+      combine(p, readProfile(change.before), readProfile(change.now))
+      if (!Array.isArray(change.edits)) continue
+      for (const edit of change.edits) {
+        if (!object(edit) || !id(edit.id)) continue
+        if (edit.photo === undefined) edits.set(edit.id, undefined)
+        else if (picture(edit.photo) && edit.id === edit.photo.id &&
+          (edit.photo.width === undefined || edit.photo.width > (edits.get(edit.id)?.width ?? 0))) edits.set(edit.id, edit.photo)
+      }
+    }
+    slot.put(p, 'player')
+    for (const [id, photo] of edits) {
+      if (!photo) photos.delete(id)
+      else if (photo.width === undefined) photos.put(photo)
+      else {
+        const old = photos.get(id)
+        old.onsuccess = () => {
+          if (!picture(old.result) || (old.result.width ?? 0) < photo.width!) photos.put(photo)
+        }
+      }
+    }
+    pending.clear()
+  }
+  await done(tx)
+  return generation.result ?? ''
+}
+
+export async function lastVisit(): Promise<Visit | undefined> {
+  let db
+  try {
+    db = await open()
+    await replay(db)
+    const tx = db.transaction('profile')
+    const request = tx.objectStore('profile').get('player')
+    await done(tx)
+    return readProfile(request.result).visit
+  } catch {
+    return undefined
+  } finally {
+    db?.close()
+  }
+}
+
+interface Save {
+  profile: Profile
+  photos: Photo[]
+}
+
+// A UTF-8 manifest followed by JPEGs keeps the original blobs out of JS strings.
+export function pack({ profile, photos }: Save): Blob {
+  const manifest = new TextEncoder().encode(JSON.stringify({
+    bluebound: 1, profile, photos: photos.map(({ blob, ...meta }) => ({ ...meta, size: blob.size })),
+  }))
+  const header = new DataView(new ArrayBuffer(4))
+  header.setUint32(0, manifest.length)
+  return new Blob([header, manifest, ...photos.map(p => p.blob)], { type: 'application/octet-stream' })
+}
+
+export async function unpack(file: Blob): Promise<Save> {
+  const invalid = new Error('This is not a complete Bluebound save.')
+  if (file.size < 5) throw invalid
+  const offset = 4 + new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0)
+  if (offset > file.size || offset > 32e6) throw invalid
+  const data: unknown = JSON.parse(await file.slice(4, offset).text())
+  if (!object(data) || data.bluebound !== 1 || !object(data.profile) || data.profile.version !== 1 || !Array.isArray(data.photos)) throw invalid
+  const profile = readProfile(data.profile)
+  for (const k of ['skills', 'met', 'goals', 'records', 'totals', 'gear', 'look'] as const) {
+    const v = data.profile[k]
+    if (!object(v) || Object.keys(v).length !== Object.keys(profile[k]).length) throw invalid
+  }
+  const { skills, visit, dives, tracked } = data.profile
+  if (!object(skills) || Object.entries(profile.skills).some(([k, value]) => value !== skills[k])) throw invalid
+  if (visit !== undefined && !profile.visit || tracked !== undefined && !profile.tracked) throw invalid
+  if (dives !== undefined && (!Array.isArray(dives) || profile.dives?.length !== dives.length)) throw invalid
+  if (!Array.isArray(data.profile.unlocked) || data.profile.unlocked.length !== profile.unlocked.length) throw invalid
+  let start = offset
+  const photos: Photo[] = []
+  for (const v of data.photos) {
+    if (!object(v) || !number(v.size) || !Number.isSafeInteger(v.size)) throw invalid
+    const blob = file.slice(start, start + v.size, 'image/jpeg')
+    const photo = { ...v, blob }
+    if (!picture(photo) || blob.size !== v.size || v.size < 4) throw invalid
+    const markers = await new Blob([blob.slice(0, 2), blob.slice(-2)]).arrayBuffer()
+    if (new DataView(markers).getUint32(0) !== 0xffd8ffd9) throw invalid
+    photos.push(photo)
+    start += v.size
+  }
+  if (start !== file.size || new Set(photos.map(p => p.id)).size !== photos.length) throw invalid
+  return { profile, photos }
+}
+
+export class Store {
+  readonly photos = new Map<string, Photo>()
+  private db?: IDBDatabase
+  private generation = ''
+  private before = createProfile()
+  private timer?: number
+  private changed = new Set<string>()
+  private writes = 0
+  onReplace = () => {}
+
+  get persistent() { return !!this.db }
+
+  constructor(readonly profile: Profile, private notice: (text: string) => void) {}
+
+  async load(): Promise<void> {
+    try {
+      this.db = await open()
+      await this.refresh()
+    } catch {
+      this.fallback()
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) void this.flush()
+      else void this.refresh().catch(() => this.fallback())
+    })
+    window.addEventListener('pagehide', () => { void this.flush() })
+  }
+
+  private fallback() {
+    this.db?.close()
+    this.db = undefined
+    this.notice('Storage unavailable. Progress stays in this tab. Export a copy in the notebook.')
+    this.notice = () => {}
+  }
+
+  private apply({ profile, photos }: Save, generation: string) {
+    const gear = this.profile.gear
+    for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
+    Object.assign(gear, profile.gear)
+    Object.assign(this.profile, { visit: undefined, tracked: undefined, dives: undefined }, profile, { gear })
+    this.before = structuredClone(profile)
+    const replaced = generation !== this.generation
+    this.generation = generation
+    this.photos.clear()
+    for (const p of photos) this.photos.set(p.id, p)
+    if (replaced) this.onReplace()
+  }
+
+  private async refresh() {
+    if (!this.db) return
+    await replay(this.db)
+    const tx = this.db.transaction(['profile', 'photos'])
+    const p = tx.objectStore('profile').get('player')
+    const generation = tx.objectStore('profile').get('generation')
+    const photos = tx.objectStore('photos').getAll()
+    const writes = this.writes
+    await done(tx)
+    if (writes !== this.writes) return
+    const stamp = generation.result ?? ''
+    const saved = readProfile(p.result)
+    if (stamp !== this.generation) this.changed.clear()
+    const profile = stamp === this.generation ? combine(structuredClone(saved), this.before, this.profile) : saved
+    const pending = new Map([...this.changed].map(id => [id, this.photos.get(id)]))
+    this.apply({ profile, photos: photos.result.filter(picture) }, stamp)
+    if (profile !== saved) this.before = saved
+    for (const [id, photo] of pending) {
+      if (photo) this.photos.set(id, photo)
+      else this.photos.delete(id)
+    }
+  }
+
+  save() {
+    this.timer ??= window.setTimeout(() => void this.flush(), 500)
+  }
+
+  put(photo: Photo) {
+    this.photos.set(photo.id, photo)
+    this.changed.add(photo.id)
+    this.save()
+  }
+
+  delete(id: string) {
+    this.photos.delete(id)
+    this.changed.add(id)
+    this.save()
+  }
+
+  async flush(): Promise<void> {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    if (!this.db) return
+    const now = structuredClone(this.profile)
+    const before = this.before
+    const edits = [...this.changed].map(id => ({ id, photo: this.photos.get(id) }))
+    if (!edits.length && JSON.stringify(before) === JSON.stringify(now)) return
+    this.changed.clear()
+    this.before = now
+    this.writes++
+    try {
+      const stamp = this.generation
+      const db = this.db
+      const tx = db.transaction('pending', 'readwrite')
+      tx.objectStore('pending').add({ stamp, before, now, edits })
+      tx.commit?.()
+      await done(tx)
+      const stored = await replay(db)
+      if (stored !== stamp && this.generation === stamp) await this.refresh()
+    } catch {
+      this.fallback()
+    }
+  }
+
+  async export(): Promise<Blob> {
+    await this.flush()
+    await this.refresh().catch(() => this.fallback())
+    return pack({ profile: this.profile, photos: [...this.photos.values()] })
+  }
+
+  async replace(save: Save = { profile: createProfile(), photos: [] }): Promise<void> {
+    const generation = crypto.randomUUID()
+    this.writes++
+    if (this.db) {
+      const tx = this.db.transaction(['profile', 'photos', 'pending'], 'readwrite')
+      tx.objectStore('pending').clear()
+      const slot = tx.objectStore('profile')
+      slot.put(generation, 'generation')
+      slot.put(save.profile, 'player')
+      const photos = tx.objectStore('photos')
+      photos.clear()
+      for (const p of save.photos) photos.put(p)
+      await done(tx)
+    }
+    this.changed.clear()
+    this.apply(save, generation)
+  }
+}

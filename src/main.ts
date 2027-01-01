@@ -11,7 +11,7 @@ import { addressOf, placeIn, type Place } from './site/places'
 import { loadSite, quietOf, swellOf, type Site } from './site/site'
 import { Herd } from './life/minds/herd'
 import { FISH, LARGE, placeOf } from './life/catalogue'
-import { Attention, type Candidate } from './life/notice'
+import { Attention, LINGER, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { Atlas } from './ui/atlas'
@@ -282,18 +282,22 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
   const develop = () => {
     shutter = false
+    const { x, y, z } = cameras.camera.position
+    const shot = { species: scan(new Attention(murk), LINGER).map(g => g.id), at: Date.now(), activity: game.swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) }
     canvas.toBlob((blob) => {
       if (!blob) return photo.say('That photo could not be saved. Please try again.')
+      game.events.send('photo', { ...shot, blob })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
       link.download = `Bluebound ${site.info.name} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-      photo.say('Saved to your downloads.')
+      photo.say('Saved to your notebook and downloads.')
     }, 'image/jpeg', 0.94)
   }
 
-  const attention = new Attention(0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!)
+  const murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!
+  const attention = new Attention(murk)
   const sketch = document.createElement('canvas')
   sketch.width = 224
   sketch.height = 168
@@ -316,15 +320,12 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     }
     return false
   }
-  /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
-  const notice = (seconds: number) => {
-    sinceLook += seconds
-    if (sinceLook < 0.2) return
+  const scan = (watch: Attention, seconds: number) => {
     const { camera } = cameras
     const eye = camera.position
     const candidates: Candidate[] = animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
     if (fish) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
-    const glimpses = attention.look(candidates, sinceLook, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
+    return watch.look(candidates, seconds, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
       const away = spot.set(c.x, c.y, c.z).distanceTo(eye)
       if (spot.applyMatrix4(camera.matrixWorldInverse).z > -0.2) return
       spot.applyMatrix4(camera.projectionMatrix)
@@ -339,11 +340,18 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       }
       return true
     })
+  }
+  /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
+  const notice = (seconds: number) => {
+    sinceLook += seconds
+    if (sinceLook < 0.2) return
+    const glimpses = scan(attention, sinceLook)
     sinceLook = 0
+    notebook.observe(glimpses)
     const best = glimpses.find((g) => notebook.wants(g.id, g.width))
     if (!best) return
     const { width, height } = canvas
-    const tall = Math.min(height, Math.max(height * 0.14, (best.width / (camera.fov * Math.PI / 180)) * height * 1.25))
+    const tall = Math.min(height, Math.max(height * 0.14, (best.width / (cameras.camera.fov * Math.PI / 180)) * height * 1.25))
     const wide = Math.min(width, tall * (sketch.width / sketch.height))
     const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
     sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)

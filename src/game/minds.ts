@@ -40,11 +40,6 @@ export function minds(game: Game): Feature {
         if (kind === 'noticed' && mood && swimmer === me) events.send('noticed', { creature: id, species, mood })
         if (kind === 'defended') events.send('defended', { creature: id, species })
         if (kind !== 'struck' || !swimmer) continue
-        const vitals = world.swimmers[swimmer]?.vitals
-        if (vitals) {
-          vitals.health = Math.max(0, vitals.health - harm!)
-          vitals.hurt = { at: world.time, by: species }
-        }
         events.send('struck', { swimmer, creature: id, by: species, harm: harm!, at: { ...position } })
       }
       herd.news.length = 0

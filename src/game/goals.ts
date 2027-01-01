@@ -1,0 +1,194 @@
+import type { Swimmer } from '../sim/types'
+import type { SiteInfo } from '../site/site'
+import { gearList } from './gear'
+import type { Profile } from './profile'
+import { swimming } from './records'
+
+export interface Observation {
+  profile: Profile
+  info: SiteInfo
+  swimmer: Swimmer
+  cave: boolean
+  seen?: string
+  photo?: string[]
+  jumped?: boolean
+  ride?: boolean
+}
+
+interface Step {
+  text: string
+  region?: string
+  target?: [number, number, number]
+  test: (o: Observation) => boolean
+}
+
+export interface Goal {
+  id: string
+  site?: string
+  name: string
+  steps: Step[]
+  story?: string
+  score?: (profile: Profile) => number
+}
+
+const step = (text: string, test: Step['test']): Step => ({ text, test })
+const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'underwater'
+const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
+const afloat = ({ swimmer }: Observation) => swimming(swimmer)
+const see = (text: string, species: string) => step(text, o => o.seen === species)
+const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
+const region = (text: string, region: string, test = afloat): Step => ({ text, region, test })
+const mark = (text: string, x: number, z: number, radius = 12): Step => ({ text, target: [x, z, radius], test: afloat })
+function skill(id: string, name: string, text: string, record: string, target: number): Goal {
+  const score = (p: Profile) => (record === 'swimming' ? p.skills.swimming : p.records[record]?.value ?? 0) / target
+  return { id, name, steps: [step(text, o => score(o.profile) >= 1)], score }
+}
+
+const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla'
+
+export const goals: Goal[] = [
+  { id: 'first', name: 'First swim', steps: [
+    step('Swim your first 10 m', o => (o.profile.totals.metres ?? 0) >= 10),
+    step('Dip below the surface', under),
+    step('Come up for air', surface),
+  ] },
+  { id: 'gaps', site: hanauma, name: 'Two doors in the reef',
+    story: 'The breakers draw a white line across the bay. A sandy channel leads through it to the open water where the ray feeds.',
+    steps: [
+      region('Wade into the sandy pool at Keyhole', 'Keyhole', o => o.swimmer.mode !== 'walk' && !o.swimmer.passage),
+      region('Find the gap at Cable channel', 'Cable channel'),
+      region('Follow the sand out to Ray sands', 'Ray sands'),
+    ],
+  },
+  { id: 'honu', site: hanauma, name: 'A visitor to the garden',
+    story: 'Green turtles come up for air between meals. Keep a few metres clear and leave a path to the surface.',
+    steps: [
+      region('Cross the reef crest to Coral gardens', 'Coral gardens'),
+      see('Watch a green turtle glide by', 'Green turtle'),
+      region('Return to the shallows at Backdoors', 'Backdoors', o => o.swimmer.mode !== 'walk' && !o.swimmer.passage),
+    ],
+  },
+  { id: 'trigger', site: hanauma, name: 'Humuhumunukunukuāpuaʻa',
+    story: 'This little fish can lock a spine upright to wedge itself into the rock. Look for the dark wedge at its tail.',
+    steps: [
+      region('Dip under the waves at the reef crest', 'Reef crest', under),
+      see('Look for the angular stripes of a reef triggerfish', 'trigger'),
+      photo('Take a photo of a reef triggerfish', 'trigger'),
+    ],
+  },
+  { id: 'leap', site: waimea, name: 'Over the edge',
+    story: 'From the beach the rock looks low. From its seaward edge you can see the whole drop into blue water.',
+    steps: [
+      region('Climb Jump Rock from the sand', 'Jump Rock', o => o.swimmer.grounded && o.swimmer.position.y > 3),
+      step('Jump off the rock into the bay', o => !!o.jumped),
+      step('Float at the surface', surface),
+    ],
+  },
+  { id: 'song', site: waimea, name: 'The winter singer',
+    story: 'Offshore, a male humpback sings below the surface. His song travels much farther than you can see.',
+    steps: [
+      region('Swim into the Channel', 'The Channel'),
+      region('Take the boat out to Whale waters', 'Whale waters', () => true),
+      region('Slip underwater here to listen for humpbacks', 'Whale waters', under),
+    ],
+  },
+  { id: 'break', site: waimea, name: 'From the river to the break',
+    story: 'Start where the headland shelters the river. Past the boulders the swell has room to stand up.',
+    steps: [
+      region('Start in the shelter of the river mouth', 'River mouth'),
+      region('Swim out to Pinballs', 'Pinballs'),
+      step('Switch to surfing and ride a wave in the bay', o => !!o.ride),
+    ],
+  },
+  { id: 'trail', site: trunk, name: 'Letters in the sand',
+    story: 'A line of signs runs north from the sand. Follow it to see how the reef changes as the bottom falls away.',
+    steps: [
+      mark('Find the Reef trail sign', 23, 44, 8),
+      mark('Follow the signs to Elkhorn coral', 18, 2, 8),
+      mark('Read Living filters', 3, -32, 8),
+      mark('Pass New colonies', -34, -56, 8),
+      mark('Finish at Trail end', -52, -97, 8),
+    ],
+  },
+  { id: 'circle', site: trunk, name: 'Around Trunk Cay',
+    story: 'The signs stop on the west face. Carry on around the tip and find the narrow channel behind the cay.',
+    steps: [
+      region('Start at the snorkel trail', 'Snorkel trail'),
+      mark('Swim up the west face past the outer shoulder', -68, -118, 12),
+      mark('Round the northern tip', 10, -179, 10),
+      mark('Swim down the eastern channel to the shallows', 110, 18, 8),
+      region('Return to the first sign', 'Snorkel trail'),
+    ],
+  },
+  { id: 'grass', site: trunk, name: 'Where the meadow ends',
+    story: 'The turtle pasture gives way to bare sand. What looks like a ripple there might be the edge of a resting ray.',
+    steps: [
+      region('Dive over the turtle grass', 'Turtle grass', under),
+      region('Follow the grass east to the sand flats', 'Sand flats'),
+      see('Wait for a southern stingray over the sand', 'Southern stingray'),
+    ],
+  },
+  { id: 'caves', site: jolla, name: 'Under sandstone',
+    story: 'Look east for the dark arches. The wide western mouth frames a patch of bright water when you turn around.',
+    steps: [
+      region('Leave the Cove by water', 'The Cove'),
+      region('Find the sea caves east of the Cove', 'Sea caves'),
+      step('Swim under a stone arch', o => afloat(o) && o.cave),
+      step('Swim back out into daylight', o => afloat(o) && !o.cave),
+    ],
+  },
+  { id: 'forest', site: jolla, name: 'Beyond the ledges',
+    story: 'Beyond the barking on the ledges, tall kelp casts a shifting shadow across the reef.',
+    steps: [
+      see('Watch a California sea lion from off the ledges', 'California sea lion'),
+      region('Round Point La Jolla', 'Point La Jolla'),
+      region('Dive below the kelp canopy', 'Kelp forest', under),
+    ],
+  },
+  { id: 'shores', site: jolla, name: 'Spots on the sand',
+    story: 'In the shallows off Shores, dark saddles break up the outline of a shark against rippled sand.',
+    steps: [
+      region('Swim over Shores sand', 'Shores sand'),
+      see('Float still and watch for a leopard shark', 'Leopard shark'),
+      step('Return to the surface', surface),
+    ],
+  },
+  skill('breath', 'One breath', 'Surface after 15 seconds without a tank', 'breath', 15),
+  skill('depth', 'First descent', 'Freedive to 5 m and surface', 'freedive', 5),
+  skill('blue', 'Into the blue', 'Freedive to 10 m and surface', 'freedive', 10),
+  skill('distance', 'Steady strokes', 'Swim 100 m without stopping', 'swim', 100),
+  skill('practice', 'Finding a rhythm', 'Build your swimming skill to 10% through practice', 'swimming', 0.1),
+  skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3),
+]
+
+export const swimwearColours = [
+  { id: 'coral', name: 'Coral', colour: '#df5a43', unlock: 'honu' },
+  { id: 'midnight', name: 'Midnight', colour: '#363c75', unlock: 'song' },
+  { id: 'lagoon', name: 'Lagoon', colour: '#16b8b1', unlock: 'trail' },
+  { id: 'kelp', name: 'Kelp', colour: '#688542', unlock: 'forest' },
+  { id: 'sun', name: 'Sunrise', colour: '#ffb432', unlock: 'depth' },
+  { id: 'indigo', name: 'Indigo', colour: '#475ca8', unlock: 'practice' },
+  { id: 'plum', name: 'Plum', colour: '#863d6a', unlock: 'breath' },
+]
+
+export const rewards = [...gearList, ...swimwearColours].filter(item => !!item.unlock)
+
+export function destination(s: Step, info: SiteInfo) {
+  if (s.target) return { x: s.target[0], z: s.target[1], radius: s.target[2] }
+  if (s.region) return info.regions.find(r => r.name === s.region)
+}
+
+export function current(goal: Goal, progress: number) {
+  return goal.steps[Math.floor(progress * goal.steps.length)]
+}
+
+export function advance(goal: Goal, progress: number, o: Observation): number {
+  const next = current(goal, progress)
+  if (!next || (goal.site && goal.site !== o.info.id)) return progress
+  if (goal.score) return Math.min(1, Math.max(progress, goal.score(o.profile)))
+  const at = destination(next, o.info)
+  const { x, z } = o.swimmer.position
+  if (next.region && !at) return progress
+  if (at && Math.hypot(x - at.x, z - at.z) > at.radius) return progress
+  return next.test(o) ? (goal.steps.indexOf(next) + 1) / goal.steps.length : progress
+}

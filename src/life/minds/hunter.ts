@@ -274,8 +274,7 @@ function chargeGap(a: Animal, s: Scene): number {
 }
 
 function bite(a: Animal, s: Scene, it: Person): void {
-  const harm = traitsOf(a.species)!.bite * [0, 0, 0.85, 1.1, 1.45][clamp(s.demand, 1, 5) - 1]!
-  s.news.push({ kind: 'struck', animal: a, swimmer: it.id, harm })
+  s.news.push({ kind: 'struck', animal: a, swimmer: it.id, harm: traitsOf(a.species)!.bite })
   a.nerve = 0
   a.hunger = 0
   plan(a, 'bite', s, 0.55)

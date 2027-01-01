@@ -1,13 +1,14 @@
 import { Group } from 'three/webgpu'
 import { VISITORS } from '../../../life/traits'
 import type { Herd } from '../../../life/minds/herd'
+import type { Creature } from '../../../sim/types'
 import type { Site } from '../../../site/site'
 import type { Layer, Stage } from '../../stage'
 import { dolphins, humpbacks } from './cetaceans'
-import { leopardSharks, seaLions } from './cove'
+import { seaLions } from './cove'
 import type { Body, Kin, LoadKin } from './kin'
 import { eagleRays } from './ray'
-import { caribbeanReefSharks, tigerSharks, whiteSharks } from './standin'
+import { sharks } from './sharks'
 import { stingrays } from './stingrays'
 import { greenTurtles, hawksbills } from './turtles'
 
@@ -17,12 +18,8 @@ const KIN: Readonly<Record<string, LoadKin>> = {
   'Eagle ray': eagleRays,
   'Southern stingray': stingrays,
   'California sea lion': seaLions,
-  'Leopard shark': leopardSharks,
   'Humpback whale': humpbacks,
   'Spinner dolphin': dolphins,
-  'Tiger shark': tigerSharks,
-  'White shark': whiteSharks,
-  'Caribbean reef shark': caribbeanReefSharks,
 }
 
 /** Draws whoever is in the herd. Species that were not here at the start are fetched when the first one comes. */
@@ -32,7 +29,8 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
   const bodies = new Map<string, Body>()
   const load = async (species: string) => {
     kin.set(species, 'coming')
-    const loaded = await KIN[species]!(site, stage)
+    const loaded = await KIN[species]?.(site, stage)
+    if (!loaded) return
     if (loaded.object) object.add(loaded.object)
     kin.set(species, loaded)
   }
@@ -44,10 +42,21 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     bodies.set(id, body)
     return body
   }
-  const due = new Set(herd.animals.map((a) => a.species))
+  // The place's hunter is loaded with the rest, by one that stays out of sight, so that nothing stalls when it comes.
   const visitor = VISITORS[site.info.id]
-  if (visitor) due.add(visitor)
-  await Promise.all([...due].map(load))
+  const cast: Creature[] = []
+  const reserve: Creature | undefined = visitor && {
+    id: 'reserve', species: visitor, length: 1, position: { x: 0, y: -1e4, z: 0 }, velocity: { x: 0, y: 0, z: 0 },
+    yaw: 0, pitch: 0, roll: 0, jaw: 0, beat: 0, mood: 'cruise', since: 0, health: 1, stamina: 1,
+  }
+  const swimmers = await sharks(stage, () => {
+    cast.length = 0
+    if (reserve) cast.push(reserve)
+    for (const a of herd.animals) if (!KIN[a.species]) cast.push(a)
+    return cast
+  })
+  object.add(swimmers.object)
+  await Promise.all([...new Set(herd.animals.map((a) => a.species))].map(load))
   for (const a of herd.animals) {
     const body = dress(a.id, a.species)
     if (body) object.add(body.object)
@@ -55,6 +64,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
   return {
     object,
     update(frame) {
+      swimmers.update!(frame)
       for (const [id, body] of bodies) {
         if (herd.find(id)) continue
         body.object.removeFromParent()

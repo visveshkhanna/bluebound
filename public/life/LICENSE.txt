@@ -28,3 +28,6 @@ Straightened, remeshed, repainted, rigged and animated for Bluebound.
 humpback.ogg: Humpbackwhale2 by Spyrogumas, CC0 1.0
 https://commons.wikimedia.org/wiki/File:Humpbackwhale2.ogg
 spinner.glb: Original spinner dolphin geometry and colours for Bluebound.
+
+sharks/white.glb, sharks/tiger.glb, sharks/reef.glb and sharks/leopard.glb:
+Original meshes, skin maps and skeletons for Bluebound, made by scripts/sharks.py.
