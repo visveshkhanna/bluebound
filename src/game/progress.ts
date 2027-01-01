@@ -40,6 +40,7 @@ export const progress: CreateFeature = async game => {
   let race: Race | undefined
   let near = false
   let climbing = 0
+  const last = { x: 0, z: 0 }
   const swim = new Swim()
   let asked = false
   const persist = () => {
@@ -197,6 +198,7 @@ export const progress: CreateFeature = async game => {
     },
     tick() {
       if (game.mode !== 'play' || game.flying) {
+        climbing = 0
         if (race) end()
         swim.reset()
         return
@@ -216,6 +218,7 @@ export const progress: CreateFeature = async game => {
       if (metres > (profile.records.swim?.value ?? 0)) best(profile, 'swim', metres, site, Date.now())
       if (site === 'waimea-bay') {
         if (s.grounded && s.position.y > 3 && Math.hypot(s.position.x - 24, s.position.z - 556) < 32) climbing = 4
+        else if (distance(last, s.position) > 0.5) climbing = 0
         else if (climbing > 0) {
           climbing -= TICK
           if (swimming(s)) {
@@ -223,6 +226,8 @@ export const progress: CreateFeature = async game => {
             climbing = 0
           }
         }
+        last.x = s.position.x
+        last.z = s.position.z
       }
       if (world.tick % 6 === 0) {
         update()

@@ -60,3 +60,16 @@ test('the prompt at the buoy follows starts and stops even without moving', asyn
   expect(goals.near()).toBe(false)
   expect(race).toHaveBeenCalledTimes(1)
 })
+
+test('travelling from Jump Rock cannot stand in for jumping into the bay', async () => {
+  const { swimmer, feature, profile } = await play()
+  swimmer.grounded = true
+  Object.assign(swimmer.position, { x: 24, z: 556, y: 5 })
+  feature.tick!()
+  expect(profile.goals.leap?.progress).toBe(1 / 3)
+  swimmer.grounded = false
+  swimmer.mode = 'surface'
+  Object.assign(swimmer.position, { x: 200, z: 200, y: -0.17 })
+  feature.tick!()
+  expect(profile.goals.leap?.progress).toBe(1 / 3)
+})
