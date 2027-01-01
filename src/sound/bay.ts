@@ -1,3 +1,4 @@
+import { bark, type SeaLion } from '../life/large/cove'
 import { WhaleSound } from './whales'
 import type { Offshore } from '../life/large/cetaceans'
 import type { Swimmer, Vec3, World, Stroke } from '../sim/types'
@@ -57,7 +58,7 @@ export class BaySound {
   private playing = false
   private lastBoat = -1
 
-  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore?: Offshore) {
+  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore?: Offshore, private readonly lions?: SeaLion[]) {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.play(false)
     })
@@ -144,6 +145,19 @@ export class BaySound {
       this.submerged = -1
     }
     this.whales?.update(time, before, ear, below)
+    if (!reset && !below && this.lions) {
+      for (const h of this.lions) {
+        if (bark(h, time) >= time - before) continue
+        const distance = Math.hypot(x - h.x, z - h.z, y - this.ground.heightAt(h.x, h.z))
+        if (distance > 110) continue
+        const level = 0.19 / (1 + distance / 11)
+        const pitch = 152 / h.length + 5 * Math.sin(time * 8)
+        const throat = m.filter(m.nature, 'bandpass', pitch * 6, 1.6)
+        m.tone(throat, pitch * 1.6, pitch * 0.83, level, 0.41, 0, 0.17, 'sawtooth')
+        m.tone(throat, pitch * 1.47, pitch * 0.86, level * 0.64, 0.36, 0.025, 0.12, 'sawtooth')
+        m.rush(throat, 730, level * 1.5, 0.31, 0, 0.22)
+      }
+    }
     this.last = time
     let near = Infinity
     let running: Boat | undefined
