@@ -433,6 +433,10 @@ export class Animator {
       clips.glide(other)
       mixPose(water, other, e.under * between(0.25, 0.8, speed))
       clips.flutterKick(other, s.phase, e.effort)
+      if (this.inside) {
+        // Arms held out ahead would hang motionless across the view.
+        for (const limb of [other.right, other.left]) Object.assign(limb, { handX: 0.05, handY: -0.52, handZ: -0.03, elbowX: 0.5, elbowZ: 0.8 })
+      }
       clips.underwaterBreaststroke(stroke, s.phase)
       mixPose(other, stroke, e.breast)
       mixPose(water, other, e.under * e.moving)
