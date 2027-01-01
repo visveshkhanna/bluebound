@@ -63,6 +63,7 @@ export class Avatar implements Character {
     private readonly locks: readonly Troop[],
     private readonly hair: Hair | undefined,
     private readonly behind: { value: number },
+    private readonly level: { value: number },
   ) {
     this.gear = new Equipment(sex === 'woman')
     this.object.add(this.gear.object)
@@ -87,8 +88,9 @@ export class Avatar implements Character {
     const table = new Table(1, true)
     const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
     const behind = uniform(0)
+    const level = uniform(0)
     const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind }), 1)
-    const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach! }), 1))
+    const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach!, level }), 1))
     const [solid, fringe] = locks
     // Cropped hair shades nothing that the head does not.
     solid!.mesh.castShadow = !!head.chains
@@ -96,7 +98,7 @@ export class Avatar implements Character {
     // After the water, which would otherwise be painted over it.
     fringe!.mesh.renderOrder = 3
     const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
-    const avatar = new Avatar(sex, build, motions, table, skin, locks, hair, behind)
+    const avatar = new Avatar(sex, build, motions, table, skin, locks, hair, behind, level)
     avatar.tone = head.tone
     avatar.dress()
     return avatar
@@ -179,7 +181,8 @@ export class Avatar implements Character {
     table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), 0, damp.line)
     table.setW(0, 'hat', damp.hairShare)
     const { x, y, z } = this.eye
-    this.under += (Number(y < around.waterAt(x, z) - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
+    this.level.value = around.waterAt(x, z)
+    this.under += (Number(y < this.level.value - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
     table.set(0, 'layers', this.under, s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.height : this.height, 0.37)
     table.setW(0, 'head', this.animator.smile)
   }
