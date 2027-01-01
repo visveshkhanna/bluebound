@@ -12,6 +12,7 @@ import type { Bather, Figure } from '../view/water/limbs'
 import type { Frame, Layer, Quality } from '../view/stage'
 import { createCast, type Member } from './cast'
 import { DRY } from './beach'
+import { flying } from './ball'
 import { Crowd, type Person } from './crowd'
 import { Damp } from './damp'
 import { loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } from './figures'
@@ -57,9 +58,11 @@ const LEVELS: Record<Quality, { detail: readonly [number, number, number]; calm:
   medium: { detail: [8, 22, 55], calm: 1, gear: 70 },
   high: { detail: [15, 38, 90], calm: 0.5, gear: 160 },
 }
-const KINDS: readonly Kind[] = ['straw', 'cap', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower']
+const KINDS: readonly Kind[] = ['straw', 'cap', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower', 'phone', 'book', 'ball']
 const BAGS = [[0.55, 0.45, 0.28], [0.08, 0.14, 0.24], [0.6, 0.55, 0.46], [0.5, 0.14, 0.1], [0.1, 0.25, 0.22]] as const
 const SHADES = [[0.5, 0.05, 0.04], [0.04, 0.16, 0.36], [0.03, 0.28, 0.27], [0.66, 0.42, 0.06], [0.08, 0.2, 0.07]] as const
+const COVERS = [[0.4, 0.06, 0.04], [0.03, 0.12, 0.3], [0.5, 0.35, 0.06], [0.05, 0.2, 0.12]] as const
+const CASES = [[0.015, 0.016, 0.02], [0.45, 0.43, 0.4], [0.25, 0.05, 0.08], [0.04, 0.1, 0.2]] as const
 const GEAR = [[0.62, 0.5, 0.03], [0.02, 0.16, 0.42], [0.6, 0.12, 0.03], [0.03, 0.34, 0.33]] as const
 
 /** Size and place of a skull, for fitting hats. */
@@ -181,7 +184,7 @@ export class Company implements Layer {
       const whole = member.dressed ? head.dressed[member.head]! : undefined
       const face = head.heads[member.head]!
       dress(table, row, member, face, whole, head.bodies[member.sex].layer)
-      const animator = new Animator(member.sex, builds[member.sex], rigs[member.sex], motions)
+      const animator = new Animator(member.sex, builds[member.sex], rigs[member.sex], motions, true)
       animator.girth = Math.max(0, 0.06 * (member.girth.waist - 1) + 0.09 * (member.girth.legs - 1)) + (member.trunks === 'loose' || member.dressed ? 0.015 : 0)
       actors.push({
         member, animator, damp: new Damp(),
@@ -273,7 +276,7 @@ export class Company implements Layer {
     for (const kind of KINDS) this.things[kind].clear()
     this.shades.clear()
     this.towels!.update(dt, this.around.groundAt)
-    this.placeProps(crowd, camera.position, focus)
+    this.placeProps(crowd, camera.position, focus, time)
 
     this.actors.forEach((a, row) => {
       const { person } = a
@@ -332,6 +335,7 @@ export class Company implements Layer {
       const away = Math.hypot(x - focus.x, z - focus.z)
       if (y > 0 && !person.lifted) this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
+    this.placeBalls(crowd, time)
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
     for (const troop of this.shorts) troop.commit()
     for (const kind of KINDS) this.things[kind].commit()
@@ -386,6 +390,7 @@ export class Company implements Layer {
     if (person.geared && person.body.prone > 0.1) {
       for (const foot of [BONE.footR, BONE.footL]) things.fin.add(this.hang(a, foot, dx, dy, dz), GEAR[Math.floor(person.seed * GEAR.length)]!)
     }
+    this.hold(a, person, dx, dy, dz)
     if (person.carrying && person.place?.bag) {
       const { bag } = person.place
       const e = this.hang(a, BONE.handL, dx, dy, dz).elements
@@ -394,7 +399,64 @@ export class Company implements Layer {
     }
   }
 
-  private placeProps(crowd: Crowd, eye: Vector3, focus: Vector3): void {
+  /** Puts what someone holds in both hands between them, turned as the chest is. */
+  private between(a: Actor, dx: number, dy: number, dz: number, tilt: number): Matrix4 {
+    const { posture, root } = a.animator
+    const { at, turn } = posture
+    const [r, l] = [BONE.fingersR * 3, BONE.fingersL * 3]
+    this.v.set((at[r]! + at[l]!) / 2, (at[r + 1]! + at[l + 1]!) / 2, (at[r + 2]! + at[l + 2]!) / 2)
+    this.q.fromArray(turn, BONE.chest * 4).multiply(this.r.setFromAxisAngle(X, tilt))
+    this.n.compose(this.v, this.q, this.size.setScalar(1)).premultiply(root)
+    const e = this.n.elements
+    e[12]! += dx
+    e[13]! += dy
+    e[14]! += dz
+    return this.n
+  }
+
+  private hold(a: Actor, person: Person, dx: number, dy: number, dz: number): void {
+    const { things, m, v, q, size } = this
+    const { gesture, act } = person
+    const { ease } = a.animator
+    if (gesture === 'film' && Math.min(ease.right, ease.left) > 0.6) things.phone.add(this.between(a, dx, dy, dz, 0), CASES[Math.floor(person.seed * CASES.length)]!)
+    if (gesture !== 'read') return
+    const cover = COVERS[Math.floor(person.seed * COVERS.length)]!
+    if (act !== 'prone') {
+      if (Math.min(ease.right, ease.left) > 0.6) things.book.add(this.between(a, dx, dy, dz, act === 'supine' ? 0 : -0.75), cover)
+      return
+    }
+    if (ease.sand < 0.95) return
+    // Open on the sand under the reader's nose.
+    const { position: { x, z }, yaw } = a.drawn!.now
+    const bx = x - 0.72 * Math.sin(yaw)
+    const bz = z - 0.72 * Math.cos(yaw)
+    things.book.add(m.compose(v.set(bx, this.around.groundAt(bx, bz) + 0.03, bz), q.setFromAxisAngle(Y, yaw).multiply(this.r.setFromAxisAngle(X, -Math.PI / 2)), size.setScalar(1)), cover)
+  }
+
+  private placeBalls(crowd: Crowd, time: number): void {
+    const { things, m, q, r, v, size } = this
+    for (const { ball } of crowd.games) {
+      const a = ball.holder === undefined ? undefined : this.actors.find((o) => o.person?.id === ball.holder)
+      q.setFromAxisAngle(Y, ball.seed * 6)
+      if (a) {
+        if (a.shown < 0) continue
+        const now = a.drawn!.now.position
+        const e = this.hang(a, BONE.fingersR, now.x - a.posedAt.x, now.y - a.posedAt.y, now.z - a.posedAt.z)
+        // In the palm, which faces inwards on a hanging hand.
+        v.set(-0.085, -0.06, 0).applyMatrix4(e)
+      } else if (ball.flight) {
+        flying(ball.flight, time, v)
+        v.y = Math.max(v.y, this.around.groundAt(v.x, v.z) + 0.1)
+        q.multiply(r.setFromAxisAngle(X, -7 * (time - ball.flight.at)))
+      } else {
+        v.copy(ball.lies as Vector3)
+        v.y = Math.max(this.around.groundAt(v.x, v.z), this.around.waterAt(v.x, v.z)) + 0.09
+      }
+      things.ball.add(m.compose(v, q, size.setScalar(1)), SHADES[Math.floor(ball.seed * SHADES.length)]!)
+    }
+  }
+
+  private placeProps(crowd: Crowd, eye: Vector3, focus: Vector3, time: number): void {
     const { things, m, q, r, v, size } = this
     const { groundAt } = this.around
     for (const p of crowd.props) {
@@ -414,6 +476,9 @@ export class Company implements Layer {
         if (d < this.level.gear) things.bag.add(m.compose(v.set(p.x, y - 0.01, p.z), q, size), BAGS[Math.floor(p.seed * BAGS.length)]!)
       } else if (p.kind === 'umbrella') {
         q.multiply(r.setFromAxisAngle(Z, 0.14))
+        // Opens from a closed bundle round the pole.
+        const open = smooth(0, 0.9, time - p.since)
+        size.set(0.12 + 0.88 * open, 1, 0.12 + 0.88 * open)
         things.umbrella.add(m.compose(v.set(p.x, y, p.z), q, size), SHADES[Math.floor(p.seed * SHADES.length)]!)
         this.shades.disc(p.x + 1.95 * this.shades.fall.x, p.z + 1.95 * this.shades.fall.z, 1.15, away, groundAt)
       } else {
