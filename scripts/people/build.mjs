@@ -186,15 +186,16 @@ function boardShorts(body) {
 
 /** For every texel, where it lies on the body. */
 function atlas(mesh, part, size) {
-  const pos = new Float32Array(size * size * 3).fill(NaN), arm = new Float32Array(size * size)
-  const isArm = (i) => mesh.bones[i].reduce((a, b, k) => a + (/^(cap|arm|fore|twist|hand|thumb|fing|tips)/.test(name(b)) ? mesh.weights[i][k] : 0), 0)
+  const pos = new Float32Array(size * size * 3).fill(NaN), arm = new Float32Array(size * size), fore = new Float32Array(size * size)
+  const on = (bones) => (i) => mesh.bones[i].reduce((a, b, k) => a + (bones.test(name(b)) ? mesh.weights[i][k] : 0), 0)
+  const isArm = on(/^(cap|arm|fore|twist|hand|thumb|fing|tips)/), isFore = on(/^(fore|twist|hand|thumb|fing|tips)/)
   for (let t = 0; t < mesh.index.length; t += 3) {
     const ix = [0, 1, 2].map((e) => mesh.index[t + e])
     if (mesh.part[ix[0]] !== part) continue
     const [a, b, c] = ix.map((i) => mesh.uv[i].map((v) => v * size))
     const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
     if (Math.abs(area) < 1e-6) continue
-    const arms = ix.map(isArm)
+    const arms = ix.map(isArm), fores = ix.map(isFore)
     const pad = 2
     for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - pad)); y < Math.min(size, Math.max(a[1], b[1], c[1]) + pad); y++)
       for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - pad)); x < Math.min(size, Math.max(a[0], b[0], c[0]) + pad); x++) {
@@ -208,9 +209,10 @@ function atlas(mesh, part, size) {
         if (!inside && !Number.isNaN(pos[o * 3])) continue
         for (let k = 0; k < 3; k++) pos[o * 3 + k] = ix.reduce((s, i, e) => s + mesh.position[i].getComponent(k) * w[e], 0)
         arm[o] = ix.reduce((s, _, e) => s + arms[e] * w[e], 0)
+        fore[o] = ix.reduce((s, _, e) => s + fores[e] * w[e], 0)
       }
   }
-  return { pos, arm, size }
+  return { pos, arm, fore, size }
 }
 
 const lum = (d, o) => 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2]
@@ -258,17 +260,19 @@ function suitMask(map, sex) {
 }
 
 /** Upper and lower clothes of someone dressed, told from skin by colour. */
-function dressedMask(img, map, tone, waist) {
-  const { size, pos } = map
+function dressedMask(img, map, tone) {
+  const { size, pos, fore } = map
   const out = Buffer.alloc(size * size * 4, 255)
   const [tr, tg, tb] = tone
   for (let i = 0; i < size * size; i++) {
     const [r, g, b] = [0, 1, 2].map((k) => linear(img.data[i * 4 + k])), y = pos[i * 3 + 1]
     const s = r + g + b + 1e-4, q = tr + tg + tb
     const d = Math.hypot(r / s - tr / q, g / s - tg / q, b / s - tb / q)
-    const cloth = Number.isNaN(y) ? 0 : Math.max(smooth(0.045, 0.085, d), smooth(0.28, 0.2, s / q)) * smooth(0.13, 0.17, y)
-    out[i * 4] = y > waist ? 255 * cloth : 0
-    out[i * 4 + 1] = y <= waist ? 255 * cloth : 0
+    const cloth = Number.isNaN(y) || fore[i] > 0.5 ? 0 : Math.max(smooth(0.045, 0.085, d), smooth(0.28, 0.2, s / q)) * smooth(0.13, 0.17, y)
+    // The middle strip of the picture is the shirt, down to its hem.
+    const u = (i % size) / size, upper = y > 1.05 || (u > 0.32 && u < 0.68)
+    out[i * 4] = upper ? 255 * cloth : 0
+    out[i * 4 + 1] = upper ? 0 : 255 * cloth
     out[i * 4 + 2] = 0
   }
   return { data: out, width: size, height: size }
@@ -679,7 +683,7 @@ if (!only || only === 'crowd') {
     delete cards.morph
     const colour = readTga(tga(`${t}_body_color`)), half = await resized(colour, 1024), map = atlas(skin, 0, 1024)
     const known = crowd.head.heads[t]
-    const mask = dressedMask(half, map, known.tone, { m026: 0.99, f013: 0.98 }[t] ?? 0.96)
+    const mask = dressedMask(half, map, known.tone)
     const cloth = average(half, (i) => mask.data[i * 4] > 200), lower = average(half, (i) => mask.data[i * 4 + 1] > 200)
     const normal = lift(detail(readTga(tga(`${t}_body_normal`)), colour, false, 0, maybe(tga(`${t}_body_specular`))))
     crowd.head.dressed[t] = { sex: known.sex, tone: known.tone, cloth, lower, headLayer: known.layer, cards: known.cards, eyes: known.eyes,
