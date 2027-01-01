@@ -21,6 +21,12 @@ export const PLACES: readonly Place[] = [
     region: 'Oʻahu, Hawaiʻi',
     line: 'Big winter waves on the North Shore, a rock to jump from, and deep blue water to reach by boat.',
   },
+  {
+    id: 'trunk-bay',
+    name: 'Trunk Bay',
+    region: 'St John, U.S. Virgin Islands',
+    line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',
+  },
 ]
 
 /** The place an address asks for, if there is one by that name. */

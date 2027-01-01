@@ -18,13 +18,16 @@ import { diffuseColor, positionLocal, positionGeometry, uniform, sin, vec3, uv }
 import type { Area, Plants } from '../../site/site'
 import type { Ground } from '../ground'
 import type { Frame, Layer, Quality } from '../stage'
+import { seaGrape } from './seaGrape'
 import { randomAt } from '../reef/reef'
 
 const transform = new Object3D()
 const clock = () => uniform(0)
 const tint = new Color()
 function foliage(name: string, wind: ReturnType<typeof clock>, light: Node<'vec3'>) {
-  const map = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
+  const map = name === 'sea-grape'
+    ? seaGrape(randomAt(87, 346))
+    : new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
   map.colorSpace = SRGBColorSpace
   const frond = name === 'frond'
   const m = new MeshLambertNodeMaterial({
@@ -106,7 +109,7 @@ export class Shore implements Layer {
     this.wind.value = time
   }
   private detail = new Group()
-  constructor(ground: Ground, { from, to, steep, wood, hedge, palms }: Plants, light: Node<'vec3'>, fallback = false) {
+  constructor(ground: Ground, { from, to, steep, wood, hedge, palms, shrub: bush, thickets }: Plants, light: Node<'vec3'>, fallback = false) {
     this.object.add(this.detail)
     const rand = randomAt(943, 81)
     // A wider wood needs more plants to look as dense.
@@ -125,6 +128,7 @@ export class Shore implements Layer {
     const palm = stand(this.object, leaf(), foliage('frond', this.wind, light), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
     const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 18000 * more, !fallback)
+    const beach = bush && stand(this.object, crown(fallback), foliage(bush, this.wind, light), 9200, !fallback)
     const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), 14000 * more)
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     const site = ground.site
@@ -136,7 +140,7 @@ export class Shore implements Layer {
         stem(x, y - 0.51, z, r * 0.064, h * 0.83 + 0.57, x, 0.14, 0x675641)
         for (let k = 0; k < 3; k++) stem(x, y + h * 0.39, z, r * 0.037, r * 0.87, k * 2.1 + x, 0.75, 0x75604b)
       }
-      const leaf = tree ? kiawe : shrub
+      const leaf = tree ? kiawe : beach && y < from + 4 && r < 2.1 ? beach : shrub
       const colour = tree ? (rand() < 0.42 ? 0xb1b66b : 0x83935a) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
       const count = tree ? 7 : 4
       for (let k = 0; k < count; k++) {
@@ -185,6 +189,14 @@ export class Shore implements Layer {
       }
       if (low && slope < steep - 0.2) plant(x, y, z, (1.56 + rand() * 2.28) * (wood.size ?? 1), rand() < 0.44)
       else if (rand() < 0.34) grass(x, y - 0.4, z, 3 + rand() * 2, 1.33 + rand(), rand() * 6.28, 0, 0xecc785)
+    }
+    for (const patch of thickets ?? []) {
+      for (let i = 0; i < patch.tries; i++) {
+        const [x, z] = within(patch)
+        const y = site.heightAt(x, z)
+        if (y < from || y > to || Math.hypot(site.heightAt(x + 1, z) - y, site.heightAt(x, z + 1) - y) > steep) continue
+        plant(x, y, z, 1.2 + rand() * 2.3, false)
+      }
     }
     for (let i = 0; i < hedge.tries; i++) {
       const [x, z] = within(hedge)

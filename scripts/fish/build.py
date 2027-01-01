@@ -4,7 +4,7 @@
 # ///
 """Turns photographs of living fish into the pack the game loads.
 
-    uv run --script scripts/fish/build.py CACHE public/life/fish.bin [--sheet preview.png]
+    uv run --script scripts/fish/build.py CACHE public/life/fish.bin [--sheet preview.png] [--species caribbean.json]
 
 species.json says which photograph, where the body ends and the fins begin (pixels of the levelled
 picture: head left, 1280 pixels from snout to tail tip, snout at 60, 450), and how to mend it.
@@ -46,7 +46,8 @@ def level(spec, image, matte):
     y = np.array([-math.sin(a) * flip, math.cos(a)])
     s = abs(np.dot(end - snout, x)) / LONG
     m = np.stack([x * s, y * s], 1)
-    m = np.hstack([m, (snout - m @ SNOUT)[:, None]])
+    centre = (SNOUT[0], spec.get("snoutY", SNOUT[1]))
+    m = np.hstack([m, (snout - m @ centre)[:, None]])
     warp = lambda i, how, edge: cv2.warpAffine(i, m, (WIDE, HIGH), flags=how | cv2.WARP_INVERSE_MAP, borderMode=edge)
     return warp(image, cv2.INTER_CUBIC, cv2.BORDER_REPLICATE), warp(matte, cv2.INTER_LINEAR, cv2.BORDER_CONSTANT).astype(np.float32) / 255
 
@@ -207,7 +208,8 @@ def build(name, spec, cache):
 def main():
     cache, out = Path(sys.argv[1]), Path(sys.argv[2])
     cache.mkdir(parents=True, exist_ok=True)
-    specs = json.loads((HERE / "species.json").read_text())
+    species = sys.argv[sys.argv.index("--species") + 1] if "--species" in sys.argv else "species.json"
+    specs = json.loads((HERE / species).read_text())
     layers, head = [], []
     fins = np.zeros((LAYER[1], LAYER[0], 4), np.float32)
     w, h = LAYER[0] // 8, LAYER[1] // 4

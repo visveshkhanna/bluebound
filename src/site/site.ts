@@ -1,6 +1,7 @@
 import type { Gathering, SeaLion } from '../life/large/cove'
 import type { Offshore } from '../life/large/cetaceans'
 import type { Mooring } from '../sim/boat'
+import type { StingrayHome } from '../life/large/stingray'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
@@ -13,6 +14,7 @@ export interface Entry {
   z: number
   /** Point the swimmer looks at on arrival. */
   facing: [number, number]
+  labelLeft?: boolean
 }
 
 /** A named part of a site, as shown from the air. */
@@ -58,6 +60,8 @@ export interface Plants {
   hedge: Area & { tries: number }
   /** Where coconut palms stand among the trees. */
   palms: Area
+  shrub?: 'sea-grape'
+  thickets?: (Area & { tries: number })[]
 }
 
 /** What grows on hard ground under water. */
@@ -66,6 +70,10 @@ export interface ReefLook {
   cover: number
   /** Colours that the corals take, as #rrggbb. */
   corals: string[]
+  garden?: 'caribbean'
+  outcrops?: [number, number, number][]
+  meadows?: { x: number; z: number; radius: number }[]
+  trail?: { x: number; z: number; title: string; lines: string[] }[]
 }
 
 /** How the bare land of a place looks. */
@@ -76,6 +84,7 @@ export interface Land {
   lava?: number
   /** 0 for dry scrub, 1 for a wet and green valley. */
   lush: number
+  sand?: [number, number, number]
 }
 
 export interface SiteInfo {
@@ -88,6 +97,7 @@ export interface SiteInfo {
   fishPack?: string
   honu?: HonuHome[]
   eagleRay?: RayRange
+  stingrays?: StingrayHome[]
   offshore?: Offshore
   id: string
   name: string
@@ -96,6 +106,11 @@ export interface SiteInfo {
   /** A coarser grid of as many cells for the wider surroundings. The fine one lies inside it. */
   far?: Grid
   bounds: Bounds
+  water?: {
+    visibility: [number, number]
+    shallows: [number, number, number]
+    open: [number, number, number]
+  }
   sea: SeaInfo
   /** Other days that can be chosen. */
   otherSeas?: SeaInfo[]

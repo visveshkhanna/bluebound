@@ -1,6 +1,7 @@
 import type { DataTexture } from 'three/webgpu'
 import type { Bed } from '../../../life/fish/shoals'
 import type { Ground } from '../../ground'
+import { GRASS } from '../../reef/caribbean'
 import { CELL, Reef, TURF, type Head } from '../../reef/reef'
 
 const STEPS = 48
@@ -104,7 +105,7 @@ export class ReefBed implements Bed {
     const key = i * 65536 + j
     let heads = this.heads.get(key)
     if (!heads) {
-      heads = Reef.populate(this.ground, i, j).filter((h) => h.kind !== TURF)
+      heads = Reef.populate(this.ground, i, j).filter((h) => h.kind !== TURF && h.kind !== GRASS)
       this.heads.set(key, heads)
     }
     return heads

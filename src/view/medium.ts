@@ -29,6 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import type { SiteInfo } from '../site/site'
 import type { Sea } from '../sim/waves'
 import type { Ground } from './ground'
 import type { SkyLight } from './sky'
@@ -63,6 +64,7 @@ export class Medium {
     readonly sky: SkyLight,
     private readonly ripples: Ripples,
     private readonly shore: Shore,
+    private readonly water?: SiteInfo['water'],
   ) {
     this.swell = new SwellNodes(sea)
   }
@@ -102,13 +104,16 @@ export class Medium {
   /** Light scattered back by a long stretch of water, seen from `depth` metres down. */
   glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
     const open = smoothstep(1, 12, ground.negate())
-    const colour = mix(vec3(0.04, 0.2, 0.25), vec3(0.01, 0.09, 0.2), open)
+    const colour = this.water
+      ? mix(vec3(...this.water.shallows), vec3(...this.water.open), open)
+      : mix(vec3(0.04, 0.2, 0.25), vec3(0.01, 0.09, 0.2), open)
     return colour.mul(this.sky.light.water).mul(exp(vec3(...DOWN).mul(depth.negate())))
   }
 
   /** Metres at which things disappear into the blue. */
   private clear(ground: Node<'float'>): Node<'float'> {
-    return mix(float(7), float(20), smoothstep(1.5, 9, ground.negate()))
+    const [near, far] = this.water?.visibility ?? [7, 20]
+    return mix(float(near), float(far), smoothstep(1.5, 9, ground.negate()))
   }
 
   /**
