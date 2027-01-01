@@ -121,7 +121,8 @@ export class CameraRig {
     // First person: at the eyes, held off the water line while swimming at the surface.
     first.copy(body.eye)
     const over = around.waterAt(first.x, first.z)
-    if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
+    if (s.mode === 'surface' && s.activity === 'snorkel') first.y += (over - 0.14 - first.y) * smooth(swim)
+    else if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
     first.y = max(min(first.y, roofAt(first.x, first.z) - 0.1), around.groundAt(first.x, first.z) + 0.16)
 
     const t = smooth(this.blend)
