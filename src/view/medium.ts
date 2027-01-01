@@ -69,6 +69,9 @@ export class Medium {
   private readonly forward = uniform(new Vector3())
   private readonly near = uniform(0.08)
   readonly time = uniform(0)
+  /** Heights of the bed and of the water at what is drawn. Kept, so that each corner works them out once and not for every use. */
+  private readonly bed: Node<'float'>
+  private readonly surface: Node<'float'>
 
   constructor(
     private readonly ground: Ground,
@@ -79,6 +82,10 @@ export class Medium {
     readonly water: WaterLook,
   ) {
     this.swell = new SwellNodes(sea)
+    const at = positionWorld.xz
+    const bed = ground.height(at).toVar()
+    this.bed = varying(bed)
+    this.surface = varying(this.swell.height(at, bed))
   }
 
   update(time: number, camera: PerspectiveCamera, eyeLevel: number, eyeGround: number, slope: { x: number; z: number }): void {
@@ -193,13 +200,10 @@ export class Medium {
 
   /** Applied to every ordinary material through scene.fogNode. */
   fog(): Node<'vec4'> {
-    // Written inside the function, every step of these would be repeated for each pixel.
-    const at = positionWorld.xz
-    const bed = varying(this.ground.height(at))
-    const surface = varying(this.swell.height(at, this.ground.height(at)))
     return Fn((builder: NodeBuilder) => {
-      const ground = bed.toVar()
-      const level = surface.toVar()
+      const at = positionWorld.xz
+      const ground = this.bed.toVar()
+      const level = this.surface.toVar()
       const colour = output.rgb.toVar()
       const open = float(1).toVar()
       if (this.ground.site.caves) {
@@ -242,10 +246,9 @@ export class Medium {
 
   /** Makes the sun ripple over everything under water. */
   dapple(lamp: DirectionalLight): void {
-    const at = positionWorld.xz
-    const level = varying(this.swell.height(at, this.ground.height(at)))
     const light = Fn(() => {
-      const depth = level.sub(positionWorld.y).max(0).toVar()
+      const at = positionWorld.xz
+      const depth = this.surface.sub(positionWorld.y).max(0).toVar()
       const { below, direct } = this.sky.light
       const entry = at.sub(below.xz.mul(depth.div(below.y.negate())))
       const strength = smoothstep(0.02, 0.9, depth).mul(exp(depth.mul(-0.035))).toVar()
