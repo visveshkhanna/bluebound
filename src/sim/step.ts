@@ -265,7 +265,11 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   let dx = side * Math.cos(yaw) - ahead * Math.sin(yaw)
   let dz = -side * Math.sin(yaw) - ahead * Math.cos(yaw)
   const length = Math.hypot(dx, dy, dz)
-  const effort = Math.min(1, scuba && swim ? Math.hypot(forward, side) : length)
+  if (s.gear?.scooter && swim && s.prone === 1 && fast && forward > 0 && (s.charge ?? 1) > 0) {
+    s.powered = true
+    s.charge = Math.max(0, (s.charge ?? 1) - dt / 180)
+  }
+  const effort = s.powered ? 0.06 : Math.min(1, scuba && swim ? Math.hypot(forward, side) : length)
   dx /= Math.max(1, length)
   dy /= Math.max(1, length)
   dz /= Math.max(1, length)
@@ -279,12 +283,12 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const kick = under || diving
   const breast = s.stroke === 'breaststroke'
   const walkSpeed = fast ? a.runSpeed * (1 - 0.75 * clamp(depth)) : a.walkSpeed * (1 - 0.58 * clamp(depth))
-  const speed = (fast ? a.fastSwimSpeed : a.swimSpeed) * (breast ? 0.8 : 1) * (kick && free ? 1.12 : 1)
+  const speed = s.powered ? a.fastSwimSpeed + 1.4 : (fast ? a.fastSwimSpeed : a.swimSpeed) * (breast ? 0.8 : 1) * (kick && free ? 1.12 : 1)
   const cadence = breast ? (kick ? 0.42 : 0.6) : kick && free ? 0.49 : 0.55
   s.phase =
     (s.phase + dt * s.effort * (((1 - blend) * walkSpeed) / 1.6 + blend * cadence * (fast ? 1.45 : 1))) % 1
   const cycle = s.phase * 2 * Math.PI
-  const pulse =
+  const pulse = s.powered ? 1 :
     breast
       ? 1 + 0.5 * Math.sin(cycle)
       : kick
@@ -339,6 +343,10 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
   boatsStep(world, intents, env)
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
+    if (s.powered) s.powered = false
+    if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
+      s.charge = Math.min(1, s.charge + dt / 60)
+    }
     if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)

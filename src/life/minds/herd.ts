@@ -375,7 +375,7 @@ export class Herd {
       const aboard = s.passage && s.passage.phase !== 'flight' && s.passage.phase !== 'glide'
       p.wet = s.immersion > 0.25 && !aboard
       const crawl = s.stroke === 'freestyle' ? 0.62 : 0.3
-      const noise = s.passage?.phase === 'glide' ? 1 : s.mode === 'underwater' ? 0.16 * s.effort : s.effort * (crawl + 0.35 * smooth(1.45, 1.8, p.speed))
+      const noise = s.powered ? 1 : s.passage?.phase === 'glide' ? 1 : s.mode === 'underwater' ? 0.16 * s.effort : s.effort * (crawl + 0.35 * smooth(1.45, 1.8, p.speed))
       p.noise += (noise - p.noise) * (noise > p.noise ? 0.2 : 0.02)
       const hurt = Math.max(s.vitals?.hurt?.at ?? -Infinity, this.wounds.get(id) ?? -Infinity)
       p.blood = clamp(1 - (world.time - hurt) / 110)

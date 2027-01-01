@@ -53,3 +53,11 @@ test('save files retain captions, metadata and bytes, rejecting partial or wrong
   await expect(unpack(new Blob(['broken']))).rejects.toThrow()
   await expect(unpack(pack({ profile, photos: [photo, photo] }))).rejects.toThrow()
 })
+
+test('a swimmer who completed Steady strokes before scooters can keep one equipped', () => {
+  const p = createProfile()
+  p.gear.scooter = 'scooter'
+  expect(readProfile(p).gear.scooter).toBeUndefined()
+  p.goals.distance = { done: 42, progress: 1 }
+  expect(readProfile(p).gear.scooter).toBe('scooter')
+})

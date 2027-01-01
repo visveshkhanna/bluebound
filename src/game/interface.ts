@@ -61,7 +61,7 @@ export class Interface implements Feature {
     game.hud.root.append(this.panel.root)
     const { hud, events } = game
     events.on('goal', ({ name }) => hud.toast({ title: name, text: 'Goal reached' }))
-    events.on('unlocked', ({ name }) => hud.toast({ title: name, text: 'You can wear this now. Open Gear.' }))
+    events.on('unlocked', ({ name }) => hud.toast({ title: name, text: 'Now available in Swimmer.' }))
     events.on('skill', ({ id, level }) => {
       const points = Math.round(level * 100)
       if (points % 5 === 0) hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice, now ${points} of 100` })

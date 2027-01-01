@@ -38,6 +38,7 @@ const SLOTS: readonly { slot: keyof Gear; name: string; help: string }[] = [
   { slot: 'belt', name: 'Weights', help: 'Help you sink.' },
   { slot: 'tank', name: 'Cylinder', help: 'For scuba diving.' },
   { slot: 'wrist', name: 'Wrist', help: 'Something to read under water.' },
+  { slot: 'scooter', name: 'Scooter', help: 'For long swims. The motor can scare animals away.' },
   { slot: 'board', name: 'Board', help: 'For surfing.' },
 ]
 

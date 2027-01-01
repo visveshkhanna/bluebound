@@ -65,7 +65,7 @@ export interface Vitals {
 }
 
 /** What is worn or carried. Ids come from the gear list. */
-export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt', string>>
+export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt' | 'scooter', string>>
 
 /** Someone on a surfboard. */
 export interface Ride {
@@ -122,6 +122,9 @@ export interface Creature {
 export interface Swimmer {
   /** Litres above or below neutral trim in the buoyancy jacket. */
   jacket?: number
+  /** Remaining scooter charge, from empty to 1. */
+  charge?: number
+  powered?: boolean
   vitals?: Vitals
   gear?: Gear
   ride?: Surfing

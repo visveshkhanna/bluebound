@@ -147,7 +147,7 @@ export function body(game: Game): Feature {
         return
       }
       logDive(v, time)
-      if (!s.passage && s.effort > 0.1) {
+      if (!s.passage && !s.powered && s.effort > 0.1) {
         const swimming = s.mode === 'surface' || s.mode === 'underwater'
         if (swimming || work.fast) train('stamina', s.effort * TICK)
         if (swimming && !s.ride) train('swimming', s.effort * TICK)

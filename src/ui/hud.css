@@ -63,6 +63,15 @@
   height: 3.9rem;
 }
 
+.meters .battery {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 0.77rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .meters svg {
   display: block;
   width: 100%;

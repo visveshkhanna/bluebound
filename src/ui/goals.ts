@@ -116,7 +116,7 @@ export class GoalsScreen implements Screen {
       this.source.save()
     }
     return this.line(goal.id, goal.name, share, goal.score ? 10 : goal.steps.length, share === 1 ? 'Done' : followed ? 'Following' : '', () => {
-      const reward = rewards.find((r) => r.unlock === goal.id)
+      const reward = rewards.filter((r) => r.unlock === goal.id).map(r => r.name).join(' and ')
       const spots = goal.steps.map((s) => destination(s, site.info)).filter((s) => s !== undefined)
       const scale = el('span', { className: 'scale' })
       scale.style.setProperty('--at', `${share * 100}%`)
@@ -126,7 +126,7 @@ export class GoalsScreen implements Screen {
         el('h3', {}, goal.name),
         ...(goal.story ? [el('p', { className: 'story' }, goal.story)] : []),
         ...(goal.score ? [el('p', {}, goal.steps[0]!.text + '.'), scale, el('p', { className: 'small' }, share === 1 ? 'Reached. It counts in every place.' : `${share ? `${Math.floor(share * 100)}% of the way.` : 'Not begun.'} Your best counts in every place.`)] : [steps]),
-        ...(reward ? [el('p', { className: 'reward' }, share === 1 ? `You won: ${reward.name}` : `Wins you: ${reward.name}`)] : []),
+        ...(reward ? [el('p', { className: 'reward' }, share === 1 ? `You won: ${reward}` : `Wins you: ${reward}`)] : []),
         ...(share < 1 ? [el('p', { className: 'small' }, el('kbd', {}, 'Enter'), followed ? 'Stop following' : 'Follow, to see the next step while you swim')] : []),
       )
     }, follow)

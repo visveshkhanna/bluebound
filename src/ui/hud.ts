@@ -25,6 +25,9 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
   if (s.ladder) return [['V', 'view']]
+  if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
+    return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
+  }
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
   const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
@@ -137,6 +140,7 @@ export class Hud {
     if (s.passage || s.ladder) this.guide.root.hidden = true
     else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
 
+    this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
     const prompt = !captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra
@@ -155,7 +159,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}`
+    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}`
     if (mode !== this.mode) this.hinting.show(now, HINTS)
     this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()

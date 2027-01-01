@@ -46,6 +46,7 @@ interface Meter {
 export class Meters {
   readonly root = el('div', { className: 'meters' })
   private readonly svg = document.createElementNS(SVG, 'svg')
+  private readonly charge = el('span', { className: 'battery' })
   private readonly breath: Meter
   private readonly strength: Meter
   private readonly health: Meter
@@ -62,7 +63,12 @@ export class Meters {
     this.left.setAttribute('x', '335')
     this.left.setAttribute('y', '15')
     this.breath.group.append(this.left)
-    this.root.append(svg)
+    this.root.append(svg, this.charge)
+  }
+
+  battery(charge?: number) {
+    const label = charge === undefined ? '' : 'Scooter ' + Math.ceil(charge * 100) + '%'
+    if (this.charge.textContent !== label) this.charge.textContent = label
   }
 
   private meter(kind: string, name: string, y: number): Meter {
