@@ -107,7 +107,7 @@ export function hazards(
   }
   if (state.reef > 1 && s.grounded && s.effort > 0.25) {
     const spines = broken > 0.75 && floor < -0.8
-    injure(v, spines ? 0.065 : 0.035, spines ? 'urchin' : 'sharp rock', time, demand)
+    injure(v, spines ? 0.065 : 0.035, spines ? 'urchin' : 'sharp rock', time, demand, true)
     state.nextHit = time + 9
     return spines ? 'Urchin spines. Swim clear of the bottom.' : 'You scraped a foot on the rocks.'
   }

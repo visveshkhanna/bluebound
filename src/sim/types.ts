@@ -59,6 +59,8 @@ export interface Vitals {
   tank?: number
   /** World time of the last injury, and what caused it. */
   hurt?: { at: number; by: string }
+  /** World time of the last injury that broke the skin. */
+  bled?: number
   /** World time at which the swimmer lost consciousness. */
   out?: { at: number; by: string }
 }

@@ -91,7 +91,7 @@ export class Herd {
   private readonly trails = new Map<string, Trail>()
   private readonly people = new Map<string, Person>()
   private readonly scene: Scene
-  /** World times of injuries, for swimmers that keep no record of their own. */
+  /** World times of bites, for swimmers that keep no record of their own. */
   private readonly wounds = new Map<string, number>()
   private bounds: Bounds['water']
   private ticks = 0
@@ -377,7 +377,7 @@ export class Herd {
       const crawl = s.stroke === 'freestyle' ? 0.62 : 0.3
       const noise = s.passage?.phase === 'glide' ? 1 : s.mode === 'underwater' ? 0.16 * s.effort : s.effort * (crawl + 0.35 * smooth(1.45, 1.8, p.speed))
       p.noise += (noise - p.noise) * (noise > p.noise ? 0.2 : 0.02)
-      const hurt = Math.max(s.vitals?.hurt?.at ?? -Infinity, this.wounds.get(id) ?? -Infinity)
+      const hurt = Math.max(s.vitals?.bled ?? -Infinity, this.wounds.get(id) ?? -Infinity)
       p.blood = clamp(1 - (world.time - hurt) / 110)
       p.hunted = !!mine
       p.health = s.vitals?.health ?? 1

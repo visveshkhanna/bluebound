@@ -35,7 +35,7 @@ export function body(game: Game): Feature {
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
     if (swimmer !== game.me || !v || v.out || settings.demand < 3 || harm <= 0) return
-    injure(v, harm, by, game.world.time, settings.demand)
+    injure(v, harm, by, game.world.time, settings.demand, harm > NUDGE)
     senses.hit(at, game.world.time)
     if (!v.out) hud.say(harm > NUDGE ? 'You’ve been bitten, and blood draws them back. Make for the shore or a boat.' : 'It bumped you to find out what you are. Face it and back away.', harm > NUDGE ? 7 : 4, true)
   })

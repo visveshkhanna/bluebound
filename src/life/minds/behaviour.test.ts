@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
+import { fresh, injure } from '../../sim/vitals'
 import type { Animal } from './animal'
 import { bay, day } from './fixture'
 import { FIRST } from './whale'
@@ -238,4 +239,20 @@ test('predators come by themselves only now and then, and go again', () => {
   expect(visits).toBeGreaterThan(0)
   expect(visits).toBeLessThan(8)
   expect(present / 7200).toBeLessThan(0.5)
+})
+
+test('animals smell blood from a cut, and nothing from a shove, a sting or the cold', () => {
+  const nerve = (cut: boolean) => {
+    const { world, herd, live, float } = bay(day('hanauma-bay'))
+    const me = float(-150, -0.2, -150)
+    herd.animals.length = 0
+    const shark = herd.summon(world, 'Tiger shark', { x: -150, z: -150, yaw: 0 })!
+    me.vitals = fresh()
+    live(6)
+    injure(me.vitals, 0.03, 'something', world.time, 3, cut)
+    live(5, () => void Object.assign(me.position, { x: -150, y: -0.2, z: -150 }))
+    return shark.nerve
+  }
+  expect(nerve(false)).toBeLessThan(0.1)
+  expect(nerve(true)).toBeGreaterThan(nerve(false) + 0.2)
 })

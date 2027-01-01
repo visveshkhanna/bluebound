@@ -114,6 +114,7 @@ export class Interface implements Feature {
       vitals.health = 1
       delete vitals.out
       delete vitals.hurt
+      delete vitals.bled
     }
   }
 
