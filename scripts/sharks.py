@@ -22,18 +22,19 @@ out = Path(__file__).resolve().parents[1] / 'public/life/sharks'
 # Sections in thousandths of total length: distance aft, half beam, crown, belly.
 sections = {
     'white': [
-        (0, .2, -9, -9.2), (4, 10, -3, -15), (18, 21, 5, -24), (44, 35, 17, -32),
-        (72, 45, 29, -38), (80, 47, 32, -52), (106, 54, 41, -64), (141, 61, 51, -69), (175, 68, 61, -73),
-        (245, 76, 74, -79), (310, 82, 85, -84), (390, 82, 91, -82), (490, 73, 84, -72),
+        (0, 0, -8, -8), (4, 9, -2, -14), (18, 20, 7, -24), (44, 36, 21, -33),
+        (72, 49, 35, -40), (80, 52, 38, -54), (106, 60, 48, -66), (141, 68, 60, -75), (175, 75, 69, -81),
+        (245, 85, 83, -89), (316, 91, 94, -94), (390, 87, 93, -88), (490, 74, 84, -72),
         (590, 60, 69, -57), (690, 42, 52, -37), (790, 24, 33, -17), (868, 15, 24, -8),
         (895, 14, 25, -9), (929, 10, 18, -4), (944, 2, 11, 7)],
     'tiger': [
-        (0, .3, -6, -6.4), (3, 19, -1, -13), (13, 35, 6, -19), (32, 49, 16, -25),
-        (48, 56, 21, -29), (56, 59, 24, -40), (67, 62, 28, -46), (115, 72, 44, -57), (178, 79, 62, -68),
-        (265, 85, 77, -79), (344, 84, 82, -83), (430, 75, 77, -76), (550, 55, 57, -56),
+        (0, 0, -6, -6), (.3, 12, -3, -9), (1.5, 26, .5, -13), (5, 41, 5, -18),
+        (12, 53, 11, -22), (24, 61, 17, -26),
+        (40, 66, 23, -31), (48, 68, 26, -43), (65, 71, 32, -52), (115, 79, 50, -66), (178, 89, 71, -81),
+        (265, 94, 87, -93), (323, 91, 91, -91), (430, 77, 79, -78), (550, 53, 55, -54),
         (655, 32, 35, -32), (732, 18, 20, -17), (781, 12, 16, -11), (813, 9, 16, -9), (850, 2, 16, 10)],
     'reef': [
-        (0, .3, -5, -5.3), (3, 12, -1, -10), (16, 26, 6, -16), (40, 38, 14, -23),
+        (0, 0, -5, -5), (3, 12, -1, -10), (16, 26, 6, -16), (40, 38, 14, -23),
         (63, 45, 22, -28), (71, 47, 25, -39), (85, 50, 29, -44), (130, 56, 43, -52), (198, 62, 60, -62),
         (284, 66, 72, -68), (365, 62, 75, -66), (464, 52, 64, -54), (581, 38, 46, -35),
         (665, 26, 31, -22), (751, 13, 18, -12), (790, 10, 17, -10), (837, 2, 15, 10)],
@@ -46,10 +47,10 @@ sections = {
 
 # Lip, jaw hinge, eye (station, polar angle, radius), first gill and gill spacing.
 features = {
-    'white': (72, 159, 97, 1.51, 7.1, 217, 14),
-    'tiger': (48, 134, 76, 1.37, 6.5, 194, 13),
-    'reef': (63, 129, 90, 1.43, 7.2, 191, 12),
-    'leopard': (60, 101, 81, 1.32, 7.5, 174, 12),
+    'white': (72, 159, 98, 1.47, 5.65, 217, 14),
+    'tiger': (40, 134, 69, 1.36, 5.4, 194, 13),
+    'reef': (63, 129, 90, 1.43, 5.9, 191, 12),
+    'leopard': (60, 101, 81, 1.32, 6.1, 174, 12),
 }
 
 coats = {
@@ -65,6 +66,21 @@ def smooth(a, b, x):
     return q*q*(3-2*q)
 
 
+def gill_limits(kind, i):
+    if kind == 'white':
+        return .99+.029*i, 2.13+.039*i
+    return 1.16+.035*i, 2.02+.051*i
+
+
+def gill_curve(gill, spacing, i, u):
+    return gill+i*spacing-3.3*np.sin(pi*u)+u*(12-i*1.18)+.93*np.sin(8*u+i)
+
+
+def labial_angle(t, hinge):
+    u = smooth(65, hinge, t)
+    return 1.79+.07*u+.11*u**3
+
+
 def paint(kind):
     rng = np.random.default_rng(768)
     h, w = 768, 1536
@@ -74,6 +90,8 @@ def paint(kind):
         return zoom(rng.normal(size=(n, n*2)), h/n, order=2)
     cloud, mottle, grit = noise(25), noise(102), noise(361)
     v = np.cos(a)
+    _, hinge, eye, polar, radius, gill, spacing = features[kind]
+    angle = np.abs(a)
     height = v + .038*cloud + .018*mottle + .009*grit
     pos = t + 1.9*cloud + .8*mottle
     back, side = map(np.array, coats[kind])
@@ -87,11 +105,14 @@ def paint(kind):
         height += .05*cloud + .045*mottle + .029*grit
         width = .052
     if kind == 'tiger':
-        line = -.43
-        phase = pos*.308 + 1.3*np.sin(1.2*a+t*.081) + v*2 + .48*cloud
-        bars = smooth(.04, .87, np.cos(phase) + .22*mottle + .20*cloud)
-        bouts = smooth(-.5, .3, .62 + .50*cloud + .22*mottle)
-        alpha -= bars*bouts*smooth(-.52, .2, height)*smooth(108, 267, t)*.68
+        line = np.interp(t, [0, 42, 88, 160, 300, 730], [-.48, -.15, -.18, -.31, -.41, -.27])
+        width = .12 + .24*smooth(85, 252, t)
+        phase = pos*.294 + 1.1*np.sin(1.2*a+t*.081) + v*2 + .44*cloud
+        bars = smooth(-.28, .86, np.cos(phase) + .2*mottle + .18*cloud)
+        bouts = smooth(-.61, .43, .74 + .50*cloud + .22*mottle)
+        blotches = smooth(.47, 1.65, cloud+.46*mottle)*smooth(440, 133, t)
+        pigment = np.maximum(bars*bouts*smooth(85, 197, t), blotches*smooth(41, 106, t)*.72)
+        alpha -= .84*pigment*smooth(-.58, .05, height)*smooth(1.18, .68, v)
     if kind == 'leopard':
         line = -.55
         bands = (pos + np.sin(t*.041)*4)*2*pi/81
@@ -102,23 +123,38 @@ def paint(kind):
         ink = np.maximum(smooth(1.16, .82, spots)*(.58+.26*smooth(.42, .9, spots)), .55*smooth(1.2, .6, small))
         skin *= 1-(ink*smooth(38, 107, t))[..., None]
     skin += (np.array([225, 222, 212])-skin)*smooth(line+width, line-width, height)[..., None]
-    skin += (6*cloud + 5*mottle + 4*grit + rng.normal(0, 2.9, height.shape))[..., None]
-    # Short healed rakes, lateral line and the pores around the snout.
+    skin = side + (skin-side)*smooth(0, 5, t)[..., None]
+    skin += (7*cloud + 5*mottle + 5*grit + rng.normal(0, 3.6, height.shape))[..., None]
+    # Shallow hollows around the orbit and in the branchial folds.
+    orbit = ((t-eye)/(radius*2.6))**2 + ((angle-polar)/.21)**2
+    skin *= (1-.29*np.exp(-orbit) + .05*np.exp(-orbit*.5))[..., None]
+    for i in range(5):
+        top, bottom = gill_limits(kind, i)
+        u = np.clip((angle-top)/(bottom-top), 0, 1)
+        crease = t-gill_curve(gill, spacing, i, u)
+        fold = -.22*np.exp(-((crease-2)/4.1)**2)+.063*np.exp(-((crease+4)/3.4)**2)
+        skin *= (1 + fold*np.sin(pi*u)**.65)[..., None]
+    if kind == 'tiger':
+        # The upper labial furrow runs forward from the mouth corner.
+        line = angle-labial_angle(t, hinge)-.004*mottle
+        furrow = .36*np.exp(-(line/.015)**2)-.21*np.exp(-((line-.037)/.026)**2)
+        skin *= (1-furrow*smooth(63, 91, t)*smooth(145, 131, t))[..., None]
+    # Lateral line, healed nicks and pores around the snout.
     skin -= (9*np.exp(-((v-.10-.08*np.sin(t/91))/.017)**2)*smooth(260, 410, t))[..., None]
     image = Image.fromarray(np.clip(skin, 0, 255).astype('uint8'))
     draw = ImageDraw.Draw(image, 'RGBA')
     for sign in [-1, 1]:
-        for _ in range(10 if kind == 'white' else 4):
-            x, y = rng.uniform(164, 960), h/2+sign*rng.uniform(99, 215)
-            dx, dy = rng.uniform(7, 57), rng.uniform(-23, 23)
-            for j in range(rng.integers(1, 3)):
-                points = [(x+dx*u, y+dy*u+4*j+2*sin(pi*u)+rng.normal(0,.42)) for u in np.linspace(0, 1, 16)]
-                draw.line(points, (41, 32, 27, 39), 4)
-                draw.line(points, (255, 238, 222, 77), 2)
-        for _ in range(153):
-            x = rng.uniform(8, 122)
-            y = h/2+sign*rng.uniform(130, 365)
-            draw.point((x, y), (28, 20, 18, 177))
+        for i in range(12 if kind == 'white' else 5):
+            x = rng.uniform(178, 310) if i < 3 else rng.uniform(190, 954)
+            y = h/2+sign*rng.uniform(84, 211)
+            dx, dy, bow = rng.uniform(9, 69), rng.uniform(-34, 34), rng.uniform(-10, 10)
+            points = [(x+dx*u, y+dy*u+bow*sin(pi*u)+rng.normal(0, .34)) for u in np.linspace(0, 1, 21)]
+            draw.line(points, (59, 48, 37, 41), 3)
+            draw.line(points[3:-2], (232, 214, 191, 87), 1)
+        for _ in range(370):
+            x = rng.uniform(10, eye*1.54)
+            y = h/2+sign*rng.uniform(126, 341)
+            draw.point((x, y), (34, 27, 23, rng.integers(70, 202)))
     stream = io.BytesIO()
     image.paste('white', (1460, 0, w, h))
     if kind == 'tiger':
@@ -211,15 +247,18 @@ class Shark:
                 y = lerp(top, lip, (1-cos(a))/(1-cos(self.cut(t))))
             elif t >= self.lip:
                 y = lerp(lip, bottom, (cos(a)-cos(self.cut(t)))/(-1-cos(self.cut(t))))
-            brow = math.exp(-((t-self.eye)/19)**2 - ((a-self.angle+.16)/.24)**2)
-            x += brow*1.65
+            brow = math.exp(-((t-self.eye)/18)**2 - ((a-self.angle+.18)/.17)**2)
+            x += 1.35*brow*ramp(0, 20, t)
+            if self.kind == 'tiger':
+                groove = (a-labial_angle(t, self.hinge))/.074
+                x -= 1.1*math.exp(-groove**2)*ramp(67, 94, t)*ramp(self.hinge, 118, t)
         return np.array([x, y, 500-t])
 
     def rim(self, t, bottom):
         u = (t-self.lip)/(self.hinge-self.lip)
         power = ramp(1, .53, u)
         p = self.surface(t, self.cut(t))
-        p[1] += (-1 if bottom else 1)*.6*power
+        p[1] += (-1 if bottom else 1)*.18*power
         if bottom:
             p[2] -= 2.5*power
         return p, blend({1: 1}, {2 if bottom else 3: 1}, power)
@@ -227,7 +266,7 @@ class Shark:
     def body(self):
         n, m = (32, 14) if self.near else (10, 5)
         last = sections[self.kind][-1][0]
-        ts = [*np.linspace(0, self.lip, 27 if self.near else 8, endpoint=False),
+        ts = [*(self.lip*np.linspace(0, 1, 27 if self.near else 8, endpoint=False)**1.4),
               *[self.lip+(self.hinge-self.lip)*(1-cos(u)) for u in np.linspace(0, pi/2, n, endpoint=False)],
               *np.linspace(self.hinge, last, 121 if self.near else 34)]
         for side in [-1, 1]:
@@ -249,7 +288,7 @@ class Shark:
                             p += (edge-self.surface(t, cut))*f
                             if bottom:
                                 p[2] -= (1-f)*2.5*ramp(self.hinge, self.lip, t)
-                                p[1] -= (1-f)*.6*ramp(self.lip+8, self.lip, t)
+                                p[1] -= (1-f)*.18*ramp(self.lip+8, self.lip, t)
                             weights = blend(self.weight(t), weights, 1 if bottom else f)
                             p[1] += (1 if bottom else -1)*2.6*ramp(self.hinge, self.hinge-33, t)*f*ramp(self.lip, self.lip+5, t)*sin(pi*f)
                         if bottom:
@@ -258,14 +297,14 @@ class Shark:
                             p[0] += 3.8*sin(pi*u)*ramp(self.lip, self.lip+16, t)*ramp(self.hinge+12, self.hinge-30, t)
                         elif t < self.lip:
                             f = ramp(self.lip-36, self.lip, t)*ramp(.68, 1, u)
-                            p[1] += .6*f
+                            p[1] += .18*f
                             weights = blend(weights, {3: 1}, f)
                         if self.gill-24 < t < self.gill+91:
                             weights = blend(weights, {4: 1}, ramp(self.gill-24, self.gill-3, t) *
                                             ramp(self.gill+91, self.gill+64, t)*ramp(.65, 1.01, a)*ramp(2.59, 2.28, a))
                         p[0] *= side
                         crease = ramp(self.hinge+12, self.hinge-9, t)*ramp(self.lip-5, self.lip+6, t)
-                        edge_tone = 1-.47*crease*math.exp(-((a-cut)/.087)**2)
+                        edge_tone = 1-.61*crease*math.exp(-((a-cut)/.063)**2)
                         row.append(self.vertex(p, weights, 255*edge_tone, uv=(t/1000, .5+side*a/(2*pi))))
                     rows.append(row)
                 self.grid(rows, side == -1)
@@ -273,6 +312,7 @@ class Shark:
     def mouth(self):
         n = 32 if self.near else 10
         for side in [-1, 1]:
+            corners = []
             for bottom in [False, True]:
                 direction = 1 if bottom else -1
                 rows = []
@@ -286,9 +326,9 @@ class Shark:
                     fold = .86*sin(45*theta)+.58*sin(27*theta)
                     fade = ramp(pi/2, 1.08, theta)
                     gum = np.array([181, 119, 112])*(.81+.21*fold)
-                    for offset, thick, colour in [(0, 0, [155, 145, 135]), (1.6, .64, [122, 98, 90]),
-                                                  (3.5, -.6, gum*.47), (6, 2+fold*1.55, gum),
-                                                  (9, 3.4+fold, gum*1.05), (13, 1.3, gum*.61)]:
+                    for offset, thick, colour in [(0, 0, [78, 72, 68]), (2, 1.3, [67, 55, 51]),
+                                                  (4, 1.5, gum*.54), (6, 2.7+fold*.85, gum),
+                                                  (9, 3.8+fold, gum*1.05), (13, 1.3, gum*.61)]:
                         q = p + inside*offset*fade
                         q[1] += direction*thick*fade
                         row.append(self.vertex(q, weights, colour, (.968, 1-.52*offset/13)))
@@ -296,14 +336,32 @@ class Shark:
                         q = lerp(p+inside*14*fade, target, u)
                         q[1] -= direction*(7*sin(pi*u)+1.7*sin(37*u)*(1-u))*fade
                         q[1] += 5*sin(pi*u)*sin(2*theta)
-                        q[2] -= 24*ramp(.95, pi/2, theta)*sin(pi*u)
-                        q[0] *= 1+.25*sin(pi*u)
+                        q[2] -= 12*ramp(.95, pi/2, theta)*sin(pi*u)
+                        q[0] *= 1+.24*sin(pi*u)
+                        q[1] -= direction*13*cos(theta)*sin(pi*u)
                         colour = np.array([122, 76, 70])*(1-.97*ramp(0, .56, u))*(.25+.75*fade)*(.87+.11*sin(37*u))
                         row.append(self.vertex(q, blend(weights, {1: 1}, u), colour, (.968, .42*ramp(.44, 0, u)*fade)))
                     rows.append(row)
                 self.grid(rows, side == direction)
+                corners.append([row[2] for row in rows[round(n*.69):]])
                 if self.near:
                     self.teeth(side, bottom)
+
+            # The folded lining in the mouth corners stretches between the two gums.
+            rows = []
+            for i, (upper, lower) in enumerate(zip(*corners)):
+                fold = i/(len(corners[0])-1)
+                row = []
+                for v in np.linspace(0, 1, 11 if self.near else 4):
+                    p = lerp(self.positions[upper], self.positions[lower], v)
+                    depth = (1-fold)*sin(pi*v)
+                    p[0] -= side*depth*(13+1.4*sin(8*pi*v))
+                    p[2] -= 15*depth
+                    weights = blend(self.skin[upper], self.skin[lower], v)
+                    colour = np.array([161, 105, 95])*(.72+.15*sin(8*pi*v))*(1-.86*depth)
+                    row.append(self.vertex(p, weights, colour, (.968, .68-.6*depth)))
+                rows.append(row)
+            self.grid(rows, side < 0)
 
     def teeth(self, side, bottom):
         count = {'white': 12, 'tiger': 13, 'reef': 14, 'leopard': 22}[self.kind]
@@ -329,7 +387,9 @@ class Shark:
                 centre += inward*(8.3+4.3*rank)
                 height = {'white': 12.7, 'tiger': 8.5, 'reef': 6.4, 'leopard': 2.8}[self.kind]
                 height *= (1-.48*(i/count)**2)*rng.uniform(.82, 1.12)*(1-.32*rank)
-                wide = pitch*(.38 if bottom and self.kind in ('white', 'reef') else .53)
+                wide = pitch*(.38 if bottom and self.kind == 'reef' else .53)
+                if self.kind == 'white':
+                    wide = pitch*(.34 if bottom else .61)
                 if self.kind == 'tiger':
                     crown = [(-.16, 1, 0), (.22, .92, .03), (.37, .5, -.27), (.58, .36, -.05), (1, .02, .93)]
                 else:
@@ -348,54 +408,71 @@ class Shark:
                     rows.append(row)
                 self.grid(rows, side != direction)
 
+    def eye_socket(self, side):
+        t, a, r = self.eye, self.angle, self.radius
+        centre = self.surface(t, a)
+        forward = unit(self.surface(t-1, a)-self.surface(t+1, a))
+        normal = unit(np.cross(forward, self.surface(t, a+.01)-self.surface(t, a-.01)))
+        down = np.cross(normal, forward)
+        iris = {'white': [14, 16, 17], 'tiger': [60, 57, 48], 'reef': [118, 113, 90],
+                'leopard': [139, 133, 96]}[self.kind]
+        pupil = {'white': .99, 'tiger': .78, 'reef': .71, 'leopard': .39}[self.kind]
+        rows = []
+        for radius, height, colour in [(0, .272, [4, 5, 7]), (.54, .225, [6, 8, 9]),
+                                       (.62, .192, iris), (.83, .115, iris),
+                                       (.91, .066, [12, 14, 14]), (1, .031, [34, 36, 35]),
+                                       (1.12, -.108, self.side*.55)]:
+            row = []
+            for b in np.linspace(0, 2*pi, 27 if self.near else 10):
+                x = radius*cos(b)
+                y = radius*sin(b)*(.95 if self.kind == 'white' else .87)
+                if radius < .62:
+                    y *= pupil
+                p = centre+r*(x*forward+y*down+height*normal)
+                p[0] *= side
+                row.append(self.vertex(p, {1: 1}, colour, (.99 if radius < .91 else .968, .5)))
+            rows.append(row)
+        self.grid(rows, side > 0)
+
+    def nostril(self, side):
+        rows = []
+        for v in np.linspace(-1, 1, 17 if self.near else 7):
+            a = 2.26+v*(.21 if self.kind == 'tiger' else .28)
+            width = (1-v*v)**.56
+            flap = math.exp(-((v-.21)/.43)**2)
+            centre = self.lip*.52 + 2.9*v + .91*sin(v*3.7)
+            row = []
+            for dx, rise, tint in [(-4, -.4, 1), (-2.2, .43, .88), (-1.18, 1.17, 1.12), (-.76, .71, .41),
+                                   (.65, .27, .16), (1.54, .2, .37), (2.9, .26, .82), (4, -.45, 1)]:
+                t = centre+width*(dx*(1.16-.42*v)+2.15*flap*ramp(-3.8, -1.2, dx)*ramp(.7, -.8, dx))
+                p = self.surface(t, a)
+                lift = rise*width*(1+.66*flap)
+                f = ramp(self.lip-36, self.lip, t)*ramp(.68, 1, a/pi)
+                p[0] = (p[0]+lift*sin(a))*side
+                p[1] += lift*cos(a)+.18*f
+                weights = blend({1: 1}, {3: 1}, f)
+                colour = 255*lerp(1, tint, ramp(1, .56, v))
+                row.append(self.vertex(p, weights, colour, (t/1000, .5+side*a/(2*pi))))
+            rows.append(row)
+        self.grid(rows, side > 0)
+
     def details(self):
         for side in [-1, 1]:
-            for eye in [True, False]:
-                t, a = (self.eye, self.angle) if eye else (self.lip*.51, 2.15)
-                centre = self.surface(t, a)
-                right = unit(self.surface(t-1, a)-self.surface(t+1, a))
-                down = unit(self.surface(t, a+.01)-self.surface(t, a-.01))
-                normal = unit(np.cross(right, down))
-                down = np.cross(normal, right)
-                r = self.radius
-                iris = {'white': [23, 27, 30], 'tiger': [100, 103, 83], 'reef': [169, 161, 124],
-                        'leopard': [171, 158, 113]}[self.kind]
-                orbit = [(0, .50, [6, 8, 10]), (.48, .44, [8, 11, 13]), (.6, .41, iris), (.78, .32, iris),
-                         (.86, .27, [21, 24, 28]), (.97, .11, [24, 26, 26]), (1.02, .135, self.side*.45),
-                         (1.16, .16, self.side*.83), (1.58, -.24, self.side*.84)]
-                naris = [(0, .08, [20, 17, 15]), (.52, .06, [35, 32, 34]), (.67, .13, [135, 128, 117]),
-                         (.87, .125, [176, 173, 169]), (1.18, -.25, [207, 204, 192])]
-                rows = []
-                for radius, depth, colour in orbit if eye else naris:
-                    row = []
-                    for b in np.linspace(0, 2*pi, 27 if self.near else 10):
-                        h, v = radius*cos(b), radius*sin(b)
-                        if not eye:
-                            h, v = .39*h+.19*v-.24*v*v, v*1.11
-                        if eye:
-                            h *= 1+.17*ramp(.84, 1.55, radius)
-                            v *= .95 if self.kind == 'white' else .87
-                            if self.kind == 'leopard':
-                                v *= .82
-                        if eye and self.kind == 'leopard' and radius <= .51:
-                            v *= .45
-                        p = centre+r*(h*right+v*down+depth*normal)
-                        p[0] *= side
-                        row.append(self.vertex(p, {1: 1}, colour, (.99 if eye and radius < 1 else .968, .5)))
-                    rows.append(row)
-                self.grid(rows, side > 0)
+            self.eye_socket(side)
+            self.nostril(side)
             for i in range(5):
                 rows = []
                 for u in np.linspace(0, 1, 19 if self.near else 6):
-                    a = lerp(.93+.038*i, 2.19+.031*i, u) if self.kind == 'white' else lerp(1.16+.035*i, 2.02+.051*i, u)
-                    t = self.gill+i*self.spacing-3.9*sin(pi*u)+u*(11-i*1.26)+.82*sin(8*u+i)
+                    a = lerp(*gill_limits(self.kind, i), u)
+                    t = gill_curve(self.gill, self.spacing, i, u)
                     row = []
-                    flare = sin(pi*u)**.55
-                    for dx, lift, tint in [(-9, -.7, 1), (-4, 2.1, 1.03), (-1, 3.1, 1.11),
-                                            (0, 2.1, .52), (.46, .74, .08), (2.6, 1.11, .17), (4.1, .62, .69), (6, -.7, .96)]:
-                        p = self.surface(t+dx*flare, a)
+                    flare = sin(pi*u)**.74
+                    for dx, lift, tint in [(-9, -.8, 1), (-5, 1.3, 1), (-2, 2.1, 1.06), (-.4, 1.98, .77),
+                                            (.38, .79, .37), (1.27, .58, .47), (3.7, .51, .89), (6, -.65, 1)]:
+                        at = t+dx*flare
+                        p = self.surface(at, a)
                         p[0] = (p[0]+lift*flare)*side
-                        row.append(self.vertex(p, {4: 1}, 255*tint, ((t+dx)/1000, .5+side*a/(2*pi))))
+                        row.append(self.vertex(p, {4: 1}, 255*lerp(1, tint, flare), (at/1000, .5+side*a/(2*pi))))
                     rows.append(row)
                 self.grid(rows, side > 0)
 
@@ -444,7 +521,7 @@ class Shark:
     def fins(self):
         white, tiger, leopard = self.kind == 'white', self.kind == 'tiger', self.kind == 'leopard'
         if white:
-            dorsal = [(75, 345, 496, 15), (90, 377, 506, 13), (111, 405, 479, 11),
+            dorsal = [(81, 345, 496, 15), (94, 377, 506, 13), (111, 405, 479, 11),
                       (162, 443, 477, 6), (182, 464, 481, 3), (185, 476, 477, .1)]
             arm = [(48, 258, 375, 14), (89, 279, 394, 12), (147, 315, 411, 9),
                    (201, 365, 443, 6), (240, 410, 462, 4), (253, 436, 468, 2), (260, 462, 463, .1)]
@@ -452,7 +529,7 @@ class Shark:
                     (-54, 920, 960, 8), (-16, 888, 943, 11), (6, 857, 947, 13), (26, 882, 944, 11),
                     (73, 917, 961, 8), (121, 947, 984, 5), (146, 973, 1000, 2), (153, 991, 992, .1)]
         else:
-            base = 72 if tiger else 45 if leopard else 65
+            base = 78 if tiger else 45 if leopard else 65
             start = 331 if tiger else 309 if leopard else 320
             height = 77 if leopard else 89 if tiger else 94
             dorsal = [(base-10, start-18, start+134, 14), (base+9, start+12, start+142, 13),
@@ -571,7 +648,8 @@ def build(kind):
     nodes.extend([dict(mesh=i, skin=0, name=name) for i, name in enumerate(['near', 'far'])])
     document = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0, n, n+1])],
                     nodes=nodes, meshes=meshes, skins=[dict(joints=list(range(n)), inverseBindMatrices=accessor(matrices))],
-                    images=[dict(mimeType='image/png' if kind == 'tiger' else 'image/jpeg', bufferView=view(paint(kind)))], textures=[dict(source=0)],
+                    images=[dict(mimeType='image/png' if kind == 'tiger' else 'image/jpeg', bufferView=view(paint(kind)))],
+                    samplers=[dict(wrapS=33071)], textures=[dict(source=0, sampler=0)],
                     materials=[dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=.38))],
                     buffers=[dict(byteLength=len(blob))], bufferViews=views, accessors=accessors)
     data = json.dumps(document, separators=(',', ':')).encode()

@@ -1,5 +1,5 @@
 import { Group, MathUtils, MeshStandardNodeMaterial, Sphere, Vector3, type MeshStandardMaterial, type SkinnedMesh } from 'three/webgpu'
-import { mix, normalView, normalize, positionGeometry, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
+import { mix, normalGeometry, normalView, normalize, positionGeometry, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { TICK, type Creature } from '../../../sim/types'
@@ -21,7 +21,9 @@ async function model(stage: Stage, file: string) {
   other.removeFromParent()
   const map = (source.material as MeshStandardMaterial).map!
   const p = positionGeometry
-  const grain = texture(stage.noise, vec2(p.z, p.y.add(p.x.mul(0.71))).mul(vec2(32, 55)))
+  const flank = normalGeometry.x.pow2()
+  const grain = mix(texture(stage.noise, p.zx.mul(vec2(47, 88))), texture(stage.noise, p.zy.mul(vec2(47, 88))), flank)
+  const mottling = texture(stage.noise, vec2(p.z, p.y.add(p.x.mul(0.71))).mul(vec2(8, 13)))
   // The unpainted margin of the flank map encodes the cornea and mouth depth.
   const eye = smoothstep(0.977, 0.989, uv().x)
   const skin = texture(map)
@@ -33,14 +35,15 @@ async function model(stage: Stage, file: string) {
     const material = new MeshStandardNodeMaterial({ vertexColors: true })
     // The tiger's bars fade as the animal grows. The alpha channel holds their pigment.
     const bars = uniform(1)
-    material.colorNode = skin.rgb.mul(mix(1, skin.a, bars)).mul(grain.b.sub(0.5).mul(0.22).add(1))
-    material.normalNode = normalize(normalView.add(vec3(grain.rg.sub(0.5), grain.b.sub(0.5)).mul(eye.oneMinus().mul(0.13))))
+    const variation = grain.b.sub(0.5).mul(0.34).add(mottling.b.sub(0.5).mul(0.23))
+    material.colorNode = skin.rgb.mul(mix(1, skin.a, bars)).mul(variation.mul(eye.oneMinus()).add(1))
+    material.normalNode = normalize(normalView.add(vec3(grain.rg.sub(0.5), grain.b.sub(0.5)).mul(eye.oneMinus().mul(0.21))))
     const margin = smoothstep(0.952, 0.965, uv().x)
     const cavity = margin.mul(smoothstep(0.04, 0.5, uv().y).oneMinus())
     material.aoNode = cavity.oneMinus()
-    material.roughnessNode = mix(grain.a.mul(0.19).add(0.26), 0.095, eye).add(cavity.mul(0.54))
+    material.roughnessNode = mix(grain.b.mul(0.27).add(mottling.a.mul(0.13)).add(0.245), 0.14, eye).add(cavity.mul(0.42))
     const gleam = smoothstep(0.64, 0.99, reflectVector.y).pow(3)
-    material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(0.36))
+    material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(0.23))
     mesh.material = material
     mesh.boundingSphere = new Sphere(new Vector3(), 0.62)
     mesh.layers.set(CLOSE)
@@ -80,10 +83,11 @@ async function model(stage: Stage, file: string) {
         if (!object.visible) return
         mesh.geometry = distance < (c.length * 2.6 + 2) ** 2 ? source.geometry : other.geometry
         object.scale.setScalar(c.length)
-        bars.value = 1 - 0.62 * smooth(c.length, 2.7, 4.5)
+        bars.value = 1 - 0.48 * smooth(c.length, 3.1, 4.6)
         const speed = hypot(c.velocity.x, c.velocity.y, c.velocity.z) / c.length
         const beat = mixAngle(before.beat, now.beat, f)
-        const gape = lerp(before.jaw, now.jaw, f)
+        const opening = lerp(before.jaw, now.jaw, f)
+        const gape = file === 'tiger' ? opening * (0.21 + 0.79 * smooth(opening, 0, 0.48)) : opening
         const turn = (mixAngle(before.yaw, now.yaw, 1) - before.yaw) / (span * TICK)
         bank = lerp(bank, -0.19 * Math.tanh(turn * 0.85), 1 - exp(-6 * dt))
         threat = lerp(threat, Number(c.mood === 'warn'), 1 - exp(-4 * dt))
