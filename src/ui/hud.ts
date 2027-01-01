@@ -121,8 +121,9 @@ export class Hud {
       this.arcs.push(arc)
     }
     this.root.append(
-      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.kit, this.rate,
-      el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints, this.meters.root),
+      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.rate,
+      el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints,
+        el('div', { className: 'hud-readings' }, this.kit, this.meters.root)),
     )
   }
 
