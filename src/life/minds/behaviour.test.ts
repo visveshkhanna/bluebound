@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
 import type { Animal } from './animal'
 import { bay, day } from './fixture'
+import { FIRST } from './whale'
 
 vi.setConfig({ testTimeout: 30000 })
 
@@ -93,6 +94,25 @@ test('whales turn from a boat that runs at them, the calf behind its mother', ()
   expect(alarmed).toBe(true)
   expect(apart(mother.position, boat)).toBeGreaterThan(45)
   expect(behind / ticks).toBeGreaterThan(0.6)
+})
+
+test('a whale at the surface goes down before a boat can run over it', () => {
+  const { world, herd, live } = bay(day('waimea-bay'))
+  const mother = herd.animals.find((a) => a.role === 'mother')!
+  for (const a of herd.animals) if (a.role === 'mother' || a.role === 'calf') a.clock = FIRST.mother - 4
+  const boat = createBoat({ x: mother.position.x + 60, z: mother.position.z, yaw: 0 })
+  boat.speed = 5
+  world.boats = [boat]
+  let over = Infinity
+  live(40, () => {
+    const { x, z } = mother.position
+    const gap = Math.max(0.1, Math.hypot(x - boat.x, z - boat.z))
+    boat.x += ((x - boat.x) / gap) * (5 / 60)
+    boat.z += ((z - boat.z) / gap) * (5 / 60)
+    if (gap < mother.length * 0.4) over = Math.min(over, -mother.position.y)
+  })
+  expect(over).toBeGreaterThan(4)
+  expect(over).toBeLessThan(20)
 })
 
 test('dolphins ride with a boat under way', () => {

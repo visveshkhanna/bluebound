@@ -1,3 +1,4 @@
+import type { Visitor } from '../fish/shoals'
 import { TICK, type Bounds, type Terrain, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 import type { SiteInfo } from '../../site/site'
@@ -585,6 +586,33 @@ export class Herd {
         }
       }
     }
+  }
+
+  /** Everybody in the water, as small fish see them. */
+  visitors(world: World, out: Visitor[]): void {
+    let n = 0
+    for (const p of this.people.values()) {
+      const s = world.swimmers[p.id]
+      if (!s || (!p.wet && s.immersion < 0.1)) continue
+      const v = (out[n++] ??= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ux: 0, uy: 0, uz: 0, half: 0, stir: 0 })
+      v.x = p.x
+      v.y = p.y
+      v.z = p.z
+      v.vx = p.vx
+      v.vy = p.vy
+      v.vz = p.vz
+      const flat = s.prone * cos(s.pitch)
+      v.ux = -sin(s.yaw) * flat
+      v.uy = s.prone * sin(s.pitch) + 1 - s.prone
+      v.uz = -cos(s.yaw) * flat
+      const long = hypot(v.ux, v.uy, v.uz)
+      v.ux /= long
+      v.uy /= long
+      v.uz /= long
+      v.half = s.height * 0.42
+      v.stir = clamp(0.7 * smooth(0.5, 1.9, p.speed) + 0.55 * p.noise)
+    }
+    out.length = n
   }
 
   /** What small fish get out of the way of. */

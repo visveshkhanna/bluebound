@@ -92,13 +92,14 @@ export function thinkDolphin(a: Animal, s: Scene): void {
   const along = 6.5 - line * 4.35 + 1.18 * sin(phase)
   const boat = chief.plan === 'ride' ? s.boats.find((b) => abs(b.speed) > 1.5 && hypot(b.x - pod.x, b.z - pod.z) < 40) : undefined
   const hurried = chief.plan === 'away'
-  a.goal.y = hurried ? 3 : boat ? 1.5 : a.home.depth
+  a.goal.y = hurried ? 3 : boat ? (a.rank < 5 ? 0.9 : 1.3) : a.home.depth
   if (boat) {
     // Five take the pressure wave at the bow. The rest run alongside.
     const yaw = boat.yaw + (boat.speed > 0 ? PI : 0)
     const bow = a.rank < 5
-    const u = bow ? (a.rank - 2) * 0.95 : (a.rank % 2 ? 1 : -1) * (3.4 + 0.5 * sin(phase))
-    const v = bow ? 4.9 - abs(a.rank - 2) * 0.7 + 0.5 * sin(s.time * 0.5 + phase) : 2.5 - (a.rank - 5) * 1.9
+    const u = bow ? (a.rank - 2) * 1.05 : (a.rank % 2 ? 1 : -1) * (3.4 + 0.5 * sin(phase))
+    // Far enough ahead to be seen over the bow from the helm.
+    const v = bow ? 7.1 - abs(a.rank - 2) * 0.7 + 0.5 * sin(s.time * 0.5 + phase) : 4.6 - (a.rank - 5) * 1.9
     keep(a, boat.x + cos(yaw) * u + sin(yaw) * v, boat.z - sin(yaw) * u + cos(yaw) * v, yaw, abs(boat.speed))
     feel(a, 'play', s.time)
   } else {

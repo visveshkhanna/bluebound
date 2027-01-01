@@ -25,6 +25,22 @@ export interface Threat {
   r: number
 }
 
+/** Somebody in the water. x, y and z are the middle of the body, which reaches `half` metres either way along ux, uy, uz. */
+export interface Visitor {
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  vz: number
+  ux: number
+  uy: number
+  uz: number
+  half: number
+  /** 0 for somebody still or slow, 1 for a sprint or a splash. */
+  stir: number
+}
+
 /** Places in a row of `now` and `before`. Angles are in radians, as for a swimmer. */
 export const X = 0, Y = 1, Z = 2, YAW = 3, PITCH = 4, ROLL = 5, BEND = 6
 /** Phase and strength of the swimming wave and of the side fins, and how far the fins are raised. */
@@ -39,7 +55,13 @@ const CELL = 8
 /** Ticks between the thoughts of one fish. */
 const THINK = 6
 const PAUSE = THINK * TICK
+/** Metres around its nest within which a fish puts up with nobody. */
+const GUARDED = 2.6
 const REACH = 1.2
+/** Farthest that anybody matters to a fish, in metres. */
+const HEED = 9
+/** Stir above which people frighten fish. */
+const ROUGH = 0.34
 const FOLLOW = 0, GO = 1, BITE = 2, LOOK = 3, REST = 4
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math
@@ -139,6 +161,10 @@ export class Shoals {
   private readonly surge = new Float32Array(ROOM * 2)
   private readonly drift = new Float32Array(ROOM * 2)
   private readonly nudge = new Float32Array(ROOM * 2)
+  /** 1 as it bolts, and back to 0 over some seconds. Then the way it bolted. */
+  private readonly fear = new Float32Array(ROOM)
+  private readonly bolt = new Float32Array(ROOM)
+  private readonly act = { speed: 0, yaw: 0, y: 0 }
   private readonly heads = new Int32Array(4096)
   private readonly next = new Int32Array(ROOM)
   private readonly flow = { x: 0, z: 0 }
@@ -146,6 +172,9 @@ export class Shoals {
   private ticks = 0
   night = 0
   threats: readonly Threat[] = []
+  /** Everybody in the water. */
+  people: readonly Visitor[] = []
+  private readonly close: Visitor[] = []
   private share = 1
   private radius = 22
 
@@ -186,7 +215,11 @@ export class Shoals {
   tick(time: number, watchers: readonly Watcher[]): void {
     const turn = this.ticks++ % THINK
     if (this.ticks % 20 === 0) this.populate(watchers, false)
-    if (turn === 0) this.sort()
+    if (turn === 0) {
+      this.sort()
+      this.close.length = 0
+      for (const p of this.people) if (this.near(p.x, p.z, watchers) < this.radius + 5) this.close.push(p)
+    }
     for (const g of this.groups) this.lead(g)
     for (let i = 0; i < this.top; i++) {
       if (!this.alive[i]) continue
@@ -315,7 +348,7 @@ export class Shoals {
       this.quirk[i] = quirk
       this.length[i] = home.length * (1 + kind.spread * wide * 1.6)
       this.slot.set([cos(turn) * out, lift, sin(turn) * out], i * 3)
-      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites]) a[i] = 0
+      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites, this.fear]) a[i] = 0
       for (const a of [this.surge, this.drift, this.nudge]) a.fill(0, i * 2, i * 2 + 2)
       const X0 = x + cos(turn) * out * g.wide
       const Z0 = z + sin(turn) * out * g.wide
@@ -599,10 +632,192 @@ export class Shoals {
       pitch = 0
       if (mode === BITE) this.mode[i] = GO
     }
+    let level = floor + body + high
+    if (this.close.length || this.fear[i]!) {
+      const { act } = this
+      act.speed = want
+      act.yaw = wantYaw
+      act.y = level
+      if (this.meet(i, g, floor + body, time)) {
+        want = act.speed
+        wantYaw = act.yaw
+        level = act.y
+        pitch = 0
+        if (mode === BITE) this.mode[i] = GO
+      }
+    }
     this.wantSpeed[i] = want
     this.wantYaw[i] = wantYaw
     this.wantPitch[i] = pitch
-    this.wantY[i] = min(this.lid[i]! - 0.03, floor + body + high)
+    this.wantY[i] = min(this.lid[i]! - 0.03, level)
+  }
+
+  /** What people make a fish do, written to `act`. Returns false if it goes on as it was. `low` is as near the ground as it can lie. */
+  private meet(i: number, g: Group, low: number, time: number): boolean {
+    const { kind } = g
+    const { act } = this
+    const o = i * ROW
+    const x = this.now[o + X]!
+    const y = this.now[o + Y]!
+    const z = this.now[o + Z]!
+    const L = this.length[i]!
+    const quirk = this.quirk[i]!
+    let who: Visitor | undefined
+    let gap = HEED
+    let bx = 0
+    let by = 0
+    let bz = 0
+    for (const p of this.close) {
+      const rx = x - p.x
+      const ry = y - p.y
+      const rz = z - p.z
+      if (abs(rx) > HEED + 1 || abs(rz) > HEED + 1) continue
+      const along = clamp(rx * p.ux + ry * p.uy + rz * p.uz, -p.half, p.half)
+      const dx = rx - p.ux * along
+      const dy = ry - p.uy * along
+      const dz = rz - p.uz * along
+      // Somebody wild counts from farther off than somebody quiet.
+      const d = max(0.01, hypot(dx, dy, dz) - 0.2)
+      if (d - p.stir >= gap - (who?.stir ?? 0)) continue
+      who = p
+      gap = d
+      bx = dx
+      by = dy
+      bz = dz
+    }
+    const was = this.fear[i]!
+    let fear = max(0, was - PAUSE / (1.6 + 2.6 * quirk))
+    const flat = max(0.01, hypot(bx, bz))
+    bx /= flat
+    bz /= flat
+    const away = atan2(-bx, -bz)
+    const small = L < 0.2 && kind.manner !== 'guard'
+
+    if (who) {
+      const pace = hypot(who.vx, who.vz)
+      // Less wary of somebody who has gone past, which lets a shoal close again behind.
+      const coming = pace > 0.2 ? ((who.vx * bx + who.vz * bz) / pace) * min(1, pace) : 0
+      const flight = kind.shy * (0.75 + 0.5 * quirk) * (0.26 + 0.74 * who.stir) * (1 + 0.3 * coming) + L * 0.5
+      const nest = kind.manner === 'guard' && hypot(who.x - g.homeX, who.z - g.homeZ) < GUARDED + who.half
+      if (gap < flight * (nest ? 0.4 : 1)) {
+        if (who.stir > ROUGH) {
+          if (was < 0.3 || cos(this.bolt[i]! - away) < 0) this.bolt[i] = this.escape(x, z, bx, bz, who, away, small, quirk)
+          fear = max(fear, 0.55 + 0.45 * who.stir)
+        } else if (kind.manner === 'graze' || kind.manner === 'shadow') {
+          // Gives a quiet diver room, no more.
+          act.yaw = away + (quirk - 0.5) * 1.4
+          act.speed = max(act.speed, kind.hop * (1.1 + 0.8 * (1 - gap / flight)))
+          this.fear[i] = fear
+          return true
+        }
+      }
+    }
+    const gx = g.x - x
+    const gz = g.z - z
+    const lost = was > 0 && hypot(gx, gz) > max(0.5, g.wide * 0.9)
+    // Keeps in mind what happened until it is back among the others.
+    if (lost) fear = max(fear, 0.05)
+    this.fear[i] = fear
+    if (fear > 0.45) {
+      act.yaw = this.bolt[i]!
+      act.speed = (kind.travel * 1.9 + 0.5) * smooth(0.4, 0.62, fear)
+      if (small) act.y = low + 0.012
+      return true
+    }
+    if (small && fear > 0.22) {
+      // Keeps down in the coral until its heart has slowed.
+      act.y = low + 0.02
+      act.speed *= 0.4
+      return true
+    }
+    if (lost) {
+      act.yaw = atan2(-gx, -gz) + (quirk - 0.5) * 0.5
+      act.speed = max(act.speed, kind.travel * (1.2 + 0.5 * quirk))
+      act.y = max(act.y, low + min(0.3, kind.high[0]))
+      return true
+    }
+    return !!who && who.stir <= ROUGH * (kind.manner === 'guard' ? 3 : 1) && this.attend(i, g, low, time, who, gap, y - by, away)
+  }
+
+  /** The way out: off and to the side of somebody swimming by, and for small fish towards the nearest coral. */
+  private escape(x: number, z: number, bx: number, bz: number, { vx, vz }: Visitor, away: number, small: boolean, quirk: number): number {
+    const pace = hypot(vx, vz)
+    let yaw = away + (quirk - 0.5) * 0.7
+    if (pace > 0.4) {
+      const along = (bx * vx + bz * vz) / pace
+      const sx = bx - (vx / pace) * along
+      const sz = bz - (vz / pace) * along
+      const side = hypot(sx, sz)
+      // Right in the way, either side will do.
+      const turn = quirk < 0.5 ? 1 : -1
+      const px = side > 0.15 ? sx / side : (turn * vz) / pace
+      const pz = side > 0.15 ? sz / side : (-turn * vx) / pace
+      yaw = atan2(-(bx * 0.6 + px), -(bz * 0.6 + pz)) + (quirk - 0.5) * 0.5
+    }
+    if (!small) return yaw
+    let best = -Infinity
+    let to = yaw
+    for (const turn of [0, 0.7, -0.7]) {
+      const a = x - sin(yaw + turn) * 1.1
+      const b = z - cos(yaw + turn) * 1.1
+      const score = this.reefAt(a, b) - 0.12 * abs(turn) + (-this.terrain.heightAt(a, b) < 0.5 ? -9 : 0)
+      if (score <= best) continue
+      best = score
+      to = yaw + turn
+    }
+    return to
+  }
+
+  /** Takes an interest in somebody quiet, `gap` metres off at the height `beside`. */
+  private attend(i: number, g: Group, low: number, time: number, p: Visitor, gap: number, beside: number, away: number): boolean {
+    const { kind } = g
+    const { act } = this
+    const o = i * ROW
+    const x = this.now[o + X]!
+    const z = this.now[o + Z]!
+    const L = this.length[i]!
+    const quirk = this.quirk[i]!
+    const astray = hypot(x - g.homeX, z - g.homeZ)
+    const face = away + PI
+    /** Seconds into a round of lunging in and backing off again. */
+    const round = (time + quirk * 40) % (3.6 + 2.4 * quirk)
+    let ring: number
+    let lunge = false
+
+    if (kind.manner === 'guard') {
+      if (hypot(p.x - g.homeX, p.z - g.homeZ) > GUARDED + p.half || gap > 4 || astray > GUARDED + 0.8) return false
+      lunge = round < 1.15
+      ring = lunge ? 0.12 + L * 0.5 : 1 + 0.3 * quirk
+    } else if (kind.manner === 'shadow') {
+      if (gap > 8.5 || astray > 9) return false
+      ring = 3.1 + quirk
+      act.y = clamp(beside, low + 0.5, low + 3)
+      const off = gap - ring
+      act.yaw = off < -0.5 ? away + 0.5 : face
+      act.speed = off < -0.5 ? kind.travel : off > 0.5 ? min(kind.travel * 1.6, off * 0.4) : 0.012
+      return true
+    } else if (kind.manner === 'curious' || kind.manner === 'nip') {
+      const keen = quirk > 0.2 && sin(time * 0.17 + quirk * 60) > -0.35
+      if (!keen || gap > 4.2 || astray > g.home.range + 2) return false
+      lunge = kind.manner === 'nip' && round < 0.7
+      ring = lunge ? L * 0.45 : 0.45 + 0.75 * quirk + L
+    } else return false
+
+    act.y = clamp(beside + (quirk - 0.5) * 0.5, low + 0.04, low + 1.6)
+    const off = gap - ring
+    if (lunge) {
+      act.yaw = face
+      act.speed = off > 0.03 ? kind.travel * 1.8 + 0.45 : 0.02
+    } else if (off > 0.15) {
+      // Comes round by its own side, so that they do not queue up.
+      act.yaw = face + (quirk - 0.5) * 1.2 * min(1, off)
+      act.speed = min(kind.travel * 1.3, 0.05 + off * 0.7)
+    } else {
+      // Eyes on them, and oars backwards when too near.
+      act.yaw = face
+      act.speed = off < -0.12 ? max(off * 0.9, -0.5) : 0.01
+    }
+    return true
   }
 
   private move(i: number): void {
@@ -626,12 +841,13 @@ export class Shoals {
     const tail = kind.stroke === 'tail'
     const push = tail && mode === FOLLOW ? this.push[i]! : 1
     const goal = tail && mode === FOLLOW ? want * (push ? 1.22 : 0.72) : want
-    speed[i]! += (goal - speed[i]!) * ease(goal > speed[i]! ? 3.2 : want < 0.05 ? 2.6 : 1.1)
+    speed[i]! += (goal - speed[i]!) * ease(goal > speed[i]! ? (want > kind.travel * 1.7 + 0.4 ? 8 : 3.2) : want < 0.05 ? 2.6 : 1.1)
     const v = speed[i]!
     const pace = max(0, v) / L
 
     const yaw = now[o + YAW]!
-    const most = 2.9 * (0.14 / L) ** 0.3 * (0.42 + 0.58 * min(1, pace / 1.6))
+    const scared = this.fear[i]! > 0.45
+    const most = 2.9 * (0.14 / L) ** 0.3 * (scared ? 1.6 : 0.42 + 0.58 * min(1, pace / 1.6))
     const turn = clamp(turnTo(yaw, this.wantYaw[i]!) * 2.6, -most, most)
     turning[i]! += (turn - turning[i]!) * ease(6)
     const w = turning[i]!

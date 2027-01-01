@@ -4,8 +4,8 @@ import { DAYS } from '../../site/fixture'
 import { Ground } from '../../view/ground'
 import { ReefBed } from '../../view/life/fish/bed'
 import { noiseTexture } from '../../view/noise'
-import { PITCH, PIVOT, ROW, Shoals, X, Y, YAW, Z } from './shoals'
-import { KINDS, type FishInfo, type KindId } from './species'
+import { PITCH, PIVOT, ROW, Shoals, X, Y, YAW, Z, type Visitor } from './shoals'
+import { KINDS, type FishInfo, type KindId, type Resident } from './species'
 
 const { terrain, sea } = DAYS[0]!.env
 const fish: FishInfo = JSON.parse(readFileSync('public/sites/hanauma-bay/fish.json', 'utf8'))
@@ -162,4 +162,128 @@ test('small fish clear a path for a hunter', () => {
   for (let tick = 1; tick <= 360; tick++) shoals.tick(tick * TICK, [at])
   expect(most).toBeGreaterThan(8)
   expect(near(shoals, thick, 2.5)).toBeLessThan(most / 2)
+})
+
+const quiet: Omit<Visitor, 'x' | 'y' | 'z'> = { vx: 0, vy: 0, vz: 0, ux: 1, uy: 0, uz: 0, half: 0.75, stir: 0 }
+
+/** One kind of fish on a flat reef five metres down, and how far each is from a visitor. */
+function reef(id: KindId, { group = [1, 1], length = 0.2, station }: Partial<Pick<Resident, 'group' | 'length' | 'station'>> = {}) {
+  const info: FishInfo = { density: station ? 0.001 : 0.15, species: [{ id, count: 1, length, depth: [1, 12], ground: 'any', group, range: 5, station }] }
+  const shoals = new Shoals(7, info, { topAt: () => -5, reefAt: () => 0.6 }, { heightAt: () => -5 }, { height: () => 0, flow: () => {} })
+  const here = [{ x: 0, z: 0 }]
+  shoals.enter(0, here)
+  let ticks = 0
+  const gaps = (p: Visitor) => Array.from({ length: shoals.top }, (_, i) => {
+    const [x, y, z] = [X, Y, Z].map((slot) => shoals.now[i * ROW + slot]!) as [number, number, number]
+    const along = Math.max(-p.half, Math.min(p.half, (x - p.x) * p.ux + (z - p.z) * p.uz))
+    return Math.hypot(x - p.x - p.ux * along, y - p.y, z - p.z - p.uz * along) - 0.2
+  })
+  const live = (seconds: number, each?: () => void) => {
+    for (const end = ticks + seconds * 60; ticks < end; ) {
+      shoals.remember()
+      shoals.tick(++ticks / 60, here)
+      each?.()
+    }
+  }
+  return { shoals, live, gaps }
+}
+
+test('a shoal parts before a sprinter and closes again behind', () => {
+  const { shoals, live, gaps } = reef('blueTang', { group: [12, 12], station: [1, 1] })
+  const p: Visitor = { ...quiet, x: shoals.now[X]! - 9, y: shoals.now[Y]! + 0.3, z: shoals.now[Z]!, vx: 2, stir: 1 }
+  const middle = { ...p, x: shoals.now[X]!, half: 0 }
+  live(1)
+  const before = gaps(middle).filter((d) => d < 2.5).length
+  shoals.people = [p]
+  let touched = Infinity
+  let fastest = 0
+  live(4.5, () => {
+    p.x += 2 / 60
+    touched = Math.min(touched, ...gaps(p))
+    for (let i = 0; i < shoals.top; i++) fastest = Math.max(fastest, 60 * Math.hypot(...[X, Z].map((s) => shoals.now[i * ROW + s]! - shoals.before[i * ROW + s]!)))
+  })
+  const during = gaps(p).filter((d) => d < 1).length
+  live(5, () => void (p.x += 2 / 60))
+  live(9)
+  expect(before).toBeGreaterThan(5)
+  expect(during).toBe(0)
+  expect(touched).toBeGreaterThan(0.3)
+  expect(fastest).toBeLessThan(2)
+  expect(gaps(middle).filter((d) => d < 3.5).length).toBeGreaterThan(before * 0.5)
+})
+
+test('big wary fish flee from farther off than small ones, and nobody flees far from a quiet diver', () => {
+  const flight = (id: KindId, length: number, stir: number) => {
+    const { shoals, live, gaps } = reef(id, { length, station: [1, 1] })
+    const p: Visitor = { ...quiet, x: shoals.now[X]! + 1, y: shoals.now[Y]! + 0.2, z: shoals.now[Z]! + 0.4, stir }
+    shoals.people = [p]
+    live(4)
+    return gaps(p)[0]!
+  }
+  expect(flight('redlip', 0.41, 1)).toBeGreaterThan(flight('brown', 0.12, 1) + 0.8)
+  expect(flight('redlip', 0.41, 1)).toBeGreaterThan(2)
+  expect(flight('brown', 0.12, 1)).toBeGreaterThan(0.8)
+  expect(flight('brown', 0.12, 0)).toBeLessThan(1)
+})
+
+test('startled small fish go down into the coral', () => {
+  const { shoals, live } = reef('brown', { length: 0.12, group: [6, 6] })
+  live(1)
+  shoals.people = [{ ...quiet, x: shoals.now[X]!, y: -4.2, z: shoals.now[Z]!, stir: 1 }]
+  live(1.6)
+  expect(shoals.now[Y]).toBeLessThan(-5 + KINDS.brown.deep * shoals.length[0]! + 0.05)
+})
+
+test.each(['saddle', 'bluehead', 'sergeant'] as const)('%s come to look at somebody still, and not at somebody wild', (id) => {
+  const near = (stir: number) => {
+    const { shoals, live, gaps } = reef(id, { length: 0.14, group: [3, 5] })
+    const p: Visitor = { ...quiet, x: 0, y: -4, z: 0, stir }
+    shoals.people = [p]
+    let sum = 0
+    live(40, () => void (sum += gaps(p).filter((d) => d < 1.3).length))
+    return sum / 2400
+  }
+  const calm = near(0)
+  expect(calm).toBeGreaterThan(0.8)
+  expect(near(1)).toBeLessThan(calm / 4)
+})
+
+test('a garibaldi faces a diver at its nest and lunges without touching, and stays home otherwise', () => {
+  const { shoals, live, gaps } = reef('garibaldi', { station: [1, 1], length: 0.25 })
+  const p: Visitor = { ...quiet, x: 1, y: -4.3, z: 2.2 }
+  shoals.people = [p]
+  live(4)
+  let facing = 0
+  let nearest = Infinity
+  let rounds = 0
+  let close = false
+  live(30, () => {
+    const at = (slot: number) => shoals.now[slot]!
+    const along = Math.max(-p.half, Math.min(p.half, at(X) - p.x))
+    if (Math.cos(at(YAW) - Math.atan2(at(X) - p.x - along, at(Z) - p.z)) > 0.7) facing++
+    const gap = gaps(p)[0]!
+    nearest = Math.min(nearest, gap)
+    if (gap < 0.5 && !close) rounds++
+    close = gap < (close ? 0.8 : 0.5)
+  })
+  expect(facing / 1800).toBeGreaterThan(0.6)
+  expect(rounds).toBeGreaterThan(3)
+  expect(nearest).toBeGreaterThan(0)
+  p.z = 9
+  live(10)
+  expect(gaps(p)[0]).toBeGreaterThan(4)
+})
+
+test('a barracuda hangs off a diver and follows at a distance', () => {
+  const { shoals, live, gaps } = reef('barracuda', { station: [1, 1], length: 1.1 })
+  const p: Visitor = { ...quiet, x: 1, y: -3, z: 5 }
+  shoals.people = [p]
+  live(25)
+  const from = shoals.now[Z]!
+  expect(gaps(p)[0]).toBeGreaterThan(2)
+  expect(gaps(p)[0]).toBeLessThan(5)
+  live(12, () => void (p.z += 0.5 / 60))
+  live(6)
+  expect(shoals.now[Z]! - from).toBeGreaterThan(2)
+  expect(gaps(p)[0]).toBeGreaterThan(1.8)
 })

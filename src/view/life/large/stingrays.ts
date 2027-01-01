@@ -84,14 +84,15 @@ export function stingrays(_: unknown, stage: Stage): Kin {
         const dt = time - last
         last = time
         // Bursts out of the sand, or stirs it up as it digs.
-        const rate = p.mood === 'flee' && time - p.since < 0.7 ? 110 : p.plan === 'dig' ? 16 : 0
+        const burst = p.mood === 'flee' && time - p.since < 0.8
+        const rate = burst ? 190 : p.plan === 'dig' ? 16 : 0
         if (!rate || !ray.visible || dt <= 0 || dt > 0.3) return
         puffs += rate * dt
         for (; puffs > 1; puffs--) {
           const turn = Math.random() * 2 * Math.PI
           const out = a.length * (0.2 + 0.3 * Math.random())
           const u = x + Math.sin(turn) * out, v = z + Math.cos(turn) * out
-          stage.bubbles.sand(u, stage.groundAt(u, v) + 0.03, v, Math.sin(turn) * 0.5, 0.15 + 0.35 * Math.random(), Math.cos(turn) * 0.5, 0.05 + 0.07 * Math.random(), stage.waterAt(u, v))
+          stage.bubbles.sand(u, stage.groundAt(u, v) + 0.03, v, Math.sin(turn) * 0.5, (burst ? 0.3 : 0.15) + (burst ? 0.6 : 0.35) * Math.random(), Math.cos(turn) * 0.5, (burst ? 0.1 : 0.05) + (burst ? 0.13 : 0.07) * Math.random(), stage.waterAt(u, v))
         }
       },
     }

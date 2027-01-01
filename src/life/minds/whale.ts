@@ -31,7 +31,7 @@ export function thinkWhale(a: Animal, s: Scene): void {
   const press = threat?.press ?? 0
   a.nerve += (press - a.nerve) * 0.06
   feel(a, press > 0.45 ? 'flee' : press > 0.08 ? 'wary' : a.role === 'singer' ? 'rest' : 'cruise', s.time)
-  const pace = { mother: 1.05, calf: 1.05, singer: 0.75, traveller: 1.77 }[a.role ?? 'traveller'] * (1 + 1.6 * a.nerve)
+  const pace = { mother: 1.05, calf: 1.05, singer: 0.75, traveller: 1.77 }[a.role ?? 'traveller'] * (1 + 2.3 * a.nerve)
 
   if (calf && other) {
     // On whichever side of its mother is away from the trouble.
@@ -64,8 +64,9 @@ export function thinkWhale(a: Animal, s: Scene): void {
   }
   if (threat && !calf) {
     let off = atan2(p.x - threat.x, p.z - threat.z)
-    // The mother puts herself between the trouble and her calf, side on.
-    if (other) off += clamp(turnTo(off, a.yaw), -1.2, 1.2)
+    // The mother puts herself between the trouble and her calf, side on, until it is too close for that.
+    const turned = other ? 1.2 * (1 - smooth(0.35, 0.7, press)) : 0
+    off += clamp(turnTo(off, a.yaw), -turned, turned)
     a.aim.yaw += turnTo(a.aim.yaw, off) * smooth(0.05, 0.4, press)
   }
   a.aim.yaw = clearWay(a, s, a.aim.yaw, a.length * 1.6)
@@ -93,8 +94,10 @@ export function liveWhale(a: Animal, s: Scene): void {
 
   const t = rounds(a)
   const age = t - 20 * max(0, min(2, Math.round(t / 20)))
-  const shallow = ramp((t + 27) / 21) * ramp((68 - t) / 22)
-  const breathe = ramp((age + 3.6) / 3.6) * ramp((6.2 - age) / 3.4)
+  // With a boat right on top of it, breath or no breath, it goes down.
+  const calm = 1 - ramp((a.nerve - 0.62) / 0.3)
+  const shallow = ramp((t + 27) / 21) * ramp((68 - t) / 22) * calm
+  const breathe = ramp((age + 3.6) / 3.6) * ramp((6.2 - age) / 3.4) * calm
   const bend = ramp((age - 0.4) / 2.5)
   const u = sin(a.yaw)
   const v = cos(a.yaw)
@@ -104,7 +107,7 @@ export function liveWhale(a: Animal, s: Scene): void {
   const surface = mid + ((shallow ? level(s, noseX, noseZ) : 0) - mid) * (1 - bend) * breathe
   const active = travelling ? 1 : 0.55 + 0.45 * ramp((t + 38) / 13) * ramp((78 - t) / 13)
   const bed = bottom(a, s) + a.length * 0.13
-  const wanted = home.depth * (1 + 0.35 * a.nerve) + (travelling ? 1.6 : 0.22) * sin(s.time * 0.087 + phase)
+  const wanted = home.depth * (1 + 0.7 * a.nerve) + (travelling ? 1.6 : 0.22) * sin(s.time * 0.087 + phase)
   // Kept apart from the surfacing, so that uneven ground is smoothed out of it.
   if (!pose.lift) pose.lift = wanted
   pose.lift += (min(wanted, -bed) - pose.lift) * ease(0.35)
@@ -117,7 +120,7 @@ export function liveWhale(a: Animal, s: Scene): void {
   const sinking = ramp((t - 43) / 8) * ramp((70 - t) / 12)
   pose.arch = 0.145 * ramp((age - 0.32) / 1.5) * ramp((4.8 - age) / 2.1)
   pose.dive = ramp((t - 40) / 5) * ramp((55 - t) / 8)
-  const pitch = (role === 'singer' ? -0.42 : 0) * (1 - active) + (rising - sinking) * 0.47 + breathe * (0.245 - 0.39 * bend) - 0.66 * pose.dive + 0.026 * effort * sin(a.beat)
+  const pitch = (role === 'singer' ? -0.42 : 0) * (1 - active) + (rising - sinking) * 0.47 + breathe * (0.245 - 0.39 * bend) - 0.66 * pose.dive + 0.026 * effort * sin(a.beat) + (1 - calm) * clamp(a.rise * 0.2, -0.45, 0.2)
   // Rolls on its side, away from whatever comes too close.
   const shy = a.nerve * 0.75 * clamp(-a.turning * 30, -1, 1)
   const bank = (0.06 + 0.09 * active) * sin(s.time * 0.18 + phase) * (1 - shallow) + breathe * (0.08 - 0.19 * bend) - clamp(a.turning * 1.5, -0.25, 0.25) + shy * (1 - shallow)
