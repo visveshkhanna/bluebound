@@ -64,8 +64,10 @@ describe('a player among people', () => {
 
   test('who walks straight at someone is let past', () => {
     const { crowd, world, me, go, env } = beach(5)
+    const standing = () => crowd.people.find((o) => o.body.position.y > 0.5 && (o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && !o.tasks[0].ball && o.act === 'stand' && !o.lifted)))
     go(1)
-    const p = crowd.people.find((o) => o.body.position.y > 0.5 && (o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && !o.tasks[0].ball && o.act === 'stand' && !o.lifted)))!
+    for (let i = 0; i < 120 && !standing(); i++) go(1)
+    const p = standing()!
     const { x, z } = p.body.position
     const yaw = 1.1
     Object.assign(me.position, { x: x + 4 * Math.sin(yaw), z: z + 4 * Math.cos(yaw) })

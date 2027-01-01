@@ -48,7 +48,7 @@ export interface Member {
 const CLOTHED: readonly (readonly [string, Sex])[] = [['m026', 'man'], ['m002', 'man'], ['f022', 'woman'], ['f013', 'woman'], ['m019', 'man']]
 const SWIMMERS: readonly (readonly [string, Sex])[] = [
   ['f002', 'woman'], ['m014', 'man'], ['f005', 'woman'], ['m007', 'man'], ['f014', 'woman'], ['m018', 'man'], ['f019', 'woman'], ['m300', 'man'],
-  ['f001', 'woman'], ['m004', 'man'], ['f018', 'woman'], ['m006', 'man'], ['f008', 'woman'], ['m024', 'man'], ['f003', 'woman'], ['m012', 'man'],
+  ['f001', 'woman'], ['m014', 'man'], ['f018', 'woman'], ['m006', 'man'], ['f008', 'woman'], ['m024', 'man'], ['f003', 'woman'], ['m012', 'man'],
   ['f006', 'woman'], ['m016', 'man'], ['f012', 'woman'], ['m017', 'man'],
   // Seen again with other hair and clothes.
   ['f013', 'woman'], ['m026', 'man'], ['m002', 'man'], ['m019', 'man'], ['f005', 'woman'], ['m012', 'man'], ['f001', 'woman'],
