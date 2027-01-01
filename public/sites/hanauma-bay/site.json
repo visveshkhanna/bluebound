@@ -63,6 +63,7 @@
       { "heading": -101, "length": 2.9, "amplitude": 0.009, "phase": 1.2 }
     ]
   },
+  "moorings": [{ "x": -289.4, "z": -312.6, "yaw": -2.654 }],
   "entries": [
     {
       "id": "north-beach",
@@ -95,6 +96,7 @@
     { "x": -167.28, "z": -217.32, "heading": -0.7854, "ledge": 0, "radius": 5, "length": 0.93, "tone": 1.11, "offset": 76, "depth": 1.86, "rest": 0.119 }
   ],
   "credits": [
+    "Skiff: original geometry and materials created for Bluebound. No third-party boat assets.",
     "Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.",
     "Flatback Turtle by DigitalLife3D — https://sketchfab.com/3d-models/442372b7f02b4730882d41d959726156 (https://creativecommons.org/licenses/by/4.0/). Head and neck adapted, reshaped and repainted.",
     "Sea Turtle by chung_the_artist — https://sketchfab.com/3d-models/c12909c5b64943d6a11a9f2e3dded93e (https://creativecommons.org/licenses/by/4.0/). Rigged, animated and recoloured.",

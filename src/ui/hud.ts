@@ -7,6 +7,10 @@ const PAUSE: Hint = ['Esc', 'pause']
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
+  if (s.passage?.phase === 'helm') return [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump'], ['C + G', 'dive'], ['V', 'view']]
+  if (s.passage) return []
+  if (s.ladder) return [['G', 'climb aboard'], ['V', 'view']]
+  if (s.nearBoat) return [['G', 'board at the starboard ladder'], ['Shift', 'faster'], ['V', 'view']]
   switch (s.mode) {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], PAUSE]

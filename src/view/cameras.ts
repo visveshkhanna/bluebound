@@ -32,6 +32,7 @@ export class CameraRig {
   private clear = 1
   private fresh = true
   private speed = 0
+  private deck = 0
 
   reset(): void {
     this.fresh = true
@@ -61,7 +62,9 @@ export class CameraRig {
     target.z = body.centre.z
     const height = body.centre.y + 0.42 + 0.3 * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
-    const reach = this.reach * (1 - 0.2 * (1 - this.side))
+    this.deck += (Number(!!s.passage && s.passage.phase !== 'glide') - this.deck) * settle(3)
+    pitch -= this.deck * (1 - this.blend) * 0.2
+    const reach = (this.reach + this.deck * 3.7) * (1 - 0.2 * (1 - this.side))
     // Looking up stops lowering the camera at the ground or the surface, or it would close in on the swimmer.
     const ground = around.groundAt(target.x, target.z) + CLEARANCE
     const surface = around.waterAt(target.x, target.z) + WATERLINE

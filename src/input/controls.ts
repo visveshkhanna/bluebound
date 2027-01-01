@@ -10,7 +10,7 @@ export interface LookSettings {
 const ACTIONS: Record<string, Action> = { KeyV: 'camera', Backquote: 'debug', F3: 'debug', KeyQ: 'stroke', KeyE: 'activity', KeyF: 'drone' }
 const MOVES = new Set([
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'ShiftLeft', 'ShiftRight', 'Space', 'KeyC', 'ControlLeft', 'ControlRight',
+  'KeyG', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyC', 'ControlLeft', 'ControlRight',
 ])
 const MAX_PITCH = 1.5
 /** Chrome sometimes reports one huge jump as the pointer locks. */
@@ -28,6 +28,7 @@ export class Controls {
   /** The player left mouse look, usually with Escape. */
   onRelease: () => void = () => {}
   private readonly held = new Set<string>()
+  private boardPressed = false
   private active = false
   private locked = false
   private free = false
@@ -55,7 +56,7 @@ export class Controls {
 
   stop(): void {
     this.active = false
-    this.held.clear()
+    this.clear()
     if (this.locked) document.exitPointerLock()
   }
 
@@ -68,10 +69,14 @@ export class Controls {
 
   read(): Intent {
     const on = (...codes: string[]) => Number(codes.some((c) => this.held.has(c)))
+    const board = this.boardPressed || this.held.has('KeyG')
+    this.boardPressed = false
     return {
+      board,
+      dive: this.held.has('KeyC'),
       forward: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
       strafe: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'),
-      vertical: on('Space') - on('KeyC', 'ControlLeft', 'ControlRight'),
+      vertical: on('Space') || -on('KeyC', 'ControlLeft', 'ControlRight'),
       yaw: this.yaw,
       pitch: this.pitch,
       fast: on('ShiftLeft', 'ShiftRight') === 1,
@@ -93,7 +98,10 @@ export class Controls {
     this.onRelease()
   }
 
-  private clear = (): void => this.held.clear()
+  private clear = (): void => {
+    this.boardPressed = false
+    this.held.clear()
+  }
 
   private lockChanged = (): void => {
     const was = this.locked
@@ -112,6 +120,7 @@ export class Controls {
     if (e.metaKey || e.altKey) return this.clear()
     if (MOVES.has(e.code)) {
       e.preventDefault()
+      if (e.code === 'KeyG' && !e.repeat) this.boardPressed = true
       this.held.add(e.code)
       return
     }
