@@ -337,3 +337,15 @@ test('each fish has a renderable appearance when the species has two colour phas
   const { shoals } = reef('palenose', { group: [24, 24], station: [1, 1] })
   expect(new Set(shoals.look.slice(0, shoals.top))).toEqual(new Set([0, 1]))
 })
+
+test('a shoal starts the same way after a visitor has left and the place is reloaded', () => {
+  const make = () => reef('blueTang', { group: [12, 12], station: [1, 1] }).shoals
+  const a = make(), b = make()
+  const here = [{ x: 0, z: 0 }]
+  a.people = [{ ...quiet, x: a.now[X]!, y: a.now[Y]!, z: a.now[Z]!, stir: 1 }]
+  for (let i = 1; i <= 60; i++) a.tick(i * TICK, here)
+  a.people = []
+  a.enter(0, here)
+  for (const shoals of [a, b]) shoals.tick(TICK, here)
+  expect(a.now.slice(0, ROW * a.top)).toEqual(b.now.slice(0, ROW * b.top))
+})

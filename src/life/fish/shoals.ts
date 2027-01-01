@@ -201,6 +201,7 @@ export class Shoals {
     this.band.fill(undefined)
     this.groups.clear()
     this.cells.clear()
+    this.close.length = 0
     this.top = this.ticks = 0
     this.populate(watchers, true)
     this.sort()
@@ -445,7 +446,7 @@ export class Shoals {
       this.quirk[i] = quirk
       this.length[i] = home.length * (1 + kind.spread * wide * 1.6)
       this.slot.set([cos(turn) * out, lift, sin(turn) * out], i * 3)
-      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites, this.fear]) a[i] = 0
+      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites, this.fear, this.wantYaw]) a[i] = 0
       for (const a of [this.surge, this.drift, this.nudge]) a.fill(0, i * 2, i * 2 + 2)
       const X0 = x + cos(turn) * out * g.wide
       const Z0 = z + sin(turn) * out * g.wide
