@@ -76,21 +76,29 @@ export function enrich(image, map, { at, sex, head, cloth }) {
   const beside = cloth && blur(cloth, size, Math.round(size / 220))
   const eye = at[BONE.eyeR]
   const flush = (x, y, z) => {
-    if (!head) return 0
     const ax = Math.abs(x)
+    if (!head) {
+      const patch = (bone, radius) => {
+        const joint = at[bone]
+        return smooth(radius, radius * 0.45, Math.hypot(ax - joint.x, y - joint.y, z - joint.z))
+      }
+      return 0.32 * patch(BONE.armR, 0.14) + 0.36 * patch(BONE.foreR, 0.1) + 0.25 * patch(BONE.shinR, 0.13)
+    }
     const nose = Math.exp(-((ax / 0.016) ** 2) - ((y - eye.y + 0.037) / 0.016) ** 2) * +(z < eye.z)
     const cheek = Math.exp(-(((ax - 0.044) / 0.02) ** 2) - ((y - eye.y + 0.04) / 0.018) ** 2) * +(z < eye.z + 0.04)
     const ear = smooth(0.072, 0.082, ax) * smooth(0.05, 0.035, Math.abs(y - eye.y + 0.01)) * +(z > eye.z + 0.05)
     const lids = Math.exp(-(((ax - eye.x) / 0.018) ** 2) - ((y - eye.y + 0.012) / 0.006) ** 2) * +(z < eye.z)
     return 0.5 * nose + 0.3 * cheek + 0.6 * ear + 0.3 * lids
   }
+  const warmth = Float32Array.from({ length: size * size }, (_, i) =>
+    inside(i) ? flush(map.pos[i * 3], map.pos[i * 3 + 1], map.pos[i * 3 + 2]) : 0)
   for (let c = 0; c < 3; c++) {
     const plane = new Float32Array(size * size)
     for (let i = 0; i < plane.length; i++) plane[i] = data[i * 4 + c]
     const near = blur(plane, size, fine), far = blur(plane, size, wide)
     for (let i = 0; i < plane.length; i++) {
       if (!inside(i)) continue
-      const v = plane[i], f = flush(map.pos[i * 3], map.pos[i * 3 + 1], map.pos[i * 3 + 2])
+      const v = plane[i], f = warmth[i]
       let now = v + 0.75 * (v - near[i]) + 0.4 * (near[i] - far[i])
       now *= 1 + f * [0.04, -0.13, -0.12][c]
       if (beside) now *= 1 - [0.3, 0.42, 0.45][c] * smooth(0.02, 0.55, beside[i]) * (1 - cloth[i])
@@ -151,7 +159,10 @@ export function tailor(cloth, map, sex) {
     const hem = smooth(0, 2, mm) * smooth(9, 6.5, mm)
     const stitch = Math.exp(-(((mm - 7.5) / 1.1) ** 2))
     height[i] = on * 0.0011 + hem * 0.0007 - stitch * 0.0006 + fold * 0.0011 * smooth(4, 14, mm)
-    if (cloth[i] > 0.02) tone[i] = (1 + 0.16 * fold * smooth(4, 14, mm)) * (1 - 0.32 * stitch) * (1 - 0.25 * smooth(2.5, 0, mm))
+    if (cloth[i] > 0.02) {
+      const binding = 1 - 0.17 * hem - 0.32 * stitch - 0.25 * smooth(2.5, 0, mm)
+      tone[i] = (1 + 0.2 * fold * smooth(4, 14, mm)) * binding
+    }
   }
   return { height: blur(height, size, 1), tone }
 }

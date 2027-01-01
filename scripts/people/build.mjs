@@ -217,46 +217,41 @@ function average(img, test) {
   return sum.map((s) => +(s / Math.max(1, n)).toFixed(4))
 }
 
-/** Cloth regions. R: as painted. G: one-piece or long trunks. B: short-sleeved top. */
-function suitMask(img, map, sex) {
+/** Two-piece or trunks, one-piece or longer trunks, and optional swim shirt. */
+function suitMask(map, sex) {
   const { size, pos, arm } = map
-  const raw = new Float32Array(size * size), out = Buffer.alloc(size * size * 4, 255)
+  const out = Buffer.alloc(size * size * 4, 255)
   for (let i = 0; i < size * size; i++) {
-    const r = img.data[i * 4], g = img.data[i * 4 + 1], b = img.data[i * 4 + 2], y = pos[i * 3 + 1]
+    const x = Math.abs(pos[i * 3]), y = pos[i * 3 + 1], z = pos[i * 3 + 2]
     if (Number.isNaN(y)) continue
-    raw[i] = sex === 'woman' ? +((r - g > 0.3 * r && b > g * 1.02 && arm[i] < 0.3 && y > 0.75) || (r - g > 0.12 * r && b > g && arm[i] < 0.1 && y > 0.86 && y < 1.02) || (Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 28 && y > 0.85 && y < 1.3)) : +((lum(img.data, i * 4) < 88 || b > r + 8 || (r < 205 && Math.abs(r - b) < 22)) && y > 0.72 && y < 1.02 && arm[i] < 0.3)
-  }
-  // Fill specks left by prints and lettering, then soften the edge.
-  const box = (src, r) => {
-    const t = new Float32Array(src.length), o = new Float32Array(src.length)
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let s = 0; for (let k = -r; k <= r; k++) s += src[y * size + Math.min(size - 1, Math.max(0, x + k))]; t[y * size + x] = s / (2 * r + 1) }
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let s = 0; for (let k = -r; k <= r; k++) s += t[Math.min(size - 1, Math.max(0, y + k)) * size + x]; o[y * size + x] = s / (2 * r + 1) }
-    return o
-  }
-  const k = Math.round(size / 256)
-  const wide = box(raw, k * 2).map((v) => +(v > 0.3)), tight = box(wide, k * 2).map((v) => +(v > 0.62)), suit = box(tight, Math.max(1, k >> 1))
-  for (let i = 0; i < size * size; i++) {
-    const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]
-    let one = 0, top = 0
-    if (!Number.isNaN(y)) {
-      const ax = Math.abs(x), front = smooth(0.02, -0.02, z), e = 0.0025
-      const body = 1 - smooth(0.45, 0.55, arm[i])
-      if (sex === 'woman') {
-        // Scooped at the back, straps over the shoulders, cut high on the leg.
-        const neck = (1 - front) * (1.12 + 2.2 * ax ** 1.5) + front * (1.21 + 3.6 * Math.max(0, ax - 0.02) ** 1.5)
-        const strap = smooth(0.016 + e, 0.016 - e, Math.abs(ax - 0.088)) * smooth(1.1, 1.12, y)
-        const leg = 0.845 + 0.95 * Math.max(0, ax - 0.045) ** 1.15
-        const side = smooth(1.345, 1.335, y + 0.35 * Math.max(0, ax - 0.1))
-        one = body * side * smooth(leg - e, leg + e, y) * Math.max(smooth(neck + e, neck - e, y), strap)
-        top = smooth(0.985 - e, 0.985 + e, y) * smooth(1.405 + e, 1.405 - e, y - 0.3 * Math.max(0, ax - 0.06) + 0.02 * front) * smooth(0.262 + e, 0.262 - e, ax)
-      } else {
-        one = smooth(0.7 - e, 0.7 + e, y) * smooth(1.0 + e, 1.0 - e, y) * (1 - smooth(0.3, 0.4, arm[i]))
-        top = smooth(0.975 - e, 0.975 + e, y) * smooth(1.475 + e, 1.475 - e, y - 0.35 * Math.max(0, ax - 0.07) + 0.02 * front) * smooth(0.32 + e, 0.32 - e, ax)
-      }
+    const inside = (distance) => smooth(-0.0018, 0.0018, distance)
+    const torso = 1 - smooth(0.38, 0.5, arm[i])
+    const front = smooth(0.065, -0.025, z)
+    let suit, long, shirt
+    if (sex === 'woman') {
+      const waist = 1.03 - 0.034 * front + 0.22 * x * x
+      const cut = 0.789 + (0.46 + 0.29 * front) * x + 1.62 * x * x
+      const brief = inside(y - cut) * inside(waist - y)
+      // The halter wraps around the neck on its own UV island.
+      const u = (i % size) / size, v = Math.floor(i / size) / size
+      const halter = v > 0.76 && u > 0.25 && u < 0.75
+      const band = 1.17 + 0.022 * front + 0.58 * x * x
+      const chest = inside(1.223 + 0.04 * front - y)
+      const top = halter ? 1 : chest
+      suit = Math.max(brief, top * inside(y - band))
+      long = Math.max(brief, top * inside(y - cut))
+      shirt = inside(y - 0.985) * inside(1.405 - y + 0.3 * Math.max(0, x - 0.06) - 0.02 * front) * inside(0.262 - x)
+    } else {
+      const waist = inside(1.046 - 0.019 * front - y)
+      suit = waist * inside(y - 0.752)
+      long = waist * inside(y - 0.695)
+      shirt = inside(y - 0.975) * inside(1.475 - y + 0.35 * Math.max(0, x - 0.07) - 0.02 * front) * inside(0.32 - x)
     }
-    out[i * 4] = 255 * suit[i]; out[i * 4 + 1] = 255 * Math.max(one, suit[i]); out[i * 4 + 2] = 255 * top
+    out[i * 4] = 255 * suit * torso
+    out[i * 4 + 1] = 255 * long * torso
+    out[i * 4 + 2] = 255 * shirt
   }
-  return { data: out, width: size, height: size }
+  return pad({ data: out, width: size, height: size }, map)
 }
 
 /** Upper and lower clothes of someone dressed, told from skin by colour. */
@@ -365,7 +360,9 @@ function putMesh(pack, mesh, ratios, lods) {
     N.set([m.x, m.y, m.z, 0].map((v) => Math.round(v * 127)), i * 4)
     U.set(mesh.uv[i].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 65535)), i * 2)
     B.set(mesh.bones[i], i * 4)
-    const w = mesh.weights[i].map((v) => Math.round(v * 255)); w[0] += 255 - w.reduce((a, b) => a + b)
+    const w = mesh.weights[i].map((v) => Math.round(v * 255))
+    // The first influence can be zero. Subtracting a rounding error there wraps to 255.
+    w[w.indexOf(Math.max(...w))] += 255 - w.reduce((a, b) => a + b)
     W.set(w, i * 4)
     if (M) M.set(mesh.morph[i].toArray().map((v) => Math.max(-127, Math.min(127, Math.round((v / mesh.reach) * 127)))), i * 4)
     K.set([mesh.part[i], mesh.kind[i] * 255, (mesh.ao?.[i] ?? 1) * 255, (mesh.tint?.[i] ?? 0) * 255], i * 4)
@@ -387,6 +384,59 @@ const flatten = (at) => at.flatMap((p) => p.toArray().map((x) => +x.toFixed(4)))
 const size = { head: 512, body: 1024 }
 const swim = {}
 for (const [sex, [folder]] of Object.entries(SWIM)) swim[sex] = mark(readBody(fbx(folder)))
+
+/** Cubic edge midpoints soften the body silhouette. Coincident UV seams must bend together. */
+function roundEdges(mesh) {
+  const normals = new Map()
+  const shared = mesh.position.map((p, i) => {
+    const key = p.toArray().map((v) => Math.round(v * 1e5)).join()
+    if (!normals.has(key)) normals.set(key, new T.Vector3())
+    return normals.get(key).add(mesh.normal[i])
+  })
+  for (const n of normals.values()) n.normalize()
+  const edges = new Map()
+  const middle = (a, b) => {
+    const key = Math.min(a, b) * 65536 + Math.max(a, b)
+    if (edges.has(key)) return edges.get(key)
+    const at = mesh.part.length
+    edges.set(key, at)
+    const p = mesh.position[a], q = mesh.position[b], d = q.clone().sub(p)
+    const v = p.clone().lerp(q, 0.5)
+    for (const i of [a, b]) v.addScaledVector(shared[i], shared[i].dot(d) * (i === a ? -0.125 : 0.125))
+    mesh.position.push(v)
+    mesh.normal.push(mesh.normal[a].clone().add(mesh.normal[b]).normalize())
+    mesh.uv.push(mesh.uv[a].map((u, k) => (u + mesh.uv[b][k]) / 2))
+    const w = new Map()
+    for (const i of [a, b]) mesh.bones[i].forEach((bone, k) => w.set(bone, (w.get(bone) ?? 0) + mesh.weights[i][k]))
+    const top = [...w].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 4)
+    const total = top.reduce((sum, [, weight]) => sum + weight, 0)
+    while (top.length < 4) top.push([0, 0])
+    mesh.bones.push(top.map(([bone]) => bone))
+    mesh.weights.push(top.map(([, weight]) => weight / total))
+    mesh.part.push(mesh.part[a])
+    mesh.kind.push(mesh.kind[a])
+    mesh.morph.push(mesh.morph[a].clone().lerp(mesh.morph[b], 0.5))
+    return at
+  }
+  const triangles = mesh.index
+  mesh.index = []
+  for (let i = 0; i < triangles.length; i += 3) {
+    const tri = triangles.slice(i, i + 3)
+    const split = tri.map((a, j) => mesh.position[a].distanceTo(mesh.position[tri[(j + 1) % 3]]) > 0.017)
+    const count = split.filter(Boolean).length
+    if (!count) { mesh.index.push(...tri); continue }
+    // Rotate so the first edge is split and, when there are two, the last stays whole.
+    const k = count === 2 ? (split.indexOf(false) + 1) % 3 : split.indexOf(true)
+    const a = tri[k], b = tri[(k + 1) % 3], c = tri[(k + 2) % 3]
+    const u = middle(a, b)
+    if (count === 1) { mesh.index.push(a, u, c, u, b, c); continue }
+    const v = middle(b, c)
+    mesh.index.push(u, b, v)
+    if (count === 2) { mesh.index.push(a, u, c, u, v, c); continue }
+    const w = middle(c, a)
+    mesh.index.push(a, u, w, w, v, c, u, v, w)
+  }
+}
 
 /** Middle of the ball that an eye's surface lies on. */
 function eyeball(mesh, bone) {
@@ -431,16 +481,17 @@ const reader = ({ data, width, height }, value) => ([u, v]) => value((Math.min(h
 // The two people you can be.
 if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entries(SWIM)) {
   const pack = new Pack()
-  let mesh = swim[sex]
+  let mesh = pick(swim[sex], () => true)
   if (sex === 'woman') mesh = withoutBun(mesh)
-  const smile = expressions(path.join(cache, 'face', `${folder}_facial.fbx`), mesh)
+  mesh.morph = expressions(path.join(cache, 'face', `${folder}_facial.fbx`), mesh)
+  roundEdges(mesh)
   shade(mesh)
-  Object.assign(mesh, { morph: smile, reach: REACH.face, tint: thinness(mesh) })
+  Object.assign(mesh, { reach: REACH.face, tint: thinness(mesh) })
   const picture = (what) => readTga(tga(`${tex}_${what}`))
   const bodyColour = picture('body_color'), headColour = picture('head_color')
   const map = atlas(mesh, 0, 2048), headMap = atlas(mesh, 1, 2048)
   const half = await resized(bodyColour, 1024), halfMap = atlas(mesh, 0, 1024)
-  const mask = suitMask(half, halfMap, sex)
+  const mask = suitMask(halfMap, sex)
   const tone = average(half, (i) => halfMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && halfMap.arm[i] > 0.5)
   const worn = Float32Array.from({ length: 1024 * 1024 }, (_, i) => mask.data[i * 4 + (sex === 'woman' ? 0 : 1)] / 255)
   const { height, tone: folds } = tailor(worn, halfMap, sex)
@@ -448,7 +499,15 @@ if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entri
   const wide = (await resized(mask, 2048)).data
   const cloth = Float32Array.from({ length: 2048 * 2048 }, (_, i) => wide[i * 4 + (sex === 'woman' ? 0 : 1)] / 255)
   const headDetail = detail(picture('head_normal'), headColour, true, linear(190), picture('head_specular'))
-  const bodyDetail = detail(picture('body_normal'), bodyColour, false, 0, picture('body_specular'))
+  const bodyDetail = await resized(detail(picture('body_normal'), bodyColour, false, 0, picture('body_specular')), 1024)
+  // The source normal map includes the seams of the original suit.
+  for (let i = 0; i < worn.length; i++) {
+    if (worn[i] < 0.1) continue
+    for (const c of [0, 1]) {
+      const j = i * 4 + c
+      bodyDetail.data[j] = 128 + 0.12 * (bodyDetail.data[j] - 128)
+    }
+  }
   const skinColour = enrich(pad(headColour, headMap), headMap, { at: mesh.at, sex, head: true })
   const img = async (image, o) => pack.blob(await webp(image, o))
   pack.head = {
@@ -457,9 +516,9 @@ if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entri
     mesh: putMesh(pack, mesh, [1]),
     textures: {
       body: await img(enrich(pad(bodyColour, map), map, { at: mesh.at, sex, head: false, cloth }), { quality: 84 }), head: await img(skinColour, { quality: 90 }),
-      bodyDetail: await img(emboss(await resized(bodyDetail, 1024), height, halfMap, [1, -1]), { quality: 88, alphaQuality: 80 }),
+      bodyDetail: await img(emboss(bodyDetail, height, halfMap, [1, -1]), { quality: 88, alphaQuality: 80 }),
       headDetail: await img(await resized(headDetail, 1024), { quality: 88, alphaQuality: 85 }),
-      mask: await img(mask, { quality: 90, alphaQuality: 85 }),
+      mask: await img(mask, { lossless: true }),
     },
   }
   const painted = reader(headDetail, (o, d) => d[o + 2] / 255)
@@ -524,7 +583,7 @@ if (!only || only === 'crowd') {
     shade(mesh, swim[sex])
     const colour = readTga(tga(`${tex}_body_color`)), map = atlas(mesh, 0, 2048)
     const half = await resized(colour, 1024), halfMap = atlas(mesh, 0, 1024)
-    const mask = suitMask(half, halfMap, sex)
+    const mask = suitMask(halfMap, sex)
     const own = await headLayers(tex, atlas(swim[sex], 1, 2048))
     const tone = average(half, (i) => halfMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && halfMap.arm[i] > 0.5)
     crowd.head.bodies[sex] = { mesh: putMesh(crowd, mesh, LODS), tone, chest: own.layer, layer: await layer('body', pad(colour, map), detail(readTga(tga(`${tex}_body_normal`)), colour, false), mask) }
