@@ -193,7 +193,8 @@ export class Medium {
       const open = float(1).toVar()
       if (this.ground.site.caves) {
         // For each corner and not each pixel, which would take one texture too many on people.
-        open.assign(varying(this.ground.daylight(positionWorld)))
+        // At the rim of a triangle that can overshoot, and a power of less than 0 is no colour at all.
+        open.assign(varying(this.ground.daylight(positionWorld)).clamp(0, 1))
         If(open.lessThan(0.999), () => {
           const lit = this.dim(open).toVar()
           if (this.torch) {
