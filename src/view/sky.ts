@@ -16,7 +16,7 @@ import {
   Texture,
   type Node,
 } from 'three/webgpu'
-import { asin, atan, cameraPosition, cos, dot, exp, float, luminance, max, mix, normalize, positionLocal, positionWorld, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { asin, atan, cameraPosition, cos, dot, exp, float, Fn, If, luminance, max, mix, normalize, positionLocal, positionWorld, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Medium } from './medium'
 import { PHOTO, type Daylight } from './water/sun'
 
@@ -133,9 +133,21 @@ export class SkyLight {
     const clouds = this.clouds(photo, up)
     const lining = horizon.mul(0.67).add(blaze.mul(facing.mul(0.59).add(0.12)))
     const air = mix(mix(sky, lining.mul(photo.g.min(1.4).add(0.18)), clouds), blue, daylight)
-    if (!dome) return air
-    const visible = float(1).sub(clouds.mul(daylight.oneMinus()).mul(0.93))
-    return air.add(this.celestial(direction, up, heading).mul(visible))
+    const { ambient, cloud, rain } = this.light
+    const visible = float(1).sub(clouds.mul(daylight.oneMinus()).mul(0.93)).mul(cloud.oneMinus().pow(3))
+    const clear = dome ? air.add(this.celestial(direction, up, heading).mul(visible)) : air
+    return Fn(() => {
+      const colour = clear.toVar()
+      If(cloud.greaterThan(0), () => {
+        // Keep the photographed cloud detail under a lower, continuous layer.
+        const high = texture(this.photo, at.add(vec2(0.43, -0.04))).level(max(blur, 3.5)).rgb
+        const shade = photo.g.min(1.6).mul(0.25).sub(clouds.mul(0.11)).add(high.r.sub(high.b).mul(0.62))
+        const silver = rim.mul(0.26).add(0.44).add(facing.mul(0.18)).add(shade).max(0.15)
+        const overcast = vec3(0.76, 0.85, 0.95).mul(ambient).mul(silver).mul(rain.mul(-0.24).add(1))
+        colour.assign(mix(colour, overcast, cloud))
+      })
+      return colour
+    })() as unknown as Node<'vec3'>
   }
 
   private clouds(photo: Node<'vec3'>, up: Node<'float'>): Node<'float'> {

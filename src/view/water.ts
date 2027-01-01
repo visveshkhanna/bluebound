@@ -57,6 +57,7 @@ import {
 import type { Boat } from '../sim/boat'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
+import { rings } from './rain'
 import { foamTexture } from './water/foam'
 import type { Ripples } from './water/ripples'
 import type { Shore } from './water/shore'
@@ -185,6 +186,12 @@ export class WaterView {
       const marks = shore.at(at).toVar()
       // Foam damps the small ripples under it.
       const slope = swell.slope(at, seabed, distance, s).add(fine.xy.mul(float(1).sub(marks.b.mul(0.5)))).add(wakes.slope(at)).toVar()
+      const impact = float(0).toVar()
+      If(sky.light.rain.greaterThan(0).and(distance.lessThan(13)), () => {
+        const ring = rings(positionWorld.xz, medium.time).mul(sky.light.rain).mul(smoothstep(13, 5, distance)).toVar()
+        slope.addAssign(ring.xy)
+        impact.assign(ring.z)
+      })
       const rough = fine.z.add(0.0006).toVar()
       const up = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar()
       // A mirrored ray turns twice as far as the surface does. In texels of sky, across one pixel.
@@ -315,6 +322,10 @@ export class WaterView {
           // Height over angle is distance: the far beach is not someone standing here.
           .mul(step(whole.a.add(medium.eyeLevel).sub(cameraPosition.y), ray.y.mul(14).add(0.04)))
         out.assign(vec4(mix(seenBelow, whole.rgb, standing), 1))
+      })
+      If(sky.light.rain.greaterThan(0), () => {
+        const light = mix(tint, ambient, step(0, view.y))
+        out.rgb.assign(out.rgb.mul(impact.mul(0.32).add(1)).add(light.mul(max(impact, 0)).mul(out.a).mul(0.085)))
       })
       // Premultiplied blending leaves the solid hull untouched and preserves early depth testing.
       for (const hull of this.footprints) {

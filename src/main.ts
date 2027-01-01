@@ -77,8 +77,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const clock = new FixedClock()
   const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
-  const droneLight = new DaylightControls(() => world.day)
-  const pauseLight = new DaylightControls(() => world.day)
+  const droneLight = new DaylightControls(() => world.day, stage.weather)
+  const pauseLight = new DaylightControls(() => world.day, stage.weather)
   let torch = false
   let fleet: Fleet
   let drawn: Interpolated
@@ -409,6 +409,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       fish?.blend(t)
     } else around.dt = 0
     around.time = drawn.time
+    stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
     human.pose(drawn.now, around)
     if (mode === 'menu') cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around)
@@ -431,7 +432,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
     const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
-    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying, stage.light.night.value)
+    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying, stage.light.night.value, stage.weather.rain)
     hud.update(drawn.now, depth, drawn.time)
     if (show) debug.print(drawn.now, depth)
   }

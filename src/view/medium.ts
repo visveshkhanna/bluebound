@@ -64,7 +64,7 @@ export class Medium {
   private readonly eyeSlope = uniform(new Vector2())
   private readonly forward = uniform(new Vector3())
   private readonly near = uniform(0.08)
-  private readonly time = uniform(0)
+  readonly time = uniform(0)
 
   constructor(
     private readonly ground: Ground,
@@ -158,7 +158,7 @@ export class Medium {
       const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
       const air = max(distance.sub(wet), 0)
-      const haze = float(1).sub(exp(pow(air.div(5200), 1.3).negate()))
+      const haze = float(1).sub(exp(pow(air.div(this.sky.light.visibility), 1.3).negate()))
       const horizon = vec3(0).toVar()
       If(air.greaterThan(8), () => {
         horizon.assign(this.sky.haze(direction))

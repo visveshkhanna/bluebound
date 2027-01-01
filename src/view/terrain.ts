@@ -73,7 +73,8 @@ export class TerrainView {
     private readonly ground: Ground,
     noise: Texture,
     info: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
-    private readonly fallback = false,
+    private readonly fallback: boolean,
+    rain: Node<'float'>,
   ) {
     const { x, z, width, height, cell } = ground.extent
     this.top = Math.ceil(Math.log2((Math.max(width, height) * cell + 1800) / LEAF))
@@ -99,7 +100,7 @@ export class TerrainView {
 
     const maps = new Surfaces(fallback)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, fallback))
+    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, fallback, rain))
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
   }
@@ -204,6 +205,7 @@ function createMaterial(
   { land: look, bounds, reef: { growth } }: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
   maps: Surfaces,
   fallback: boolean,
+  rain: Node<'float'>,
 ): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
@@ -322,16 +324,17 @@ function createMaterial(
   const cream = dry.rgb
     .mul(vec3(1.98, 2.12, 2.28))
     .mul(mix(float(1), prints.b.mul(1.8).sub(0.8).add(breeze), trail))
+  const dampness = wet.add(rain.mul(wet.oneMinus()).mul(grain.mul(0.24).add(0.62)))
   const beach = mix(
-    mix(mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), wet), vec3(0.95, 0.78, 0.61), debris.r),
+    mix(mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), dampness), vec3(0.95, 0.78, 0.61), debris.r),
     vec3(0.088, 0.068, 0.024),
     debris.g.mul(strand),
   )
   const beachNormal = dry.xy
     .mul(0.36)
     .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
-    .mul(float(1).sub(wet.mul(0.78)))
-  const land = mix(mix(beach.mul(tint(look.sand)), lava, rock), scrub, grass)
+    .mul(float(1).sub(dampness.mul(0.78)))
+  const land = mix(mix(beach.mul(tint(look.sand)).mul(rain.mul(-0.32).add(1)), lava, rock), scrub, grass)
   const landNormal = mix(
     mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
     fine.rg.sub(0.5).mul(0.58),
