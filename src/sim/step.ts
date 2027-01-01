@@ -58,7 +58,7 @@ const flow = { x: 0, z: 0 }
 
 const border = { inside: false, distance: Infinity, nx: 0, nz: 0 }
 /** Finds the nearest edge of the swimming area. `nx`, `nz` lead from it to the place asked about. */
-function edge(water: Environment['bounds']['water'], x: number, z: number) {
+export function edge(water: Environment['bounds']['water'], x: number, z: number) {
   let inside = false,
     distance = Infinity,
     nx = 0,
