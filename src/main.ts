@@ -400,13 +400,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const wide = Math.min(width, tall * (sketch.width / sketch.height))
     const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
     sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)
-    const page = notebook.add(best.id, sketch.toDataURL('image/jpeg', 0.82), best.width)
-    if (page) welcome(page)
-  }
-
-  const welcome = ({ id, name }: { id: string; name: string }) => {
-    hud.toast({ title: name, text: 'Added to your notebook', picture: sketch.toDataURL('image/jpeg', 0.82) })
-    shown.met(id)
+    const picture = sketch.toDataURL('image/jpeg', 0.82)
+    const page = notebook.add(best.id, picture, best.width)
+    if (page) hud.toast({ title: page.name, text: 'Added to your notebook', picture })
   }
 
   const resume = () => {
@@ -576,6 +572,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     resting.yaw = swimmer.yaw
     company?.enter(SEED, entry())
     herd.enter(world)
+    attention.reset()
+    notebook.observe([])
+    sinceLook = 0
     for (const f of added) f.arrive?.()
     place()
   }

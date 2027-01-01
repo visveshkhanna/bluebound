@@ -87,6 +87,8 @@ export class Interface implements Feature {
 
   arrive(): void {
     this.stop()
+    this.found.length = this.points.length = this.threats.length = 0
+    this.lastRegion = -Infinity
     this.alarms.clear()
     this.activity = ''
     this.region = undefined
@@ -150,8 +152,7 @@ export class Interface implements Feature {
     return this.game.stage.renderer.domElement
   }
 
-  /** Marks where an animal was met. */
-  met(species: string): void {
+  private met(species: string): void {
     const { x, z } = this.game.drawn.position
     const name = entryOf(species)?.name ?? species
     if (!this.found.some((f) => f.name === name && Math.hypot(f.x - x, f.z - z) < 60)) this.found.push({ name, x, z })
