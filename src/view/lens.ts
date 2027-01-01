@@ -156,7 +156,7 @@ export class Lens {
         const way = ray(uv)
         const h = medium.lensHeight(way.div(length(way)), this.camera.position).toVar()
         const band = exp(h.mul(h).div(-0.0000065)).toVar()
-        const shifted = uv.add(vec2(0, band.mul(0.035))).clamp(0.001, 0.999).toVar()
+        const shifted = uv.add(vec2(0, band.mul(0.007))).clamp(0.001, 0.999).toVar()
         const colour = (source.sample(shifted) as unknown as Node<'vec4'>).rgb.toVar()
         const water = smoothstep(0.0005, -0.0005, h).toVar()
         if (fancy) {

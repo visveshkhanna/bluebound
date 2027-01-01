@@ -14,6 +14,7 @@ import {
   normalize,
   normalWorld,
   output,
+  select,
   positionWorld,
   pow,
   reflect,
@@ -177,7 +178,10 @@ export class Medium {
       const shown = this.seen(colour, positionWorld, level, ground)
       // Solid things leave their height above the water in the alpha, so the surface knows what it covers.
       const opaque = (builder as unknown as { isOpaque(): boolean }).isOpaque()
-      return vec4(shown, opaque ? positionWorld.y.sub(level) : output.a)
+      const height = positionWorld.y.sub(level)
+      // Leaves and hair also need it for how much of the pixel they cover, of which 1 or more is all.
+      const covered = builder.material?.alphaToCoverage ? select(output.a.greaterThan(0.99), max(height, 1), output.a) : output.a
+      return vec4(shown, opaque ? height : covered)
     })() as unknown as Node<'vec4'>
   }
 

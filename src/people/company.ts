@@ -98,7 +98,7 @@ interface Actor {
 const FALL = { x: -SUN.x / SUN.y, z: -SUN.z / SUN.y }
 const AWAY = Math.atan2(FALL.x, FALL.z)
 /** Metres from the player over which real shadows give way to painted ones. */
-const LIT = [20, 25] as const
+const LIT = [55, 62] as const
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)

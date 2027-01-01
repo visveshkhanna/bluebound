@@ -18,7 +18,7 @@ import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
-import { Shadows, STILL } from './shadows'
+import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
@@ -51,9 +51,9 @@ export type Quality = 'low' | 'medium' | 'high'
 const MOST_PIXELS = 4.6e6
 
 const QUALITY: Record<Quality, { pixels: number; reach: number; shadow: number; foam: number }> = {
-  low: { pixels: 0.75, reach: 1.8, shadow: 1024, foam: 512 },
+  low: { pixels: 0.75, reach: 1.8, shadow: 1536, foam: 512 },
   medium: { pixels: 1, reach: 2.4, shadow: 2048, foam: 768 },
-  high: { pixels: 2, reach: 3.2, shadow: 4096, foam: 1024 },
+  high: { pixels: 2, reach: 3.2, shadow: 3072, foam: 1024 },
 }
 const SUNLIGHT = new Color(1, 0.93, 0.82)
 const SUN_POWER = 4.1
@@ -144,6 +144,7 @@ export class Stage {
     this.scene.environment = this.sky.surroundings
     this.scene.environmentIntensity = 0.4
     camera.layers.enable(STILL)
+    camera.layers.enable(CLOSE)
     this.ripples.render(this.renderer, 0)
     this.renderer.setRenderTarget(this.lens.gathering)
     await this.renderer.compileAsync(this.scene, camera)

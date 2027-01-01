@@ -38,7 +38,7 @@ function foliage(name: string, wind: ReturnType<typeof clock>) {
     .mul(tip.mul(tip))
     .mul(frond ? 0.145 : 0.055)
   m.positionNode = positionLocal.add(vec3(sway, sway.mul(0.31), sway.mul(0.46)))
-  m.emissiveNode = diffuseColor.rgb.mul(vec3(0.54, 0.62, 0.3)).mul(tip.mul(0.6).add(0.48))
+  m.emissiveNode = diffuseColor.rgb.mul(vec3(0.24, 0.28, 0.13)).mul(tip.mul(0.6).add(0.48))
   return m
 }
 

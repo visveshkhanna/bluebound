@@ -1,20 +1,27 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DepthTexture,
   DirectionalLight,
+  GreaterEqualCompare,
   Mesh,
   MeshBasicNodeMaterial,
+  RenderTarget,
   Vector2,
   Vector3,
   type Node,
+  type NodeFrame,
   type Object3D,
+  type ShadowNode,
 } from 'three/webgpu'
 import { abs, dot, float, Fn, If, max, mix, positionWorld, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl'
 import type { Ground } from './ground'
 import { SUN } from './water/sun'
 
-/** Camera layer of things that never move. The eye sees them, but the map of moving shadows does not. */
+/** Camera layer of things that never move. The eye sees them, but the maps of moving shadows do not. */
 export const STILL = 1
+/** Layer of things that only need shadows around the player. Everything on layer 0 has them further out too. */
+export const CLOSE = 3
 /** Layer of the plain copy of the land that only still shadows see. */
 const LAND = 2
 /** In no other use. A shadow camera left on layer 0 alone would copy the eye's layers. */
@@ -22,6 +29,7 @@ const UNUSED = 31
 
 /** Half the widths of the squares that get shadows, in metres. */
 const NEAR = 20
+const CROWD = 64
 const MIDDLE = 75
 const WHOLE = 760
 /** How far the eye goes before the middle map is drawn again. */
@@ -70,57 +78,52 @@ class Map {
 }
 
 /**
- * Sun shadows in three maps: a sharp one of moving things, drawn every frame, and two of the land
- * and its plants, drawn once and when the eye has gone some way.
+ * Sun shadows in four maps: two of moving things, sharp near by and softer further off, drawn every
+ * few frames, and two of the land and its plants, drawn once and when the eye has gone some way.
  */
 export class Shadows {
   /** Draws nothing for the eye. */
   readonly land: Mesh
   private readonly near: Map
+  private readonly crowd = new Map(CROWD)
   private readonly middle = new Map(MIDDLE)
   private readonly whole = new Map(WHOLE)
-  private skip = false
+  private readonly maps: readonly Map[]
+  private frame = 0
   private readonly drawn = new Vector3(Infinity, 0, 0)
 
   constructor(sun: DirectionalLight, ground: Ground) {
     this.near = new Map(NEAR, sun)
-    const { near, middle, whole } = this
-    near.lamp.shadow.camera.layers.enable(UNUSED)
-    near.lamp.shadow.camera.near = 1
-    near.lamp.shadow.camera.far = 120
-    near.lamp.shadow.normalBias = 0.012
-    near.lamp.shadow.bias = -0.0002
-    near.lamp.shadow.radius = 1.6
-    for (const map of [near, middle, whole]) map.lamp.shadow.autoUpdate = false
-    for (const map of [middle, whole]) {
-      const { shadow: s } = map.lamp
-      s.camera.layers.set(STILL)
-      s.camera.layers.enable(LAND)
+    const { near, crowd, middle, whole } = this
+    this.maps = [near, crowd, middle, whole]
+    const set = ({ lamp }: Map, far: number, normalBias: number, bias: number, radius: number, ...layers: number[]) => {
+      const { shadow: s } = lamp
+      s.autoUpdate = false
+      Object.assign(s, { normalBias, bias, radius })
       s.camera.near = 1
+      s.camera.far = far
+      s.camera.layers.disableAll()
+      for (const layer of layers) s.camera.layers.enable(layer)
     }
-    middle.lamp.shadow.camera.far = 500
-    middle.lamp.shadow.normalBias = 0.05
-    middle.lamp.shadow.bias = -0.0003
-    middle.lamp.shadow.radius = 2.2
-    whole.lamp.shadow.camera.far = 1900
-    whole.lamp.shadow.normalBias = 0.3
-    whole.lamp.shadow.bias = -0.0003
-    whole.lamp.shadow.radius = 1.2
+    set(near, 120, 0.012, -0.0002, 1.6, 0, CLOSE)
+    set(crowd, 320, 0.03, -0.0002, 1.2, 0, UNUSED)
+    set(middle, 500, 0.05, -0.0003, 2.2, STILL, LAND)
+    set(whole, 1900, 0.3, -0.0003, 1.2, STILL, LAND)
 
     // Made once out here: the body below runs again for every material, and each needs the same maps.
-    const [nearby, around, afar] = [near, middle, whole].map((map) => shadow(map.lamp) as unknown as Node<'float'>) as [
-      Node<'float'>,
-      Node<'float'>,
-      Node<'float'>,
-    ]
+    const [nearby, people, around, afar] = stack(this.maps) as [Node<'float'>, Node<'float'>, Node<'float'>, Node<'float'>]
     sun.shadow.shadowNode = Fn(() => {
       const light = float(1).toVar()
       const beside = near.rim().toVar()
       If(beside.lessThan(1), () => {
         light.assign(mix(nearby, float(1), beside))
       })
-      // The land and its plants shade nothing worth seeing far down.
+      // The land, its plants and far off people shade nothing worth seeing deep down.
       If(positionWorld.y.greaterThan(-1.5), () => {
+        const out = crowd.rim().toVar()
+        If(beside.greaterThan(0).and(out.lessThan(1)), () => {
+          light.mulAssign(mix(float(1), people, beside.mul(float(1).sub(out))))
+        })
         const beyond = middle.rim().toVar()
         If(beyond.lessThan(1), () => {
           light.mulAssign(mix(around, float(1), beyond))
@@ -136,8 +139,7 @@ export class Shadows {
   }
 
   setPixels(pixels: number): void {
-    this.near.lamp.shadow.mapSize.setScalar(pixels * 0.75)
-    for (const map of [this.middle, this.whole]) map.lamp.shadow.mapSize.setScalar(Math.max(2048, pixels))
+    for (const map of this.maps) map.lamp.shadow.mapSize.setScalar(pixels)
     this.redraw()
   }
 
@@ -152,21 +154,49 @@ export class Shadows {
   }
 
   update(focus: Vector3, eye: Vector3, dt: number): void {
-    // At full speed every other frame is enough: a shadow one frame late cannot be told.
-    this.skip = !this.skip && dt > 0 && dt < 0.02
-    if (!this.skip) {
-      this.near.aim(focus, 60)
-      this.near.lamp.shadow.needsUpdate = true
-    }
-    if (this.drawn.distanceTo(eye) < STRIDE) return
     const first = !Number.isFinite(this.drawn.x)
+    // At full speed they take turns: a shadow a frame or two late cannot be told.
+    const slow = dt === 0 || dt > 0.02
+    const turn = this.frame++ % 4
+    const draw = (map: Map, at: Vector3, back: number) => {
+      map.aim(at, back)
+      map.lamp.shadow.needsUpdate = true
+    }
+    if (first || slow || turn % 2 === 0) draw(this.near, focus, 60)
+    if (first || turn === 1 || (slow && turn === 3)) draw(this.crowd, focus, 160)
+    if (this.drawn.distanceTo(eye) < STRIDE) return
     this.drawn.copy(eye)
-    this.middle.aim(eye, 250)
-    this.middle.lamp.shadow.needsUpdate = true
-    if (!first) return
-    this.whole.aim(centre, 950)
-    this.whole.lamp.shadow.needsUpdate = true
+    draw(this.middle, eye, 250)
+    if (first) draw(this.whole, centre, 950)
   }
+}
+
+/** Keeps all the maps in the layers of one texture, since a fragment may only read 16 of them. */
+function stack(maps: readonly Map[]): Node<'float'>[] {
+  let target: RenderTarget | undefined
+  return maps.map(({ lamp }, layer) => {
+    const node = shadow(lamp) as unknown as ShadowNode & {
+      depthLayer: number
+      setupRenderTarget(): { shadowMap: RenderTarget; depthTexture: DepthTexture }
+      renderShadow(frame: NodeFrame): void
+    }
+    node.depthLayer = layer
+    node.setupRenderTarget = () => {
+      if (!target) {
+        const { x, y } = lamp.shadow.mapSize
+        target = new RenderTarget(x, y, { count: 0, depth: maps.length, useArrayDepthTexture: true })
+        target.depthTexture = new DepthTexture(x, y, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, maps.length)
+        target.depthTexture.compareFunction = GreaterEqualCompare
+      }
+      return { shadowMap: target, depthTexture: target.depthTexture! }
+    }
+    const render = node.renderShadow
+    node.renderShadow = (frame) => {
+      frame.renderer!.setRenderTarget(target!, layer)
+      render.call(node, frame)
+    }
+    return node as unknown as Node<'float'>
+  })
 }
 
 const centre = new Vector3(0, 20, 0)

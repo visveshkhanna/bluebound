@@ -32,6 +32,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ground } from '../ground'
+import { CLOSE } from '../shadows'
 import type { Frame, Layer, Quality } from '../stage'
 
 export function randomAt(x: number, z: number) {
@@ -216,6 +217,7 @@ export class Reef implements Layer {
     const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {
       const batch = new Batch(this.object, g, m, limit)
       batch.mesh.castShadow = shadow
+      if (kind !== BASALT && kind !== DISTANT_BASALT) batch.mesh.layers.set(CLOSE)
       this.batches[kind] = [batch]
     }
     add(RUBBLE, crag(1, 3), stone, 1024, false)
@@ -225,7 +227,7 @@ export class Reef implements Layer {
     add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
     add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
-    add(DISTANT_BASALT, crag(5, 19), basalt, 1024, false)
+    add(DISTANT_BASALT, crag(5, 19), basalt, 1024)
     add(FAR, crag(1, 8), stone, 4096, false)
     const blade = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
     const grass = new TextureLoader().load(root + 'grass.webp')
@@ -240,6 +242,7 @@ export class Reef implements Layer {
       ),
     ]
     this.batches[TURF][0]!.mesh.castShadow = false
+    this.batches[TURF][0]!.mesh.layers.set(CLOSE)
     for (const [i, name] of ['porites', 'pocillopora'].entries()) {
       new GLTFLoader().load(root + 'coral_' + name + '.glb', ({ scene }) => {
         const box = new Box3().setFromObject(scene)
@@ -257,6 +260,7 @@ export class Reef implements Layer {
           const m = new MeshLambertNodeMaterial({ map: child.material.map })
           const part = new Batch(this.object, g, m, 96)
           part.mesh.castShadow = !fallback
+          part.mesh.layers.set(CLOSE)
           parts.push(part)
         })
         this.batches[SCAN + i] = parts
