@@ -27,6 +27,8 @@ interface Mark {
   where(): Spot
   /** Metres from the camera past which it is left out. */
   reach: number
+  /** Where its name may go, in pixels down from the place, best first. */
+  shifts: readonly number[]
 }
 
 const SIDES = 56
@@ -56,11 +58,11 @@ export class Atlas {
     for (const region of regions) {
       const at = { x: region.x, y: 0, z: region.z }
       const tag = this.tag(region.name, 'atlas-region', () => this.pickRegion(region, sights))
-      this.marks.push({ tag, where: () => at, reach: Infinity })
+      this.marks.push({ tag, where: () => at, reach: Infinity, shifts: [0, 28, -28, 56] })
     }
     for (const sight of sights) {
       const tag = this.tag(sight.name, 'atlas-sight', () => this.pickSight(sight))
-      this.marks.push({ tag, where: () => sight.where(), reach: 320 })
+      this.marks.push({ tag, where: () => sight.where(), reach: 320, shifts: [0] })
     }
     this.root.append(this.canvas, ...this.marks.map((m) => m.tag), this.pin, this.card)
 
@@ -96,14 +98,15 @@ export class Atlas {
     if (camera.position.y > 1) for (const region of this.regions) this.outline(region, camera, w, h)
 
     const taken: { x: number; y: number; w: number }[] = []
-    for (const { tag, where, reach } of this.marks) {
+    for (const { tag, where, reach, shifts } of this.marks) {
       const at = where()
       const away = Math.hypot(at.x - camera.position.x, at.y - camera.position.y, at.z - camera.position.z)
       const seen = away < reach && this.project(at, camera, w, h)
-      const clear = seen && !taken.some((o) => Math.abs(o.x - p.x) < (o.w + tag.offsetWidth) / 2 + 4 && Math.abs(o.y - p.y) < 26)
+      const shift = seen ? shifts.find((d) => !taken.some((o) => Math.abs(o.x - p.x) < (o.w + tag.offsetWidth) / 2 + 4 && Math.abs(o.y - p.y - d) < 28)) : undefined
       // Kept in the layout while hidden, so that its width is known when it comes back.
-      tag.style.visibility = clear ? '' : 'hidden'
-      if (!clear) continue
+      tag.style.visibility = shift === undefined ? 'hidden' : ''
+      if (shift === undefined) continue
+      p.y += shift
       taken.push({ x: p.x, y: p.y, w: tag.offsetWidth })
       tag.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`
     }
