@@ -1,6 +1,7 @@
 import type { Boat } from '../sim/boat'
 import type { Swimmer, World } from '../sim/types'
 import { TICK } from '../sim/types'
+import { betweenRides, copyRide } from '../sim/surf'
 
 /** Longest stretch of real time one frame may simulate, so a stall never turns into a fast-forward. */
 const MAX_FRAME = 0.1
@@ -72,6 +73,7 @@ export class Interpolated {
       now.velocity[k] = mix(before.velocity[k], source.velocity[k], t)
     }
     for (const k of ['pitch', 'effort', 'prone', 'immersion'] as const) now[k] = mix(before[k], source[k], t)
+    if (before.ride && source.ride) betweenRides(before.ride, source.ride, t, now.ride!)
     now.yaw = mixAngle(before.yaw, source.yaw, t)
     now.phase = mixPhase(before.phase, source.phase, t)
     this.time = mix(this.beforeTime, this.world.time, t)
@@ -79,10 +81,11 @@ export class Interpolated {
 }
 
 function copy(from: Swimmer, to: Swimmer): void {
-  const { position, velocity } = to
+  const { position, velocity, ride } = to
   Object.assign(to, from)
   to.position = Object.assign(position, from.position)
   to.velocity = Object.assign(velocity, from.velocity)
+  if (from.ride) to.ride = copyRide(from.ride, ride === from.ride ? undefined : ride)
 }
 
 /** Keep the cockpit and pilot on the same fraction of the simulation tick. */

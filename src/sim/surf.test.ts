@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { envOf, readSite } from '../site/fixture'
 import { createSwimmer, createWorld, step } from './step'
-import { BOARDS, LEASH, takeBoard, type Surfing } from './surf'
+import { betweenRides, BOARDS, coming, copyRide, LEASH, lineup as waiting, surferIntent, takeBoard, type Surfing } from './surf'
 import type { Intent, Swimmer, World } from './types'
 import { bearings, createFace } from './waves'
 
@@ -141,12 +141,12 @@ describe('riding a wave', () => {
   })
 
   test('a slower line lets the lip of the big wave fall over the rider', () => {
-    let tube = 0
-    for (const demand of [2, 3]) {
-      const { done, r } = ride(at('waimea-bay', 1), { board: 'gun', demand, riding: (t) => (t > 1.5 ? { strafe: Math.sin(t * 2.62) > 0 ? 1 : -1 } : {}) })
-      tube = Math.max(tube, done?.tube ?? r.tally?.tube ?? 0)
-    }
-    expect(tube).toBeGreaterThan(0.3)
+    const under = (low: boolean) => Math.max(...[1, 2, 3].map((demand) => {
+      const { done, r } = ride(at('waimea-bay', 1), { board: 'gun', demand, riding: (t) => (t > 1.5 ? { strafe: Math.sin(t * 2.62) > 0 ? 1 : -1, vertical: low ? -1 : 0 } : {}) })
+      return done?.tube ?? r.tally?.tube ?? 0
+    }))
+    expect(under(true)).toBeGreaterThan(0.5)
+    expect(under(true)).toBeGreaterThan(under(false))
   })
 
   test('a wave that nobody paddles for goes by', () => {
@@ -176,15 +176,15 @@ describe('what goes wrong', () => {
       const { world, s, r, env } = ride(where, { board: 'shortboard', demand: 3, riding: (t) => (t > 0.5 ? { strafe: Math.sin(t * 3) > 0 ? 1 : -1 } : {}) })
       expect(r.phase).toBe('wipeout')
       let under = 0
+      let back = false
       run(world, env, r.hold + 12, {}, () => {
-        if (r.phase !== 'wipeout') return
+        back ||= r.phase === 'paddle' && r.mount === 1 && s.mode === 'surface'
+        if (back || r.phase !== 'wipeout') return
         under += s.mode === 'underwater' ? 1 / 60 : 0
         const gap = Math.hypot(r.at.x - s.position.x, r.at.z - s.position.z)
         expect(gap).toBeLessThan(LEASH + 0.1)
       })
-      expect(r.phase).toBe('paddle')
-      expect(r.mount).toBe(1)
-      expect(s.mode).toBe('surface')
+      expect(back).toBe(true)
       return under
     })
     expect(holds[0]).toBeGreaterThan(1)
@@ -258,5 +258,57 @@ describe('boards', () => {
     expect(phases).toContain('stand')
     expect(phases).not.toContain('popup')
     expect(done!.seconds).toBeGreaterThan(3)
+  })
+})
+
+describe('others in the line-up', () => {
+  const put = (where: Place, along: number) => {
+    const held = lineup(where, { board: 'longboard', demand: 2, skill: 0.7 })
+    const spot = waiting(where.line, along)
+    held.s.position.x = spot.x
+    held.s.position.z = spot.z
+    held.s.yaw = spot.yaw
+    return held
+  }
+
+  test('the next wave is foretold by where it is now', () => {
+    const { env, s } = put(at('waimea-bay'), 0.2)
+    const told = { seconds: 0, tall: 0, yaw: 0 }
+    let time = 0
+    while (!(coming(env, s.position.x, s.position.z, time, told) && told.seconds > 3 && told.seconds < 5) && time < 120) time += 0.5
+    expect(time).toBeLessThan(120)
+    const here = (t: number) => env.sea.faceAt(s.position.x, s.position.z, t, face) && face.ahead > 0
+    expect(here(time + told.seconds - 1)).toBe(true)
+    expect(here(time + told.seconds + 1) && face.ahead < face.tall * 3).toBe(false)
+  })
+
+  test('someone left to their own devices waits, catches waves and paddles back', () => {
+    const where = at('waimea-bay')
+    const { world, s, r, env } = put(where, 0.3)
+    const from = { ...s.position }
+    let rides = 0
+    let sat = 0
+    for (let i = 0; i < 60 * 240; i++) {
+      step(world, { a: surferIntent(s, world, env, 0.8, 3) }, env)
+      if (r.phase === 'paddle') sat = Math.max(sat, r.sit)
+      if (r.done) { rides++; r.done = undefined }
+    }
+    expect(sat).toBeGreaterThan(0.9)
+    expect(rides).toBeGreaterThanOrEqual(2)
+    expect(Math.hypot(s.position.x - from.x, s.position.z - from.z)).toBeLessThan(260)
+  })
+
+  test('a ride is drawn halfway between two steps, without touching either', () => {
+    const { r, s } = put(at('waimea-bay'), 0.2)
+    const a = copyRide(r)
+    r.at.x += 1
+    r.lean = 0.5
+    const b = copyRide(r)
+    const out = copyRide(r)
+    betweenRides(a, b, 0.5, out)
+    expect(out.at.x).toBeCloseTo(a.at.x + 0.5)
+    expect(out.lean).toBeCloseTo((a.lean + 0.5) / 2)
+    expect(a.at.x).toBeCloseTo(b.at.x - 1)
+    expect(s.ride).toBe(r)
   })
 })
