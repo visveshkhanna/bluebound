@@ -2,12 +2,13 @@ import {
   BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, LatheGeometry,
   MeshLambertNodeMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, Vector2, type Node,
 } from 'three/webgpu'
-import { positionGeometry, positionLocal, smoothstep, vec3 } from 'three/tsl'
+import { cos, positionGeometry, positionLocal, sin, smoothstep, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { SwellNodes } from '../water/swell'
 import type { Head } from './reef'
 
 export const BRAIN = 12, ELKHORN = 13, BARREL = 14, TUBES = 15, FAN = 16, PLUME = 17, GRASS = 18
+export const FORMS = 3
 type Random = () => number
 
 const variants = {
@@ -19,16 +20,34 @@ const variants = {
   [PLUME]: [0.56, 0.91, 0xb69164, 0xb39797],
 } as const satisfies Record<number, readonly number[]>
 
-export function growth(shelf: Head, rand: Random, clearance: number): Head {
+const tint = new Color(), shade = new Color()
+
+export function growth(shelf: Head, rand: Random, clearance: number): Head[] {
   const { x, y, z, r, h } = shelf
+  const patch = Math.sin(x * 0.78 + z * 0.37) * Math.cos(z * 0.57 - x * 0.24)
   const k = rand()
-  const kind = k < 0.23 ? BRAIN : k < 0.41 && y > -5 ? ELKHORN : k < 0.54 ? BARREL : k < 0.67 ? TUBES : k < 0.83 ? FAN : PLUME
-  const scale = 0.7 + rand() * 0.64
-  const [radius, height, tint, shade] = variants[kind]
-  return {
-    shelf, x, y: y + h * 0.73, z, kind, angle: rand() * Math.PI * 2, aspect: 0.8 + rand() * 0.44,
-    r: radius * r * scale, h: Math.min(clearance, height * r * scale), colour: rand() < 0.5 ? tint : shade,
+  const kind = patch > 0.49 && k < 0.64 ? FAN
+    : patch < -0.53 && k < 0.7 ? BRAIN
+    : k < 0.25 ? BRAIN : k < 0.45 && y > -5 ? ELKHORN : k < 0.55 ? BARREL : k < 0.68 ? TUBES : k < 0.82 ? FAN : PLUME
+  const [radius, height, warm, cool] = variants[kind]
+  const count = kind !== ELKHORN && r > 0.44 && rand() < 0.36 ? 2 + Math.floor(rand() * 2) : 1
+  const size = (0.52 + rand() ** 1.4 * 1.02) * (count > 1 ? 0.74 : 1)
+  const tone = rand()
+  const angle = kind === FAN ? 0.45 + patch + rand() * 0.8 : rand() * Math.PI * 2
+  const heads: Head[] = []
+  for (let i = 0; i < count; i++) {
+    const scale = size * r * (i ? 0.46 + rand() * 0.53 : 1)
+    const a = angle + i * 2.54
+    const d = i ? 0.32 + rand() * 0.16 : count > 1 ? 0.2 : 0
+    const colour = tint.setHex(warm).lerp(shade.setHex(cool), tone).multiplyScalar(0.7 + rand() * 0.55)
+    heads.push({
+      shelf, x: x + Math.cos(a) * d * r, y: y + h * (0.8 - d * d), z: z + Math.sin(a) * d * r,
+      kind, form: Math.floor(rand() * FORMS), angle: angle + (kind === FAN ? rand() * 0.44 : i * 2.4),
+      aspect: 0.64 + rand() * 0.64, r: radius * scale,
+      h: Math.min(clearance, height * scale * (0.74 + rand() * 0.58)), colour: colour.getHex(),
+    })
   }
+  return heads
 }
 
 function paint(g: BufferGeometry, at: (x: number, y: number, z: number) => number) {
@@ -42,9 +61,10 @@ function paint(g: BufferGeometry, at: (x: number, y: number, z: number) => numbe
   return g
 }
 
-function sponge(tubes: boolean, rand: Random) {
+function sponge(tubes: boolean, rand: Random, form: number) {
   const parts: BufferGeometry[] = []
-  for (let i = 0; i < (tubes ? 7 : 1); i++) {
+  const count = tubes ? 3 + form * 2 : 1
+  for (let i = 0; i < count; i++) {
     const room = tubes ? 0.26 : 0.99
     const shape = [[0.78, -0.43], [1, 0.17], [1, 0.46], [0.95, 0.77], [0.85, 0.98], [0.73, 1], [0.64, 0.97], [0.54, 0.61], [0.35, 0.3], [0, 0.23]]
     const g = new LatheGeometry(shape.map(([x, y]) => new Vector2(x, y)), tubes ? 12 : 32)
@@ -53,23 +73,23 @@ function sponge(tubes: boolean, rand: Random) {
       const x = p.getX(n), y = p.getY(n), z = p.getZ(n)
       const groove = 0.077 * Math.cos(Math.atan2(x, z) * 13 + y)
       const r = 1 + groove + 0.055 * Math.sin(17 * x + z * 5 + 13 * y)
-      p.setXYZ(n, x * r, y + y * 0.04 * Math.sin(x * 7 + z * 5), z * r)
+      p.setXYZ(n, x * r + y * y * form * 0.15, y + y * (0.04 + form * 0.05) * Math.sin(x * 7 + z * 5), z * r)
     }
     g.computeVertexNormals()
     paint(g, (x, y, z) => {
-      const inside = Math.hypot(x, z) < 0.69
+      const inside = Math.hypot(x - y * y * form * 0.15, z) < 0.69
       return inside ? 0.035 + Math.max(0, y) ** 7 * 0.74 : 0.46 + y * 0.62 + rand() * 0.18
     })
     g.scale(room, i ? 0.5 + rand() * 0.51 : 1, room)
-    if (i) g.rotateZ(-0.26 - rand() * 0.34).translate(0.4, 0, 0).rotateY(i * 1.047)
+    if (i) g.rotateZ(-0.26 - rand() * 0.34).translate(0.4, 0, 0).rotateY(i * 6.28 / (count - 1))
     parts.push(g)
   }
   return mergeGeometries(parts)
 }
 
-function elkhorn(rand: Random) {
+function elkhorn(rand: Random, form: number) {
   const parts: BufferGeometry[] = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 3 + form; i++) {
     const yaw = i * 2.4 + rand() * 0.32
     const length = 0.52 + rand() * 0.46
     const branch = (reach: number, width: number, turn: number, x: number, y: number, z: number) => {
@@ -77,7 +97,7 @@ function elkhorn(rand: Random) {
       const p = g.getAttribute('position')
       for (let j = 0; j < p.count; j++) {
         const t = (p.getY(j) + 1) / 2
-        const rise = t * t * 0.52 + t * 0.28
+        const rise = t * t * (0.71 - form * 0.18) + t * 0.28
         const lateral = p.getZ(j) * width * (0.82 + t * 0.52) + 0.046 * Math.sin(t * 8 + i)
         p.setXYZ(j, t * reach, rise * reach + p.getX(j) * width * 0.45 + 0.045 * Math.sin(lateral * 11 + t * 4), lateral)
       }
@@ -86,7 +106,7 @@ function elkhorn(rand: Random) {
       paint(g, (x, y, z) => 0.55 + 0.58 * y + rand() * 0.2 + Math.hypot(x, z) ** 6 * 0.45)
       parts.push(g)
     }
-    branch(length, 0.26, 0, 0, -0.09, 0)
+    branch(length, 0.19 + 0.056 * form, 0, 0, -0.09, 0)
     for (let j = -1; j <= 1; j++) {
       branch(0.32 + rand() * 0.29, 0.085 + 0.046 * rand(), -j * 0.67, length * 0.66, length * 0.34 - 0.086, j * 0.13)
     }
@@ -94,16 +114,17 @@ function elkhorn(rand: Random) {
   return mergeGeometries(parts)
 }
 
-function brain(fallback: boolean) {
+function brain(fallback: boolean, form: number) {
   const g = new SphereGeometry(1, fallback ? 46 : 64, fallback ? 30 : 42, 0, 2 * Math.PI, 0, 2.06)
   const p = g.getAttribute('position')
   const rgb = []
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
     const turn = 4 * Math.sin(4 * x + 3 * z) + 3.4 * Math.sin(7 * y - 3 * x) + 1.8 * Math.sin(8 * z - 5 * y)
-    const fold = Math.sin(24 * x + turn + 4 * Math.sin(3 * z - y * 6))
-    const r = 1 + 0.033 * fold + 0.043 * Math.sin(5 * z + 4 * y)
-    const light = (0.67 + 0.32 * fold) * (0.69 + 0.36 * y)
+    const fold = Math.sin((27 + form * 4) * x + turn + 5 * Math.sin(3 * z - y * 6 + form))
+    const lobes = 0.085 * Math.sin(6 * x + form) * Math.cos(5 * z - form)
+    const r = 1 + lobes + 0.012 * fold + 0.043 * Math.sin(5 * z + 4 * y)
+    const light = (0.86 + 0.12 * fold) * (0.69 + 0.36 * y)
     p.setXYZ(i, x * r, y * r, z * r)
     rgb.push(light, light, light)
   }
@@ -112,7 +133,7 @@ function brain(fallback: boolean) {
   return g
 }
 
-function gorgonian(plume: boolean, rand: Random) {
+function gorgonian(plume: boolean, rand: Random, form: number) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')!
@@ -126,11 +147,11 @@ function gorgonian(plume: boolean, rand: Random) {
     ctx.strokeStyle = 'rgb(' + [c, c, c].join(',') + ')'
     ctx.stroke()
   }
-  const count = plume ? 12 : 83
+  const count = plume ? 7 + form * 3 : 61 + form * 11
   let previous: [number, number][] = []
   for (let i = 0; i < count; i++) {
     const spread = (i / (count - 1) - 0.5) * 2
-    const h = (plume ? 310 + rand() * 126 : 453 - Math.abs(spread) ** 2.7 * 201) - 32 * rand()
+    const h = (plume ? 310 + rand() * 126 : 453 - Math.abs(spread) ** 2.7 * 201) - 32 * rand() - 61 * Math.sin(spread * 5 + form) ** 4
     let x = 255, y = 474
     const row: [number, number][] = []
     for (let j = 1; j <= 56; j++) {
@@ -154,7 +175,7 @@ function gorgonian(plume: boolean, rand: Random) {
   map.colorSpace = SRGBColorSpace
   const g = new PlaneGeometry(2, 1.1, 10, 9).translate(0, 0.45, 0)
   const p = g.getAttribute('position')
-  for (let i = 0; i < p.count; i++) p.setZ(i, 0.23 * p.getY(i) * Math.sin(5 * p.getX(i) + 3 * p.getY(i)))
+  for (let i = 0; i < p.count; i++) p.setZ(i, (0.13 + 0.12 * form) * p.getY(i) * Math.sin(5 * p.getX(i) + 3 * p.getY(i)))
   g.computeVertexNormals()
   return { g: plume ? mergeGeometries([g, g.clone().rotateY(1.7).scale(0.7, 0.83, 0.7)]) : g, map }
 }
@@ -194,16 +215,26 @@ export function garden(
   const stony = new MeshLambertNodeMaterial({ vertexColors: true, side: DoubleSide })
   stony.normalNode = normal
   stony.colorNode = stone.mul(1.45).add(0.6)
-  add(BRAIN, brain(fallback), stony, 96, false)
-  add(ELKHORN, elkhorn(rand), stony, 96, !fallback)
-  add(TUBES, sponge(true, rand), stony, 96, !fallback)
-  add(BARREL, sponge(false, rand), stony, 96, !fallback)
+  const brainStone = new MeshLambertNodeMaterial({ vertexColors: true, side: DoubleSide })
+  const p = positionGeometry.mul(64).add(sin(positionGeometry.yzx.mul(15)).mul(2.1)).toVar()
+  const maze = sin(p).dot(cos(p.yzx)).abs()
+  brainStone.normalNode = normal
+  brainStone.colorNode = stone.mul(1.45).add(0.6).mul(smoothstep(0.1, 0.92, maze).mul(0.62).add(0.56))
   const at = positionLocal.xz
   const sway = swell.sway(at, swell.sample(at).toVar(), positionLocal.y).mul(smoothstep(0, 1, positionGeometry.y))
-  for (const k of [FAN, PLUME, GRASS]) {
-    const { g, map } = k === GRASS ? { g: blades(rand), map: null } : gorgonian(k === PLUME, rand)
-    const m = new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: map ? 0.34 : 0, vertexColors: !map })
-    m.positionNode = positionLocal.add(vec3(sway.x, 0, sway.y).mul(map ? 0.85 : 0.36))
-    add(k, g, m, k === GRASS ? 2048 : 192, !!map && !fallback)
+  for (let form = 0; form < FORMS; form++) {
+    add(BRAIN, brain(fallback, form), brainStone, 64, false)
+    add(ELKHORN, elkhorn(rand, form), stony, 64, !fallback)
+    add(TUBES, sponge(true, rand, form), stony, 64, !fallback)
+    add(BARREL, sponge(false, rand, form), stony, 64, !fallback)
+    for (const k of [FAN, PLUME]) {
+      const { g, map } = gorgonian(k === PLUME, rand, form)
+      const m = new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: 0.34 })
+      m.positionNode = positionLocal.add(vec3(sway.x, 0, sway.y).mul(0.85))
+      add(k, g, m, 96, !fallback)
+    }
   }
+  const grass = new MeshLambertNodeMaterial({ side: DoubleSide, vertexColors: true })
+  grass.positionNode = positionLocal.add(vec3(sway.x, 0, sway.y).mul(0.36))
+  add(GRASS, blades(rand), grass, 2048, false)
 }

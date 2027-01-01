@@ -17,7 +17,7 @@
   "land": {"grass": [1.55, 2.8], "lush": 0.86, "sand": [1.22, 1.39, 1.52]},
   "plants": {
     "from": 1.75, "to": 275, "steep": 1.22,
-    "wood": {"west": -590, "east": 510, "north": -265, "south": 510, "tries": 33600, "trees": 270, "size": 1.87},
+    "wood": {"west": -590, "east": 510, "north": -265, "south": 510, "tries": 33600, "trees": 270, "size": 1.87, "uplands": true},
     "hedge": {"west": -400, "east": 155, "north": 95, "south": 370, "tries": 5400},
     "palms": {"west": -355, "east": 108, "north": 100, "south": 353},
     "shrub": "sea-grape",

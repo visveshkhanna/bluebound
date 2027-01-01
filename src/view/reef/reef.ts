@@ -31,7 +31,7 @@ import {
 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BRAIN, GRASS, garden, growth } from './caribbean'
+import { BRAIN, FORMS, GRASS, garden, growth } from './caribbean'
 import { trail } from './trail'
 import type { SwellNodes } from '../water/swell'
 import type { Ground } from '../ground'
@@ -76,20 +76,28 @@ function crag(detail: number, seed: number) {
   return smooth
 }
 
-function colony(fingers: boolean) {
+function colony(fingers: boolean, form: number) {
   const parts: BufferGeometry[] = []
-  const rand = randomAt(4, 17)
-  for (let i = 0; i < 19; i++) {
-    const a = i * 2.4,
-      d = Math.sqrt(i / 19) * 0.8
-    const r = fingers ? 0.105 + rand() * 0.075 : 0.27 + rand() * 0.14
-    const h = (1 - d * 0.57) * (0.6 + rand() * 0.4)
+  const rand = randomAt(4 + form, 17)
+  const count = fingers ? 9 + form * 6 : 6 + form * 4
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.4 + rand() * 0.54
+    const d = Math.sqrt(i / count) * (fingers ? 0.74 : 0.63)
+    const r = fingers ? 0.095 + rand() * 0.12 : 0.29 + rand() * 0.23
+    const h = (1 - d * (0.31 + 0.21 * form)) * (0.72 + rand() * 0.43)
     const g = new IcosahedronGeometry(1, fingers ? 1 : 2)
-    g.scale(r, h, r)
-      .rotateZ(-d * 0.42)
-      .translate(d, 0, 0)
-      .rotateY(a)
-    parts.push(g)
+    const p = g.getAttribute('position')
+    for (let j = 0; j < p.count; j++) {
+      const x = p.getX(j), y = p.getY(j), z = p.getZ(j)
+      const bulge = 1 + y * (fingers ? 0.36 : 0.14) + 0.11 * Math.sin(6 * x + 3 * z + i)
+      p.setXYZ(j, x * r * bulge + d * (1 + y * 0.4), y * h, z * r * bulge)
+    }
+    g.rotateY(a)
+    g.deleteAttribute('uv')
+    g.deleteAttribute('normal')
+    const branch = mergeVertices(g)
+    branch.computeVertexNormals()
+    parts.push(branch)
   }
   return mergeGeometries(parts)
 }
@@ -105,6 +113,7 @@ export interface Head {
   kind: number
   colour: number
   shelf?: Head
+  form?: number
 }
 
 class Batch {
@@ -149,6 +158,8 @@ const COLD = [0x7d6e48, 0x8a5f5c, 0x94855f] as const
 export const CELL = 6
 const RUBBLE = 0,
   ROCK = 1,
+  LOBES = 2,
+  FINGERS = 3,
   PLATE = 4,
   SCAN = 5
 export const TURF = 7
@@ -159,7 +170,7 @@ const LEDGE = 8,
 export class Reef implements Layer {
   readonly object = new Group()
   private cells = new Map<string, Head[]>()
-  private batches: Batch[][] = Array.from({ length: 12 }, () => [])
+  private batches: Batch[][] = Array.from({ length: GRASS + 1 }, () => [])
   private distance = 18
   private frustum = new Frustum()
   private matrix = new Matrix4()
@@ -226,13 +237,15 @@ export class Reef implements Layer {
       const batch = new Batch(this.object, g, m, limit)
       batch.mesh.castShadow = shadow
       if (kind !== BASALT && kind !== DISTANT_BASALT) batch.mesh.layers.set(CLOSE)
-      this.batches[kind] = [batch]
+      this.batches[kind]!.push(batch)
     }
     add(RUBBLE, crag(1, 3), stone, 1024, false)
     add(ROCK, crag(4, 8), stone, 2048)
     if (!ground.reef.garden) {
-      add(2, colony(false), living, 256, !fallback)
-      add(3, colony(true), living, 256, !fallback)
+      for (let form = 0; form < FORMS; form++) {
+        add(LOBES, colony(false, form), living, 128, !fallback)
+        add(FINGERS, colony(true, form), living, 128, !fallback)
+      }
       add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
     }
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
@@ -353,24 +366,31 @@ export class Reef implements Layer {
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)
       if (look.garden) {
-        if (y < -0.84 && rand() < look.cover) heads.push(growth(shelf, rand, clearance * 1.53))
+        if (y < -0.84 && rand() < look.cover) {
+          for (const head of growth(shelf, rand, clearance * 1.53)) {
+            if (!look.trail?.some((s) => (head.x - s.x) ** 2 + (head.z - s.z) ** 2 < (1 + head.r) ** 2)) heads.push(head)
+          }
+        }
         continue
       }
-      const count = 2 + Math.floor(rand() * 4)
-      const species = 2 + Math.floor(rand() * 5)
+      if (!look.cover) continue
+      const count = 1 + Math.floor(rand() * 5)
+      const patch = Math.sin(x * 0.57 + z * 0.84) * Math.cos(z * 0.38)
+      const species = patch > 0.51 ? FINGERS : patch < -0.53 ? SCAN : LOBES + Math.floor(rand() * 5)
+      const tone = parseInt(look.corals[Math.floor(rand() * look.corals.length)]!.slice(1), 16)
       for (let k = 0; k < count; k++) {
         if (look.cover < 1 && rand() > look.cover) continue
-        const a = angle + k * 2.4
-        const d = 0.12 + rand() * 0.52
+        const a = angle + k * 2.4 + rand() * 0.74
+        const d = k ? 0.28 + rand() * 0.31 : rand() * 0.23
         const X = x + r * d * Math.cos(a),
           Z = z + r * d * Math.sin(a)
-        const R = r * (0.22 + rand() * 0.41)
-        const kind = rand() < 0.23 ? TURF : rand() < 0.44 ? species : 2 + Math.floor(rand() * 5)
+        const R = r * (k ? 0.15 + rand() * 0.36 : 0.38 + rand() * 0.52)
+        const kind = rand() < 0.23 ? TURF : rand() < 0.71 ? species : LOBES + Math.floor(rand() * 5)
         const height = Math.min(
-          clearance * 0.42,
-          R * (kind === PLATE ? 0.24 : kind === TURF ? 0.52 : 0.6 + rand() * 0.46),
+          clearance * 0.64,
+          R * (kind === PLATE ? 0.13 + rand() * 0.21 : kind === TURF ? 0.52 : 0.53 + rand() * 0.74),
         )
-        const Y = base + h * (0.79 - 0.57 * d * d) - height * (kind === TURF ? 0.26 : 0.14)
+        const Y = base + h * (0.93 - 0.68 * d * d) - height * (kind === TURF ? 0.26 : 0.14)
         if (Y + height < site.heightAt(X, Z)) continue
         heads.push({
           shelf,
@@ -380,9 +400,10 @@ export class Reef implements Layer {
           r: R,
           h: height,
           angle: a,
-          aspect: 0.67 + rand() * 0.48,
+          aspect: 0.55 + rand() * 0.69,
+          form: kind === LOBES || kind === FINGERS ? Math.floor(rand() * FORMS) : 0,
           kind,
-          colour: kind === TURF ? 0x89a64d : parseInt(look.corals[Math.floor(rand() * look.corals.length)]!.slice(1), 16),
+          colour: kind === TURF ? 0x89a64d : tint.setHex(tone).multiplyScalar(0.61 + rand() * 0.69).getHex(),
         })
       }
     }
@@ -455,11 +476,16 @@ export class Reef implements Layer {
             if (high < 1 && mid > 0) this.batches[ROCK]![0]!.put(head, scale * (1 - high * high) * Math.sqrt(mid))
             if (mid < 1) this.batches[FAR]![0]!.put(head, scale * (1 - mid * mid))
           } else if (kind >= BRAIN || kind === RUBBLE || kind === PLATE || kind === TURF) {
-            near[0]!.put(head, scale, attached)
+            near[head.form ?? 0]!.put(head, scale, attached)
           } else {
             const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.249 - d) * 0.86)) : 0
             if (blend < 1) this.batches[PLATE]![0]!.put(head, scale * (1 - blend * blend), attached)
-            if (blend > 0) for (const b of near) b.put(head, scale * Math.sqrt(blend), attached)
+            if (blend > 0) {
+              const size = scale * Math.sqrt(blend)
+              if (kind >= SCAN) {
+                for (const b of near) b.put(head, size, attached)
+              } else near[head.form ?? 0]!.put(head, size, attached)
+            }
           }
         }
       }

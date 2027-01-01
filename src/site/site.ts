@@ -56,7 +56,7 @@ export interface Plants {
   /** Steepest ground, rise over run, that still holds plants. */
   steep: number
   /** Trees and bushes, by the number of places tried. Trees stand below the height `trees`. */
-  wood: Area & { tries: number; trees: number; size?: number }
+  wood: Area & { tries: number; trees: number; size?: number; uplands?: boolean }
   /** Low bushes behind the sand. */
   hedge: Area & { tries: number }
   /** Where coconut palms stand among the trees. */
