@@ -12,7 +12,18 @@ export interface Entry {
   facing: [number, number]
 }
 
+/** A named part of a site, as shown from the air. */
+export interface Region {
+  name: string
+  about: string
+  life: string[]
+  x: number
+  z: number
+  radius: number
+}
+
 export interface SiteInfo {
+  regions: Region[]
   honu?: HonuHome[]
   eagleRay?: RayRange
   id: string

@@ -8,6 +8,7 @@ import { honu } from './life/large/honu'
 import { buildSwell } from './sim/waves'
 import { createSwimmer, createWorld, step } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
+import { Atlas, type Sight } from './ui/atlas'
 import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
 import { Hud } from './ui/hud'
@@ -85,6 +86,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const show = () => {
     hud.root.hidden = mode !== 'play' || flying
     panel.root.hidden = mode !== 'play' || !flying
+    atlas.show(mode === 'play' && flying)
   }
   const fly = (on: boolean) => {
     if (flying === on) return
@@ -107,9 +109,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     controls.pitch = Math.max(-1.5, -Math.atan2(up, away))
   }
   const places = (): DronePlace[] => {
-    const { bounds, entries, honu: homes, eagleRay } = site.info
+    const { bounds, entries } = site.info
     const middle = (k: 0 | 1) => bounds.water.reduce((sum, p) => sum + p[k]!, 0) / bounds.water.length
-    let next = 0
     return [
       { name: 'Top view', go: () => visit(middle(0), 0, middle(1), 0, 0, 900) },
       ...entries.map((e) => ({
@@ -124,24 +125,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
           visit(x, y, z, drawn.now.yaw, 6, 2)
         },
       },
-      ...(homes?.length
-        ? [{
-            name: 'Next turtle',
-            go: () => {
-              const p = honu(homes[next++ % homes.length]!, SEED, site.terrain, site.sea, drawn.time)
-              visit(p.x, p.y, p.z, p.yaw - 1.2, 2.6, 0.5)
-            },
-          }]
-        : []),
-      ...(eagleRay
-        ? [{
-            name: 'Eagle ray',
-            go: () => {
-              const p = glide(eagleRay, drawn.time, SEED)
-              visit(p.x, p.y, p.z, p.yaw - 1.2, 5, 1)
-            },
-          }]
-        : []),
     ]
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
@@ -166,6 +149,18 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     leave: () => fly(false),
   })
+  const { honu: homes = [], eagleRay } = site.info
+  const sights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
+  if (eagleRay) sights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  const atlas = new Atlas(canvas, site.info.regions, sights, {
+    groundAt: stage.groundAt,
+    fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
+    swim({ x, y, z }) {
+      fly(false)
+      // Beside an animal, not on top of it.
+      drop(x + (y < -0.2 ? 2 : 0), z, y)
+    },
+  })
   const pause = new PauseMenu(settings, {
     drone: () => {
       pause.show(false)
@@ -189,7 +184,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
   })
   applySettings()
-  app.append(hud.root, panel.root, debug.root, pause.root)
+  app.append(hud.root, atlas.root, panel.root, debug.root, pause.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
@@ -296,6 +291,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     else if (flying) {
       if (mode === 'play') drone.update(Math.min(seconds, 0.1), controls.read())
       panel.setSpeed(drone.speed)
+      atlas.update(drone.camera)
     } else {
       const look = forced ?? {}
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)

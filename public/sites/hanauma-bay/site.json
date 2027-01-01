@@ -51,6 +51,17 @@
     "soften": 30,
     "maxLandHeight": 4
   },
+  "regions": [
+    { "name": "Backdoors", "about": "Clear shallows under the north cliff, with sand between the rocks.", "life": ["Convict tang", "Brown surgeonfish", "Green turtle"], "x": -240, "z": -325, "radius": 42 },
+    { "name": "Keyhole", "about": "The big sandy pool inside the reef. Calm and easy to start in.", "life": ["Convict tang", "Goatfish", "Saddle wrasse"], "x": -350, "z": -200, "radius": 46 },
+    { "name": "Reef crest", "about": "Where the swell breaks. Dive under the white water.", "life": ["Convict tang", "Reef triggerfish", "Parrotfish"], "x": -222, "z": -238, "radius": 40 },
+    { "name": "Cable channel", "about": "The way out through the reef to deep water.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -290, "z": -100, "radius": 40 },
+    { "name": "Coral gardens", "about": "The outer slope of the reef, and the best place for turtles.", "life": ["Green turtle", "Parrotfish", "Orangespine unicornfish"], "x": -150, "z": -205, "radius": 48 },
+    { "name": "Ray sands", "about": "Open sand beyond the reef, where the eagle ray patrols.", "life": ["Spotted eagle ray", "Trevally"], "x": -120, "z": -95, "radius": 46 },
+    { "name": "Witches Brew", "about": "Rocks and restless water under the western point.", "life": ["Surgeonfish", "Trevally"], "x": -235, "z": 70, "radius": 48 },
+    { "name": "Deep bay", "about": "Blue water in the middle. Good for long dives.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": 40, "z": 40, "radius": 80 },
+    { "name": "Outer reef", "about": "A shallow shelf off the eastern point, open to the swell.", "life": ["Surgeonfish", "Parrotfish"], "x": 395, "z": 115, "radius": 55 }
+  ],
   "sea": {
     "swells": [
       { "period": 8, "heading": -42, "amplitude": 0.42, "phase": 0 },
