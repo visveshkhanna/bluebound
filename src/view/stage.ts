@@ -86,7 +86,7 @@ export class Stage {
   private readonly shore: Shore
   readonly spray: Spray
   readonly wakes = new Wakes()
-  private readonly bubbles: Bubbles
+  readonly bubbles: Bubbles
   private readonly limbs = new Limbs({
     touch: (x, z, radius, push, foam) => this.wakes.touch(x, z, radius, push, foam),
     drop: (x, y, z, vx, vy, vz, size) => this.spray.drop(x, y, z, vx, vy, vz, size),

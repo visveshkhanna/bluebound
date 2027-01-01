@@ -10,6 +10,8 @@ export interface Kind {
   looks: Readonly<Record<string, number>>
   stroke: Stroke
   habit: Habit
+  shelter?: boolean
+  territorial?: boolean
   /** Speed of a journey, and of the short hops between bites. */
   travel: number
   hop: number
@@ -53,6 +55,12 @@ export const KINDS = {
   ringtail: { ...surgeon, looks: { ringtail: 1 }, travel: 0.45, hop: 0.25, spacing: 2.3, high: [0.3, 1.3], low: 0.1, stride: [0.3, 1.4], bites: [1, 5], tilt: 0.8, stay: [12, 40], deep: 0.21 },
   goat: { looks: { goat: 1 }, stroke: 'tail', habit: 'graze', travel: 0.36, hop: 0.2, spacing: 2, high: [0.08, 0.3], low: 0.04, stride: [0.3, 1.3], bites: [4, 12], tilt: 0.42, stay: [15, 40], supple: 0.55, deep: 0.13, spread: 0.15 },
   redlip: { ...parrot, looks: { redlip: 1 }, travel: 0.5, hop: 0.3, high: [0.3, 1.1], low: 0.12, stride: [0.6, 2.4], bites: [1, 4], stay: [15, 45], deep: 0.15 },
+  blacksmith: { ...surgeon, habit: 'hover', looks: { blacksmith: 1 }, travel: 0.38, hop: 0.23, high: [0.9, 2.6], low: 0.67, stride: [0.2, 0.8], bites: [0, 0], stay: [4, 19], deep: 0.18 },
+  senorita: { ...wrasse, shelter: true, looks: { senorita: 1 }, travel: 0.42, hop: 0.29, high: [0.18, 0.78], low: 0.12, stride: [0.4, 1.9], bites: [0, 2], stay: [11, 30], deep: 0.1 },
+  garibaldi: { ...wrasse, shelter: true, territorial: true, habit: 'hover', looks: { garibaldi: 1 }, travel: 0.32, hop: 0.21, spacing: 1, high: [0.13, 0.48], low: 0.09, stride: [0.15, 0.4], bites: [0, 0], stay: [6, 16], deep: 0.28, spread: 0.08 },
+  'kelp-bass': { ...surgeon, habit: 'hover', looks: { 'kelp-bass': 1 }, travel: 0.41, hop: 0.19, high: [0.21, 0.71], low: 0.18, stride: [0.25, 0.9], bites: [0, 0], stay: [14, 38], deep: 0.16 },
+  opaleye: { ...surgeon, looks: { opaleye: 1 }, travel: 0.36, hop: 0.2, high: [0.21, 0.73], low: 0.06, stride: [0.22, 0.7], bites: [2, 6], stay: [13, 33], deep: 0.21 },
+  sheephead: { ...wrasse, looks: { sheephead: 1 }, travel: 0.43, hop: 0.26, high: [0.2, 0.67], low: 0.08, stride: [0.32, 1.3], bites: [0, 3], stay: [12, 41], deep: 0.2 },
 } as const satisfies Record<string, Kind>
 
 export type KindId = keyof typeof KINDS
@@ -75,4 +83,6 @@ export interface FishInfo {
   /** Fish on each square metre of good ground. */
   density: number
   species: Resident[]
+  /** Estimated rocky habitat where the survey cannot resolve low relief. */
+  reefs?: { x: number; z: number; across: number; along: number }[]
 }
