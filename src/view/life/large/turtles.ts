@@ -11,9 +11,8 @@ import {
   type BufferGeometry,
   type MeshStandardMaterial,
 } from 'three/webgpu'
-import { mix, texture, vec3 } from 'three/tsl'
+import { mix, texture, vec3, positionGeometry, vertexColor, smoothstep as smooth } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { turf } from './turf'
 import { honu, type HonuHome, type Pose } from '../../../life/large/honu'
 import type { Site } from '../../../site/site'
 import type { Frame, Layer } from '../../stage'
@@ -68,13 +67,20 @@ function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]
     const material = new MeshStandardNodeMaterial()
     const source = part.material
     material.normalMap = source.normalMap
-    material.roughness = source.normalMap ? 0.59 : 0.24
-    const rgb = texture(source.map!).rgb
-    material.colorNode = source.normalMap
-      ? mix(rgb, vec3(rgb.r), 0.32)
-          .mul(vec3(0.52, 0.81, 0.56))
-          .mul(home.tone)
-      : rgb
+    if (source.map) {
+      const rgb = texture(source.map).rgb
+      material.roughness = 0.59
+      material.colorNode =
+        part.name === 'body'
+          ? mix(rgb, vec3(rgb.r), 0.32)
+              .mul(vec3(0.52, 0.81, 0.56))
+              .mul(home.tone)
+          : rgb.mul(smooth(2.86, 4.16, positionGeometry.z).mul(0.62).add(0.38))
+    } else {
+      material.vertexColors = true
+      material.roughnessNode = smooth(0.025, 0.09, vertexColor().r).mul(0.58).add(0.13)
+      material.envMapIntensity = 2
+    }
     const mesh = new SkinnedMesh(part.geometry, material)
     mesh.bind(skeleton)
     mesh.castShadow = mesh.receiveShadow = true
@@ -110,24 +116,15 @@ function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]
 export async function turtles(site: Site, seed: number): Promise<Layer> {
   const object = new Group()
   if (!site.info.honu?.length) return { object }
-  const [{ scene }, patches] = await Promise.all([
-    new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/turtle_honu.glb'),
-    turf(site, site.info.honu),
-  ])
+  const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/turtle_honu.glb')
   const parts: Mesh<BufferGeometry, MeshStandardMaterial>[] = []
   scene.traverse((part) => {
     if (!(part instanceof Mesh)) return
-    const eyes = !part.material.normalMap
-    if (eyes) {
-      part.parent!.updateMatrix()
-      part.geometry.applyMatrix4(part.parent!.matrix)
-    }
-    skin(part.geometry, eyes)
+    skin(part.geometry, !part.material.map)
     parts.push(part)
   })
   const animals = site.info.honu.map((home) => rig(home, parts))
   for (const animal of animals) object.add(animal.object)
-  object.add(...patches)
   return {
     object,
     update({ time, camera }: Frame) {

@@ -91,7 +91,14 @@ export async function ray(range: RayRange, seed: number): Promise<Layer> {
     smoothstep(-0.25, 0.5, normalGeometry.y),
   )
   const disc = new Mesh(scan.geometry, material)
-  const tail = new Mesh(new CylinderGeometry(0.0008, 0.009, 0.93, 8), new MeshStandardMaterial({ color: 0x292929 }))
+  const tail = new Mesh(new CylinderGeometry(0.0008, 0.009, 0.93, 8, 20), new MeshStandardMaterial({ color: 0x292929 }))
+  const points = tail.geometry.getAttribute('position')
+  for (let i = 0; i < points.count; i++) {
+    const t = (points.getY(i) + 0.465) / 0.93
+    points.setZ(i, points.getZ(i) + 0.062 * t * t)
+    points.setX(i, points.getX(i) - 0.045 * t * t)
+  }
+  tail.geometry.computeVertexNormals()
   tail.rotation.z = -Math.PI / 2
   tail.position.set(0.68, 0.023, -0.026)
   disc.castShadow = disc.receiveShadow = tail.castShadow = true
