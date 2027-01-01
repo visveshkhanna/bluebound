@@ -453,7 +453,7 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
     if (peel && (abs(heads) > 0.85 || time - r.since < 1)) way = openSide(peel.spot, nx, nz)
     // Where the lip throws, the way past it is lower down.
     const under = ramp(-1.5, 0.3, sea.crest) * ramp(3.4, 1.6, sea.crest)
-    const aim = (r.leaving ? -1.2 : low ? 0.3 : 0.5 + 0.55 * under) * min(face.length, 1.3 * tall)
+    const aim = (r.leaving ? -1.2 : 0.5 + 0.55 * under) * min(face.length, 1.3 * tall)
     const pace = clamp((c + (r.leaving ? -4 - 0.5 * c : 1.5 * (aim - face.ahead)) - (sea.x * nx + sea.z * nz)) / max(3, moved), r.leaving ? -0.8 : -0.4, 0.97)
     // `way` of 1 lies to the right of the way the wave goes, which is a lesser yaw.
     const goal = Math.atan2(-nx, -nz) - way * Math.acos(pace)
@@ -571,7 +571,7 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
   }
   // A small wave cannot keep anyone who has turned away from it.
   const turned = r.leaving && tall < 1.3 && -sin(s.yaw) * nx - cos(s.yaw) * nz < 0.25
-  const over = sea.on && (turned || face.ahead < -0.55 * tall - 0.6)
+  const over = sea.on && (turned || face.ahead < -0.25 * tall - 0.6)
   const lost = !sea.on || tall < 0.25 || face.ahead > 4.5 * tall + 2
   const slow = moved < (b.prone ? 1 : 1.5)
   r.idle = over || (slow && time - r.since > 0.8) || (lost && moved < 2.6) ? r.idle + dt : 0

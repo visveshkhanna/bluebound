@@ -67,6 +67,7 @@ export const surf: CreateFeature = async (game) => {
   let fell = false
   let sprayed = 0
   let inside = 0
+  let over = 0
   const wave = { seconds: 0, tall: 0, yaw: 0 }
   const face = createFace()
   const { follow } = cameras
@@ -204,12 +205,16 @@ export const surf: CreateFeature = async (game) => {
     const x = s.position.x + ax * reach * back + nx * reach * out
     const z = s.position.z + az * reach * back + nz * reach * out
     const up = 1 + 0.17 * min(6, tall) + reach * 0.9 * max(-0.1, -controls.pitch - 0.1)
-    const floor = max(stage.waterAt(x, z), stage.groundAt(x, z)) + 0.55
+    // A rider who leaves over the top is watched from above the crest, or the wave would swallow the camera.
+    const leaves = r.leaving || (!r.tube && s.position.y > 0.8 * tall)
+    over += (Number(leaves) - over) * (1 - exp(-(leaves ? 7 : 1.5) * dt))
+    const crest = over > 0.02 ? max(stage.waterAt(x - nx * tall * 0.5, z - nz * tall * 0.5), stage.waterAt(x - nx * tall, z - nz * tall)) + 1.2 : 0
+    const floor = max(stage.waterAt(x, z), stage.groundAt(x, z), crest * over) + 0.55
     const k = snap ? 1 : 1 - exp(-3.2 * dt)
     // Eased relative to the surfer, so that speed does not leave the camera behind.
     at.x += (x - s.position.x - at.x) * k
     at.z += (z - s.position.z - at.z) * k
-    at.y += (max(floor, s.position.y * 0.3 + up) - at.y) * (snap ? 1 : 1 - exp(-4 * dt))
+    at.y += (max(floor, s.position.y * 0.3 + up) - at.y) * (snap ? 1 : 1 - exp(-(4 + 5 * over) * dt))
     follow.at.set(s.position.x + at.x, max(at.y, stage.waterAt(s.position.x + at.x, s.position.z + at.z) + 0.4), s.position.z + at.z)
     look.x += (-ax * 0.2 * tall - look.x) * k
     look.z += (-az * 0.2 * tall - look.z) * k

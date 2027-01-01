@@ -52,6 +52,11 @@ function ride(where: Place, plan: Plan = {}) {
   let caught = 0
   let up = 0
   const phases: string[] = [r.phase]
+  // The wait is not stepped through: the world starts a few seconds before a wave worth having.
+  const worth = (time: number) => env.sea.faceAt(s.position.x, s.position.z, time, face) && face.ahead > 0 && face.ahead / face.speed < 5 && face.tall > 0.72 * where.line.height
+  while (!worth(world.tick / 60) && world.tick < 60 * 300) world.tick += 30
+  world.time = world.tick / 60
+  r.since = world.time
   for (let i = 0; i < 60 * 60; i++) {
     const { x, z } = s.position
     const near = env.sea.faceAt(x, z, world.time, face) && face.ahead > 0 ? face.ahead / face.speed : 99
@@ -120,12 +125,13 @@ describe('riding a wave', () => {
   test('A and D turn the board to either side', () => {
     const turned = (strafe: number) => {
       let yaw = 0
+      let from = 0
       let begun = 0
       ride(at('waimea-bay'), { board: 'shortboard', riding: (t, r) => {
-        if (t > 1.5 && !begun) { begun = t; yaw = r.yaw }
-        if (begun && t < begun + 0.5) return { strafe }
-        if (begun && t < begun + 0.55) yaw = r.yaw - yaw
-        return {}
+        if (t > 1.5 && !begun) { begun = t; from = r.yaw }
+        if (!begun || t > begun + 0.5) return {}
+        yaw = r.yaw - from
+        return { strafe }
       } })
       return yaw
     }
@@ -193,7 +199,7 @@ describe('what goes wrong', () => {
 
   test('practice and an easier sea both forgive more', () => {
     const lasts = (plan: Plan) => {
-      const { r, done } = ride(at('waimea-bay'), { board: 'shortboard', ...plan })
+      const { r, done } = ride(at('waimea-bay'), { board: 'shortboard', riding: (t) => ({ strafe: t > 0.5 ? Math.sign(Math.sin(t * 3)) : 0 }), ...plan })
       return done && done.how === 'fell' ? done.seconds : 60 + (r.tally?.seconds ?? 0)
     }
     const hard = lasts({ demand: 5 })
