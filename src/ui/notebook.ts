@@ -170,7 +170,8 @@ export class Notebook implements Screen {
   }
 
   private first(): void {
-    this.body.querySelector<HTMLElement>('[data-first], [data-item]')?.focus({ preventScroll: true })
+    const item = this.body.querySelector<HTMLElement>('[data-first]') ?? this.body.querySelector<HTMLElement>('[data-item]')
+    item?.focus()
   }
 
   private write(...nodes: HTMLElement[]): void {
@@ -340,9 +341,11 @@ export class Notebook implements Screen {
     note.setAttribute('role', 'status')
     const file = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
     let chosen: Awaited<ReturnType<typeof unpack>> | undefined
+    let reading = 0
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
       if (!chosen) return
       void store.replace(chosen).then(() => (note.textContent = 'Your copy is back in place.'), () => (note.textContent = 'The copy could not be written. Nothing was lost. Try again.'))
+      chosen = undefined
       replace.root.hidden = true
     }, 'primary')
     replace.root.hidden = true
@@ -350,12 +353,19 @@ export class Notebook implements Screen {
       const from = file.files?.[0]
       file.value = ''
       if (!from) return
+      const request = ++reading
+      chosen = undefined
+      replace.root.hidden = true
+      note.textContent = 'Reading the copy…'
       try {
-        chosen = await unpack(from)
+        const copy = await unpack(from)
+        if (request !== reading) return
+        chosen = copy
         replace.root.hidden = false
         replace.root.focus()
         note.textContent = `${from.name} is ready.`
       } catch {
+        if (request !== reading) return
         note.textContent = 'That file is not a Bluebound copy. Nothing was changed.'
       }
     }
@@ -367,6 +377,9 @@ export class Notebook implements Screen {
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
       act('Erase everything', 'Progress, records and photographs of every place, on this computer.', () => {
+        reading++
+        chosen = undefined
+        replace.root.hidden = true
         void store.replace().then(() => (note.textContent = 'Everything was erased.'), () => (note.textContent = 'It could not be erased. Try again.'))
       }, '', 'Erase for good? Press again'),
     ]
