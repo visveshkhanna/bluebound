@@ -14,6 +14,7 @@ import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
 import { FixedClock, Interpolated } from './view/loop'
+import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
 const ME = 'me'
@@ -224,7 +225,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.add(loaded)
     gather()
   }
-  const filled = fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
+  const wildlife = largeAnimals(site, SEED).then(async (layer) => {
+    await stage.prepare(layer.object, cameras.camera)
+    stage.add(layer)
+  }).catch((error: unknown) => console.error('The larger animals could not be loaded.', error))
+  const people = fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
+  const filled = Promise.all([people, wildlife]).then(() => undefined)
 
   start.ready(site, choices, {
     entry: arrive,

@@ -1,3 +1,5 @@
+import type { RayRange } from '../life/large/ray'
+import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
 import { buildSwell, Sea } from '../sim/waves'
 
@@ -11,6 +13,8 @@ export interface Entry {
 }
 
 export interface SiteInfo {
+  honu?: HonuHome[]
+  eagleRay?: RayRange
   id: string
   name: string
   region: string

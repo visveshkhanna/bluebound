@@ -73,7 +73,15 @@
       ]
     }
   ],
+  "eagleRay": { "x": -120, "z": -95, "radius": 17, "depth": 3.4 },
+  "honu": [
+    { "x": -257, "z": -300, "radius": 6, "length": 1.12, "tone": 0.9, "offset": 17, "depth": 0.96 },
+    { "x": -322, "z": -96, "radius": 4, "length": 0.86, "tone": 1.14, "offset": 42, "depth": 0.66 },
+    { "x": -160, "z": -215, "radius": 6, "length": 1.24, "tone": 0.78, "offset": 89, "depth": 2.75 }
+  ],
   "credits": [
+    "Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.",
+    "Sea Turtle by chung_the_artist — https://sketchfab.com/3d-models/c12909c5b64943d6a11a9f2e3dded93e (https://creativecommons.org/licenses/by/4.0/). Rigged, animated and recoloured.",
     "Elevation: NOAA Office for Coastal Management, 2013 USACE NCMP Topobathy Lidar DEM, Oahu. Clipped, resampled and gap-filled.",
     "Gap fill: NOAA NCEI CUDEM Hawaii 2021.",
     "Sky: Kloofendal 48d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest, Poly Haven, CC0. Cropped and recoloured.",
