@@ -21,6 +21,8 @@ export interface Sight {
 
 interface AtlasActions {
   groundAt(x: number, z: number): number
+  /** Whether a spot on the water is part of the place. */
+  inside(x: number, z: number): boolean
   /** Flies the drone to where a spot can be seen. */
   fly(at: Spot, far: number): void
   /** Puts the swimmer there. */
@@ -32,11 +34,12 @@ interface Mark {
   where(): Spot
   /** Metres from the camera past which it is left out. */
   reach: number
-  /** Where its name may go, in pixels down from the place, best first. */
+  /** Where its name may go, in its own heights down from the place, best first. */
   shifts: readonly number[]
 }
 
 const SIDES = 56
+const SHIFTS = [0, 1, -1, 2, -2, 3, -3]
 /** Most a press may move, in pixels, and still count as a click and not a drag. */
 const STILL = 5
 const p = new Vector3()
@@ -48,6 +51,7 @@ export class Atlas {
   private readonly pen = this.canvas.getContext('2d')!
   private readonly card = el('section', { className: 'atlas-card', hidden: true })
   private readonly marks: Mark[] = []
+  private readonly sights: Sight[] = []
   private readonly pin = el('span', { className: 'atlas-pin', hidden: true })
   private pinned: Spot | undefined
   private chosen: Region | undefined
@@ -56,18 +60,13 @@ export class Atlas {
   constructor(
     surface: HTMLElement,
     private readonly regions: readonly Region[],
-    sights: readonly Sight[],
     private readonly actions: AtlasActions,
   ) {
     this.card.setAttribute('aria-live', 'polite')
     for (const region of regions) {
       const at = { x: region.x, y: 0, z: region.z }
-      const tag = this.tag(region.name, 'atlas-region', () => this.pickRegion(region, sights))
-      this.marks.push({ tag, where: () => at, reach: Infinity, shifts: [0, 28, -28, 56] })
-    }
-    for (const sight of sights) {
-      const tag = this.tag(sight.name, 'atlas-sight', () => this.pickSight(sight))
-      this.marks.push({ tag, where: () => sight.where(), reach: sight.land ? Infinity : 320, shifts: sight.land ? [0, 28, -28, 56] : [0] })
+      const tag = this.tag(region.name, 'atlas-region', () => this.pickRegion(region))
+      this.marks.push({ tag, where: () => at, reach: Infinity, shifts: SHIFTS })
     }
     this.root.append(this.canvas, ...this.marks.map((m) => m.tag), this.pin, this.card)
 
@@ -78,6 +77,13 @@ export class Atlas {
       if (this.root.hidden || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) return
       this.pickPoint((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2)
     })
+  }
+
+  add(sight: Sight): void {
+    const tag = this.tag(sight.name, 'atlas-sight', () => this.pickSight(sight))
+    this.sights.push(sight)
+    this.marks.push({ tag, where: () => sight.where(), reach: sight.land ? Infinity : 320, shifts: sight.land ? SHIFTS : [0] })
+    this.pin.before(tag)
   }
 
   private camera: PerspectiveCamera | undefined
@@ -107,11 +113,12 @@ export class Atlas {
       const at = where()
       const away = Math.hypot(at.x - camera.position.x, at.y - camera.position.y, at.z - camera.position.z)
       const seen = away < reach && this.project(at, camera, w, h)
-      const shift = seen ? shifts.find((d) => !taken.some((o) => Math.abs(o.x - p.x) < (o.w + tag.offsetWidth) / 2 + 4 && Math.abs(o.y - p.y - d) < 28)) : undefined
+      const tall = tag.offsetHeight + 1
+      const shift = seen ? shifts.find((d) => !taken.some((o) => Math.abs(o.x - p.x) < (o.w + tag.offsetWidth) / 2 + 4 && Math.abs(o.y - p.y - d * tall) < tall)) : undefined
       // Kept in the layout while hidden, so that its width is known when it comes back.
       tag.style.visibility = shift === undefined ? 'hidden' : ''
       if (shift === undefined) continue
-      p.y += shift
+      p.y += shift * tall
       taken.push({ x: p.x, y: p.y, w: tag.offsetWidth })
       tag.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`
     }
@@ -158,11 +165,11 @@ export class Atlas {
     return button
   }
 
-  private pickRegion(region: Region, sights: readonly Sight[]): void {
+  private pickRegion(region: Region): void {
     this.chosen = region
     this.pinned = undefined
     const counts = new Map<string, number>()
-    for (const sight of sights) {
+    for (const sight of this.sights) {
       const { x, z } = sight.where()
       if (Math.hypot(x - region.x, z - region.z) < region.radius) counts.set(sight.name, (counts.get(sight.name) ?? 0) + 1)
     }
@@ -199,7 +206,8 @@ export class Atlas {
     if (from.y < 0.5 || ground > 4) return this.close()
     this.chosen = undefined
     this.pinned = at
-    this.fill(ground < 0 ? 'This spot' : 'On the sand', '', ground < 0 ? [['Depth', `${(-ground).toFixed(1)} m`]] : [], at, 20)
+    const out = ground < 0 && !this.actions.inside(at.x, at.z)
+    this.fill(out ? 'Open sea' : ground < 0 ? 'This spot' : 'On the sand', out ? 'Too far out. You start at the nearest edge of the bay.' : '', ground < 0 ? [['Depth', `${(-ground).toFixed(1)} m`]] : [], at, 20)
   }
 
   private depth({ x, z, radius }: Region): string {

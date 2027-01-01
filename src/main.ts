@@ -9,7 +9,7 @@ import { loadSite, type Site } from './site/site'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
 import { buildSwell } from './sim/waves'
-import { createSwimmer, createWorld, step } from './sim/step'
+import { createSwimmer, createWorld, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { Atlas, type Sight } from './ui/atlas'
 import { DebugOverlay } from './ui/debug'
@@ -126,11 +126,24 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     controls.yaw = yaw
     controls.pitch = Math.max(-1.5, -Math.atan2(up, away))
   }
+  /** Straight down on every region, in the part of the window the panel leaves free. */
+  const overview = () => {
+    const { regions } = site.info
+    const west = Math.min(...regions.map((r) => r.x - r.radius))
+    const east = Math.max(...regions.map((r) => r.x + r.radius))
+    const north = Math.min(...regions.map((r) => r.z - r.radius))
+    const south = Math.max(...regions.map((r) => r.z + r.radius))
+    const taken = Math.min(0.7, panel.root.getBoundingClientRect().right / window.innerWidth)
+    const tall = 2 * Math.tan(Math.PI / 6)
+    const wide = tall * cameras.camera.aspect
+    const up = 1.2 * Math.max((south - north) / tall, (east - west) / (wide * (1 - taken)))
+    // The drone never looks quite straight down, hence the step back.
+    visit((west + east - taken * wide * up) / 2, 0, (north + south) / 2 + 0.07 * up, 0, 0, up)
+  }
   const places = (): DronePlace[] => {
-    const { bounds, entries } = site.info
-    const middle = (k: 0 | 1) => bounds.water.reduce((sum, p) => sum + p[k]!, 0) / bounds.water.length
+    const { entries } = site.info
     return [
-      { name: 'Top view', go: () => visit(middle(0), 0, middle(1), 0, 0, 900) },
+      { name: 'Top view', go: overview },
       ...entries.map((e) => ({
         name: e.name,
         // From over the water, looking back at the beach.
@@ -147,11 +160,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
     const s = world.swimmers[ME]!
+    if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
     const floor = site.terrain.heightAt(x, z)
     Object.assign(s.position, { x, y: floor < -1.1 ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
-    Object.assign(s, floor < -1.1 ? { prone: 1, mode: 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
+    Object.assign(s, floor < -1.1 ? { prone: 1, mode: y < -0.8 ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
     place()
   }
   const panel = new DronePanel({
@@ -169,10 +183,25 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     leave: () => fly(false),
   })
   const { honu: homes = [], eagleRay } = site.info
-  const sights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
-  if (eagleRay) sights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  const animalSights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
+  if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  const atlas = new Atlas(canvas, site.info.regions, {
+    inside: (x, z) => {
+      const to = within(site.info.bounds, x, z)
+      return to.x === x && to.z === z
+    },
+    groundAt: stage.groundAt,
+    fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
+    swim({ x, y, z }) {
+      fly(false)
+      const animal = y < -0.2
+      // Next to an animal, turned so that it shows past the swimmer's own body.
+      if (animal) controls.yaw = world.swimmers[ME]!.yaw = Math.PI / 2 + 0.6
+      drop(x + (animal ? 2.6 : 0), z, y)
+    },
+  })
   site.info.moorings?.forEach((_, i) =>
-    sights.push({
+    atlas.add({
       name: 'Boat',
       about: 'Climb the ladder, take the wheel and jump in wherever you like.',
       size: 9,
@@ -180,15 +209,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
     }),
   )
-  const atlas = new Atlas(canvas, site.info.regions, sights, {
-    groundAt: stage.groundAt,
-    fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
-    swim({ x, y, z }) {
-      fly(false)
-      // Beside an animal, not on top of it.
-      drop(x + (y < -0.2 ? 2 : 0), z, y)
-    },
-  })
   let quality = settings.quality
   const pause = new PauseMenu(settings, {
     replay: () => {
@@ -362,6 +382,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     human.setFirstPerson(!fixed && mode !== 'menu' && !flying && cameras.insideHead)
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
+    if (flying) focus.y = Math.min(focus.y, Math.max(0, stage.groundAt(focus.x, focus.z)) + 20)
     stage.draw(cameras.camera, focus, around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
@@ -393,6 +414,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const layer = await largeAnimals(site, SEED)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
+    for (const sight of animalSights) atlas.add(sight)
   }
   const stock = async () => {
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/fish.bin`, SEED, site, stage)

@@ -44,9 +44,9 @@ const SCULL = 0.2
 const normal = { x: 0, y: 0, z: 0 }
 const flow = { x: 0, z: 0 }
 
-// Signed distance to the nearest edge, with a restoring acceleration across the buffer.
-function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
-  const { x, z } = s.position
+const border = { inside: false, distance: Infinity, nx: 0, nz: 0 }
+/** Finds the nearest edge of the swimming area. `nx`, `nz` lead from it to the place asked about. */
+function edge(water: Environment['bounds']['water'], x: number, z: number) {
   let inside = false,
     distance = Infinity,
     nx = 0,
@@ -67,6 +67,20 @@ function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
       nz = rz
     }
   }
+  return Object.assign(border, { inside, distance, nx, nz })
+}
+
+/** The place itself, or the nearest one well inside the swimming area. */
+export function within({ water, soften }: Environment['bounds'], x: number, z: number): { x: number; z: number } {
+  const { inside, distance, nx, nz } = edge(water, x, z)
+  if (inside || !distance || !Number.isFinite(distance)) return { x, z }
+  const back = 1 + soften / distance
+  return { x: x - nx * back, z: z - nz * back }
+}
+
+/** A restoring acceleration across the buffer. */
+function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
+  const { inside, distance, nx, nz } = edge(water, s.position.x, s.position.z)
   if (!distance || !Number.isFinite(distance)) return
   const sign = inside ? 1 : -1
   const push = (12 * clamp(1 - (sign * distance) / soften) ** 2 * sign * dt) / distance

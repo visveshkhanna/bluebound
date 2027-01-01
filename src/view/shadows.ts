@@ -32,7 +32,7 @@ const NEAR = 20
 const CROWD = 64
 const MIDDLE = 75
 const WHOLE = 760
-/** How far the eye goes before the middle map is drawn again. */
+/** How far the player goes before the middle map is drawn again. */
 const STRIDE = 18
 
 const across = new Vector3(0, 1, 0).cross(SUN).normalize()
@@ -79,7 +79,7 @@ class Map {
 
 /**
  * Sun shadows in four maps: two of moving things, sharp near by and softer further off, drawn every
- * few frames, and two of the land and its plants, drawn once and when the eye has gone some way.
+ * few frames, and two of the land and its plants, drawn once and when the player has gone some way.
  */
 export class Shadows {
   /** Draws nothing for the eye. */
@@ -153,7 +153,7 @@ export class Shadows {
     object.traverse((o) => o.layers.set(STILL))
   }
 
-  update(focus: Vector3, eye: Vector3, dt: number): void {
+  update(focus: Vector3, dt: number): void {
     const first = !Number.isFinite(this.drawn.x)
     // At full speed they take turns: a shadow a frame or two late cannot be told.
     const slow = dt === 0 || dt > 0.02
@@ -164,9 +164,9 @@ export class Shadows {
     }
     if (first || slow || turn % 2 === 0) draw(this.near, focus, 60)
     if (first || turn === 1 || (slow && turn === 3)) draw(this.crowd, focus, 160)
-    if (this.drawn.distanceTo(eye) < STRIDE) return
-    this.drawn.copy(eye)
-    draw(this.middle, eye, 250)
+    if (this.drawn.distanceTo(focus) < STRIDE) return
+    this.drawn.copy(focus)
+    draw(this.middle, focus, 250)
     if (first) draw(this.whole, centre, 950)
   }
 }

@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { expect, test } from 'vitest'
 import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
 
-import { createSwimmer, createWorld, step } from './step'
+import { createSwimmer, createWorld, step, within } from './step'
 import type { Intent } from './types'
 import { buildSwell, Sea } from './waves'
 
@@ -289,4 +289,20 @@ test.each(['freestyle', 'breaststroke'] as const)('%s travels evenly and lies al
     expect(Math.abs(s.pitch)).toBeLessThan(0.2)
     expect(Math.hypot(s.velocity.x, s.velocity.z)).toBeLessThan(stroke === 'freestyle' ? 2.5 : 2.3)
   }
+})
+
+test('a swimmer placed beside an animal stays at its depth', () => {
+  const { s, p, tick } = offshore()
+  p.y = -3.4
+  s.mode = 'underwater'
+  for (let i = 0; i < 120; i++) tick()
+  expect(p.y).toBeLessThan(-2.8)
+  expect(s.mode).toBe('underwater')
+})
+
+test('places beyond the bay move to its edge, and others stay', () => {
+  const far = within(info.bounds, 795, 321)
+  expect(within(info.bounds, far.x, far.z)).toEqual(far)
+  expect(Math.hypot(far.x - 795, far.z - 321)).toBeGreaterThan(50)
+  expect(within(info.bounds, -200, -200)).toEqual({ x: -200, z: -200 })
 })

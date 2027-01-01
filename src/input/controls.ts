@@ -62,6 +62,8 @@ export class Controls {
   /** Leaves the pointer visible for on-screen controls. The view then turns by dragging. */
   setFree(on: boolean): void {
     this.free = on
+    // The same keys mean something else on the other side.
+    this.clear()
     if (on && this.locked) document.exitPointerLock()
     if (!on && this.active) this.lock()
   }
@@ -121,6 +123,11 @@ export class Controls {
     if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input') &&
         (e.code.startsWith('Arrow') || ['Enter', 'Space', 'Home', 'End'].includes(e.code))) return
     const code = physical(e.code)
+    // A key let go of by clear() stays so until pressed again.
+    if (e.repeat && !this.held.has(code)) {
+      if (bindings.some((k) => this.keys[k] === code) || code.startsWith('Arrow')) e.preventDefault()
+      return
+    }
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'camera' || action === 'debug' || action === 'stroke' || action === 'activity' ||
         action === 'drone' || action === 'skip') {

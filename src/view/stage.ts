@@ -273,7 +273,7 @@ export class Stage {
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
-    this.shadows.update(focus, camera.position, dt)
+    this.shadows.update(focus, dt)
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus })
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)

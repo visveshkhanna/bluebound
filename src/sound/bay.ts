@@ -120,7 +120,11 @@ export class BaySound {
 
   update(s: Swimmer, world: World, time: number, ear: Vec3, gait: number, drone: boolean): void {
     const m = this.mix
-    if (!m || !this.playing || time === this.last) return
+    if (!m || !this.playing) return
+    if (time === this.last) {
+      if (this.engine) m.target(this.engine.gain.gain, 0)
+      return
+    }
     const { x, y, z } = ear
     const floor = this.ground.heightAt(x, z)
     const below = y < this.sea.height(x, z, time, floor)
