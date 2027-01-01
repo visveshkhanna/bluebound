@@ -1,3 +1,6 @@
+import { BaySound } from './sound/bay'
+import { watchLayout } from './input/keys'
+import { createBoat, point } from './sim/boat'
 import { Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
@@ -8,6 +11,7 @@ import { honu } from './life/large/honu'
 import { buildSwell } from './sim/waves'
 import { createSwimmer, createWorld, step } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
+import { Atlas, type Sight } from './ui/atlas'
 import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
 import { Hud } from './ui/hud'
@@ -18,18 +22,21 @@ import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
-import { FixedClock, Interpolated } from './view/loop'
+import { Fish } from './view/life/fish/fish'
+import { FixedClock, Interpolated, Fleet } from './view/loop'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
 const ME = 'me'
 const PEOPLE_CREDIT = 'People and their recorded movement: Microsoft Rocketbox avatar library, © 2020 Microsoft, used under the MIT licence. Changed for this game.'
-/** Decides who is on the beach and what they do. */
+const FISH_CREDIT = 'Reef fish: made from iNaturalist photographs by Robin White, Dean Hester, Don Loarie, Cricket Raspet, Lee Ismail, Jan Ebr & Ivana Ebrová, Attila Oláh, Louis Imbeau, Alison Copeland, Roger Rittmaster and cello caruso-turiello, used under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), and one in the public domain. Cut out, recoloured and shaped for this game. Each photograph is listed in life/LICENSE.txt.'
+/** Decides who is on the beach, what they do, and where the fish are. */
 const SEED = 7
 const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
 const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
+document.documentElement.style.fontSize = settings.textSize * 100 + '%'
 let credits: HTMLDialogElement | undefined
 const start = new StartScreen(() => credits?.showModal())
 app.append(start.root)
@@ -51,11 +58,19 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }))
   let human = first
   let company: Company | undefined
-  const hud = new Hud()
+  let fish: Fish | undefined
+  const hud = new Hud(settings, !!site.info.moorings?.length)
+  const sound = new BaySound(settings, stage.ground, site.sea)
+  controls.keys = settings.keys
+  controls.onLook = () => { if (!flying) hud.guide.look() }
+  canvas.addEventListener('click', () => {
+    if (!flying && !hud.guide.root.hidden && document.pointerLockElement === canvas) hud.guide.skip()
+  })
   const debug = new DebugOverlay()
   const clock = new FixedClock()
   const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
+  let fleet: Fleet
   let drawn: Interpolated
   let mode: 'menu' | 'play' | 'pause' = 'menu'
   let forced: Partial<Intent> | undefined
@@ -67,11 +82,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.scene.add(human.object)
 
   const applySettings = () => {
+    document.documentElement.style.fontSize = settings.textSize * 100 + '%'
+    panel.showKeys(settings.keys, settings.hints)
+    sound.volume()
     controls.look = settings
     cameras.reducedMotion = settings.reducedMotion
     saveSettings(settings)
   }
   const setPlaying = (on: boolean) => {
+    sound.play(on)
     mode = on ? 'play' : 'pause'
     clock.reset()
     show()
@@ -85,6 +104,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const show = () => {
     hud.root.hidden = mode !== 'play' || flying
     panel.root.hidden = mode !== 'play' || !flying
+    atlas.show(mode === 'play' && flying)
   }
   const fly = (on: boolean) => {
     if (flying === on) return
@@ -107,9 +127,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     controls.pitch = Math.max(-1.5, -Math.atan2(up, away))
   }
   const places = (): DronePlace[] => {
-    const { bounds, entries, honu: homes, eagleRay } = site.info
+    const { bounds, entries } = site.info
     const middle = (k: 0 | 1) => bounds.water.reduce((sum, p) => sum + p[k]!, 0) / bounds.water.length
-    let next = 0
     return [
       { name: 'Top view', go: () => visit(middle(0), 0, middle(1), 0, 0, 900) },
       ...entries.map((e) => ({
@@ -124,28 +143,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
           visit(x, y, z, drawn.now.yaw, 6, 2)
         },
       },
-      ...(homes?.length
-        ? [{
-            name: 'Next turtle',
-            go: () => {
-              const p = honu(homes[next++ % homes.length]!, SEED, site.terrain, site.sea, drawn.time)
-              visit(p.x, p.y, p.z, p.yaw - 1.2, 2.6, 0.5)
-            },
-          }]
-        : []),
-      ...(eagleRay
-        ? [{
-            name: 'Eagle ray',
-            go: () => {
-              const p = glide(eagleRay, drawn.time, SEED)
-              visit(p.x, p.y, p.z, p.yaw - 1.2, 5, 1)
-            },
-          }]
-        : []),
     ]
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
     const s = world.swimmers[ME]!
+    s.passage = undefined
     const floor = site.terrain.heightAt(x, z)
     Object.assign(s.position, { x, y: floor < -1.1 ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
@@ -166,7 +168,36 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     leave: () => fly(false),
   })
+  const { honu: homes = [], eagleRay } = site.info
+  const sights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
+  if (eagleRay) sights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  site.info.moorings?.forEach((_, i) =>
+    sights.push({
+      name: 'Boat',
+      about: 'Climb the ladder, take the wheel and jump in wherever you like.',
+      size: 9,
+      where: () => fleet.now[i]!,
+      land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
+    }),
+  )
+  const atlas = new Atlas(canvas, site.info.regions, sights, {
+    groundAt: stage.groundAt,
+    fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
+    swim({ x, y, z }) {
+      fly(false)
+      // Beside an animal, not on top of it.
+      drop(x + (y < -0.2 ? 2 : 0), z, y)
+    },
+  })
+  let quality = settings.quality
   const pause = new PauseMenu(settings, {
+    replay: () => {
+      hud.guide.replay()
+      applySettings()
+      pause.show(false)
+      fly(false)
+      setPlaying(true)
+    },
     drone: () => {
       pause.show(false)
       fly(true)
@@ -185,11 +216,18 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     credits: () => credits?.showModal(),
     changed: () => {
       applySettings()
-      stage.setQuality(settings.quality)
+      if (quality !== settings.quality) {
+        quality = settings.quality
+        stage.setQuality(quality)
+      }
     },
   })
   applySettings()
-  app.append(hud.root, panel.root, debug.root, pause.root)
+  watchLayout(() => {
+    panel.showKeys(settings.keys, settings.hints)
+    pause.refresh()
+  })
+  app.append(hud.root, atlas.root, panel.root, debug.root, pause.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
@@ -210,6 +248,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const arrive = () => {
     mode = 'menu'
     world = createWorld()
+    world.boats = (site.info.moorings ?? []).map(createBoat)
+    fleet = new Fleet(world.boats)
+    stage.boats = cameras.boats = fleet.now
     const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
     swimmer.height = human.height
     // Turned towards the picture until the walk begins.
@@ -251,7 +292,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (action === 'drone') return fly(!flying)
     if (action === 'debug') debug.toggle()
     if (flying) return
+    if (action === 'skip') hud.guide.skip()
     if (action === 'camera') {
+      hud.guide.view()
       cameras.view = cameras.view === 'third' ? 'first' : 'third'
       hud.say(cameras.view === 'third' ? 'Third person' : 'First person')
     }
@@ -267,10 +310,21 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const tick = () => {
     drawn.remember()
+    fleet.remember()
     const mine = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    const pilot = world.swimmers[ME]!
+    const heading = pilot.yaw
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
+    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position)
+    if (!flying && pilot.passage) {
+      if (pilot.passage.phase === 'helm') controls.yaw += pilot.yaw - heading
+      if (pilot.passage.phase === 'climb' || pilot.passage.phase === 'launch') {
+        const d = pilot.yaw - controls.yaw
+        controls.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * 0.09
+      }
+    }
   }
 
   const focus = new Vector3()
@@ -288,7 +342,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (mode !== 'pause') {
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
+      fleet.blend(t)
       company?.blend(t)
+      fish?.blend(t)
     } else around.dt = 0
     around.time = drawn.time
     stage.setTime(drawn.time)
@@ -297,6 +353,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     else if (flying) {
       if (mode === 'play') drone.update(Math.min(seconds, 0.1), controls.read())
       panel.setSpeed(drone.speed)
+      atlas.update(drone.camera)
     } else {
       const look = forced ?? {}
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
@@ -309,7 +366,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
     const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
-    hud.update(drawn.now, depth)
+    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying)
+    hud.update(drawn.now, depth, drawn.time)
     if (show) debug.print(drawn.now, depth)
   }
 
@@ -331,12 +389,23 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.add(loaded)
     gather()
   }
-  const wildlife = largeAnimals(site, SEED).then(async (layer) => {
+  const animals = async () => {
+    const layer = await largeAnimals(site, SEED)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
-  }).catch((error: unknown) => console.error('The larger animals could not be loaded.', error))
-  const people = fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
-  const filled = Promise.all([people, wildlife]).then(() => undefined)
+  }
+  const stock = async () => {
+    const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/fish.bin`, SEED, site, stage)
+    await stage.prepare(loaded.object, cameras.camera)
+    fish = loaded
+    stage.add(loaded)
+  }
+  const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)
+  const filled = Promise.all([
+    fill().catch(without('other people')),
+    animals().catch(without('larger animals')),
+    stock().catch(without('fish')),
+  ]).then(() => {})
 
   start.ready(site, choices, {
     entry: arrive,
@@ -375,8 +444,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         get company() {
           return company
         },
+        get fish() {
+          return fish
+        },
         become,
         stats: debug.stats,
+        sound,
         stage,
         waterAt: stage.waterAt,
         /** Overrides parts of the player's intent until called with nothing. */
@@ -411,14 +484,21 @@ async function boot(): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.tabIndex = -1
   app.prepend(canvas)
+  const gpu = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)
+  if (!gpu && !document.createElement('canvas').getContext('webgl2')) {
+    start.fail('Bluebound needs WebGPU or WebGL 2 to draw the bay. Try turning on hardware acceleration or opening the game in a newer browser.')
+    return
+  }
   const site = await loadSite('hanauma-bay')
-  credits = createCredits([...site.info.credits, PEOPLE_CREDIT])
+  credits = createCredits([...site.info.credits, PEOPLE_CREDIT, FISH_CREDIT])
   app.append(credits)
+  start.progress(2, 'Building the shore and waves…')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
   stage.setQuality(settings.quality)
   const moving = loadMotions(`${PEOPLE}motion.bin`)
   await stage.start(cameras.camera)
+  start.progress(3, 'Getting your swimmer ready…')
   const motions = await moving
   const first = await loadAvatar(settings.character, motions, stage)
   await stage.prepare(first.object, cameras.camera)

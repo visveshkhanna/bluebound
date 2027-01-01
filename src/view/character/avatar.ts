@@ -32,6 +32,10 @@ export class Avatar implements Character {
   readonly centre: Vector3
   readonly eye: Vector3
   readonly height: number
+  get stepPhase(): number {
+    return this.animator.stepPhase
+  }
+
   private readonly animator: Animator
   private readonly damp = new Damp()
   private inside = false

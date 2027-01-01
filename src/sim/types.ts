@@ -1,3 +1,4 @@
+import type { Boat, Passage } from './boat'
 import type { Sea } from './waves'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
@@ -13,6 +14,8 @@ export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
 
 /** What a swimmer is trying to do this tick. Any source can produce it: keys, touch, network. */
 export interface Intent {
+  board?: boolean
+  dive?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
   /** -1 to 1, positive is right. */
@@ -41,6 +44,11 @@ export interface Abilities {
 }
 
 export interface Swimmer {
+  passage?: Passage
+  boardHeld?: boolean
+  jumpHeld?: boolean
+  ladder?: boolean
+  nearBoat?: boolean
   id: string
   /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3
@@ -66,6 +74,7 @@ export interface Swimmer {
 
 /** Plain data only, so it can be saved, replayed or sent over a network. */
 export interface World {
+  boats?: Boat[]
   tick: number
   time: number
   swimmers: Record<string, Swimmer>

@@ -1,6 +1,7 @@
 import { Matrix4 } from 'three/webgpu'
 import { expect, test } from 'vitest'
 import { BONE } from '../character/skeleton'
+import { createBoat } from '../../sim/boat'
 import { Limbs, type Bather } from './limbs'
 
 const STEP = 1 / 60
@@ -103,4 +104,14 @@ test('a body dropping in plunges without being told to', () => {
   const fall = (t: number) => 1 - 4 * t
   move(0.1, () => [0.3, 1, 0], () => 1)
   expect(move(0.35, (t) => [0.3, fall(t), 0], fall).bubble).toBeGreaterThan(100)
+})
+
+test('a boat washes the water only while it moves', () => {
+  const { limbs, count } = bath()
+  const boat = createBoat({ x: 1, z: 1, yaw: 0 })
+  limbs.wash(boat, STEP)
+  expect(count).toMatchObject({ push: 0, foam: 0 })
+  limbs.wash({ ...boat, speed: 6 }, STEP)
+  expect(count.push).toBeGreaterThan(0)
+  expect(count.foam).toBeGreaterThan(0)
 })

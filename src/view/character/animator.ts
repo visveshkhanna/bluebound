@@ -1,3 +1,4 @@
+import { boatPose } from './boat'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
 import { ON_SAND, type Act, type Ground, type Manner, type Sex } from '../../people/manner'
@@ -198,14 +199,17 @@ export class Animator {
       mixGrounded(p, this.sand, between(0.55, 1, e.sand), hips)
     }
     this.settled = low > 0
-    const tilt = swim * (lay + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
+    const aboard = s.passage ? boatPose(p, this.other, s.passage, time, build) : 0
+    const dive = s.passage?.dive && (s.passage.phase === 'flight' || s.passage.phase === 'glide')
+    const lean = lay + ((dive ? PI / 2 - s.pitch : 0.12) - lay) * aboard
+    const tilt = swim * (lean + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
     p.trunk.turn += e.yawRate * 0.1
     p.trunk.bend += e.yawRate * -0.05 * (1 - swim)
     p.trunk.bend += e.yawRate * 0.07 * swim
     p.trunk.pike += fold
 
     // Recorded poses give way before the body starts to tilt.
-    const dry = (1 - swim) * (1 - between(0, 0.22, e.sand))
+    const dry = (1 - aboard) * (1 - swim) * (1 - between(0, 0.22, e.sand))
     const landRise = dry > 0 ? this.land(s, around, dx, dz, aside, act, seed, dry) : 0
 
     // Someone treading water floats with the chin at the surface.
@@ -247,7 +251,7 @@ export class Animator {
     this.turn.setFromAxisAngle(Y, s.yaw)
     this.eye
       .copy(this.offset)
-      .applyAxisAngle(X, -swim * lay)
+      .applyAxisAngle(X, -swim * lean)
       .applyQuaternion(this.turn)
       .multiplyScalar(size)
       .add(this.centre)

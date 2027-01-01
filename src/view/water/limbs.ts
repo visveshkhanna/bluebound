@@ -1,11 +1,12 @@
 import type { Matrix4 } from 'three/webgpu'
+import { point, type Boat } from '../../sim/boat'
 import type { Swimmer } from '../../sim/types'
 import { BONE, type BoneName } from '../character/skeleton'
 
 const { min, max, hypot, exp, round, sin, cos, PI } = Math
 
 /** What is needed of anyone in the water. Every `Swimmer` fits. */
-export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'prone'>
+export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'prone' | 'passage'>
 
 /** A body as it was last drawn: joints in its own space, and where that is. */
 export interface Figure {
@@ -85,6 +86,9 @@ interface Track {
   breath: number
   puff: number
   quiet: number
+  /** In the air on the way from a boat, until the first limb meets the water. */
+  falling: boolean
+  ride: string | undefined
 }
 
 interface Swirl {
@@ -139,11 +143,35 @@ export class Limbs {
     for (const s of people) {
       const away = hypot(s.position.x - eye.x, s.position.z - eye.z)
       if (away > this.range) continue
+      const ride = s.passage?.phase
+      // On a boat, feet are below the level of the sea but dry.
+      if (ride && ride !== 'flight' && ride !== 'glide') continue
       const body = figure(s.id)
       if (body) this.body(s, body, dt, away)
     }
     for (const [id, t] of this.tracks) if (t.seen < this.frame - 30) this.tracks.delete(id)
     this.settle(dt)
+  }
+
+  /** The wash of a boat under way. */
+  wash(b: Boat, dt: number): void {
+    const { water, random } = this
+    if (dt <= 0 || hypot(b.x - this.eye.x, b.z - this.eye.z) > 35) return
+    const speed = Math.abs(b.speed)
+    if (speed < 0.15) return
+    const stern = point(b, 0, 3.14)
+    water.touch(stern.x, stern.z, 0.46, dt * speed * 3, dt * speed * 0.92)
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const { x, z } = point(b, side * (0.86 + i * 0.22), -1.84 + i * 1.24)
+        water.touch(x, z, 0.38, dt * speed * (4 - i), dt * speed * (0.32 - i * 0.072))
+        if (i || speed < 2) continue
+        const out = point(b, side * speed * 0.25, -speed * 0.4)
+        const level = water.levelAt(x, z)
+        for (let n = this.some(dt * speed * 58); n > 0; n--)
+          this.fling(x + (random() - 0.5) * 0.2, level, z + (random() - 0.5) * 0.2, out.x - b.x, out.z - b.z, speed * 0.18 + min(b.slap, 1), 0.0042)
+      }
+    }
   }
 
   private body(s: Readonly<Bather>, { posture, root }: Figure, frame: number, away: number): void {
@@ -152,7 +180,7 @@ export class Limbs {
     const m = root.elements
     let t = this.tracks.get(s.id)
     if (!t) {
-      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, held: 0, breath: 0, puff: this.random() * 3, quiet: 0 }
+      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, held: 0, breath: 0, puff: this.random() * 3, quiet: 0, falling: false, ride: undefined }
       this.tracks.set(s.id, t)
     }
     const { joints } = t
@@ -169,7 +197,11 @@ export class Limbs {
     const dt = max(1e-3, t.owed)
     t.owed = 0
     t.age = lost || jump > 1 ? 0 : t.age + dt
-    t.quiet = max(0, t.quiet - dt)
+    const ride = s.passage?.phase
+    if (ride !== t.ride) t.falling = ride === 'flight' || (ride === 'glide' && t.falling)
+    t.ride = ride
+    // A diver follows the hands in through one hole, while the hips of a jumper make the larger splash.
+    t.quiet = s.passage?.dive ? 0.3 : max(0, t.quiet - dt)
 
     // The sea is close to flat over the length of a body.
     const level = water.levelAt(hx, hz)
@@ -225,6 +257,8 @@ export class Limbs {
     const near = away < 16
 
     if (before <= 0 && depth > 0 && down > 0.15) {
+      if (t.falling) this.plunge(x, z, down, 0.6, surface)
+      t.falling = false
       if (p === PARTS[HIPS] && down > 1.7 && t.quiet === 0) {
         t.quiet = 0.5
         this.plunge(x, z, down, 1, surface)

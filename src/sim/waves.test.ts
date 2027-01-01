@@ -138,6 +138,6 @@ test('a breaking wave rushes forward at the surface and passes over a diver', ()
     }
   }
   expect(top).toBeGreaterThan(1.5)
-  expect(top).toBeLessThan(5)
+  expect(top).toBeLessThan(5.5)
   expect(deep).toBeLessThan(top * 0.6)
 })

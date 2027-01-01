@@ -1,0 +1,23 @@
+The fish in fish.bin are made from photographs of living fish published on iNaturalist. Each was cut out,
+straightened, recoloured and mended, and laid over a shape made for this game. scripts/fish/build.py does it.
+
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Convict tang: Robin White, https://www.inaturalist.org/photos/479990240, CC BY 4.0
+Brown surgeonfish: Dean Hester, https://www.inaturalist.org/photos/313032725, CC BY 4.0
+Palenose parrotfish, terminal phase: Don Loarie, https://www.inaturalist.org/photos/29805444, CC BY 4.0
+Palenose parrotfish, initial phase: Cricket Raspet, https://www.inaturalist.org/photos/301406558, CC BY 4.0
+Saddle wrasse: Don Loarie, https://www.inaturalist.org/photos/204023055, CC BY 4.0
+Orangespine unicornfish: Robin White, https://www.inaturalist.org/photos/431328561, CC BY 4.0
+Blackspot sergeant: Lee Ismail, https://www.inaturalist.org/photos/71907676, CC BY 4.0
+Yellowfin surgeonfish: Jan Ebr & Ivana Ebrová, https://www.inaturalist.org/photos/480188270, CC BY 4.0
+Ringtail surgeonfish: Attila Oláh, https://www.inaturalist.org/photos/513504972, CC BY 4.0
+Hawaiian whitespotted toby: Don Loarie, https://www.inaturalist.org/photos/29804925, CC BY 4.0
+Bird wrasse, initial phase: Louis Imbeau, https://www.inaturalist.org/photos/28480247, CC BY 4.0
+Bird wrasse, terminal phase: Alison Copeland, https://www.inaturalist.org/photos/435086629, CC BY 4.0
+Bluefin trevally: Roger Rittmaster, https://www.inaturalist.org/photos/33539669, CC BY 4.0
+Reef triggerfish: Don Loarie, https://www.inaturalist.org/photos/29421753, CC BY 4.0
+Manybar goatfish: cello caruso-turiello, https://www.inaturalist.org/photos/415087233, CC BY 4.0
+Belted wrasse: Don Loarie, https://www.inaturalist.org/photos/29858641, CC BY 4.0
+Redlip parrotfish: a photographer who asked for no credit, https://www.inaturalist.org/photos/461282758, CC0 1.0

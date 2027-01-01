@@ -1,3 +1,4 @@
+import { describe, type Keys } from '../input/keys'
 import { choice, el } from './dom'
 
 export interface DronePlace {
@@ -25,6 +26,13 @@ export class DronePanel {
   readonly root = el('aside', { className: 'drone', hidden: true })
   private readonly speed = el('p', { className: 'drone-speed' })
 
+  private readonly keys = el('p', { className: 'drone-keys' })
+
+  showKeys(mapping: Keys, visible: boolean): void {
+    this.keys.hidden = !visible
+    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
+  }
+
   constructor(actions: DroneActions) {
     const button = (label: string, act: () => void) => {
       const b = el('button', { type: 'button' }, label)
@@ -39,11 +47,9 @@ export class DronePanel {
     const shown = el('output', {}, '1.0×')
     size.addEventListener('input', () => (shown.textContent = `${size.valueAsNumber.toFixed(1)}×`))
     size.addEventListener('change', () => {
-      size.blur()
+      if (!size.matches(':focus-visible')) size.blur()
       actions.waves(size.valueAsNumber)
     })
-    const keys = el('p', { className: 'drone-keys' })
-    for (const [key, does] of KEYS) keys.append(el('span', {}, el('kbd', {}, key), ` ${does}`))
     this.root.setAttribute('aria-label', 'Drone view')
     this.root.append(
       el('h2', {}, 'Drone view'),
@@ -62,7 +68,7 @@ export class DronePanel {
       ),
       el('label', { className: 'row' }, el('span', {}, 'Waves'), size, shown),
       el('div', { className: 'actions' }, button('Swim from here', actions.land), button('Back to swimmer', actions.leave)),
-      keys,
+      this.keys,
     )
   }
 
