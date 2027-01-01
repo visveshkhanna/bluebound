@@ -212,7 +212,6 @@ export class Hud {
   /** How a race stands, until called with nothing. */
   race(reading?: RaceReading): void {
     this.racing.show(reading, this.settings.units)
-    if (reading) this.compass.keep()
   }
 
   follow(goal: { name: string; progress: number } | undefined): void {
