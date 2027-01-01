@@ -151,7 +151,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       cameras.drift(around.time, first, around)
       focus.copy(cameras.camera.position)
     }
-    stage.draw(cameras.camera, focus)
+    stage.draw(cameras.camera, focus, around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     if (drawn) {
       const { x, z } = drawn.now.position

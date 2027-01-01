@@ -6,6 +6,7 @@ import {
   Scene,
   Vector3,
   WebGPURenderer,
+  type Object3D,
   type PerspectiveCamera,
 } from 'three/webgpu'
 import type { Site } from '../site/site'
@@ -17,6 +18,22 @@ import { noiseTexture } from './noise'
 import { createSky } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
+
+/** What every part of the picture is told before a frame is drawn. */
+export interface Frame {
+  time: number
+  dt: number
+  camera: PerspectiveCamera
+  /** The player. */
+  focus: Vector3
+}
+
+/** A self-contained part of the picture, added with `stage.add`. */
+export interface Layer {
+  readonly object: Object3D
+  update?(frame: Frame): void
+  setQuality?(quality: Quality): void
+}
 
 export type Quality = 'low' | 'medium' | 'high'
 
@@ -40,6 +57,8 @@ export class Stage {
   private readonly sun = new DirectionalLight(new Color(1, 0.94, 0.84), 3.3)
   private readonly lightX = new Vector3()
   private readonly lightY = new Vector3()
+  private readonly layers: Layer[] = []
+  private quality: Quality = 'high'
   private time = 0
 
   constructor(site: Site, canvas: HTMLCanvasElement, forceWebGL: boolean) {
@@ -88,7 +107,15 @@ export class Stage {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
   }
 
+  add(layer: Layer): void {
+    this.layers.push(layer)
+    layer.setQuality?.(this.quality)
+    this.scene.add(layer.object)
+  }
+
   setQuality(quality: Quality): void {
+    this.quality = quality
+    for (const layer of this.layers) layer.setQuality?.(quality)
     const { pixels, reach, shadow } = QUALITY[quality]
     this.pixels = pixels
     this.setDensity()
@@ -115,13 +142,14 @@ export class Stage {
     this.water.update(time)
   }
 
-  draw(camera: PerspectiveCamera, focus: Vector3): void {
+  draw(camera: PerspectiveCamera, focus: Vector3, dt: number): void {
     const { x, y, z } = camera.position
     const level = this.waterAt(x, z)
     this.medium.update(this.time, level, this.groundAt(x, z))
     this.motes.update(this.time, level, y)
     this.terrain.update(camera)
     this.lightAt(focus)
+    for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus })
     this.renderer.render(this.scene, camera)
   }
 
