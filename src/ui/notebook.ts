@@ -11,7 +11,7 @@ import type { SiteInfo } from '../site/site'
 import { el } from './dom'
 import { act, explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
-import { factsOf, known, LABELS, type Fact } from './study'
+import { factsOf, known, labelOf, type Fact } from './study'
 import { Tabs } from './tabs'
 import { entryOf, pageOf } from './traits'
 import { lengthIn, distanceIn } from './units'
@@ -243,7 +243,7 @@ export class Notebook implements Screen {
       el('div', {}, el('h3', {}, name), el('p', { className: 'latin' }, latin)),
       el('p', { className: 'story' }, photo ? note : `Not met yet. ${where ?? ''}`),
       ...(photo ? [
-        el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, LABELS[line]), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
+        el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, labelOf(animal, line)), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
         ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )

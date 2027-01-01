@@ -63,6 +63,7 @@ export const LABELS = {
   diet: 'Eats', danger: 'Danger', tolerance: 'Lets you come', fears: 'Afraid of', lifespan: 'Lives to', status: 'In the wild',
 } as const satisfies Partial<Record<Line, string>>
 export type Fact = keyof typeof LABELS
+export const labelOf = (page: Pick<Page, 'measure'>, line: Fact): string => (line === 'size' && page.measure) || LABELS[line]
 
 /** What can be written about an animal of a length, in metres. Nothing for what nobody has looked up. */
 export function factsOf(page: Page, length: number, units: Units): Record<Exclude<Fact, 'speed'>, string | undefined> {

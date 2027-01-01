@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
 import { fresh, injure } from '../../sim/vitals'
+import { TRAITS } from '../traits'
 import type { Animal } from './animal'
 import { bay, day } from './fixture'
 import { FIRST } from './whale'
@@ -95,6 +96,19 @@ test('whales turn from a boat that runs at them, the calf behind its mother', ()
   expect(alarmed).toBe(true)
   expect(apart(mother.position, boat)).toBeGreaterThan(45)
   expect(behind / ticks).toBeGreaterThan(0.6)
+})
+
+test('a whale minds a swimmer no further off than its page says, and the page says whom it minds', () => {
+  const { space } = TRAITS['Humpback whale']
+  const minds = (gap: number) => {
+    const { herd, live, float } = bay(day('waimea-bay'))
+    const whale = herd.animals.find((a) => a.role === 'singer')!
+    const me = float(whale.position.x + gap, -3, whale.position.z)
+    live(1, () => void Object.assign(me.position, { x: whale.position.x + gap, z: whale.position.z }))
+    return whale
+  }
+  expect(minds(space * 0.5)).toMatchObject({ mood: 'wary', target: 'me' })
+  expect(minds(space * 1.1).mood).toBe('rest')
 })
 
 test('a whale at the surface goes down before a boat can run over it', () => {

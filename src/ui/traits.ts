@@ -2,7 +2,7 @@ import { FISH, LARGE, type Entry } from '../life/catalogue'
 import { traitsOf, type Traits } from '../life/traits'
 
 /** What the page of an animal says. Metres, metres a second and kilograms. */
-export interface Page extends Pick<Traits, 'danger' | 'space' | 'burst' | 'facts'> {
+export interface Page extends Pick<Traits, 'danger' | 'space' | 'burst' | 'facts' | 'measure'> {
   status: string
   temperament: string
   diet: string

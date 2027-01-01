@@ -1,4 +1,5 @@
 import { TICK } from '../../sim/types'
+import { TRAITS } from '../traits'
 import { abs, atan2, clamp, cos, feel, hypot, max, min, sin, smooth, TURN, turnTo, type Animal, type Scene } from './animal'
 import { bottom, clearWay, ease, keep, level, row } from './move'
 
@@ -9,15 +10,23 @@ const mod = (t: number, period: number) => t - Math.floor(t / period) * period
 export const FIRST = { mother: 190, calf: 190, traveller: 15, singer: 327 } as const
 const PHASE = { mother: 3, calf: 2, traveller: 0, singer: 1 } as const
 
+interface Trouble {
+  x: number
+  z: number
+  press: number
+  /** The swimmer it is, if it is not a boat. */
+  who?: string | undefined
+}
+
 /** What a boat or a swimmer close by means to a whale: where it is, and how pressing, 0 to 1. */
-function trouble(a: Animal, s: Scene): { x: number; z: number; press: number } | undefined {
-  let best: { x: number; z: number; press: number } | undefined
-  const weigh = (x: number, z: number, room: number, loud: number) => {
+function trouble(a: Animal, s: Scene): Trouble | undefined {
+  let best: Trouble | undefined
+  const weigh = (x: number, z: number, room: number, loud: number, who?: string) => {
     const press = (1 - hypot(x - a.position.x, z - a.position.z) / room) * loud
-    if (press > 0.03 && press > (best?.press ?? 0)) best = { x, z, press }
+    if (press > 0.03 && press > (best?.press ?? 0)) best = { x, z, press, who }
   }
   for (const b of s.boats) if (abs(b.speed) > 0.5) weigh(b.x, b.z, 30 + abs(b.speed) * 8, 1)
-  for (const p of s.people) if (p.wet) weigh(p.x, p.z, a.role === 'calf' ? 14 : 20, 0.6 + 0.4 * p.noise)
+  for (const p of s.people) if (p.wet) weigh(p.x, p.z, a.role === 'calf' ? 14 : TRAITS['Humpback whale'].space, 0.6 + 0.4 * p.noise, p.id)
   return best
 }
 
@@ -30,7 +39,7 @@ export function thinkWhale(a: Animal, s: Scene): void {
   if (!threat && other) threat = trouble(other, s)
   const press = threat?.press ?? 0
   a.nerve += (press - a.nerve) * 0.06
-  feel(a, press > 0.45 ? 'flee' : press > 0.08 ? 'wary' : a.role === 'singer' ? 'rest' : 'cruise', s.time)
+  feel(a, press > 0.45 ? 'flee' : press > 0.08 ? 'wary' : a.role === 'singer' ? 'rest' : 'cruise', s.time, press > 0.08 ? threat?.who : undefined)
   const pace = { mother: 1.05, calf: 1.05, singer: 0.75, traveller: 1.77 }[a.role ?? 'traveller'] * (1 + 2.3 * a.nerve)
 
   if (calf && other) {

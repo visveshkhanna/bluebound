@@ -257,7 +257,7 @@ export class Interface implements Feature {
     const eye = this.game.cameras.camera.position
     w.where(this.spot)
     const wet = eye.y < 0.1 || this.spot.y < -0.3
-    return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 6) * ease
+    return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 5) * ease
   }
 
   private *all(): Iterable<Watched> {
