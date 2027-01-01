@@ -7,6 +7,9 @@ import type { Feature, Game } from './game'
 import { gearEffects } from './gear'
 import type { Skill } from './profile'
 
+/** Harm up to this is a shove and not a bite. */
+const NUDGE = 0.05
+
 interface Dive {
   since: number
   depth: number
@@ -34,6 +37,7 @@ export function body(game: Game): Feature {
     if (swimmer !== game.me || !v || v.out || settings.demand < 3 || harm <= 0) return
     injure(v, harm, by, game.world.time, settings.demand)
     senses.hit(at, game.world.time)
+    if (!v.out) hud.say(harm > NUDGE ? 'You’ve been bitten, and blood draws them back. Make for the shore or a boat.' : 'It bumped you to find out what you are. Face it and back away.', harm > NUDGE ? 7 : 4, true)
   })
 
   function train(id: Skill, seconds: number) {
@@ -57,11 +61,11 @@ export function body(game: Game): Feature {
       }
       if (!dive.ears && work.depth > s.abilities.maxDepth * 0.9) {
         dive.ears = true
-        hud.say('Pressure in your ears. Ease back up.', 3)
+        hud.say('Pressure in your ears. Ease back up.', 3, true)
       }
       if (!urged && v.air < v.airFull * 0.38) {
         urged = true
-        hud.say('You need a breath. Head up for air.', 3)
+        hud.say('You need a breath. Head up for air.', 3, true)
       }
     } else if (dive) {
       const { since, depth, activity, calm, held } = dive
@@ -92,7 +96,7 @@ export function body(game: Game): Feature {
     controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
     game.drop(beach.x, beach.z)
     events.send('rescued', { by: 'lifeguard' })
-    hud.say('You’re safe on the beach. Take a moment to breathe.', 5)
+    hud.say('You’re safe on the beach. Take a moment to breathe.', 5, true)
   }
 
   return {
@@ -138,7 +142,7 @@ export function body(game: Game): Feature {
       const kit = gearEffects(s.gear)
       abilities(s, v, game.profile.skills, kit, demand, work.depth)
       const warning = hazards(danger, s, v, kit, demand, time, water)
-      if (warning) hud.say(warning, 3)
+      if (warning) hud.say(warning, 3, true)
       breathe(s, v, game.profile.skills, kit, demand, time, work)
       if (v.out) {
         dive = undefined
