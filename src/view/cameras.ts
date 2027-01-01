@@ -59,7 +59,7 @@ export class CameraRig {
     const swim = s.prone
     target.x = body.centre.x
     target.z = body.centre.z
-    const height = body.centre.y + 0.42 + 0.3 * swim
+    const height = body.centre.y + 0.42 + (s.mode === 'underwater' ? -0.1 : 0.3) * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
     const reach = this.reach * (1 - 0.2 * (1 - this.side))
     // Looking up stops lowering the camera at the ground or the surface, or it would close in on the swimmer.
@@ -74,7 +74,10 @@ export class CameraRig {
     const water = around.waterAt(third.x, third.z)
     const room = s.mode === 'underwater' && water - bed > 2 * CLEARANCE + WATERLINE
     // Stays on its own side of the surface until the view has clearly moved to the other.
+    const down = around.waterAt(target.x, target.z) - body.centre.y
     if (!room) this.submerged = false
+    // Goes under together with a diver, so that the reef is in view and not the top of the sea.
+    else if (down > 0.65) this.submerged = true
     else if (Math.abs(third.y - water) > 0.12 || this.fresh) this.submerged = third.y < water
     this.side += (Number(!this.submerged) - this.side) * settle(9)
     const above = max(third.y, water + WATERLINE)
