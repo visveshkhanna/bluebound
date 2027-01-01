@@ -38,7 +38,7 @@ import { Shore } from './water/shore'
 import { Spray } from './water/spray'
 import { Daylight } from './water/sun'
 import { Surf } from './water/surf'
-import { Barrel } from './water/barrel'
+import { Breaker } from './water/breaker'
 import { Bubbles } from './water/bubbles'
 import { foamTexture } from './water/foam'
 import { Limbs, type Bather, type Figure } from './water/limbs'
@@ -98,6 +98,8 @@ export class Stage {
   readonly spray: Spray
   readonly wakes = new Wakes()
   readonly bubbles: Bubbles
+  /** Where there are waves to surf. */
+  readonly breaker: Breaker | undefined
   private readonly limbs = new Limbs({
     touch: (x, z, radius, push, foam) => this.wakes.touch(x, z, radius, push, foam),
     drop: (x, y, z, vx, vy, vz, size) => this.spray.drop(x, y, z, vx, vy, vz, size),
@@ -162,7 +164,7 @@ export class Stage {
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
-    if (site.sea.field.peel) this.add(new Barrel(site.sea, this.ground, this.medium, foamTexture()))
+    if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))
     this.scene.fogNode = this.medium.fog()
 
     const { sun } = this

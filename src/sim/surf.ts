@@ -1,6 +1,6 @@
 import { within } from './step'
 import { TICK as dt, type Environment, type Intent, type Ride, type Swimmer, type Vec3, type World } from './types'
-import { bearings, createFace, createLip, dropped, lipOf, type Break } from './waves'
+import { bearings, createFace, createLip, dropped, lipOf, type Arriving, type Break } from './waves'
 
 /**
  * Surfing. The board slides on the very surface that is drawn: gravity pulls it down the face, its rails
@@ -344,7 +344,24 @@ function paddle(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environm
   sea.z *= 1 - sheltered
   sea.ahead *= 1 - 0.8 * sheltered
   sea.across *= 1 - 0.8 * sheltered
+  // Whoever sits up, with both legs deep in the water, bobs over waves that have not broken yet.
+  const anchored = r.sit * (1 - ramp(0.05, 0.4, sea.foam))
+  const tilt = 1 - 0.95 * anchored
+  sea.x *= tilt
+  sea.z *= tilt
+  const spot = sea.on && env.sea.field?.peel?.spot
+  if (spot) {
+    // Small strokes of the hands keep them outside the line.
+    const back = 0.4 * anchored * ramp(0.3, 1.5, face.past - seat(spot)) * ramp(2 * spot.height + 4, spot.height, face.past)
+    sea.x -= face.nx * back
+    sea.z -= face.nz * back
+  }
+  const { ahead, across } = sea
+  sea.ahead *= tilt
+  sea.across *= tilt
   slide(s, s.yaw, thrust, b.drag * 1.5, 5)
+  sea.ahead = ahead
+  sea.across = across
   const still = go(s, env)
 
   const depth = b.ducks ? 0.75 : 0.3
@@ -690,37 +707,60 @@ export function betweenRides(a: Surfing, b: Surfing, t: number, out: Surfing): v
   for (const k of ['lean', 'steer', 'crouch', 'sit', 'under', 'mount'] as const) out[k] = a[k] + (b[k] - a[k]) * t
 }
 
-/** The place to wait for waves, just outside the line, and the way to the beach from there. */
-export function lineup(spot: Break, along = 0.2): { x: number; z: number; yaw: number } {
+/** How far past the break people wait, in metres, which is less than nothing. */
+const seat = ({ height }: Break) => -(2.5 + 0.9 * height)
+
+/** The place to wait for waves, just outside where the largest break, and the way to the beach from there. */
+export function lineup(spot: Break, along = 0.12): { x: number; z: number; yaw: number } {
   const way = bearings(spot)
   const reach = way.length * along
-  const out = -(3 + 1.2 * spot.height)
-  const x = spot.from[0] + way.lx * reach + way.nx * out * 1.4
-  const z = spot.from[1] + way.lz * reach + way.nz * out * 1.4
+  const out = seat(spot)
+  const x = spot.from[0] + way.lx * reach + way.nx * out
+  const z = spot.from[1] + way.lz * reach + way.nz * out
   return { x, z, yaw: Math.atan2(-way.nx, -way.nz) }
 }
 
-/** Seconds until the next wave lifts someone at a point, and how tall it is. Nothing if none is close. */
-export function coming(env: Pick<Environment, 'sea'>, x: number, z: number, time: number, out: { seconds: number; tall: number; yaw: number }): boolean {
-  if (!env.sea.faceAt?.(x, z, time, face) || face.ahead <= 0) return false
-  out.seconds = face.ahead / max(1, face.speed)
-  out.tall = face.tall
+/** Waves that a learner can take are at least this share of the largest. */
+export const RIDEABLE = 0.58
+
+/** A wave on its way, and the heading to take it on. */
+export interface Coming extends Arriving {
+  yaw: number
+}
+export const createComing = (): Coming => ({ seconds: 0, tall: 0, share: 0, yaw: 0 })
+
+/** When the wave after `n` others lifts someone at a point, and how tall it is. Returns false where nobody surfs. */
+export function coming(env: Pick<Environment, 'sea'>, x: number, z: number, time: number, out: Coming, n = 0): boolean {
+  const { sea } = env
+  if (!sea.faceAt?.(x, z, time, face) || !sea.waveAfter(x, z, time, n, out)) return false
   out.yaw = Math.atan2(-face.nx, -face.nz)
   return true
+}
+
+/** Where a surfer wants to be. */
+export interface Aim {
+  x: number
+  z: number
+  /** Goes for the next good wave from wherever they are. */
+  takes: boolean
+  /** On the way in, when broken waves are welcome. */
+  home: boolean
 }
 
 /**
  * What someone who knows how to surf does next: sits and waits, turns for a good wave, paddles, stands up and
  * takes the open face. `eager` from 0 to 1 is how small a wave they go for, `seed` sets the rhythm of their turns.
+ * With an `aim` they wait there, and take waves only when it says so.
  */
-export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: Environment, eager = 0.5, seed = 0): Intent {
+export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: Environment, eager = 0.5, seed = 0, aim?: Readonly<Aim>): Intent {
   const r = s.ride
   const mine: Intent = { forward: 0, strafe: 0, vertical: 0, yaw: s.yaw, pitch: 0, fast: false, stroke: 'freestyle', activity: 'surf' }
   const spot = env.sea.field?.peel?.spot
   if (!r || !spot || r.phase === 'wipeout') return mine
   const { time } = world
   const { x, z } = s.position
-  const shore = lineup(spot, 0.1 + 0.4 * ((seed * 7.13) % 1))
+  const own = lineup(spot, 0.1 + 0.4 * ((seed * 7.13) % 1))
+  const shore = aim ?? own
   if (r.phase === 'carry') {
     mine.yaw = Math.atan2(x - shore.x, z - shore.z)
     mine.forward = 1
@@ -731,7 +771,8 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
     // Close enough to go from. Someone paddling back goes on to the very place before they sit up.
     const off = hypot(shore.x - x, shore.z - z)
     const lined = off < (r.sit > 0.1 ? 9 : 3) + spot.height
-    if (near && (off < 14 + 2 * spot.height || r.caught) && next.seconds < 3.2 && next.tall > spot.height * (0.9 - 0.35 * eager)) {
+    const takes = aim ? aim.takes || r.caught : off < 14 + 2 * spot.height && next.tall > spot.height * (0.9 - 0.35 * eager)
+    if (near && (takes || r.caught) && next.seconds < 3.2) {
       mine.yaw = next.yaw
       mine.forward = next.seconds < 2.7 ? 1 : 0
       mine.fast = true
@@ -740,8 +781,8 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
       mine.yaw = Math.atan2(x - shore.x, z - shore.z)
       mine.forward = 1
       // Waves that have broken are dived under.
-      if (near && next.seconds < 1.1 && face.since > 0.5) mine.vertical = -1
-    } else mine.yaw = shore.yaw + PI * 0.8 + 0.5 * sin(time * 0.21 + seed * 9)
+      if (!aim?.home && near && next.seconds < 1.1 && face.ahead > 0 && face.since > 0.5) mine.vertical = -1
+    } else mine.yaw = own.yaw + PI * 0.8 + 0.5 * sin(time * 0.21 + seed * 9)
     return mine
   }
   const t = time - (r.tally?.began ?? time)
@@ -749,4 +790,4 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
   if (t > 7 + 6 * ((seed * 3.7) % 1)) mine.vertical = world.tick % 8 < 4 ? 1 : 0
   return mine
 }
-const next = { seconds: 0, tall: 0, yaw: 0 }
+const next = createComing()

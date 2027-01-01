@@ -1,5 +1,6 @@
 import { assign, bindings, defaults, type Keys } from '../input/keys'
 import type { Sex } from '../people/manner'
+import type { Stance } from '../sim/surf'
 import type { Quality } from '../view/stage'
 
 export type Demand = 1 | 2 | 3 | 4 | 5
@@ -46,6 +47,8 @@ export interface Settings extends Graphics {
   hudOpacity: number
   /** The body last played as. */
   character: Sex
+  /** Which foot is at the back of a surfboard: the right one is regular. */
+  stance: Stance
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
 }
@@ -74,6 +77,7 @@ export function createSettings(): Settings {
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
     character: 'man',
+    stance: 'regular',
     demand: 3,
   }
 }
@@ -86,7 +90,7 @@ const RANGES = {
 const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'highContrast', 'safeColours', 'captions'] as const
 
 const CHOICES = {
-  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'],
+  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
   shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
   frameLimit: FRAME_LIMITS,
 } as const satisfies Partial<Record<keyof Settings, readonly (string | number)[]>>

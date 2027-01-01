@@ -3,7 +3,7 @@ import { gearEffects } from '../game/gear'
 import { createProfile } from '../game/profile'
 import { envOf, readSite } from '../site/fixture'
 import { createSwimmer, createWorld, step } from './step'
-import { betweenRides, BOARDS, coming, copyRide, LEASH, lineup as waiting, surferIntent, takeBoard, type Surfing } from './surf'
+import { betweenRides, BOARDS, coming, copyRide, createComing, LEASH, lineup as waiting, RIDEABLE, surferIntent, takeBoard, type Surfing } from './surf'
 import type { Intent, Swimmer, World } from './types'
 import { abilities, breathe, fresh } from './vitals'
 import { bearings, createFace } from './waves'
@@ -294,6 +294,26 @@ describe('boards', () => {
   })
 })
 
+describe('waiting for a wave', () => {
+  test.each([['waimea-bay', 0], ['waimea-bay', 1], ['la-jolla', 0]] as const)('at %s, day %d, one to take comes every few seconds, and bigger ones in sets', (id, day) => {
+    const { env, line } = at(id, day)
+    const spot = waiting(line)
+    const told = createComing()
+    const waves: { time: number; share: number }[] = []
+    for (let n = 0; n < 24; n++) {
+      expect(coming(env, spot.x, spot.z, 40, told, n)).toBe(true)
+      waves.push({ time: told.seconds, share: told.share })
+    }
+    const good = waves.filter((w) => w.share >= RIDEABLE)
+    const gaps = good.slice(1).map((w, i) => w.time - good[i]!.time)
+    expect(Math.max(...gaps)).toBeLessThan(28)
+    expect(gaps.reduce((a, b) => a + b) / gaps.length).toBeGreaterThan(13)
+    expect(gaps.reduce((a, b) => a + b) / gaps.length).toBeLessThan(25)
+    const shares = good.map((w) => w.share)
+    expect(Math.max(...shares)).toBeGreaterThan(1.15 * Math.min(...shares))
+  })
+})
+
 describe('others in the line-up', () => {
   const put = (where: Place, along: number) => {
     const held = lineup(where, { board: 'longboard', demand: 2, skill: 0.7 })
@@ -306,7 +326,7 @@ describe('others in the line-up', () => {
 
   test('the next wave is foretold by where it is now', () => {
     const { env, s } = put(at('waimea-bay'), 0.2)
-    const told = { seconds: 0, tall: 0, yaw: 0 }
+    const told = createComing()
     let time = 0
     while (!(coming(env, s.position.x, s.position.z, time, told) && told.seconds > 3 && told.seconds < 5) && time < 120) time += 0.5
     expect(time).toBeLessThan(120)

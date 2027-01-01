@@ -13,7 +13,7 @@ import {
   Vector4,
   type Node,
 } from 'three/webgpu'
-import { clamp, cos, dot, exp, float, floor, fract, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
+import { clamp, cos, dot, exp, float, floor, fract, If, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
 import { FACE, LOBES, LUMPS, PAST, PEAK, SET, SET_DEPTH, type Sea, type Swell as Train, type SwellField } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
@@ -29,7 +29,7 @@ export interface Swell {
 }
 
 /** A surfed wave, as `Face` in sim/waves.ts. */
-interface Surfed {
+export interface Surfed {
   weight: Node<'float'>
   ahead: Node<'float'>
   tall: Node<'float'>
@@ -56,8 +56,10 @@ export class SwellNodes {
   /** How far the front and the back of a breaking wave reach, and how low the water between lies. */
   private readonly shape = uniform(new Vector3())
   private readonly along = uniform(new Vector2())
-  /** Height and hollow of the break, and the phase of its sets. */
+  /** Height and hollow of the break, and the mean of its sets. */
   private readonly spot = uniform(new Vector3(1, 0, 0))
+  /** Depth and phase of both waves in those sets. */
+  private readonly sets = uniform(new Vector4())
   private readonly lumps = uniform(new Vector2())
   private readonly surfed: boolean
   /** For each ripple, how its phase grows along x and z, its height in metres and its radians per metre. */
@@ -122,7 +124,11 @@ export class SwellNodes {
     this.tall.value.set(a.amplitude, b.amplitude)
     this.shape.value.set(ridge.front, ridge.back, ridge.sag)
     this.along.value.set(along.x, along.z)
-    if (peel) this.spot.value.set(peel.spot.height, peel.spot.hollow, peel.set)
+    if (peel) {
+      const { spot, sets: { mean, once, twice } } = peel
+      this.spot.value.set(spot.height, spot.hollow, mean)
+      this.sets.value.set(...once, ...twice)
+    }
     chop.forEach((w, i) => this.ripples[i]!.value.set(w.dx * w.k, w.dz * w.k, w.amplitude, w.k))
   }
 
@@ -197,9 +203,13 @@ export class SwellNodes {
   private set(angle: Node<'float'>, xz: Node<'vec2'>, mark?: Node<'float'>): Node<'float'> {
     const set = this.sea.field.along
     const along = dot(xz, this.along).toVar()
-    const share = (phase: Node<'float'>) => float(1).sub(float(1).sub(cos(angle.div(SET).add(phase))).mul(SET_DEPTH))
-    const open = share(along.add(set.start).add(sin(along.mul(set.bend)).mul(set.wander)))
-    return mark ? mix(open, share(this.spot.z), smoothstep(0, 0.5, mark)) : open
+    const turn = angle.div(SET).toVar()
+    const ahead = along.add(set.start).add(sin(along.mul(set.bend)).mul(set.wander))
+    const open = float(1).sub(float(1).sub(cos(turn.add(ahead))).mul(SET_DEPTH))
+    if (!mark) return open
+    const { x, y, z, w } = this.sets
+    const surfed = this.spot.z.add(cos(turn.add(y)).mul(x)).add(cos(turn.mul(2).add(w)).mul(z))
+    return mix(open, surfed, smoothstep(0, 0.5, mark))
   }
 
   /** Metres past the break, and the mark that `peelAt` gives a place. */
@@ -210,7 +220,7 @@ export class SwellNodes {
   }
 
   /** The same as `measure` and `faceShape` in sim/waves.ts. */
-  private surf(s: Node<'vec4'>, xz: Node<'vec2'>, peel: Node<'vec2'>): Surfed {
+  surf(s: Node<'vec4'>, xz: Node<'vec2'>, peel: Node<'vec2'>): Surfed {
     const g = this.gentle(xz).xy.toVar()
     const slow = length(g).max(1e-4).toVar()
     const angle = this.angle(0, s).toVar()
@@ -270,11 +280,10 @@ export class SwellNodes {
     return t.mul(float(2).sub(t))
   }
 
-  /** Same as Sea.height. */
-  height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>): Node<'float'> {
+  /** Same as Sea.height. Pass what is known already about the place, and it is not worked out again. */
+  height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>, peel = this.peel(xz), surfed?: Surfed): Node<'float'> {
     const s = sample ?? this.sample(xz).toVar()
-    const peel = this.peel(xz)
-    const face = peel && this.surf(s, xz, peel)
+    const face = surfed ?? (peel && this.surf(s, xz, peel))
     let first = this.train(0, s, xz, peel?.y).mul(this.tall.x).mul(s.z)
     let second = this.train(1, s, xz, peel?.y).mul(this.tall.y).mul(s.z)
     if (face) {
@@ -298,17 +307,18 @@ export class SwellNodes {
   slope(xz: Node<'vec2'>, ground: Node<'float'>, distance: Node<'float'>, s: Node<'vec4'>, peel?: Node<'vec2'>): Node<'vec2'> {
     const g = this.gentle(xz).toVar()
     const along = [g.xy, g.zw] as const
-    const face = peel && this.surf(s, xz, peel)
-    let total: Node<'vec2'> = vec2(0)
+    const total = vec2(0).toVar()
     for (const n of [0, 1] as const) {
       const angle = this.angle(n, s).toVar()
       const swell = sin(angle.add(sin(angle).mul(PEAK))).mul(cos(angle).mul(PEAK).add(1))
       const steep = mix(swell, this.ridge(angle).rate.mul(-2), s.w).mul(this.set(angle, xz, peel?.y)).mul(this.tall[DUAL[n]].mul(this.rate[DUAL[n]])).mul(s.z)
-      const plain = along[n].mul(steep)
-      if (!face) total = total.add(plain)
-      else if (n) total = total.add(plain.mul(face.weight.mul(1 - FACE.cross).oneMinus()))
-      else total = total.add(mix(plain, face.way.mul(face.fall.mul(face.tall)), face.weight))
+      total.addAssign(along[n].mul(peel ? steep.mul(smoothstep(0.5, 1, peel.y).mul(n ? 1 - FACE.cross : 1).oneMinus()) : steep))
     }
+    if (peel)
+      If(peel.y.greaterThan(0.5), () => {
+        const { way, fall, tall, weight } = this.surf(s, xz, peel)
+        total.addAssign(way.mul(fall.mul(tall)).mul(weight))
+      })
     let chop: Node<'vec2'> = vec2(0)
     this.ripples.forEach((w, i) => {
       const steep = cos(dot(xz, w.xy).add(this.chop[AXES[i]!])).mul(exp(distance.mul(w.w).div(-260)))
@@ -350,14 +360,19 @@ export class SwellNodes {
     return { made: mix(made, white, face.weight), crest: crest.mul(face.weight.oneMinus()) }
   }
 
+  /** How dark it is under the lip that is being thrown, and in the tube behind it. From 0 to 1. */
+  hollow({ ahead, tall, since, weight }: Surfed): Node<'float'> {
+    const u = ahead.div(tall).toVar()
+    return smoothstep(0, 0.3, u).mul(smoothstep(1.7, 0.5, u)).mul(smoothstep(0.1, 1.5, since)).mul(smoothstep(9, 6, since)).mul(smoothstep(0.1, 0.45, this.spot.y)).mul(weight)
+  }
+
   /**
    * How the picture's surface departs from `height` where a wave breaks: the crest is thrown
    * forward in `push`, and the tumbling water in front stands up by `heap`. For vertices only.
    */
-  curl(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>): { push: Node<'vec2'>; heap: Node<'float'> } {
+  curl(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>, peel = this.peel(xz)): { push: Node<'vec2'>; heap: Node<'float'> } {
     const g = this.gentle(xz).toVar()
     const angle = this.angle(0, s).toVar()
-    const peel = this.peel(xz)
     const set = this.set(angle, xz, peel?.y).toVar()
     const ridge = this.ridge(angle)
     const { rise } = ridge

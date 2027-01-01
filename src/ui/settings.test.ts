@@ -22,6 +22,12 @@ test('choices of single parts outlive the preset', () => {
   expect(load({ quality: 'high', custom: true, shadows: 'off', resolution: 0.5, frameLimit: 60 })).toMatchObject({ quality: 'high', custom: true, shadows: 'off', resolution: 0.5, frameLimit: 60, water: 'high' })
 })
 
+test('a surf stance is kept, and regular until one is chosen', () => {
+  expect(load({}).stance).toBe('regular')
+  expect(load({ stance: 'goofy' }).stance).toBe('goofy')
+  expect(load({ stance: 'sideways' }).stance).toBe('regular')
+})
+
 test('damaged settings never leave the game unplayable', () => {
   expect(load('{ nonsense')).toMatchObject({ quality: 'high', volume: 0.8 })
   expect(load({ volume: 40, fov: 'wide', frameLimit: 7, units: 'cubits', hudOpacity: 0, demand: 99 })).toMatchObject({ volume: 1, fov: 58, frameLimit: 0, units: 'metric', hudOpacity: 0.4, demand: 5 })
