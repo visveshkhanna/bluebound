@@ -1,0 +1,41 @@
+import type { Vec3 } from '../sim/types'
+
+/** Things that happen in play. Anything may send them, and goals, sound and screens listen. */
+export interface Happenings {
+  /** An animal was looked at well enough to recognise. */
+  seen: { species: string; first: boolean }
+  /** An animal began to take an interest in the player, or lost it. */
+  noticed: { creature: string; species: string; mood: 'curious' | 'warn' | 'stalk' | 'charge' | 'gone' }
+  /** An animal bit or struck a swimmer. `harm` is a share of full health. */
+  struck: { swimmer: string; creature?: string; by: string; harm: number; at: Vec3 }
+  /** The player pushed an animal off. */
+  defended: { creature: string; species: string }
+  blackout: { by: string }
+  rescued: { by: 'lifeguard' | 'friend' | 'boat' }
+  submerged: Record<string, never>
+  /** Back at the surface after a dive. */
+  surfaced: { seconds: number; depth: number; activity: string }
+  photo: { species: string[]; blob: Blob }
+  ride: { seconds: number; metres: number; topSpeed: number; waveHeight: number }
+  race: { id: string; seconds: number; finished: boolean }
+  goal: { id: string; name: string }
+  unlocked: { id: string; name: string }
+  skill: { id: string; level: number }
+}
+
+type Listener<K extends keyof Happenings> = (what: Happenings[K]) => void
+
+export class Events {
+  private readonly listeners: { [K in keyof Happenings]?: Set<Listener<K>> } = {}
+
+  /** Returns a function that stops listening. */
+  on<K extends keyof Happenings>(name: K, listener: Listener<K>): () => void {
+    const all = ((this.listeners[name] as Set<Listener<K>> | undefined) ??= new Set<Listener<K>>() as never) as Set<Listener<K>>
+    all.add(listener)
+    return () => all.delete(listener)
+  }
+
+  send<K extends keyof Happenings>(name: K, what: Happenings[K]): void {
+    for (const listener of (this.listeners[name] as Set<Listener<K>> | undefined) ?? []) listener(what)
+  }
+}

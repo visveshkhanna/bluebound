@@ -39,6 +39,10 @@ import { offshoreSights } from './view/life/large/cetaceans'
 import { largeAnimals } from './view/life/large/animals'
 import { TROPICAL } from './view/medium'
 import { Stage } from './view/stage'
+import { features } from './game/features'
+import { Events } from './game/events'
+import type { Feature, Game } from './game/game'
+import { createProfile } from './game/profile'
 
 const ME = 'me'
 /** Decides who is on the beach, what they do, and where the fish are. */
@@ -79,6 +83,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     if (!flying && !hud.guide.root.hidden && document.pointerLockElement === canvas) hud.guide.skip()
   })
   const debug = new DebugOverlay()
+  const added: Feature[] = []
   const clock = new FixedClock()
   const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
@@ -433,6 +438,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
     company?.enter(SEED, entry())
+    for (const f of added) f.arrive?.()
     place()
   }
   const resting: Partial<Intent> = { yaw: 0 }
@@ -480,6 +486,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       if (!flying && mode === 'play') hud.say(clockFace(world.day.hour))
     }
     if (flying) return
+    if (added.some((f) => f.action?.(action))) return
     if (action === 'torch') {
       torch = !torch
       hud.say(torch ? 'Dive torch on' : 'Dive torch off')
@@ -503,13 +510,15 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const tick = () => {
     drawn.remember()
     fleet.remember()
-    const mine = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    let mine: Intent = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    if (mode === 'play' && !flying) for (const f of added) mine = f.intent?.(mine) ?? mine
     const pilot = world.swimmers[ME]!
     const heading = pilot.yaw
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
     if (site.info.seaLions) clearSeaLions(site.info.seaLions, site, world)
+    for (const f of added) f.tick?.()
     fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, stage.light.night.value)
     if (!flying && pilot.passage) {
       if (pilot.passage.phase === 'helm') controls.yaw += pilot.yaw - heading
@@ -540,6 +549,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       fish?.blend(t)
     } else around.dt = 0
     around.time = drawn.time
+    for (const f of added) f.frame?.(around.dt, drawn.time)
     stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
     human.pose(drawn.now, around)
@@ -578,6 +588,29 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     if (show) debug.print(drawn.now, depth)
   }
 
+  const game: Game = {
+    site, stage, environment, settings, controls, cameras, hud, sound, notebook,
+    me: ME,
+    seed: SEED,
+    events: new Events(),
+    profile: createProfile(),
+    sights: animalSights,
+    get world() { return world },
+    get swimmer() { return world.swimmers[ME]! },
+    get drawn() { return drawn.now },
+    get human() { return human },
+    get company() { return company },
+    get fish() { return fish },
+    get mode() { return mode },
+    get flying() { return flying },
+    get choices() { return choices },
+    attach: (...roots) => app.append(...roots),
+    drop,
+    arrive,
+    /** Opens or closes a dialog that holds the world still. */
+    halt: (on) => setPlaying(!on),
+  }
+
   const resize = () => {
     stage.resize(window.innerWidth, window.innerHeight)
     cameras.resize(window.innerWidth / Math.max(1, window.innerHeight))
@@ -610,7 +643,15 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     stage.add(loaded)
   }
   const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)
+  const equip = async () => {
+    for (const create of features) {
+      const feature = await create(game)
+      added.push(feature)
+      feature.arrive?.()
+    }
+  }
   const filled = Promise.all([
+    equip().catch(without('game')),
     fill().catch(without('other people')),
     animals().catch(without('larger animals')),
     stock().catch(without('fish')),
@@ -648,6 +689,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   if (import.meta.env.DEV) {
     Object.assign(window, {
       bluebound: {
+        game,
         get world() {
           return world
         },

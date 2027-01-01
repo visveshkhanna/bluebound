@@ -1,0 +1,43 @@
+import type { Gear } from '../sim/types'
+
+/** What practice improves. Each runs from 0, a beginner, to 1, the best a human can be. */
+export type Skill = 'breath' | 'depth' | 'stamina' | 'swimming' | 'surfing' | 'calm'
+
+export interface Look {
+  skin?: string
+  hair?: string
+  hairColour?: string
+  swimwear?: string
+  swimwearColour?: string
+}
+
+/** Everything that is kept between visits. Plain data. */
+export interface Profile {
+  version: 1
+  skills: Record<Skill, number>
+  look: Look
+  gear: Gear
+  /** Ids of gear, looks and places won so far. */
+  unlocked: string[]
+  /** By species. */
+  met: Record<string, { first: number; site: string; times: number; photo?: string }>
+  /** By goal, progress from 0 to 1. */
+  goals: Record<string, { progress: number; done?: number }>
+  /** Best result by race or feat. */
+  records: Record<string, { value: number; at: number; site: string }>
+  totals: Record<string, number>
+}
+
+export function createProfile(): Profile {
+  return {
+    version: 1,
+    skills: { breath: 0, depth: 0, stamina: 0, swimming: 0, surfing: 0, calm: 0 },
+    look: {},
+    gear: {},
+    unlocked: [],
+    met: {},
+    goals: {},
+    records: {},
+    totals: {},
+  }
+}

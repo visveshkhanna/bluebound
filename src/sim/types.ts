@@ -9,7 +9,7 @@ export interface Vec3 {
   z: number
 }
 
-export type Activity = 'swim' | 'freedive'
+export type Activity = 'swim' | 'freedive' | 'snorkel' | 'scuba' | 'surf'
 export type Stroke = 'freestyle' | 'breaststroke'
 export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
 
@@ -44,7 +44,73 @@ export interface Abilities {
   maxDepth: number
 }
 
+/** How a body is holding up. Plain numbers, so that any screen can show them. */
+export interface Vitals {
+  /** 0 to 1. At 0 the swimmer blacks out and is brought ashore. */
+  health: number
+  /** Seconds of breath left, out of `airFull`. */
+  air: number
+  airFull: number
+  /** 0 to 1. */
+  stamina: number
+  /** 0 to 1 of a full scuba tank. Only while diving with one. */
+  tank?: number
+  /** World time of the last injury, and what caused it. */
+  hurt?: { at: number; by: string }
+  /** World time at which the swimmer lost consciousness. */
+  out?: { at: number; by: string }
+}
+
+/** What is worn or carried. Ids come from the gear list. */
+export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist', string>>
+
+/** Someone on a surfboard. */
+export interface Ride {
+  phase: 'carry' | 'paddle' | 'popup' | 'stand' | 'wipeout'
+  /** World time at which the phase began. */
+  since: number
+  /** Radians. Lean into a turn, positive to the left. */
+  lean: number
+  /** 0 to 1, how well balanced. */
+  balance: number
+}
+
+/** What an animal is up to, which decides how it moves and what it looks like. */
+export type Mood =
+  | 'rest' | 'cruise' | 'feed' | 'play' | 'curious' | 'wary' | 'flee' | 'warn' | 'stalk' | 'charge' | 'bite'
+
+/** One large animal. Fish in shoals are kept apart, in `Shoals`. */
+export interface Creature {
+  id: string
+  /** Key into the catalogue and the traits. */
+  species: string
+  /** Middle of the body. */
+  position: Vec3
+  velocity: Vec3
+  /** Radians from +z towards +x, the way the animal models face. */
+  yaw: number
+  pitch: number
+  roll: number
+  /** Metres, nose to tail. */
+  length: number
+  mood: Mood
+  /** World time at which the mood began. */
+  since: number
+  /** Swimmer or creature it is attending to. */
+  target?: string
+  /** 0 to 1. */
+  health: number
+  stamina: number
+  /** 0 closed, 1 wide open. */
+  jaw: number
+  /** Radians, running phase of the tail or flippers. */
+  beat: number
+}
+
 export interface Swimmer {
+  vitals?: Vitals
+  gear?: Gear
+  ride?: Ride
   passage?: Passage
   boardHeld?: boolean
   jumpHeld?: boolean
@@ -77,6 +143,7 @@ export interface Swimmer {
 export interface World {
   day: Day
   boats?: Boat[]
+  creatures?: Record<string, Creature>
   tick: number
   time: number
   swimmers: Record<string, Swimmer>

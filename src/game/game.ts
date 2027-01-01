@@ -1,0 +1,70 @@
+import type { Action, Controls } from '../input/controls'
+import type { Company } from '../people/company'
+import type { Site } from '../site/site'
+import type { Environment, Intent, Swimmer, World } from '../sim/types'
+import type { BaySound } from '../sound/bay'
+import type { Sight } from '../ui/atlas'
+import type { Hud } from '../ui/hud'
+import type { Choices } from '../ui/menus'
+import type { Notebook } from '../ui/notebook'
+import type { Settings } from '../ui/settings'
+import type { CameraRig } from '../view/cameras'
+import type { Avatar } from '../view/character/avatar'
+import type { Fish } from '../view/life/fish/fish'
+import type { Stage } from '../view/stage'
+import type { Events } from './events'
+import type { Profile } from './profile'
+
+/** What a feature may reach. Getters change as play goes on, so read them when needed. */
+export interface Game {
+  readonly site: Site
+  readonly stage: Stage
+  readonly environment: Environment
+  readonly settings: Settings
+  readonly controls: Controls
+  readonly cameras: CameraRig
+  readonly hud: Hud
+  readonly sound: BaySound
+  readonly notebook: Notebook
+  readonly events: Events
+  /** One object for the whole visit. Loading a save fills it in place. */
+  readonly profile: Profile
+  /** Id of the player's swimmer. */
+  readonly me: string
+  readonly seed: number
+  /** Animals the drone can find and the notebook can recognise. */
+  readonly sights: Sight[]
+  readonly world: World
+  readonly swimmer: Swimmer
+  /** The player as drawn this frame, between two steps. */
+  readonly drawn: Readonly<Swimmer>
+  readonly human: Avatar
+  readonly company: Company | undefined
+  readonly fish: Fish | undefined
+  readonly mode: 'menu' | 'play' | 'pause' | 'photo'
+  readonly flying: boolean
+  readonly choices: Choices
+  attach(...roots: HTMLElement[]): void
+  /** Moves the player. Without `y`, onto the ground or the surface. */
+  drop(x: number, z: number, y?: number): void
+  /** Starts again at the chosen entry. */
+  arrive(): void
+  /** Holds the world still while a dialog is open. */
+  halt(on: boolean): void
+}
+
+/** A part of the game that plugs into the loop. Every method is optional. */
+export interface Feature {
+  /** Once per fixed step, after people and boats have moved. */
+  tick?(): void
+  /** May change what the player is trying to do before a step. */
+  intent?(mine: Intent): Intent
+  /** Once per drawn frame. `dt` is 0 while the world is held still. */
+  frame?(dt: number, time: number): void
+  /** A key was pressed during play. Return true to keep it from everything else. */
+  action?(action: Action): boolean
+  /** The world was made anew. */
+  arrive?(): void
+}
+
+export type CreateFeature = (game: Game) => Feature | Promise<Feature>

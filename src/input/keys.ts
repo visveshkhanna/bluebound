@@ -3,10 +3,15 @@ export const defaults = {
   rise: 'Space', dive: 'KeyC', stroke: 'KeyQ', activity: 'KeyE', camera: 'KeyV',
   drone: 'KeyF', boat: 'KeyG', skip: 'KeyK', earlier: 'KeyJ', later: 'KeyL', torch: 'KeyT',
   photo: 'KeyP', notebook: 'KeyN',
+  inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH',
 }
+/** Held rather than pressed once. */
+const HELD = ['forward', 'left', 'back', 'right', 'fast', 'rise', 'dive', 'boat'] as const
 export type Binding = keyof typeof defaults
 export const bindings = Object.keys(defaults) as Binding[]
 export type Keys = typeof defaults
+export type Press = Exclude<Binding, (typeof HELD)[number]>
+export const pressed = (k: Binding): k is Press => !(HELD as readonly Binding[]).includes(k)
 export const allowed = (code: string) => /^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|Arrow(Up|Down|Left|Right))$/.test(code)
 export const physical = (code: string) => code === 'ShiftRight' ? 'ShiftLeft' : code
 

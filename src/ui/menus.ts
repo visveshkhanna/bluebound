@@ -34,6 +34,7 @@ const labels: Record<Binding, string> = {
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   photo: 'Take photos', notebook: 'Notebook',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', skip: 'Skip guide',
+  inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
 }
 
 export class StartScreen {
