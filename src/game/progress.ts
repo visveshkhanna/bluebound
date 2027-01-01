@@ -1,18 +1,26 @@
-import { nameOf } from '../input/keys'
 import { TICK } from '../sim/types'
-import { el } from '../ui/dom'
-import { gearScreen } from '../ui/gear'
-import { goalScreen } from '../ui/goals'
+import { GoalsScreen } from '../ui/goals'
+import { skies } from '../view/weather'
 import { Buoys } from '../view/buoys'
 import { activities } from './activities'
 import type { CreateFeature } from './game'
 import { advance, current, destination, goals, rewards, type Observation } from './goals'
-import { direction, distance, Race, races, type Course } from './races'
+import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, Swim, swimming } from './records'
 import { Store } from './store'
 
-let tracked: { name: string; progress: number } | undefined
+interface Tracked {
+  name: string
+  progress: number
+  /** Where the next step is, while it is somewhere else. */
+  at?: { x: number; z: number } | undefined
+}
+
+let tracked: Tracked | undefined
+let buoy: { x: number; z: number } | undefined
 export function trackedGoal() { return tracked }
+/** The next buoy of the race that is on. */
+export function nextBuoy() { return buoy }
 
 export const progress: CreateFeature = async game => {
   const { profile, events, hud, site: { info, terrain }, controls } = game
@@ -21,13 +29,12 @@ export const progress: CreateFeature = async game => {
   const store = new Store(profile, text => { warning = text })
   await store.load()
   game.notebook.connect(game, store)
+  game.save = () => store.save()
   const local = goals.filter(g => !g.site || g.site === site)
   const courses = races[site]!
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)
-  const timer = el('output', { className: 'race-time', hidden: true })
-  game.attach(timer)
   let race: Race | undefined
   let near = false
   let climbing = 0
@@ -57,7 +64,6 @@ export const progress: CreateFeature = async game => {
           profile.unlocked.push(id)
           events.send('unlocked', { id, name })
         }
-        hud.say(goal.name + ' complete' + earned.map(r => ' · Unlocked ' + r.name).join(''), 5)
         persist()
       }
       if (progress === 1 || !goal.score) store.save()
@@ -71,11 +77,8 @@ export const progress: CreateFeature = async game => {
     const step = current(goal, progress)
     if (!step || race) return undefined
     const target = destination(step, info)
-    const { position } = game.swimmer
-    let name = step.text
-    if (target && distance(position, target) > target.radius)
-      name += ' ' + direction(position, target, controls.yaw) + ' ' + Math.round(distance(position, target)) + ' m'
-    return { name, progress }
+    const away = target && distance(game.swimmer.position, target) > target.radius
+    return { name: step.text, progress, at: away ? target : undefined }
   }
 
   events.on('seen', ({ species, away }) => {
@@ -113,7 +116,8 @@ export const progress: CreateFeature = async game => {
   events.on('race', ({ id, seconds, finished }) => {
     if (!finished) return
     const record = best(profile, id, seconds, site, Date.now())
-    hud.say('Finish · ' + seconds.toFixed(2) + ' s' + (record ? ' · Personal best' : ''), 6)
+    const name = courses.find(c => c.id === id)?.name ?? 'Race'
+    hud.toast({ title: name, text: stopwatch(seconds) + (record ? ', your best so far' : '') })
     store.save()
   })
 
@@ -121,6 +125,8 @@ export const progress: CreateFeature = async game => {
     if (!race) return
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
     race = undefined
+    buoy = undefined
+    hud.race()
     buoys.show()
   }
   const begin = (course?: Course) => {
@@ -134,6 +140,7 @@ export const progress: CreateFeature = async game => {
     swim.reset()
     race = new Race(course, profile.records[course.id]?.value)
     buoys.show(course, 1)
+    buoy = to
   }
   store.onReplace = () => {
     swim.reset()
@@ -141,8 +148,20 @@ export const progress: CreateFeature = async game => {
     end()
   }
   events.on('blackout', () => { swim.reset(); end() })
-  const showGoals = goalScreen(game, courses, () => race, begin, () => store.save())
-  const showGear = gearScreen(game, () => store.save())
+  const screen = new GoalsScreen({
+    site: game.site, profile, courses,
+    racing: () => race?.course,
+    held: () => game.swimmer.passage ? 'Leave the boat to race.' : game.swimmer.ride ? 'Leave the board to race.' : '',
+    near: () => near || !!race,
+    start(course) {
+      game.play()
+      begin(course)
+    },
+    stop: () => end(),
+    save: () => store.save(),
+    back: () => game.back(),
+  })
+  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
   return {
     arrive() {
       end()
@@ -152,9 +171,8 @@ export const progress: CreateFeature = async game => {
       tracked = undefined
     },
     action(action) {
-      if (action === 'goals') showGoals(near)
-      else if (action === 'gear') showGear()
-      else return false
+      if (action !== 'goals') return false
+      game.open(screen)
       return true
     },
     intent(mine) {
@@ -172,13 +190,14 @@ export const progress: CreateFeature = async game => {
         hud.say(warning, 7)
         warning = ''
       }
-      if (profile.visit?.activity !== s.activity || profile.visit.site !== site || profile.visit.entry !== game.choices.entry) {
-        profile.visit = { site, activity: s.activity, entry: game.choices.entry }
+      const { entry, sea } = game.choices
+      const was = profile.visit
+      if (world.tick % 300 === 0 || was?.activity !== s.activity || was.site !== site || was.entry !== entry) {
+        profile.visit = { site, activity: s.activity, entry, sea, hour: world.day.hour, sky: skies.indexOf(game.stage.weather.choice) }
         store.save()
       }
       const metres = swim.tick(s, profile.totals)
       if (metres > (profile.records.swim?.value ?? 0)) best(profile, 'swim', metres, site, Date.now())
-      if (world.tick % 300 === 0) store.save()
       if (site === 'waimea-bay') {
         if (s.grounded && s.position.y > 3 && Math.hypot(s.position.x - 24, s.position.z - 556) < 32) climbing = 4
         else if (climbing > 0) {
@@ -191,25 +210,26 @@ export const progress: CreateFeature = async game => {
       }
       if (world.tick % 6 === 0) {
         update()
-        near = swimming(s) && distance(s.position, start) < 6
+        const close = swimming(s) && distance(s.position, start) < 6
+        if (near !== close) {
+          near = close
+          offer()
+        }
         tracked = track()
       }
       if (!race) return
       const result = race.tick(s)
       if (result === 'split') {
         buoys.show(race.course, race.next)
-        hud.say('Split ' + race.splits.length + ' · ' + race.seconds.toFixed(2) + ' s')
+        buoy = race.course.marks[race.next]
+        hud.say(`Buoy ${race.splits.length} at ${stopwatch(race.seconds)}`)
       } else if (result) {
-        if (result === 'cancel') hud.say('Race stopped · Stay in swimming mode and follow the course.')
+        if (result === 'cancel') hud.say('Race stopped. Stay in swimming mode and follow the course.', 4)
         end(result === 'finish')
       }
     },
     frame() {
-      const show = game.mode === 'play' && !game.flying && (near || !!race)
-      timer.hidden = !show
-      if (!show) return
-      const text = race ? race.status(game.swimmer.position, controls.yaw) : nameOf(game.settings.keys.goals) + ' · Start a race'
-      if (timer.textContent !== text) timer.textContent = text
+      if (race) hud.race(race.reading(game.swimmer.position))
     },
   }
 }

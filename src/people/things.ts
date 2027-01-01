@@ -145,6 +145,39 @@ export const THINGS = {
     ]
     return join(part(seat, OWN, 0.85), ...side(-1), ...side(1), rod([-0.27, 0.01, 0.24], [0.27, 0.01, 0.24], 0.011, METAL, 0.3), rod([-0.27, 0.01, -0.26], [0.27, 0.01, -0.26], 0.011, METAL, 0.3))
   },
+  /** Held upright by its middle, with the lens facing forwards. */
+  phone: () => join(
+    part(new BoxGeometry(0.15, 0.073, 0.008), OWN, 0.35),
+    part(new BoxGeometry(0.142, 0.066, 0.001), [0.03, 0.04, 0.05], 0.08, [0, 0, 0.0046]),
+    part(new CylinderGeometry(0.0065, 0.0065, 0.003, 12), BLACK, 0.1, [0.056, 0.022, -0.005], [PI / 2, 0, 0]),
+  ),
+  /** An open paperback facing the reader, who is behind it. */
+  book: () => join(...[-1, 1].flatMap((s) => {
+    const leaf = new BoxGeometry(0.118, 0.182, 0.011, 8, 1, 1)
+    const cover = new BoxGeometry(0.124, 0.19, 0.002, 8, 1, 1)
+    for (const [g, off] of [[leaf, 0.006], [cover, -0.001]] as const) {
+      const p = g.getAttribute('position')
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) + 0.061
+        p.setXYZ(i, s * x, p.getY(i), p.getZ(i) + off + 0.35 * x - 0.9 * x * x)
+      }
+      g.computeVertexNormals()
+    }
+    return [part(leaf, [0.66, 0.62, 0.53], 0.9), part(cover, OWN, 0.6)]
+  })),
+  /** A beach ball's smaller, heavier cousin. */
+  ball: () => {
+    const sphere = new SphereGeometry(0.105, 24, 16)
+    const g = part(sphere, [0.8, 0.77, 0.7], 0.6)
+    const p = g.getAttribute('position')
+    const look = g.getAttribute('look') as BufferAttribute
+    // Panels of two colours, whole triangles at a time.
+    for (let i = 0; i < p.count; i += 3) {
+      const a = Math.atan2(p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2), p.getX(i) + p.getX(i + 1) + p.getX(i + 2))
+      if (Math.floor(((a + PI) / (2 * PI)) * 6) % 2) for (let k = 0; k < 3; k++) look.setXYZW(i + k, -1, 0, 0, 0.6)
+    }
+    return g
+  },
   tower: () => {
     const box = (w: number, h: number, d: number, at: Three, colour: Three, turn: Three = [0, 0, 0]) => part(new BoxGeometry(w, h, d), colour, 0.8, at, turn)
     const parts: BufferGeometry[] = []

@@ -102,12 +102,12 @@ export const dive: CreateFeature = (game) => {
       if (scuba || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1)
       if (s.vitals) s.vitals.tank = scuba ? log.tank : undefined
       if (!scuba || game.mode !== 'play' || game.flying) return
-      if (log.tooFast && !warned) hud.say('Rising too fast · ease off and hover')
-      else if (before > 0 && !log.tank) hud.say('Tank empty · return to the surface')
-      else if (before > 0.2 && log.tank <= 0.2) hud.say('Low air · begin your ascent')
-      else if (left > 180 && log.noStop <= 180) hud.say('Less than three minutes left at this depth · start up')
-      else if (left > 0 && !log.noStop) hud.say('Time at depth used up · ascend slowly')
-      else if (stop === 180 && log.safetyStop < 180 && log.safetyStop > 0) hud.say('Safety stop · hover between 3 and 6 m')
+      if (log.tooFast && !warned) hud.say('Rising too fast. Ease off and hover')
+      else if (before > 0 && !log.tank) hud.say('Tank empty. Return to the surface')
+      else if (before > 0.2 && log.tank <= 0.2) hud.say('Low air. Begin your ascent')
+      else if (left > 180 && log.noStop <= 180) hud.say('Less than three minutes left at this depth. Start up')
+      else if (left > 0 && !log.noStop) hud.say('Time at depth used up. Ascend slowly')
+      else if (stop === 180 && log.safetyStop < 180 && log.safetyStop > 0) hud.say('Safety stop. Hover between 3 and 6 m')
       else if (stop > 0 && !log.safetyStop && log.depth > 0) hud.say('Safety stop complete')
     },
   }

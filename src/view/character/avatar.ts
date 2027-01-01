@@ -11,6 +11,8 @@ import { Animator } from './animator'
 import type { Character, Surroundings } from './character'
 import { Hair } from './hair'
 import type { Motions } from './motion'
+import type { Look } from '../../game/profile'
+import { hairOf, linear, patternOf, skinOf, swimwearOf } from './looks'
 import type { Figure } from '../water/limbs'
 import { Build } from './posture'
 import { Rig } from './rig'
@@ -48,6 +50,8 @@ export class Avatar implements Character {
   private inside = false
   private under = 0
   manner: Manner | undefined
+  private tone: readonly number[] = [1, 1, 1]
+  private cut = swimwearOf()
 
   private constructor(
     readonly sex: Sex,
@@ -90,26 +94,38 @@ export class Avatar implements Character {
     fringe!.mesh.renderOrder = 3
     const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
     const avatar = new Avatar(sex, build, motions, table, skin, locks, hair)
-    avatar.dress(head.tone)
+    avatar.tone = head.tone
+    avatar.dress()
     return avatar
   }
 
-  private dress(tone: readonly number[]): void {
-    const { table, sex, body, locks } = this
-    const sun = sex === 'man' ? [0.8, 0.76, 0.72] : [0.86, 0.8, 0.74]
-    table.set(0, 'skin', tone[0]! * sun[0]!, tone[1]! * sun[1]!, tone[2]! * sun[2]!, 0)
-    table.set(0, 'head', sun[0]!, sun[1]!, sun[2]!, 0)
-    if (sex === 'man') {
-      table.set(0, 'hair', 0.07, 0.042, 0.026, 0.5)
-      table.set(0, 'top', 0.01, 0.03, 0.06, 3)
-      table.set(0, 'bottom', 0.012, 0.035, 0.065, 3)
-      table.set(0, 'hat', 0.03, 0.09, 0.16, 0)
-    } else {
-      table.set(0, 'hair', 0.092, 0.046, 0.027, 0.85)
-      table.set(0, 'top', 0.012, 0.11, 0.12, 0)
-      table.set(0, 'bottom', 0.012, 0.11, 0.12, 0)
-      table.set(0, 'hat', 0.6, 0.5, 0.36, 0)
-    }
+  /** Puts on the looks that were chosen. Anything left out is as the body was modelled. */
+  wear(look: Look): void {
+    const { table, sex, tone } = this
+    const man = sex === 'man'
+    const sun = man ? [0.8, 0.76, 0.72] : [0.86, 0.8, 0.74]
+    const [r, g, b] = skinOf(look.skin).tint.map((t, i) => t * sun[i]!) as [number, number, number]
+    table.set(0, 'skin', tone[0]! * r, tone[1]! * g, tone[2]! * b, 0)
+    table.set(0, 'head', r, g, b, 0)
+    const dye = hairOf(look.hairColour).colour
+    if (dye) table.set(0, 'hair', ...dye, 0.9)
+    else if (man) table.set(0, 'hair', 0.07, 0.042, 0.026, 0.5)
+    else table.set(0, 'hair', 0.092, 0.046, 0.027, 0.85)
+    const own: readonly [number, number, number] = man ? [0.012, 0.035, 0.065] : [0.012, 0.11, 0.12]
+    const cloth = look.swimwearColour ? linear(look.swimwearColour) : own
+    const pattern = look.swimwearPattern ? patternOf(look.swimwearPattern).kind : man ? 3 : 0
+    table.set(0, 'top', ...cloth, pattern)
+    table.set(0, 'bottom', ...cloth, pattern)
+    // The second colour of a pattern stands apart from the first, and is its own shade by default.
+    const light = 0.3 * cloth[0] + 0.59 * cloth[1] + 0.11 * cloth[2] > 0.2
+    const accent = !look.swimwearPattern && !look.swimwearColour && man ? [0.03, 0.09, 0.16] : pattern === 3 || pattern === 4 ? cloth.map((c) => (light ? c * 0.3 : c * 0.5 + 0.1)) : light ? [0.03, 0.06, 0.1] : [0.62, 0.55, 0.42]
+    table.set(0, 'hat', accent[0]!, accent[1]!, accent[2]!, 0)
+    this.cut = swimwearOf(look.swimwear)
+  }
+
+  private dress(): void {
+    const { body, locks } = this
+    this.wear({})
     for (const troop of [body, ...locks]) {
       troop.add(0)
       troop.commit()
@@ -153,7 +169,8 @@ export class Avatar implements Character {
     const { damp, table } = this
     damp.update(s, around, size, this.eye.y)
     table.setW(0, 'skin', damp.skin)
-    table.set(0, 'cover', this.sex === 'man' ? 1 : 0, 0, 0, damp.line)
+    const { long, shirt } = this.cut
+    table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), 0, damp.line)
     table.setW(0, 'hat', damp.hairShare)
     const { x, y, z } = this.eye
     this.under += (Number(y < around.waterAt(x, z) - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))

@@ -67,11 +67,11 @@ export { blur }
  * Brings out the skin's own unevenness, which even light hides: veins, flush, freckles, pores.
  * `cloth` darkens skin right beside swimwear.
  */
-export function enrich(image, map, { at, sex, head, cloth }) {
+export function enrich(image, map, { at, sex, head, cloth, seed = 0, spots = 1, warmth: warm = 1 }) {
   const { width: size, data } = image
   const out = Buffer.from(data)
   const fine = Math.round(size / 340), wide = Math.round(size / 42)
-  const rnd = random(head ? 3 : 4)
+  const rnd = random((head ? 3 : 4) + seed)
   const inside = (i) => !Number.isNaN(map.pos[i * 3])
   const beside = cloth && blur(cloth, size, Math.round(size / 220))
   const eye = at[BONE.eyeR]
@@ -98,7 +98,7 @@ export function enrich(image, map, { at, sex, head, cloth }) {
     const near = blur(plane, size, fine), far = blur(plane, size, wide)
     for (let i = 0; i < plane.length; i++) {
       if (!inside(i)) continue
-      const v = plane[i], f = warmth[i]
+      const v = plane[i], f = warmth[i] * warm
       let now = v + 0.75 * (v - near[i]) + 0.4 * (near[i] - far[i])
       now *= 1 + f * [0.04, -0.13, -0.12][c]
       if (beside) now *= 1 - [0.3, 0.42, 0.45][c] * smooth(0.02, 0.55, beside[i]) * (1 - cloth[i])
@@ -106,7 +106,7 @@ export function enrich(image, map, { at, sex, head, cloth }) {
     }
   }
   // Freckles and the odd mole, where the sun reaches.
-  const many = head ? (sex === 'woman' ? 900 : 260) : sex === 'woman' ? 1500 : 1100
+  const many = spots * (head ? (sex === 'woman' ? 900 : 260) : sex === 'woman' ? 1500 : 1100)
   for (let n = 0, tries = 0; n < many && tries < many * 60; tries++) {
     const x = Math.floor(rnd() * size), y = Math.floor(rnd() * size), i = y * size + x
     if (!inside(i) || (cloth && cloth[i] > 0.1)) continue

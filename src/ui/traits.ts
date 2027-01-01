@@ -1,0 +1,69 @@
+import { FISH, LARGE, type Entry } from '../life/catalogue'
+import { traitsOf, type Traits } from '../life/traits'
+
+/** What the page of an animal says. Metres, metres a second and kilograms. */
+export interface Page extends Pick<Traits, 'danger' | 'space' | 'burst' | 'facts'> {
+  status: string
+  temperament: string
+  diet: string
+  /** Usual length, or width for a ray. */
+  length?: number
+  weight(length: number): number
+  lifespan?: number
+  fears?: string
+}
+
+/** `bulk` is kilograms for a length of one metre, in a body that keeps its shape as it grows. */
+const fish = (temperament: string, diet: string, space: number, bulk = 19, more: Partial<Page> = {}): Page =>
+  ({ temperament, diet, danger: 0, space, burst: 2.5, status: 'Least concern', facts: [], weight: (length) => bulk * length ** 3, ...more })
+
+const FISH_PAGES: Readonly<Record<string, Page>> = {
+  convict: fish('Sociable', 'Fine algae', 0.9, 24, { danger: 1, facts: ['A small, sharp spine folds away on each side of its tail.'] }),
+  brown: fish('Quarrelsome', 'Fine algae', 1),
+  palenose: fish('Steady', 'Algae scraped from rock', 1.4),
+  saddle: fish('Inquisitive', 'Small crabs, worms and snails', 0.6, 12),
+  belted: fish('Restless', 'Tiny animals from the sand', 0.8, 13),
+  orangespine: fish('Calm', 'Leafy seaweed', 1.4, 22, { danger: 1 }),
+  sergeant: fish('Protective', 'Algae and small animals', 0.8, 26, { facts: ['The male guards the eggs and chases off fish much larger than itself.'] }),
+  yellowfin: fish('Steady', 'Algae and film from the sand', 1.8, 20, { danger: 1 }),
+  toby: fish('Unhurried', 'Algae, sponges and small animals', 0.5, 30, { danger: 1, facts: ['Its skin is poisonous, so few hunters try it twice.'] }),
+  bird: fish('Busy', 'Small crabs and shrimps', 0.9, 9),
+  trevally: fish('Bold', 'Small fish', 1.6, 15, { burst: 11, facts: ['It follows octopuses and eels to catch what they chase out.'] }),
+  ringtail: fish('Steady', 'Algae and film from the sand', 1.6, 20, { danger: 1 }),
+  goat: fish('Busy', 'Worms and crabs dug from the sand', 1, 14, { facts: ['Two barbels under its chin taste the sand as it goes.'] }),
+  redlip: fish('Steady', 'Algae scraped from rock', 1.8, 19, { facts: ['The coral it grinds up comes out as white sand.'] }),
+  blacksmith: fish('Sociable', 'Drifting plankton', 1, 19, { facts: ['It feeds in open water by day and shelters in holes at night.'] }),
+  senorita: fish('Busy', 'Small animals, and parasites from other fish', 0.8, 9, { facts: ['It dives into the sand to sleep, with only its head showing.'] }),
+  'kelp-bass': fish('Patient', 'Small fish, squid and crabs', 1.6, 14, { burst: 5 }),
+  opaleye: fish('Steady', 'Algae', 1.5, 20),
+  sheephead: fish('Bold', 'Urchins, mussels and crabs', 1.3, 18, { status: 'Vulnerable', facts: ['By eating urchins it helps to keep the kelp forest standing.'] }),
+  blueTang: fish('Sociable', 'Algae', 1, 24, { danger: 1 }),
+  atlanticSergeant: fish('Sociable', 'Plankton and algae', 0.7, 24),
+  stoplight: fish('Steady', 'Algae scraped from coral', 1.4, 20, { facts: ['It starts out red and brown. Some later turn green and male.'] }),
+  bluehead: fish('Restless', 'Plankton and small crabs', 0.6, 10),
+  frenchGrunt: fish('Sociable', 'Crabs and worms, hunted at night', 1, 18),
+  yellowtailSnapper: fish('Inquisitive', 'Plankton, shrimps and small fish', 1, 13, { status: 'Data deficient', burst: 6 }),
+}
+
+const UNKNOWN = fish('Not yet known', 'Not yet known', 1.5)
+
+const TEMPERS: Readonly<Record<Traits['temperament'], string>> = { timid: 'Timid', calm: 'Calm', curious: 'Curious', territorial: 'Guards its ground', predatory: 'Hunter' }
+
+function read({ temperament, length: [short, long], mass: [light, heavy], ...rest }: Traits): Page {
+  const growth = Math.log(heavy / light) / Math.log(long / short)
+  return { ...rest, temperament: TEMPERS[temperament], length: (short + long) / 2, weight: (length) => light * (length / short) ** growth }
+}
+
+const pages = new Map<string, Page>()
+
+export function pageOf(species: string): Page {
+  let page = pages.get(species)
+  if (!page) {
+    const traits = traitsOf(species)
+    page = traits ? read(traits) : FISH_PAGES[species] ?? UNKNOWN
+    pages.set(species, page)
+  }
+  return page
+}
+
+export const entryOf = (species: string): Entry | undefined => LARGE[species] ?? (FISH as Readonly<Record<string, Entry>>)[species]

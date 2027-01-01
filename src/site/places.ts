@@ -51,3 +51,6 @@ export function addressOf(place: Place | undefined, search: string): string {
   const text = query.toString()
   return text ? `?${text}` : import.meta.env.BASE_URL
 }
+
+/** A wide photograph of a place. */
+export const pictureOf = (place: Place) => `${import.meta.env.BASE_URL}sites/${place.id}/wide.webp`

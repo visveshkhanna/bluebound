@@ -1,98 +1,189 @@
-import type { Game } from '../game/game'
-import { goals, rewards } from '../game/goals'
-import type { Course, Race } from '../game/races'
+import { destination, goals, rewards, type Goal } from '../game/goals'
+import type { Profile } from '../game/profile'
+import { stopwatch, type Course } from '../game/races'
+import type { Area, Site } from '../site/site'
+import { drawChart, onChart, put, sheet } from './chart'
 import { el } from './dom'
-import './goals.css'
+import { foot, type Screen } from './screens'
+import { Tabs } from './tabs'
 
-export function button(text: string, click: () => void) {
-  return el('button', { type: 'button', onclick: click }, text)
+interface GoalSource {
+  site: Site
+  profile: Profile
+  courses: readonly Course[]
+  /** The course being swum. */
+  racing(): Course | undefined
+  /** What keeps a race from starting, if anything. */
+  held(): string
+  /** Whether a race can be started on the spot. */
+  near(): boolean
+  start(course: Course): void
+  stop(): void
+  save(): void
+  back(): void
 }
 
-export function tabs(names: string[], active: string, show: (name: string) => void) {
-  return el('nav', {}, ...names.map(name => {
-    const tab = button(name, () => show(name))
-    tab.setAttribute('aria-pressed', String(active === name))
-    return tab
-  }))
+interface Spot {
+  x: number
+  z: number
 }
 
-export class Panel {
-  readonly root = el('dialog', { className: 'panel logbook' })
-  private key = ''
-  constructor(private game: Game, private name: string) {
-    game.attach(this.root)
-    this.root.setAttribute('aria-label', name)
-    this.root.oncancel = e => { e.preventDefault(); this.close() }
-    this.root.onkeydown = e => {
-      if (e.code !== this.key || e.repeat) return
-      e.stopPropagation()
-      e.preventDefault()
-      this.close()
-    }
-  }
+const SVG = 'http://www.w3.org/2000/svg'
+/** Width by height of the chart on a page. */
+const SHAPE = 1.9
 
-  open(key: string) {
-    this.key = key
-    this.game.halt(true)
-    this.root.showModal()
-    this.root.scrollTop = 0
-  }
-
-  render(...nodes: HTMLElement[]) {
-    const close = button('Close', () => this.close())
-    this.root.replaceChildren(el('header', {}, el('h2', {}, this.name), close), ...nodes)
-  }
-
-  close() {
-    this.root.close()
-    this.game.halt(false)
-  }
+/** The part of a place with all these spots in it, and some water around them. */
+function around(spots: readonly Spot[]): Area {
+  const xs = spots.map((s) => s.x), zs = spots.map((s) => s.z)
+  const west = Math.min(...xs), east = Math.max(...xs), north = Math.min(...zs), south = Math.max(...zs)
+  const tall = Math.max(100, (south - north) * 1.5, ((east - west) * 1.45) / SHAPE)
+  const x = (west + east) / 2, z = (north + south) / 2
+  return { west: x - (tall * SHAPE) / 2, east: x + (tall * SHAPE) / 2, north: z - tall / 2, south: z + tall / 2 }
 }
 
-export function goalScreen(game: Game, courses: Course[], race: () => Race | undefined, start: (course?: Course) => void, save: () => void) {
-  const panel = new Panel(game, 'Goals')
-  const { profile, site: { info } } = game
-  const missions = 'Missions', skills = 'Skills', races = 'Races'
-  function show(tab: string) {
-    const nav = tabs([missions, skills, races], tab, show)
-    if (tab === races) {
-      const active = race()
-      const list = el('section', { className: 'log-list' })
-      if (active) list.append(button('Leave ' + active.course.name, () => { start(); show(tab) }))
-      for (const c of courses) {
-        const best = profile.records[c.id]
-        const details = Math.round(c.metres) + ' m · ' + (best ? 'Best ' + best.value.toFixed(1) + ' s' : 'No time yet')
-        const go = button('Start', () => { start(c); panel.close() })
-        go.disabled = !!active || !!game.swimmer.passage || !!game.swimmer.ride || !!game.swimmer.vitals?.out
-        list.append(el('article', {}, el('div', {}, el('h3', {}, c.name), el('p', {}, details)), go))
-      }
-      panel.render(nav, el('p', {}, 'Start takes you to the orange buoy at ' + courses[0]!.from + ' in swimming mode. Stay there for the countdown, then surface within 2 m of each buoy.'),
-        ...(game.swimmer.passage || game.swimmer.ride ? [el('p', {}, 'Leave your boat or board to start.')] : []), list)
-      return
-    }
-    const list = el('section', { className: 'log-list' })
-    for (const goal of goals) {
-      if (goal.site && goal.site !== info.id || !!goal.score !== (tab === skills)) continue
-      const value = profile.goals[goal.id]?.progress ?? 0
-      const selected = (profile.tracked ?? 'first') === goal.id
-      const steps = goal.steps.map((s, i) => el('li', { className: i + 1 <= value * goal.steps.length ? 'completed' : '' }, s.text))
-      const reward = rewards.find(item => item.unlock === goal.id)
-      const body = el('div', {}, el('h3', {}, goal.name))
-      if (goal.story) body.append(el('p', { className: 'story' }, goal.story))
-      body.append(el('ol', {}, ...steps))
-      if (reward) body.append(el('small', {}, (value === 1 ? 'Unlocked · ' : 'Unlocks · ') + reward.name))
-      if (goal.score) body.append(el('progress', { value, max: 1, ariaLabel: goal.name }))
-      const track = button(selected ? 'Untrack' : 'Track', () => {
-        profile.tracked = selected ? 'none' : goal.id
-        save()
-        show(tab)
-      })
-      list.append(el('article', {}, body, value === 1 ? el('strong', {}, 'Complete') : track))
-    }
-    panel.render(nav, el('p', {}, tab === skills ? 'Personal bests count across all places.' : info.name + ' · Complete each story in order. Track one for directions.'), list)
+/** Stories to follow, skills to build and courses to race, each with a page of its own. */
+export class GoalsScreen implements Screen {
+  readonly root = el('section', { className: 'goals' })
+  readonly reach = 0.78
+  readonly scenery = true
+  readonly binding = 'goals'
+  private readonly list = el('div', { className: 'lines' })
+  private readonly page = el('article', { className: 'page' })
+  private readonly tabs = new Tabs(['Stories', 'Skills', 'Races'], (to, byHand) => this.fill(to, byHand))
+  private readonly charts = new Map<string, HTMLCanvasElement>()
+
+  constructor(private readonly source: GoalSource) {
+    this.root.setAttribute('role', 'dialog')
+    this.root.setAttribute('aria-label', 'Goals')
+    this.page.setAttribute('aria-live', 'polite')
+    this.root.append(
+      el('header', {}, el('h2', {}, 'Goals'), this.tabs.root),
+      el('div', { className: 'book' }, this.list, this.page),
+      foot([['↑ ↓', 'Choose'], ['Enter', 'Follow or start'], ['Q E', 'Tab']], { label: 'Back', go: source.back }),
+    )
   }
-  return (near: boolean) => {
-    show(near || race() ? races : missions)
-    panel.open(game.settings.keys.goals)
+
+  open(): void {
+    this.tabs.go(this.source.near() ? 2 : this.tabs.at, false)
+  }
+
+  key(e: KeyboardEvent): boolean {
+    return this.tabs.key(e)
+  }
+
+  private fill(tab: number, focus: boolean): void {
+    const { profile, site } = this.source
+    const lines = tab === 2
+      ? this.source.courses.map((course) => this.race(course))
+      : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(goal))
+    const at = tab === 2 ? 0 : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
+    for (const line of lines) delete line.dataset.first
+    lines[at]!.dataset.first = ''
+    this.list.replaceChildren(...lines)
+    if (focus) lines[at]!.focus({ preventScroll: true })
+  }
+
+  private line(id: string, name: string, share: number, parts: number, state: string, page: () => void, go: () => void): HTMLElement {
+    const scale = el('span', { className: 'scale' })
+    scale.style.setProperty('--parts', String(parts))
+    scale.style.setProperty('--at', `${share * 100}%`)
+    const line = el('button', { type: 'button', className: 'line goal-line' }, el('span', { className: 'line-name' }, name), el('small', {}, state), scale)
+    line.dataset.item = ''
+    line.dataset.id = id
+    line.onfocus = page
+    line.onclick = () => {
+      go()
+      this.refresh(id)
+    }
+    return line
+  }
+
+  /** Writes the lines anew and stays where it was. */
+  private refresh(id: string): void {
+    if (!this.root.isConnected) return
+    this.fill(this.tabs.at, false)
+    this.list.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true })
+  }
+
+  private goal(goal: Goal): HTMLElement {
+    const { profile, site } = this.source
+    const share = profile.goals[goal.id]?.progress ?? 0
+    const followed = (profile.tracked ?? 'first') === goal.id && share < 1
+    const done = Math.round(share * goal.steps.length)
+    const follow = () => {
+      if (share === 1) return
+      profile.tracked = followed ? 'none' : goal.id
+      this.source.save()
+    }
+    return this.line(goal.id, goal.name, share, goal.score ? 10 : goal.steps.length, share === 1 ? 'Done' : followed ? 'Following' : '', () => {
+      const reward = rewards.find((r) => r.unlock === goal.id)
+      const spots = goal.steps.map((s) => destination(s, site.info)).filter((s) => s !== undefined)
+      const scale = el('span', { className: 'scale' })
+      scale.style.setProperty('--at', `${share * 100}%`)
+      const steps = el('ol', { className: 'steps' }, ...goal.steps.map((s, i) => el('li', { className: i < done ? 'done' : i === done ? 'now' : '' }, s.text)))
+      this.page.replaceChildren(
+        ...(spots.length ? [this.chart(goal.id, spots, goal.steps.map((s) => destination(s, site.info)), done)] : []),
+        el('h3', {}, goal.name),
+        ...(goal.story ? [el('p', { className: 'story' }, goal.story)] : []),
+        ...(goal.score ? [el('p', {}, goal.steps[0]!.text + '.'), scale, el('p', { className: 'small' }, share === 1 ? 'Reached. It counts in every place.' : `${share ? `${Math.floor(share * 100)}% of the way.` : 'Not begun.'} Your best counts in every place.`)] : [steps]),
+        ...(reward ? [el('p', { className: 'reward' }, share === 1 ? `You won: ${reward.name}` : `Wins you: ${reward.name}`)] : []),
+        ...(share < 1 ? [el('p', { className: 'small' }, el('kbd', {}, 'Enter'), followed ? 'Stop following' : 'Follow, to see the next step while you swim')] : []),
+      )
+    }, follow)
+  }
+
+  private race(course: Course): HTMLElement {
+    const { source } = this
+    const best = source.profile.records[course.id]?.value
+    const on = source.racing() === course
+    const held = source.held()
+    const line = this.line(course.id, course.name, on ? 1 : 0, 1, on ? 'Under way' : best ? stopwatch(best) : 'No time yet', () => {
+      const { marks } = course
+      this.page.replaceChildren(
+        this.chart(course.id, marks, [], 0, marks),
+        el('h3', {}, course.name),
+        el('p', {}, `${Math.round(course.metres)} m, starting at ${course.from}. ${best ? `Your best is ${stopwatch(best)}.` : 'You have no time here yet.'}`),
+        el('p', { className: 'story' }, 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.'),
+        el('p', { className: held && !on ? 'reward bad' : 'small' }, ...(held && !on ? [held] : [el('kbd', {}, 'Enter'), on ? 'Give up this race' : 'Go to the start'])),
+      )
+    }, () => {
+      if (on) source.stop()
+      else if (!held) source.start(course)
+    })
+    line.classList.add('race-line')
+    return line
+  }
+
+  /** A chart round some spots, with numbers on the steps of a story or the line of a race. */
+  private chart(id: string, spots: readonly Spot[], steps: readonly (Spot | undefined)[], done: number, course: readonly Spot[] = []): HTMLElement {
+    const area = around(spots)
+    let canvas = this.charts.get(id)
+    if (!canvas) this.charts.set(id, (canvas = drawChart(this.source.site, area, 760)))
+    const marks: HTMLElement[] = []
+    const mark = (at: Spot, text: string, kind: string) => {
+      const node = el('span', { className: `step-mark ${kind}` }, text)
+      put(node, area, at.x, at.z)
+      marks.push(node)
+    }
+    steps.forEach((s, i) => s && mark(s, String(i + 1), i < done ? 'done' : i === done ? 'now' : ''))
+    const root = sheet(canvas, ...marks)
+    if (!course.length) return root
+    const svg = document.createElementNS(SVG, 'svg')
+    svg.setAttribute('viewBox', '0 0 100 100')
+    svg.setAttribute('preserveAspectRatio', 'none')
+    svg.setAttribute('class', 'course')
+    svg.setAttribute('aria-hidden', 'true')
+    const line = document.createElementNS(SVG, 'polyline')
+    line.setAttribute('points', course.map((m) => onChart(area, m.x, m.z)).map(({ left, top }) => `${left},${top}`).join(' '))
+    svg.append(line)
+    const face = root.firstElementChild!
+    face.append(svg)
+    // A course that comes back the same way passes each of its buoys twice.
+    const turns = course.slice(1, -1).filter((m, i, all) => all.findIndex((o) => o.x === m.x && o.z === m.z) === i)
+    marks.length = 0
+    mark(course[0]!, 'Start', 'now')
+    turns.forEach((m, i) => mark(m, String(i + 1), ''))
+    face.append(...marks)
+    return root
   }
 }
