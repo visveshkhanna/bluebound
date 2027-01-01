@@ -14,9 +14,8 @@ import {
   type Object3D,
   type ShadowNode,
 } from 'three/webgpu'
-import { abs, dot, float, Fn, If, max, mix, positionWorld, reference, shadow, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
+import { abs, dot, float, Fn, If, max, mix, positionWorld, reference, shadow, smoothstep, texture, uniform, vec2 } from 'three/tsl'
 import type { Ground } from './ground'
-import { SUN } from './water/sun'
 
 /** Camera layer of things that never move. The eye sees them, but the maps of moving shadows do not. */
 export const STILL = 1
@@ -35,10 +34,9 @@ const WHOLE = 760
 /** How far the player goes before the middle map is drawn again. */
 const STRIDE = 18
 
-const across = new Vector3(0, 1, 0).cross(SUN).normalize()
-const upward = new Vector3().crossVectors(SUN, across)
-
 class Map {
+  private readonly across = uniform(new Vector3())
+  private readonly upward = uniform(new Vector3())
   readonly centre = uniform(new Vector2())
   readonly lamp: DirectionalLight
   private readonly at = new Vector3()
@@ -55,23 +53,25 @@ class Map {
   }
 
   /** Whole texels only, so the edges of shadows do not crawl. */
-  aim(at: Vector3, back: number): void {
+  aim(at: Vector3, back: number, direction: Vector3): void {
+    const across = this.across.value.set(0, 1, 0).cross(direction).normalize()
+    const upward = this.upward.value.crossVectors(direction, across)
     const { lamp, half } = this
     const texel = (2 * half) / lamp.shadow.mapSize.x
     const snap = (axis: Vector3) => Math.round(at.dot(axis) / texel) * texel
     const x = snap(across)
     const y = snap(upward)
     this.centre.value.set(x, y)
-    this.at.copy(SUN).multiplyScalar(at.dot(SUN)).addScaledVector(across, x).addScaledVector(upward, y)
+    this.at.copy(direction).multiplyScalar(at.dot(direction)).addScaledVector(across, x).addScaledVector(upward, y)
     lamp.target.position.copy(this.at)
-    lamp.position.copy(this.at).addScaledVector(SUN, back)
+    lamp.position.copy(this.at).addScaledVector(direction, back)
     lamp.target.updateMatrixWorld()
     lamp.updateMatrixWorld()
   }
 
   /** 0 inside, rising to 1 at the rim. */
   rim(): Node<'float'> {
-    const p = vec2(dot(positionWorld, vec3(across.x, across.y, across.z)), dot(positionWorld, vec3(upward.x, upward.y, upward.z)))
+    const p = vec2(dot(positionWorld, this.across), dot(positionWorld, this.upward))
     const d = abs(p.sub(this.centre)).div(this.half).toVar()
     return smoothstep(0.86, 0.97, max(d.x, d.y))
   }
@@ -90,6 +90,7 @@ export class Shadows {
   private readonly whole = new Map(WHOLE)
   private readonly maps: readonly Map[]
   private frame = 0
+  private readonly lastLight = new Vector3()
   private readonly drawn = new Vector3(Infinity, 0, 0)
 
   constructor(sun: DirectionalLight, ground: Ground) {
@@ -154,13 +155,19 @@ export class Shadows {
     object.traverse((o) => o.layers.set(STILL))
   }
 
-  update(focus: Vector3, dt: number): void {
+  update(focus: Vector3, dt: number, direction: Vector3): void {
+    // Reuse the large maps until the light moves a fraction of a degree.
+    if (direction.distanceToSquared(this.lastLight) > 0.000025) {
+      this.lastLight.copy(direction)
+      this.land.position.copy(direction).multiplyScalar(-SINK)
+      this.redraw()
+    }
     const first = !Number.isFinite(this.drawn.x)
     // At full speed they take turns: a shadow a frame or two late cannot be told.
     const slow = dt === 0 || dt > 0.02
     const turn = this.frame++ % 4
     const draw = (map: Map, at: Vector3, back: number) => {
-      map.aim(at, back)
+      map.aim(at, back, direction)
       map.lamp.shadow.needsUpdate = true
     }
     if (first || slow || turn % 2 === 0) draw(this.near, focus, 60)
@@ -228,9 +235,9 @@ function landCaster(ground: Ground): Mesh {
     for (let i = 0; i < w; i++, a += 3) {
       const x = grid.x + i * CELL
       const z = grid.z + j * CELL
-      position[a] = x - SUN.x * SINK
-      position[a + 1] = ground.heightAt(x, z) - SUN.y * SINK
-      position[a + 2] = z - SUN.z * SINK
+      position[a] = x
+      position[a + 1] = ground.heightAt(x, z)
+      position[a + 2] = z
     }
   }
   const index: number[] = []
@@ -238,7 +245,7 @@ function landCaster(ground: Ground): Mesh {
     for (let i = 0; i < w - 1; i++) {
       const a = j * w + i
       // The seabed casts nothing worth drawing.
-      if (Math.max(position[a * 3 + 1]!, position[(a + w + 1) * 3 + 1]!) < -0.5) continue
+      if (Math.max(position[a * 3 + 1]!, position[(a + w + 1) * 3 + 1]!) < 0) continue
       index.push(a, a + w, a + 1, a + 1, a + w, a + w + 1)
     }
   }

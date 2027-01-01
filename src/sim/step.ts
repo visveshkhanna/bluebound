@@ -1,10 +1,11 @@
+import { shift } from './day'
 import { aboard, boatsStep } from './boat'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
 import { TICK as dt } from './types'
 
 export function createWorld(): World {
-  return { tick: 0, time: 0, swimmers: {} }
+  return { day: { hour: 12, speed: 0 }, tick: 0, time: 0, swimmers: {} }
 }
 
 export function createSwimmer(id: string, entry: Entry, env: Environment): Swimmer {
@@ -281,6 +282,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
     const s = world.swimmers[id]!
     if (!aboard(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
   }
+  if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++
   world.time = world.tick * dt
 }

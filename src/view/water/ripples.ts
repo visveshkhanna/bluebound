@@ -37,7 +37,7 @@ import {
   vec2,
   vec4,
 } from 'three/tsl'
-import { SUN } from './sun'
+import type { Daylight } from './sun'
 
 const TAU = 2 * Math.PI
 const WAVES = 30
@@ -137,7 +137,7 @@ class Caustics {
   private readonly mesh: Mesh
   private readonly camera = new OrthographicCamera()
 
-  constructor(ripples: Texture, size: number, pixels: number, side: number) {
+  constructor(ripples: Texture, size: number, pixels: number, side: number, sky: Daylight) {
     this.target = repeating(pixels, true)
     this.target.samples = 4
     // Light that leaves one edge of the tile comes back in at the other, so the grid overlaps it.
@@ -165,7 +165,7 @@ class Caustics {
     const from = positionGeometry.xy
     const slope = texture(ripples, from).level(float(0)).rg
     // To first order a slope turns the ray sideways by a quarter of itself.
-    const to = from.add(slope.mul(-0.25 * (FOCUS / SUN.y)).div(size))
+    const to = from.add(slope.mul(-0.25 * FOCUS / size).div(sky.direction.y.max(0.44)))
     material.vertexNode = vec4(to.mul(vec2(2, -2)).add(vec2(-1, 1)), 0, 1)
     const source = varying(from)
     const spread = abs(dFdx(source.x).mul(dFdy(source.y)).sub(dFdx(source.y).mul(dFdy(source.x))))
@@ -188,9 +188,9 @@ export class Ripples {
   private readonly caustics: Caustics
   private last = -1
 
-  constructor() {
+  constructor(sky: Daylight) {
     this.tiles = TILES.map((t, i) => new Tile(t, 256, 11 + i * 7))
-    this.caustics = new Caustics(this.tiles[1]!.target.texture, TILES[1].size, 512, 420)
+    this.caustics = new Caustics(this.tiles[1]!.target.texture, TILES[1].size, 512, 420, sky)
   }
 
   render(renderer: WebGPURenderer, time: number): void {

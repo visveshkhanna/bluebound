@@ -48,6 +48,7 @@ export class BaySound {
   private bed = 0
   private wave = 0
   private bird = 0
+  private insect = 0
   private music = 0
   private engine?: { gain: GainNode; motor: OscillatorNode; filter: BiquadFilterNode; hull: number }
   private playing = false
@@ -118,7 +119,7 @@ export class BaySound {
     if (this.playing) this.mix?.splash(size)
   }
 
-  update(s: Swimmer, world: World, time: number, ear: Vec3, gait: number, drone: boolean): void {
+  update(s: Swimmer, world: World, time: number, ear: Vec3, gait: number, drone: boolean, night = 0): void {
     const m = this.mix
     if (!m || !this.playing) return
     if (time === this.last) {
@@ -132,6 +133,7 @@ export class BaySound {
     const reset = this.last < 0 || time < this.last || time - this.last > 0.5
     if (reset) {
       this.bed = this.wave = time
+      this.insect = time
       this.bird = time + 5
       this.music = time + 2
       this.breath = time + 1
@@ -190,12 +192,19 @@ export class BaySound {
         const p = other.position
         people += Math.max(0, 1 - Math.hypot(x - p.x, y - p.y, z - p.z) / 19)
       }
+      people *= 1 - night * 0.93
       if (people > 0.7) {
         const voice = m.filter(m.nature, 'bandpass', between(380, 820), 1.8)
         const pitch = between(105, 225)
         for (let i = 0; i < 4; i++) m.tone(voice, pitch * between(0.95, 1.17), pitch * 0.87, Math.min(people, 4) * 0.009, 0.32, i * 0.14, 0.27, 'sawtooth')
       }
-      if (time >= this.bird && floor > -4) {
+      if (night > 0 && !below && floor > -2 && time >= this.insect) {
+        this.insect = time + between(0.8, 2.6)
+        const pitch = between(3600, 4550)
+        const level = 0.005 * night / (1 + Math.abs(y - floor) / 7)
+        for (let i = 0; i < 5; i++) m.tone(m.nature, pitch, pitch * 1.045, level, 0.045, i * 0.074)
+      }
+      if (night < 0.45 && time >= this.bird && floor > -4) {
         this.bird = time + between(13, 35)
         const f = between(1700, 2700)
         for (let i = 0; i < 3; i++) {
