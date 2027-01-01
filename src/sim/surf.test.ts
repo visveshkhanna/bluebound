@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 import { gearEffects } from '../game/gear'
 import { createProfile } from '../game/profile'
 import { envOf, readSite } from '../site/fixture'
@@ -20,6 +20,12 @@ const at = (id: string, day = 0) => {
   return places.get(key)!
 }
 type Place = ReturnType<typeof place>
+
+beforeAll(() => {
+  at('waimea-bay')
+  at('waimea-bay', 1)
+  at('la-jolla')
+}, 60_000)
 
 interface Plan {
   board?: string

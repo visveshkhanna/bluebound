@@ -1,4 +1,5 @@
 import { LARGE } from '../life/catalogue'
+import type { Visitor } from '../life/fish/shoals'
 import type { Animal } from '../life/minds/animal'
 import { NOWHERE } from '../view/life/large/sights'
 import type { Feature, Game } from './game'
@@ -18,6 +19,7 @@ export const summon = (species: string, near?: Near): Animal | undefined => call
 export function minds(game: Game): Feature {
   const { herd, events, me } = game
   const threats: { x: number; y: number; z: number; r: number }[] = []
+  const visitors: Visitor[] = []
   const player = { id: me, yaw: 0, pitch: 0 }
   const gaze = () => {
     player.yaw = game.controls.yaw
@@ -52,6 +54,8 @@ export function minds(game: Game): Feature {
       if (!game.fish) return
       herd.threats(threats)
       game.fish.shoals.threats = threats
+      herd.visitors(world, visitors)
+      game.fish.shoals.people = visitors
     },
     action(action) {
       if (action !== 'defend') return false

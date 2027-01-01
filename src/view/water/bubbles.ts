@@ -99,10 +99,10 @@ export class Bubbles {
     const ball = opacity.mul(smoothstep(1, 0.966, r)).mul(this.below.mul(0.55).add(0.45))
     const puff = smoothstep(1, 0, r).pow(1.6)
     const grain = varying(sand)
-    const deep = varying(exp(vec3(0.24, 0.042, 0.027).mul(max(kind.x.sub(centre.y), 0).negate())))
+    const deep = varying(exp(vec3(0.24, 0.042, 0.027).mul(max(kind.x.sub(centre.y), 0).add(away.mul(sand).mul(0.5)).negate())))
     const mirror = max(small, shine.sqrt()).toVar()
     const silver = mix(vec3(0.014, 0.11, 0.19), vec3(1.42, 1.62, 1.78), mirror)
-    const colour = mix(silver, vec3(0.5, 0.56, 0.49), grain)
+    const colour = mix(silver, vec3(0.86, 0.84, 0.68), grain)
 
     const material = new MeshBasicNodeMaterial({
       transparent: true, depthWrite: false, fog: false,
@@ -110,7 +110,7 @@ export class Bubbles {
       blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
     })
     material.vertexNode = select(shown, cameraProjectionMatrix.mul(view.add(vec4(positionGeometry.xy.mul(shape).mul(size), 0, 0))), vec4(0, 0, -10, 1))
-    material.outputNode = vec4(colour.mul(tint).mul(deep), mix(ball, puff.mul(0.2), step(0.5, grain)).mul(varying(life.mul(murk).mul(faint))))
+    material.outputNode = vec4(colour.mul(tint).mul(deep), mix(ball, puff.mul(0.3), step(0.5, grain)).mul(varying(life.mul(murk).mul(faint))))
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
   }

@@ -38,8 +38,8 @@ function welded(mesh) {
   }
 }
 
-/** Gives a swimmer's body the back, waist and legs of someone who swims every day. */
-export function sculpt(mesh, sex) {
+/** Gives a swimmer's body the back, waist and legs of someone who swims every day, as far as `strength` says. */
+export function sculpt(mesh, sex, strength = 1) {
   const { at } = mesh, m = BUILT[sex]
   const normals = welded(mesh), before = normals()
   const d = new T.Vector3()
@@ -73,10 +73,56 @@ export function sculpt(mesh, sex) {
         d.addScaledVector(out, leg * size * hump(from, from + 0.2, from + 0.28, to, t) * smooth(-0.1, 0.8, out.z * back))
       }
     }
-    p.add(d)
+    p.addScaledVector(d, strength)
   })
   const after = normals(), turn = new T.Quaternion()
   mesh.normal.forEach((n, i) => { if (mesh.part[i] === 0) n.applyQuaternion(turn.setFromUnitVectors(before[i], after[i])).normalize() })
+}
+
+/** Metres that a heavy body stands out beyond the modelled one, by place. */
+const FULL = {
+  man: { belly: 0.085, flank: 0.034, hip: 0.012, seat: 0.016, back: 0.014, chest: 0.02, thigh: 0.02, calf: 0.006, arm: 0.014, fore: 0.006 },
+  woman: { belly: 0.052, flank: 0.03, hip: 0.03, seat: 0.03, back: 0.011, chest: 0.016, thigh: 0.032, calf: 0.009, arm: 0.018, fore: 0.006 },
+}
+
+/** The step of each point towards a heavy body, and how its normal changes on the way. */
+export function fuller(mesh, sex) {
+  const { at } = mesh, k = FULL[sex], { middle } = BUILT[sex]
+  const normals = welded(mesh), before = normals(), rest = mesh.position
+  const out = new T.Vector3()
+  const limb = (p, a, b) => {
+    const line = at[b].clone().sub(at[a]), t = p.clone().sub(at[a]).dot(line) / line.lengthSq()
+    out.copy(p).sub(at[a]).addScaledVector(line, -t).normalize()
+    return t
+  }
+  const morph = rest.map((p, i) => {
+    const d = new T.Vector3()
+    const arm = smooth(0.1, 0.9, share(mesh, i, ARM)), leg = share(mesh, i, LEG), ax = Math.abs(p.x), y = level(at, p.y)
+    const r = Math.hypot(p.x, p.z - middle) + 1e-6, ahead = -(p.z - middle) / r, aside = ax / r
+    const round = k.belly * hump(0.9, 1.07, 1.1, 1.3, y) * smooth(-0.3, 1, ahead)
+      + k.flank * hump(0.9, 1.03, 1.1, 1.3, y) * smooth(0.25, 0.9, aside)
+      + k.hip * hump(0.76, 0.87, 0.94, 1.05, y) * smooth(0.25, 0.9, aside)
+      + k.seat * hump(0.76, 0.86, 0.91, 1.02, y) * smooth(0.1, 0.9, -ahead)
+      + k.back * hump(0.95, 1.08, 1.3, 1.42, y) * smooth(0.1, 0.9, -ahead)
+      + k.chest * hump(1.17, 1.27, 1.31, 1.42, y) * smooth(0.2, 0.8, ahead) * hump(0, 0.05, 0.12, 0.18, ax)
+    d.set((p.x / r) * round, 0, ((p.z - middle) / r) * round).multiplyScalar(1 - arm)
+    const s = p.x > 0 ? 'R' : 'L'
+    for (const [top, end, size, w, a, b, c, e] of [
+      ['thigh', 'shin', k.thigh, leg, -0.1, 0.2, 0.5, 1.1], ['shin', 'foot', k.calf, leg, -0.1, 0.25, 0.5, 0.9],
+      ['arm', 'fore', k.arm, arm, -0.15, 0.3, 0.6, 1.15], ['fore', 'hand', k.fore, arm, -0.1, 0.2, 0.5, 0.95],
+    ]) {
+      if (!w) continue
+      const t = limb(p, BONE[top + s], BONE[end + s])
+      // Thighs already touch on the inside.
+      const inward = size === k.thigh ? 1 - 0.65 * smooth(0, 0.8, -out.x * Math.sign(p.x)) : 1
+      d.addScaledVector(out, size * w * hump(a, b, c, e, t) * inward)
+    }
+    return d
+  })
+  mesh.position = rest.map((p, i) => p.clone().add(morph[i]))
+  const after = normals()
+  mesh.position = rest
+  return { morph, turn: after.map((n, i) => n.sub(before[i])) }
 }
 
 /** Height in metres of the edges between muscles, too fine for the mesh to carry. */

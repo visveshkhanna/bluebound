@@ -4,11 +4,12 @@ import type { Carried } from '../boards'
 import { Surfer } from './surf'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
-import { ON_SAND, type Act, type Ground, type Manner, type Sex } from '../../people/manner'
+import { ON_SAND, type Act, type Gesture, type Ground, type Manner, type Sex } from '../../people/manner'
 import type { Surroundings } from './character'
 import * as clips from './clips'
 import type { Feel } from './clips'
 import type { Clip, Motions } from './motion'
+import { gesture, type Asked } from './gestures'
 import { createPose, mixPose, type Pose } from './pose'
 import { Posture, type Build } from './posture'
 import { Expression } from './expression'
@@ -47,6 +48,7 @@ export class Animator {
   readonly ease = {
     speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, effort: 0, hard: 0, coast: 0, lag: 0, duck: 0,
     step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0, launch: 0, tuck: 0, trail: 0, wade: 0, load: 0,
+    right: 0, left: 0, bow: 0,
   }
   private readonly written: Posture
   private readonly paced = new Float32Array(BONE_COUNT * 4)
@@ -85,6 +87,11 @@ export class Animator {
   private fade = 1
   private turnNo = 0
   private readonly walks: { slow: Clip; walk: Clip; run: Clip }
+  /** An easy run and a hard one. Without them every speed uses the one in between. */
+  private readonly gears: { jog: Clip; run: Clip; sprint: Clip } | undefined
+  private gesture_: Gesture | undefined
+  private readonly asked: Asked = { right: 0, left: 0, bow: 0, rate: 6 }
+  private readonly aim = new Vector3()
   private readonly clipsFor: Record<'stand' | 'talk' | 'listen' | 'laugh' | 'wave' | 'fidget', readonly Clip[]>
   private readonly sit: Clip
   /** How far the recorded sitter has to come down for the feet to touch the ground. */
@@ -97,6 +104,8 @@ export class Animator {
     readonly build: Build,
     private readonly rig: Rig,
     motions: Motions,
+    /** One of the crowd, who has more ways to stand, talk and run. */
+    varied = false,
   ) {
     this.posture = new Posture(build)
     this.written = new Posture(build)
@@ -104,6 +113,7 @@ export class Animator {
     const s = sex === 'man' ? 'M' : 'F'
     const get = (...names: string[]) => names.map((n) => motions[n]!)
     this.walks = { slow: motions[`stroll${s}`]!, walk: motions[`walk${s}`]!, run: motions.runM! }
+    if (varied) this.gears = { jog: motions[`jog${s}`]!, run: motions[`run${s}`]!, sprint: motions[`sprint${s}`]! }
     this.sit = motions[`sit${s}`]!
     this.sit.apply(this.spare, 0)
     this.spare.solve()
@@ -118,6 +128,11 @@ export class Animator {
       laugh: get(`laugh${s}`),
       wave: get(`wave${s}`),
       fidget: s === 'M' ? get('stretchM', 'idle2M') : get('hairF', 'idle2F'),
+    }
+    if (varied) {
+      this.clipsFor.stand = get(`idle1${s}`, `idle3${s}`, `idle2${s}`, `look${s}`)
+      this.clipsFor.talk = get(`talk1${s}`, `talk3${s}`, `talk2${s}`)
+      this.clipsFor.listen = get(`listen1${s}`, `idle3${s}`, `listen2${s}`, `idle1${s}`)
     }
     this.clip = this.clipsFor.stand[0]!
   }
@@ -310,6 +325,7 @@ export class Animator {
       hands(spare, this.other, 0)
       posture.mix(spare, wading * 0.9, ...ARMS)
     }
+    this.hands(around, manner, seed, settle)
     if (ride?.phase === 'carry' && surfer) surfer.carry(ride, this.rig, posture, spare, this.root, s.yaw, size, this.girth, around.groundAt, around.time)
     posture.pace(this.paced, this.fresh ? Infinity : QUICKEST * dt, BONE.clavR, dry < 1 ? BONE.toesL + 1 : ARMS[1])
     this.face(s, around, manner, seed, swim, low)
@@ -343,6 +359,33 @@ export class Animator {
     this.fresh = false
   }
 
+  /** Lays a gesture over whatever the arms are doing. */
+  private hands(around: Surroundings, manner: Manner | undefined, seed: number, settle: (rate: number) => number): void {
+    const { ease: e, asked, other, spare, posture, aim } = this
+    const kind = manner?.gesture
+    if (kind) this.gesture_ = kind
+    const last = this.gesture_
+    if (!last) return
+    const { gaze } = manner!
+    if (gaze) {
+      const c = BONE.chest
+      aim.set(gaze.x, gaze.y, gaze.z).applyMatrix4(back.copy(this.root).invert())
+      aim.set(aim.x - posture.at[c * 3]!, aim.y - posture.at[c * 3 + 1]! - 0.12, aim.z - posture.at[c * 3 + 2]!)
+      aim.applyQuaternion(this.turn.fromArray(posture.turn, c * 4).invert()).normalize()
+    }
+    gesture(other, last, { t: around.time - (manner!.since ?? 0), time: around.time, seed, aim, act: manner!.act }, asked)
+    if (!kind) asked.right = asked.left = asked.bow = 0
+    for (const k of ['right', 'left', 'bow'] as const) e[k] += (asked[k] - e[k]) * settle(asked.rate)
+    if (e.right + e.left + abs(e.bow) < 0.01) {
+      if (!kind) this.gesture_ = undefined
+      return
+    }
+    this.rig.apply(other, spare, this.root, nowhere, 0)
+    hands(spare, other, 0)
+    posture.mix(spare, between(0, 1, e.right), BONE.clavR, BONE.clavL)
+    posture.mix(spare, between(0, 1, e.left), BONE.clavL, BONE.hipR)
+  }
+
   /** How much longer or shorter than recorded each step is. */
   private stride = 1
 
@@ -371,8 +414,13 @@ export class Animator {
     const running = between(1.9, 2.9, e.speed)
     const brisk = between(0.65, 1.1, e.speed)
     const speedOf = (c: Clip) => c.info.length / c.info.duration
-    const natural = (1 - running) * ((1 - brisk) * speedOf(walks.slow) + brisk * speedOf(walks.walk)) + running * speedOf(walks.run)
-    const length = (1 - running) * ((1 - brisk) * walks.slow.info.length + brisk * walks.walk.info.length) + running * walks.run.info.length
+    const { gears } = this
+    const gear = gears ? between(2.2, 3, e.speed) + between(3.4, 4.5, e.speed) : 0
+    const [low, high] = gears ? (gear > 1 ? [gears.run, gears.sprint] : [gears.jog, gears.run]) : [walks.run, walks.run]
+    const up = gear > 1 ? gear - 1 : gear
+    const runs = (of: (c: Clip) => number) => of(low) + (of(high) - of(low)) * up
+    const natural = (1 - running) * ((1 - brisk) * speedOf(walks.slow) + brisk * speedOf(walks.walk)) + running * runs(speedOf)
+    const length = (1 - running) * ((1 - brisk) * walks.slow.info.length + brisk * walks.walk.info.length) + running * runs((c) => c.info.length)
     // Faster than recorded means longer steps as well as quicker ones.
     const reach = min(1.3, max(0.55, max(0.2, e.speed) / natural)) ** 0.55
     const size = s.height / build.height
@@ -388,8 +436,12 @@ export class Animator {
         spare.mix(mixed, brisk)
       }
       if (running > 0) {
-        walks.run.apply(mixed, this.gait)
+        low.apply(mixed, this.gait)
         spare.mix(mixed, running)
+        if (up > 0) {
+          high.apply(mixed, this.gait)
+          spare.mix(mixed, running * up)
+        }
       }
       posture.mix(spare, walking)
     }
@@ -511,14 +563,16 @@ export class Animator {
     let yaw = 0
     let pitch = 0
     const gaze = manner?.gaze
-    if (gaze && swim < 0.3) {
+    // Someone treading water has their head up and free.
+    const busy = manner ? swim * (1 - e.upright) : swim
+    if (gaze && busy < 0.3) {
       const x = gaze.x - s.position.x
       const z = gaze.z - s.position.z
       const a = wrap(Math.atan2(-x, -z) - s.yaw)
       if (abs(a) < 1.9) {
         goal = low > 0.5 && (this.sandWay === 'supine' || this.sandWay === 'prone') ? 0.3 : 1
         yaw = max(-1.25, min(1.25, a))
-        const eye = s.position.y + s.height * (low > 0.5 ? 0.45 : 0.93)
+        const eye = s.position.y + s.height * (swim > 0.5 ? 0.08 : low > 0.5 ? 0.45 : 0.93)
         pitch = max(-0.5, min(0.5, Math.atan2(gaze.y - eye, hypot(x, z))))
       }
     }
@@ -530,14 +584,16 @@ export class Animator {
       twist(posture, BONE.head, e.lookYaw * e.look * 0.45, e.lookPitch * e.look * 0.7)
     }
     const life = (this.life ??= new Expression(seed))
-    life.update(dt, time, max(swim, between(0.5, 2, e.speed)), e.look)
-    twist(posture, BONE.head, life.headYaw, life.headPitch)
+    life.update(dt, time, max(busy, between(0.5, 2, e.speed)), e.look)
+    twist(posture, BONE.neck, 0, -0.4 * e.bow)
+    twist(posture, BONE.head, life.headYaw, life.headPitch - 0.6 * e.bow)
     const side = max(-0.45, min(0.45, e.lookYaw * e.look * 0.25 + life.yaw))
     for (const bone of [BONE.eyeR, BONE.eyeL]) set(posture, bone, side, e.lookPitch * e.look * 0.2 + life.pitch)
     const shut = max(life.blink, this.ease.sand > 0.9 && this.sandWay === 'supine' ? 1 : 0, e.calm * 0.9)
     // Half closed against the sun when above water.
     set(posture, BONE.lids, 0, -0.62 * max(shut, 0.1 * (1 - e.under)))
-    const speaking = this.act === 'talk' ? max(0, sin(time * 9 + seed * 9) * sin(time * 2.3 + seed * 5) + 0.15) : this.act === 'laugh' ? 0.7 : 0
+    const voice = manner?.gesture === 'shout' ? 'laugh' : (manner?.act ?? 'stand')
+    const speaking = voice === 'talk' ? max(0, sin(time * 9 + seed * 9) * sin(time * 2.3 + seed * 5) + 0.15) : voice === 'laugh' ? 0.7 : 0
     set(posture, BONE.jaw, 0, -0.1 * speaking)
   }
 
@@ -648,6 +704,8 @@ export class Animator {
   }
 }
 
+const nowhere = () => -1e3
+const back = new Matrix4()
 const q = new Quaternion()
 const r = new Quaternion()
 /** Adds a turn to a bone: left by `yaw`, then up by `pitch`. */

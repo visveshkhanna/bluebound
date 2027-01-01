@@ -1,6 +1,6 @@
 import { TICK } from '../../sim/types'
 import { TRAITS } from '../traits'
-import { abs, among, atan2, clamp, cos, feel, hypot, luck, max, min, plan, sin, smooth, TURN, turnTo, type Animal, type Scene } from './animal'
+import { abs, among, atan2, clamp, cos, feel, hypot, luck, max, min, PI, plan, sin, smooth, TURN, turnTo, type Animal, type Scene } from './animal'
 import { clearWay, cruiseAt, ease, head, level, swim } from './move'
 import { gapTo, menace, notice } from './senses'
 
@@ -31,7 +31,12 @@ export function thinkLion(a: Animal, s: Scene): void {
     feel(a, 'flee', s.time, hunter.id)
     const away = atan2(p.x - hunter.position.x, p.z - hunter.position.z)
     if (ledge) head(a, ledge.position.x, ledge.position.z)
-    if (!ledge || gapTo(a, hunter.position) < 7) a.aim.yaw = away
+    const room = gapTo(a, hunter.position)
+    // Goes wide round a shark that lies between it and the rocks.
+    const past = turnTo(away + PI, a.aim.yaw)
+    const berth = 1.5 * smooth(22, 9, room)
+    if (abs(past) < berth) a.aim.yaw = away + PI + (past < 0 ? -berth : berth)
+    if (!ledge || room < 7) a.aim.yaw = away
     a.aim.speed = gapTo(a, ledge?.position ?? p) < 14 ? 1.6 : 6.5
     a.aim.y = cruiseAt(a, s, 1.1, 0.7)
     a.aim.yaw = clearWay(a, s, a.aim.yaw, 2 + a.speed * 0.6)
