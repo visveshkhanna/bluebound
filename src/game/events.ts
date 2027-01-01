@@ -1,9 +1,9 @@
-import type { Vec3 } from '../sim/types'
+import type { Activity, Vec3 } from '../sim/types'
 
 /** Things that happen in play. Anything may send them, and goals, sound and screens listen. */
 export interface Happenings {
   /** An animal was looked at well enough to recognise. */
-  seen: { species: string; first: boolean }
+  seen: { species: string; first: boolean; away?: number }
   /** An animal began to take an interest in the player, or lost it. */
   noticed: { creature: string; species: string; mood: 'curious' | 'warn' | 'stalk' | 'charge' | 'gone' }
   /** An animal bit or struck a swimmer. `harm` is a share of full health. */
@@ -16,7 +16,7 @@ export interface Happenings {
   submerged: Record<string, never>
   /** Back at the surface after a dive. */
   surfaced: { seconds: number; depth: number; activity: string }
-  photo: { species: string[]; blob: Blob }
+  photo: { species: string[]; blob: Blob; depth?: number; activity?: Activity; at?: number }
   ride: { seconds: number; metres: number; topSpeed: number; waveHeight: number }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }
