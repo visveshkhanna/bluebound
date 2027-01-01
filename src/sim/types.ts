@@ -1,5 +1,6 @@
 import type { Day } from './day'
 import type { Boat, Passage } from './boat'
+import type { Surfing } from './surf'
 import type { Sea } from './waves'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
@@ -110,7 +111,7 @@ export interface Creature {
 export interface Swimmer {
   vitals?: Vitals
   gear?: Gear
-  ride?: Ride
+  ride?: Surfing
   passage?: Passage
   boardHeld?: boolean
   jumpHeld?: boolean

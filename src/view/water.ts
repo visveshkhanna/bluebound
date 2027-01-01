@@ -140,6 +140,9 @@ export class WaterView {
     material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)
     const rest = varying(xz)
+    // One more texture would be one too many for the surface itself.
+    const broken = swell.peel(xz)
+    const peel = broken && varying(broken)
 
     const behind = new FramebufferTexture(1, 1)
     behind.type = HalfFloatType
@@ -189,7 +192,7 @@ export class WaterView {
       const fine = ripples.slope(at.sub(sway.mul(0.6)), calm).toVar()
       const marks = shore.at(at).toVar()
       // Foam damps the small ripples under it.
-      const slope = swell.slope(at, seabed, distance, s).add(fine.xy.mul(float(1).sub(marks.b.mul(0.5)))).add(wakes.slope(at)).toVar()
+      const slope = swell.slope(at, seabed, distance, s, peel).add(fine.xy.mul(float(1).sub(marks.b.mul(0.5)))).add(wakes.slope(at)).toVar()
       const impact = float(0).toVar()
       If(sky.light.rain.greaterThan(0).and(distance.lessThan(13)), () => {
         const ring = rings(positionWorld.xz, medium.time).add(rings(positionWorld.xz.mul(1.7).add(31), medium.time.mul(1.13)).mul(0.7)).mul(sky.light.rain).mul(smoothstep(13, 5, distance)).mul(smoothstep(0.86, 0.99, daylit)).toVar()

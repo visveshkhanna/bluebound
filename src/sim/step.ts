@@ -1,5 +1,6 @@
 import { shift } from './day'
 import { aboard, boatsStep } from './boat'
+import { surfing } from './surf'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
 import { TICK as dt } from './types'
@@ -330,7 +331,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
   boatsStep(world, intents, env)
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
-    if (!aboard(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++
