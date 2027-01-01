@@ -3,10 +3,16 @@ import type { Animal } from '../life/minds/animal'
 import { NOWHERE } from '../view/life/large/sights'
 import type { Feature, Game } from './game'
 
-let call: ((species: string) => Animal | undefined) | undefined
+interface Near {
+  x: number
+  z: number
+  yaw: number
+}
 
-/** Brings any large animal to the player, for trying things out. Returns nothing where there is no water for it. */
-export const summon = (species: string): Animal | undefined => call?.(species)
+let call: ((species: string, near?: Near) => Animal | undefined) | undefined
+
+/** Brings any large animal to the player or another spot, for trying things out. Returns nothing where there is no water for it. */
+export const summon = (species: string, near?: Near): Animal | undefined => call?.(species, near)
 
 /** Lets the animals live, and passes on what they do to the player. */
 export function minds(game: Game): Feature {
@@ -19,9 +25,9 @@ export function minds(game: Game): Feature {
     return player
   }
 
-  call = (species) => {
+  call = (species, near) => {
     const { x, z } = game.swimmer.position
-    const a = herd.summon(game.world, species, { x, z, yaw: game.controls.yaw })
+    const a = herd.summon(game.world, species, near ?? { x, z, yaw: game.controls.yaw })
     if (a && !game.sights.some((s) => (s.species ?? s.name) === species)) {
       game.sights.push({ name: species, size: a.length, where: () => herd.seen(a.id)?.position ?? NOWHERE })
       const entry = LARGE[species]

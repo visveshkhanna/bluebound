@@ -48,7 +48,10 @@ export function readProfile(raw: unknown): Profile {
   const { skills, unlocked, look, gear, visit, dives, tracked } = raw
   if (id(tracked)) p.tracked = tracked
   if (object(visit) && site(visit.site) && id(visit.entry) && entriesBySite[visit.site]?.includes(visit.entry) && activity(visit.activity))
-    p.visit = { site: visit.site, entry: visit.entry, activity: visit.activity }
+    p.visit = {
+      site: visit.site, entry: visit.entry, activity: visit.activity,
+      ...(number(visit.sea) && { sea: Math.floor(visit.sea) }), ...(number(visit.hour) && visit.hour < 24 && { hour: visit.hour }), ...(number(visit.sky) && { sky: Math.floor(visit.sky) }),
+    }
   if (Array.isArray(dives)) p.dives = dives.filter(dive).slice(0, 100)
   for (const k of Object.keys(p.skills) as Skill[]) {
     const value = object(skills) && skills[k]
@@ -58,7 +61,7 @@ export function readProfile(raw: unknown): Profile {
   for (const item of gearList) {
     if (object(gear) && gear[item.slot] === item.id && (!item.unlock || p.unlocked.includes(item.id))) p.gear[item.slot] = item.id
   }
-  for (const k of ['skin', 'hair', 'hairColour', 'swimwear', 'swimwearColour'] as const) {
+  for (const k of ['skin', 'hair', 'hairColour', 'swimwear', 'swimwearColour', 'swimwearPattern'] as const) {
     if (object(look) && id(look[k])) p.look[k] = look[k]
   }
   for (const [k, v] of entries(raw.totals)) if (number(v)) p.totals[k] = v

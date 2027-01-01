@@ -23,7 +23,7 @@ import { ReefBed } from '../life/fish/bed'
 import type { Medium } from '../medium'
 import { CLOSE } from '../shadows'
 import type { Frame, Layer, Quality } from '../stage'
-import { randomAt } from './reef'
+import { randomAt, SHARE } from './reef'
 
 const { sin: S, cos: C, PI, max: most, min: least, hypot, floor } = Math
 
@@ -316,6 +316,7 @@ export class Garden implements Layer {
   private readonly time = uniform(0)
   private readonly holdfasts = new Map<string, Kelp[]>()
   private reach = REACH.high
+  private share = 1
   private readonly frustum = new Frustum()
   private readonly matrix = new Matrix4()
   private readonly sphere = new Sphere()
@@ -372,8 +373,11 @@ export class Garden implements Layer {
     return material
   }
 
-  setQuality(quality: Quality): void {
-    this.reach = REACH[quality]
+  setQuality(density: Quality, distance: Quality): void {
+    this.reach = REACH[distance]
+    if (this.share === SHARE[density]) return
+    this.share = SHARE[density]
+    this.cells.clear()
   }
 
   private grow(i: number, j: number): Growing[] {
@@ -391,7 +395,7 @@ export class Garden implements Layer {
       for (let n = 0; n < 3; n++) {
         const x = (i + chance()) * CELL
         const z = (j + chance()) * CELL
-        const luck = chance()
+        const luck = chance() / this.share
         const count = floor(few + chance() * (many - few + 1))
         const y = ground.site.heightAt(x, z)
         // Too dark in caves.

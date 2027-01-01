@@ -2,6 +2,31 @@ import { expect, test, vi } from 'vitest'
 import { defaults } from '../input/keys'
 import { loadSettings } from './settings'
 
+function load(saved: unknown) {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('localStorage', { getItem: () => (typeof saved === 'string' ? saved : JSON.stringify(saved)) })
+  try {
+    return loadSettings()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+}
+
+test('settings saved before the picture had parts keep their preset, and gain the rest', () => {
+  const old = load({ quality: 'low', volume: 0.3, sensitivity: 2, demand: 5 })
+  expect(old).toMatchObject({ quality: 'low', shadows: 'low', density: 'low', water: 'low', volume: 0.3, sensitivity: 2, demand: 5 })
+  expect(old).toMatchObject({ units: 'metric', hints: true, textSize: 1, fov: 58 })
+})
+
+test('choices of single parts outlive the preset', () => {
+  expect(load({ quality: 'high', custom: true, shadows: 'off', resolution: 0.5, frameLimit: 60 })).toMatchObject({ quality: 'high', custom: true, shadows: 'off', resolution: 0.5, frameLimit: 60, water: 'high' })
+})
+
+test('damaged settings never leave the game unplayable', () => {
+  expect(load('{ nonsense')).toMatchObject({ quality: 'high', volume: 0.8 })
+  expect(load({ volume: 40, fov: 'wide', frameLimit: 7, units: 'cubits', hudOpacity: 0, demand: 99 })).toMatchObject({ volume: 1, fov: 58, frameLimit: 0, units: 'metric', hudOpacity: 0.4, demand: 5 })
+})
+
 test('existing key choices survive new clock and torch bindings without duplicates', () => {
   const keys: Partial<typeof defaults> = { ...defaults, forward: 'KeyT', dive: 'KeyJ', camera: 'KeyL' }
   delete keys.earlier
