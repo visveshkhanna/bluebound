@@ -19,13 +19,15 @@ import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
+import { Fish } from './view/life/fish/fish'
 import { FixedClock, Interpolated } from './view/loop'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
 const ME = 'me'
 const PEOPLE_CREDIT = 'People and their recorded movement: Microsoft Rocketbox avatar library, © 2020 Microsoft, used under the MIT licence. Changed for this game.'
-/** Decides who is on the beach and what they do. */
+const FISH_CREDIT = 'Reef fish: made from iNaturalist photographs by Robin White, Dean Hester, Don Loarie, Cricket Raspet, Lee Ismail, Jan Ebr & Ivana Ebrová, Attila Oláh, Louis Imbeau, Alison Copeland, Roger Rittmaster and cello caruso-turiello, used under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), and one in the public domain. Cut out, recoloured and shaped for this game. Each photograph is listed in life/LICENSE.txt.'
+/** Decides who is on the beach, what they do, and where the fish are. */
 const SEED = 7
 const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
@@ -52,6 +54,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }))
   let human = first
   let company: Company | undefined
+  let fish: Fish | undefined
   const hud = new Hud()
   const debug = new DebugOverlay()
   const clock = new FixedClock()
@@ -265,6 +268,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
+    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position)
   }
 
   const focus = new Vector3()
@@ -283,6 +287,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       company?.blend(t)
+      fish?.blend(t)
     } else around.dt = 0
     around.time = drawn.time
     stage.setTime(drawn.time)
@@ -326,12 +331,23 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.add(loaded)
     gather()
   }
-  const wildlife = largeAnimals(site, SEED).then(async (layer) => {
+  const animals = async () => {
+    const layer = await largeAnimals(site, SEED)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
-  }).catch((error: unknown) => console.error('The larger animals could not be loaded.', error))
-  const people = fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
-  const filled = Promise.all([people, wildlife]).then(() => undefined)
+  }
+  const stock = async () => {
+    const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/fish.bin`, SEED, site, stage)
+    await stage.prepare(loaded.object, cameras.camera)
+    fish = loaded
+    stage.add(loaded)
+  }
+  const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)
+  const filled = Promise.all([
+    fill().catch(without('other people')),
+    animals().catch(without('larger animals')),
+    stock().catch(without('fish')),
+  ]).then(() => {})
 
   start.ready(site, choices, {
     entry: arrive,
@@ -370,6 +386,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         get company() {
           return company
         },
+        get fish() {
+          return fish
+        },
         become,
         stats: debug.stats,
         stage,
@@ -407,7 +426,7 @@ async function boot(): Promise<void> {
   canvas.tabIndex = -1
   app.prepend(canvas)
   const site = await loadSite('hanauma-bay')
-  credits = createCredits([...site.info.credits, PEOPLE_CREDIT])
+  credits = createCredits([...site.info.credits, PEOPLE_CREDIT, FISH_CREDIT])
   app.append(credits)
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
