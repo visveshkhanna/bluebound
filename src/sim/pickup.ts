@@ -6,6 +6,7 @@ type Point = { x: number; z: number }
 export interface Pickup {
   route: Point[]
   caller: string
+  retries: number
   check: number
   last: Point
 }
@@ -78,7 +79,7 @@ export function route(start: Point, to: Point, env: Environment, avoid: Point[] 
   return path
 }
 
-export function call(b: Boat, world: World, env: Environment, caller: string) {
+export function call(b: Boat, world: World, env: Environment, caller: string, retries = 0) {
   const to = world.swimmers[caller]?.position
   if (!to || b.pilot || gap(b, to) <= STOP) return false
   const avoid: Point[] = []
@@ -88,7 +89,7 @@ export function call(b: Boat, world: World, env: Environment, caller: string) {
   }
   const path = route(b, to, env, avoid)
   if (!path.length) return false
-  b.pickup = { route: path, caller, check: world.time + 8, last: { x: b.x, z: b.z } }
+  b.pickup = { retries, route: path, caller, check: world.time + 8, last: { x: b.x, z: b.z } }
   return true
 }
 
@@ -103,9 +104,10 @@ export function autopilot(b: Boat, world: World, env: Environment, limit: number
     const stuck = gap(b, trip.last) < 2
     if (stuck || gap(s.position, trip.route[trip.route.length - 1]!) > 14) {
       b.pickup = undefined
-      call(b, world, env, trip.caller)
+      if (!stuck || trip.retries < 2) call(b, world, env, trip.caller, stuck ? trip.retries + 1 : 0)
       return
     }
+    trip.retries = 0
     trip.check = world.time + 8
     trip.last = { x: b.x, z: b.z }
   }
