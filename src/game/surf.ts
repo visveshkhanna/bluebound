@@ -1,4 +1,5 @@
 import { Vector3 } from 'three/webgpu'
+import { distanceIn, speedIn } from '../ui/units'
 import { describe } from '../input/keys'
 import { BOARDS, coming, leaveBoard, lineup, takeBoard, type Surfing } from '../sim/surf'
 import type { Intent } from '../sim/types'
@@ -121,27 +122,27 @@ export const surf: CreateFeature = async (game) => {
     const { time } = game.world
     switch (r.phase) {
       case 'carry':
-        if (learning()) say('carry', `Walk into the water with your board, or press ${key('G')} to go straight to the waves`, 6)
+        if (learning()) say('carry', `Walk in, or press ${key('G')} to reach the waves`, 6)
         return
       case 'paddle': {
+        if (r.caught) return say('up', `${key('Space')} to stand up!`, 2.5)
         if (time - toldAt < 2.2) return
-        if (away() > FAR) return say('far', `${key('W')} to paddle, ${key('Shift')} to sprint. ${key('G')} takes you to the waves`, 6)
+        if (away() > FAR) return say('far', `${key('W')} to paddle. ${key('G')} takes you out`, 6)
         const sees = coming(environment, x, z, time, wave) && wave.tall > 0.6 * line.height
         const faces = abs(wrap(wave.yaw - s.yaw)) < 0.7
-        if (r.caught) return say('up', `The wave has you. ${key('Space')} to stand up!`, 2.5)
-        if (sees && environment.sea.faceAt(x, z, time, face) && face.since > 1 && !faces && wave.seconds < 4) return say('under', `White water! Hold ${key('C')} to go under it`, 2.5)
+        if (sees && environment.sea.faceAt(x, z, time, face) && face.since > 1 && !faces && wave.seconds < 4) return say('under', `White water! Hold ${key('C')} to go under`, 2.5)
         if (!learning()) return
         if (sees && wave.seconds < 6.5) {
-          if (!faces) return say('turn', 'A wave is coming. Turn towards the beach', 3)
-          return say('go', wave.seconds < 3.4 ? `Paddle now! ${key('W')} + ${key('Shift')}` : 'A good one is coming. Get ready…', 2.5)
+          if (!faces) return say('turn', 'A wave! Turn to the beach', 3)
+          return wave.seconds < 3.4 ? say('go', `Paddle now! ${key('W')} + ${key('Shift')}`, 2.5) : say('ready', 'Here comes a good one', 2.5)
         }
-        return say('wait', 'Wait here for a set. Face the beach and look over your shoulder with the mouse', 5)
+        return say('wait', 'Wait here and watch for a set', 5)
       }
       case 'stand':
-        if (r.tube) return say('tube', `You are in the barrel! Hold ${key('C')} to stay low`, 2.5)
+        if (r.tube) return say('tube', `In the barrel! Hold ${key('C')} to stay low`, 2.5)
         if (!learning()) return
-        if (time - r.since > 5) return say('out', `${key('Space')} to ride out over the back before it closes`, 3)
-        if (time - r.since > 0.4) return say('turnIt', `${key('A')} and ${key('D')} lean the board. Stay on the open face`, 4)
+        if (time - r.since > 5) return say('out', `${key('Space')} to ride out over the back`, 3)
+        if (time - r.since > 0.4) return say('turnIt', `${key('A')} and ${key('D')} turn. Keep to the open face`, 4)
         return
       case 'wipeout':
         if (time - r.since > 0.6) say('fell', REASONS[r.fall ?? 'balance'], 4)
@@ -155,7 +156,8 @@ export const surf: CreateFeature = async (game) => {
     if (done.how === 'fell') return
     told = 'ride'
     toldAt = game.world.time
-    hud.say(`${seconds.toFixed(0)} seconds · ${metres.toFixed(0)} m · ${(topSpeed * 3.6).toFixed(0)} km/h${done.tube > 0.4 ? ` · ${done.tube.toFixed(1)} s in the barrel` : ''}`, 5)
+const { units } = settings
+    hud.say([`${seconds.toFixed(0)} s`, distanceIn(metres, units), speedIn(topSpeed, units), ...(done.tube > 0.4 ? [`${done.tube.toFixed(1)} s in the barrel`] : [])].join(' · '), 5)
   }
 
   /** Stands off towards the beach and a little behind, where both the rider and the face can be seen. */
@@ -323,9 +325,9 @@ export const surf: CreateFeature = async (game) => {
 }
 
 const REASONS = {
-  late: 'Too late. Stand up before the wave gets steep',
-  nose: 'The nose dug in. Stand up sooner, and angle along the wave',
-  lip: 'The lip got you. Stay ahead of it, or go out over the back',
-  foam: 'The white water took the board. Keep to the open face',
-  balance: 'Too hard on the rail. Ease the turns',
+  late: 'Too late. Stand up sooner',
+  nose: 'The nose dug in. Angle along the wave',
+  lip: 'The lip got you. Stay ahead of it',
+  foam: 'The white water took your board',
+  balance: 'Too hard a turn. Ease the rail',
 } as const
