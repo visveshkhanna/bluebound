@@ -1,8 +1,9 @@
 import type { Creature } from '../sim/types'
 import { el } from './dom'
 import type { Settings } from './settings'
-import { ALL, advice, factsOf, known, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
-import { entryOf, type Traits } from './traits'
+import { ALL, advice, DEADLY, defence, factsOf, known, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
+import { entryOf, type Page } from './traits'
+import { nameOf } from '../input/keys'
 import { speedIn } from './units'
 
 export interface Subject {
@@ -13,7 +14,7 @@ export interface Subject {
   away: number
   /** An animal with a mind of its own. */
   creature?: Readonly<Creature> | undefined
-  traits: Traits
+  page: Page
 }
 
 /** Where it lies on the screen, in pixels: its middle and half of its box. */
@@ -40,6 +41,7 @@ export class CreaturePanel {
   private readonly latin = el('p', { className: 'latin' })
   private readonly mood = el('p', { className: 'study-mood' })
   private readonly advice = el('p', { className: 'study-advice' })
+  private readonly names = new Map<Fact, HTMLElement>()
   private readonly values = new Map<Fact, HTMLElement>()
   private readonly bars: Record<'health' | 'stamina', { root: HTMLElement; bar: HTMLElement }>
   private readonly facts = el('div', { className: 'study-facts' })
@@ -61,9 +63,10 @@ export class CreaturePanel {
     this.bars = { health: bar('Health'), stamina: bar('Strength') }
     const list = el('dl')
     for (const line of LINES) {
-      const value = el('dd')
+      const name = el('dt', {}, LABELS[line]), value = el('dd')
+      this.names.set(line, name)
       this.values.set(line, value)
-      list.append(el('dt', {}, LABELS[line]), value)
+      list.append(name, value)
     }
     this.learned.style.setProperty('--parts', '12')
     this.progress.append(el('span', {}, 'Keep watching to learn more'), this.learned)
@@ -80,7 +83,7 @@ export class CreaturePanel {
 
   /** `seconds` is how long this kind has been watched, on all visits together. */
   show(subject: Subject, seconds: number): void {
-    const { species, traits, creature, away, speed, length } = subject
+    const { species, page, creature, away, speed, length } = subject
     const { units } = this.settings
     if (species !== this.species) {
       this.species = species
@@ -90,22 +93,25 @@ export class CreaturePanel {
       this.latin.textContent = entry?.latin ?? ''
       this.picture.getContext('2d')!.clearRect(0, 0, 480, 300)
       this.picture.classList.remove('taken')
-      this.facts.replaceChildren(...[entry?.note, ...traits.facts].filter((f) => f !== undefined).map((f) => el('p', {}, f)))
+      this.facts.textContent = page.facts[0] ?? entry?.note ?? ''
     }
     this.root.hidden = false
     const say = (node: HTMLElement, text: string) => node.textContent !== text && (node.textContent = text)
-    say(this.mood, creature ? moodOf(creature, this.me) : seemsTo(speed, length, away, traits.tolerance))
-    this.mood.classList.toggle('bad', !!creature && creature.target === this.me && ['warn', 'stalk', 'charge', 'bite'].includes(creature.mood))
-    say(this.advice, known('tolerance', seconds) ? advice(away, traits.tolerance) : '')
-    this.advice.classList.toggle('bad', away < traits.tolerance * 0.7)
-    const texts: Record<Fact, string> = { ...factsOf(traits, length, units), speed: speedIn(speed, units) }
+    say(this.mood, creature ? moodOf(creature, this.me) : seemsTo(speed, length, away, page.space))
+    const defend = creature?.target === this.me ? defence(creature.mood, nameOf(this.settings.keys.defend)) : ''
+    this.mood.classList.toggle('bad', !!defend)
+    say(this.advice, defend || (known('tolerance', seconds) ? advice(away, page.space) : ''))
+    this.advice.classList.toggle('bad', !!defend || away < page.space * 0.7)
+    const texts: Record<Fact, string | undefined> = { ...factsOf(page, length, units), speed: speedIn(speed, units) }
     for (const line of LINES) {
       const value = this.values.get(line)!
-      const open = known(line, seconds)
+      const open = known(line, seconds), text = texts[line]
+      this.names.get(line)!.hidden = value.hidden = text === undefined
+      if (text === undefined) continue
       value.classList.toggle('unknown', !open)
-      say(value, open ? texts[line] : 'Not seen yet')
+      say(value, open ? text : 'Not seen yet')
     }
-    this.values.get('danger')!.classList.toggle('bad', traits.danger === 3 && known('danger', seconds))
+    this.values.get('danger')!.classList.toggle('bad', page.danger >= DEADLY && known('danger', seconds))
     for (const key of ['health', 'stamina'] as const) {
       const { root, bar } = this.bars[key]
       root.hidden = !creature || !known(key, seconds)

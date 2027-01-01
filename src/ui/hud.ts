@@ -229,6 +229,7 @@ export class Hud {
 
   /** Where something comes from that should be kept in mind: radians clockwise from straight ahead, and how pressing it is, 0 to 1. */
   warn(from: readonly { angle: number; press: number }[]): void {
+    this.root.classList.toggle('alarmed', from.length > 0)
     this.arcs.forEach((arc, i) => {
       const threat = from[i]
       arc.style.opacity = threat ? String(0.25 + 0.75 * threat.press) : '0'

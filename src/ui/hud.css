@@ -183,6 +183,9 @@
 }
 
 .notice {
+  max-width: 38rem;
+  text-align: center;
+  text-wrap: balance;
   font-family: var(--water-type);
   font-size: 1.9rem;
   font-style: italic;
@@ -545,6 +548,11 @@
   animation: surface 0.25s;
 }
 
+/* One thing at a time: lessons and keys wait. */
+.hud:is(.alarmed, :has(:is(.study, .race):not([hidden]))) :is(.guide, .hints) {
+  display: none;
+}
+
 /* The page and the gauge share a place, and the page matters more while it is open. */
 .hud:has(.study:not([hidden])) :is(.gauge, .toasts) {
   right: 22.6rem;
@@ -558,6 +566,22 @@
   top: auto;
   bottom: 1.8rem;
   translate: none;
+}
+
+/* Beside the gauge, which has moved in. */
+.hud:has(.study:not([hidden])) .notice {
+  max-width: 19rem;
+}
+
+.toasts {
+  z-index: 1;
+}
+
+@media (max-height: 860px) {
+  .study-page canvas.taken {
+    aspect-ratio: 5 / 2;
+    object-fit: cover;
+  }
 }
 
 .study-page > * {

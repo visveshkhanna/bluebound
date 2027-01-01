@@ -25,8 +25,8 @@ interface DroneActions {
 export interface Workbench {
   /** Kinds of animals here, by the name to show. */
   animals: readonly { id: string; name: string }[]
-  /** Puts one into the water by the swimmer, if the game can. */
-  summon?(): ((species: string) => void) | undefined
+  /** Puts one into the water under the drone. False where it has no room. */
+  summon(species: string): boolean
   /** Takes the swimmer to the nearest one. */
   join(species: string): void
   /** Spots to be put at straight away. */
@@ -112,7 +112,11 @@ export class DronePanel {
       return s
     }
     const animal = select(animals, (a) => a.name)
-    const call = this.button('Summon here', () => summon?.()?.(animals[animal.selectedIndex]!.id))
+    const call = this.button('Summon here', () => {
+      const came = summon(animals[animal.selectedIndex]!.id)
+      call.textContent = came ? 'On its way' : 'No water for it'
+      setTimeout(() => (call.textContent = 'Summon here'), 1600)
+    })
     const spot = select(spots, (s) => s.name)
     const boxes = switches.map(({ name, read, write }) => {
       const input = el('input', { type: 'checkbox' })
@@ -124,7 +128,6 @@ export class DronePanel {
     })
     this.refresh = () => {
       for (const { input, read } of boxes) input.checked = read()
-      call.hidden = !summon?.()
     }
     this.refresh()
     this.bench.replaceChildren(

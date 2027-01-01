@@ -1,7 +1,5 @@
 import { PITCH, ROW, X, Y, Z } from '../life/fish/shoals'
-import { bark, type SeaLion } from '../life/large/cove'
 import type { Creature, Vec3, World } from '../sim/types'
-import type { Sea } from '../sim/waves'
 import type { Fish } from '../view/life/fish/fish'
 import { between, limit, type Mixer } from './mixer'
 
@@ -14,20 +12,18 @@ export function threat(c: Pick<Creature, 'species' | 'target' | 'mood'>, distanc
 export class Life {
   private next = 0
   private dolphin = 0
-  private lion = 0
   private scrape = 0
   private pulse = 0
   private danger = 0
-  private readonly breathing = new Set<string>()
+  private heard = -1
   private readonly crowd
   private readonly side
   private talk = 0
   private music = 0
 
-  constructor(private m: Mixer, private sea: Sea, private lions?: SeaLion[]) {
+  constructor(private m: Mixer) {
     this.side = m.stereo(m.voices, 0)
     this.crowd = m.bus(this.side, 0)
-    if (lions?.length) m.prepare('bark')
   }
 
   private call(p: Vec3, size: number, wet: boolean) {
@@ -113,15 +109,18 @@ export class Life {
     const m = this.m
     const now = m.context.currentTime
     const dt = time - previous
-    if (this.lions && dt > 0 && dt < 0.5) {
-      for (const h of this.lions) {
-        if (bark(h, time) >= dt) continue
-        const p = { x: h.x, y: 0.7, z: h.z }
-        if (m.distance(p) < 105) this.call(p, h.length, false)
+    if (dt > 0 && dt < 0.5) {
+      for (const id in world.creatures) {
+        const { species, called, position, length } = world.creatures[id]!
+        if (called === undefined || called <= previous || called > time || species !== 'California sea lion') continue
+        const wet = position.y < -0.35
+        if (m.distance(position) < (wet ? 32 : 105)) this.call(position, length, wet)
       }
     }
     if (now < this.next) return
     this.next = now + 0.15
+    const heard = time - this.heard < 1 ? this.heard : time
+    this.heard = time
     if (below && fish && now >= this.scrape) this.graze(fish, now)
     this.people(world, me, now, night)
     let danger = 0
@@ -134,19 +133,11 @@ export class Life {
       if (below && now >= this.dolphin && /dolphin/i.test(c.species)) {
         this.pod(p)
         this.dolphin = now + between(4, 11)
-      } else if (below && now >= this.lion && /sea lion/i.test(c.species) && p.y < -0.35 && distance < 32) {
-        this.call(p, c.length, true)
-        this.lion = now + between(8, 23)
-      } else if (distance < 12 && /turtle/i.test(c.species)) {
-        const head = p.y + c.length * 0.56 * Math.sin(c.pitch) - this.sea.height(p.x, p.z, time, -2)
-        if (head < -0.32) this.breathing.delete(id)
-        if (head > -0.07 && !this.breathing.has(id)) {
-          this.breathing.add(id)
-          const to = m.at(m.nature, p, 2.8)
-          m.rush(to, 1550, 0.28, 0.29)
-          m.rush(to, 860, 0.15, 0.61, 0.21, 0.38)
-          m.caption('Turtle taking a breath')
-        }
+      } else if (distance < 12 && /turtle/i.test(c.species) && c.breathed !== undefined && c.breathed > heard && c.breathed <= time) {
+        const to = m.at(m.nature, p, 2.8)
+        m.rush(to, 1550, 0.28, 0.29)
+        m.rush(to, 860, 0.15, 0.61, 0.21, 0.38)
+        m.caption('Turtle taking a breath')
       }
     }
     this.score(now, danger, below)

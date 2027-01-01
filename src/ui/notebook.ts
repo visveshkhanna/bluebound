@@ -13,7 +13,7 @@ import { act, explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
 import { factsOf, known, LABELS, type Fact } from './study'
 import { Tabs } from './tabs'
-import { entryOf, traitsOf } from './traits'
+import { entryOf, pageOf } from './traits'
 import { lengthIn, distanceIn } from './units'
 
 export interface Page extends Entry {
@@ -233,18 +233,18 @@ export class Notebook implements Screen {
   private about(page: HTMLElement, { id, name, latin, note, where }: Page, photo: Photo | undefined): void {
     const { settings, profile } = this.game
     const seconds = profile.totals[`watched:${id}`] ?? 0
-    const traits = traitsOf(id)
-    const facts = factsOf(traits, traits.length ?? 1, settings.units)
+    const animal = pageOf(id)
+    const facts = factsOf(animal, animal.length ?? 1, settings.units)
     const open = (line: Fact) => !!photo && known(line, seconds)
-    const sizes = traits.length === undefined ? ['size', 'weight'] : []
-    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => !sizes.includes(line))
+    const sizes = animal.length === undefined ? ['size', 'weight'] : []
+    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && !sizes.includes(line))
     page.replaceChildren(
       ...(photo ? [this.image(photo, name)] : []),
       el('div', {}, el('h3', {}, name), el('p', { className: 'latin' }, latin)),
       el('p', { className: 'story' }, photo ? note : `Not met yet. ${where ?? ''}`),
       ...(photo ? [
-        el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, LABELS[line]), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line] : 'Not seen yet')])),
-        ...(known('facts', seconds) ? traits.facts.map((f) => el('p', { className: 'story' }, f)) : []),
+        el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, LABELS[line]), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
+        ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )
   }

@@ -1,5 +1,3 @@
-import type { Offshore } from '../life/large/cetaceans'
-import type { SeaLion } from '../life/large/cove'
 import type { Boat } from '../sim/boat'
 import type { Swimmer, Vec3, World } from '../sim/types'
 import type { Sea } from '../sim/waves'
@@ -39,7 +37,7 @@ export class BaySound {
   fish?: Fish
   yaw?: number
 
-  constructor(private readonly settings: Settings & { voices?: number; interface?: number }, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore?: Offshore, private readonly lions?: SeaLion[]) {
+  constructor(private readonly settings: Settings & { voices?: number; interface?: number }, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore = false) {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.play(false)
     })
@@ -113,8 +111,8 @@ export class BaySound {
         if (this.site?.birds?.some(b => b.kind === 'gull')) m.prepare('gull')
         this.body = new Body(m, this.ground)
         this.place = new Place(m, this.ground, this.sea)
-        this.life = new Life(m, this.sea, this.lions)
-        if (this.offshore) this.whales = new WhaleSound(m, this.offshore, this.ground.site, this.sea)
+        this.life = new Life(m)
+        if (this.offshore) this.whales = new WhaleSound(m)
       }
       this.volume()
     } else {
@@ -193,7 +191,7 @@ export class BaySound {
     }
     this.last = time
     if (reset || time - this.lastWhale > 0.1) {
-      this.whales?.update(time, this.lastWhale, ear, below)
+      this.whales?.update(world, time, this.lastWhale, ear, below)
       this.lastWhale = time
     }
     let near = Infinity

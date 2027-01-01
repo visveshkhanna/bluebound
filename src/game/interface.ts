@@ -5,15 +5,16 @@ import type { Creature, Vec3 } from '../sim/types'
 import type { Point } from '../ui/compass'
 import { CreaturePanel, type Subject } from '../ui/creature'
 import type { Found } from '../ui/map'
-import { sources, trial } from '../ui/sources'
-import { entryOf, traitsOf, type Traits } from '../ui/traits'
+import { defence } from '../ui/study'
+import { entryOf, pageOf } from '../ui/traits'
 import { warmthAt } from '../ui/vitals'
-import { physical } from '../input/keys'
+import { nameOf, physical } from '../input/keys'
 import { activities } from './activities'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
 import { nextBuoy, trackedGoal } from './progress'
+import { trial } from './trial'
 
 /** An animal that can be followed with the eye. */
 interface Watched {
@@ -32,8 +33,6 @@ const HOLD = 400
 const WATCHED = 'watched:'
 const visitKey = (site: string, region: string) => `visited:${site}:${region}`
 
-const traits = (species: string): Traits => ({ ...traitsOf(species), ...sources.traits?.(species) })
-
 /** What the screens over the swim show of the world, and the study of animals. */
 export class Interface implements Feature {
   /** Where animals were met on this visit, for the map. */
@@ -43,6 +42,8 @@ export class Interface implements Feature {
   private readonly before = new Vector3()
   private readonly points: Point[] = []
   private readonly threats: { angle: number; press: number }[] = []
+  /** Animals the swimmer has been warned about. */
+  private readonly alarms = new Set<string>()
   private studying = false
   private pressedAt = 0
   private watched: Watched | undefined
@@ -66,6 +67,14 @@ export class Interface implements Feature {
       if (points % 5 === 0) hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice, now ${points} of 100` })
     })
     events.on('seen', ({ species }) => this.met(species))
+    events.on('noticed', ({ creature, species, mood }) => {
+      const name = (entryOf(species)?.name ?? species).toLowerCase(), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
+      if (mood === 'curious') return
+      if (mood === 'gone') return this.alarms.delete(creature) && hud.say(`The ${name} has turned away.`, 4)
+      this.alarms.add(creature)
+      const does = { warn: 'wants you to leave.', stalk: 'is following you.', charge: 'is coming straight at you!' }[mood]
+      hud.say(`${one} ${does} ${defence(mood, nameOf(game.settings.keys.defend))}`, mood === 'charge' ? 4 : 6)
+    })
     window.addEventListener('keyup', (e) => {
       if (physical(e.code) === game.settings.keys.inspect && this.studying && performance.now() - this.pressedAt > HOLD) this.stop()
     })
@@ -73,6 +82,7 @@ export class Interface implements Feature {
 
   arrive(): void {
     this.stop()
+    this.alarms.clear()
     this.activity = ''
     this.region = undefined
   }
@@ -167,7 +177,7 @@ export class Interface implements Feature {
     for (const r of site.info.regions) if (away(r) < 320 && away(r) > r.radius) add(r.name, 'water', r)
     threats.length = 0
     for (const id in world.creatures) {
-      const c = world.creatures[id]!
+      const c = game.herd.seen(id) ?? world.creatures[id]!
       const press = c.target === game.me ? THREATS[c.mood] : undefined
       if (press === undefined) continue
       const bearing = Math.atan2(c.position.x - me.x, me.z - c.position.z)
@@ -236,19 +246,27 @@ export class Interface implements Feature {
     return Math.abs(spot.x) < 0.98 && Math.abs(spot.y) < 0.98
   }
 
+  /** Whether the water is clear enough to make it out. Leaves its place in `spot`. */
+  private near(w: Watched, ease: number): boolean {
+    const eye = this.game.cameras.camera.position
+    w.where(this.spot)
+    const wet = eye.y < 0.1 || this.spot.y < -0.3
+    return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 6) * ease
+  }
+
   private *all(): Iterable<Watched> {
     const { world, sights, fish } = this.game
     const minded = new Set<string>()
     for (const id in world.creatures) {
       const first = world.creatures[id]!
       minded.add(first.species)
-      const now = () => this.game.world.creatures?.[id]
+      const now = () => this.game.herd.seen(id)
       yield { species: first.species, length: first.length, creature: first, where: (out) => { const c = now(); if (c) out.copy(c.position as Vector3); return !!c } }
     }
     for (const s of sights) {
       const species = s.species ?? s.name
       if (minded.has(species)) continue
-      yield { species, length: traits(species).length ?? s.size ?? 1.2, where: (out) => { const { x, y, z } = s.where(); out.set(x, y, z); return true } }
+      yield { species, length: pageOf(species).length ?? s.size ?? 1.2, where: (out) => { const { x, y, z } = s.where(); out.set(x, y, z); return true } }
     }
     if (!fish) return
     const { shoals, residents } = fish
@@ -273,14 +291,9 @@ export class Interface implements Feature {
     const { camera } = this.game.cameras
     const middle = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
     const perRadian = window.innerHeight / ((camera.fov * Math.PI) / 180)
-    const murk = this.game.murk
     const all: { w: Watched; score: number }[] = []
     for (const w of this.all()) {
-      if (!this.project(w) || this.width < 12) continue
-      w.where(this.spot)
-      const eye = camera.position
-      const wet = eye.y < 0.1 || this.spot.y < -0.3
-      if (wet && this.spot.distanceTo(eye) > murk * (1 + w.length / 6)) continue
+      if (!this.project(w) || this.width < 12 || !this.near(w, 1)) continue
       const off = Math.max(0, Math.hypot(this.at.x - middle.x, this.at.y - middle.y) - this.width / 2) / perRadian
       if (off < CONE) all.push({ w, score: off - Math.min(0.1, (this.width / window.innerHeight) * 0.2) })
     }
@@ -300,11 +313,11 @@ export class Interface implements Feature {
     const { watched } = this
     if (!watched) {
       this.lost += dt
-      if (this.lost > 0.4) game.hud.say('Look at an animal to study it', 1)
+      if (this.lost > 0.4 && !this.alarms.size) game.hud.say('Look at an animal to study it', 1)
       if (this.lost > 4) this.stop()
       return
     }
-    const seen = this.project(watched)
+    const seen = this.project(watched) && this.near(watched, 1.4)
     watched.where(this.spot)
     if (dt > 0) {
       const now = watched.creature ? speedOf(watched.creature.velocity) : this.spot.distanceTo(this.before) / dt
@@ -323,7 +336,7 @@ export class Interface implements Feature {
     const key = WATCHED + watched.species
     if (seen) totals[key] = (totals[key] ?? 0) + dt
     if (due || panel.root.hidden) {
-      const subject: Subject = { species: watched.species, length: watched.length, speed: this.speed, away: this.spot.distanceTo(game.human.centre), creature: watched.creature && game.world.creatures?.[watched.creature.id], traits: traits(watched.species) }
+      const subject: Subject = { species: watched.species, length: watched.length, speed: this.speed, away: this.spot.distanceTo(game.human.centre), creature: watched.creature && game.world.creatures?.[watched.creature.id], page: pageOf(watched.species) }
       panel.show(subject, totals[key] ?? 0)
     }
     const half = Math.min(window.innerHeight * 0.36, Math.max(26, this.width * 0.62))

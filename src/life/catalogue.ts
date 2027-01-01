@@ -50,6 +50,9 @@ export const LARGE: Readonly<Record<string, Entry>> = {
   'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },
   'Humpback whale': { name: 'Humpback whale', latin: 'Megaptera novaeangliae', note: 'Spends the winter in Hawaiʻi to breed. Only males sing.', where: 'Far out in deep water. Take the boat.' },
   'Spinner dolphin': { name: 'Spinner dolphin', latin: 'Stenella longirostris', note: 'Leaps and spins on its long axis. It rests by day, so it is best watched from a distance.', where: 'Out in deep water.' },
+  'Tiger shark': { name: 'Tiger shark', latin: 'Galeocerdo cuvier', note: 'A large, unhurried hunter with faded stripes. Face it, stay together and leave the water calmly.', where: 'Rarely seen. Most likely off the reef at dawn and dusk.' },
+  'White shark': { name: 'White shark', latin: 'Carcharodon carcharias', note: 'Hunts seals and sea lions. It seldom troubles people, but keep it in sight and get out.', where: 'Rarely seen. Passes through deeper water off the kelp.' },
+  'Caribbean reef shark': { name: 'Caribbean reef shark', latin: 'Carcharhinus perezi', note: 'Patrols the reef edge and is curious about swimmers. Dropped side fins mean it wants room.', where: 'Rarely seen. Along the deeper edge of the reef.' },
 }
 
 const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef meets sand', any: 'Almost anywhere' } as const
