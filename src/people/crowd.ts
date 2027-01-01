@@ -575,7 +575,7 @@ export class Crowd {
       if (this.time - this.shouted < 0.8) return
       this.shouted = this.time
     } else if (kind === 'laugh') {
-      if (this.time - this.laughed < 4) return
+      if (this.alarm.phase !== 'calm' || this.time - this.laughed < 4) return
       this.laughed = this.time
     }
     const { x, y, z } = p.body.position

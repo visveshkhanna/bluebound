@@ -115,6 +115,7 @@ describe('danger in the water', () => {
     go(6)
     expect(heard.some((c) => c.kind === 'whistle')).toBe(true)
     expect(heard.some((c) => c.kind === 'shout')).toBe(true)
+    expect(heard.some((c) => c.kind === 'laugh' && c.time > began)).toBe(false)
     const guard = crowd.people.find((p) => p.member.guard)!
     expect(guard.act).toBe('stand')
     expect(crowd.people.filter((p) => p.doing === 'gather' || p.doing === 'flee').length).toBeGreaterThan(8)
