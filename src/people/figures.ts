@@ -8,6 +8,8 @@ export interface MeshInfo {
   vertices: number
   /** Index count of each level of detail. */
   lods: number[]
+  /** Metres that the extra shape's largest step stands for, if the mesh has one. */
+  reach?: number
   data: Slice
 }
 
@@ -31,10 +33,12 @@ export async function loadShape<T>(pack: Pack<T>, info: MeshInfo): Promise<Shape
   const bones = take(Uint8Array, 1, n * 4)
   const weights = take(Uint8Array, 1, n * 4)
   const marks = take(Uint8Array, 1, n * 4)
+  const morph = info.reach ? take(Int8Array, 1, n * 4) : undefined
   return {
     attributes: {
       position: new BufferAttribute(position, 4, true), normal: new BufferAttribute(normal, 4, true), uv: new BufferAttribute(uv, 2, true),
       bones: new BufferAttribute(bones, 4, true), weights: new BufferAttribute(weights, 4, true), marks: new BufferAttribute(marks, 4, true),
+      ...(morph ? { morph: new BufferAttribute(morph, 4, true) } : {}),
     },
     lods: info.lods.map((count) => take(Uint16Array, 2, count)),
   }

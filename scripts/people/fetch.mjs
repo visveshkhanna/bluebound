@@ -18,6 +18,10 @@ for (const [folder, tex] of Object.entries(people)) {
   want('fbx', `${folder}.fbx`)
   for (const t of ['head_color', 'head_normal', 'opacity_color', ...(whole[folder] ? ['body_color', 'body_normal'] : [])]) want('tex', `${tex}_${t}.tga`)
 }
+for (const [folder, tex] of Object.values(SWIM)) {
+  want('face', `${folder}_facial.fbx`)
+  for (const part of ['head', 'body']) want('tex', `${tex}_${part}_specular.tga`)
+}
 for (const [, file] of MOTIONS) want('an', `${file}.max.fbx`)
 const todo = jobs.filter(([, to]) => !fs.existsSync(to))
 await Promise.all(Array.from({ length: 6 }, async () => {

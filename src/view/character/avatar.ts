@@ -20,11 +20,16 @@ interface AvatarPack {
   tone: number[]
   mesh: MeshInfo
   textures: Record<'body' | 'head' | 'bodyDetail' | 'headDetail' | 'mask' | 'strands', Slice>
-  hair?: { mesh: MeshInfo; chains: number[][][]; links: number }
+  eyes: { at: number[] }[]
+  hair: MeshInfo
+  /** Long hair hangs from these. */
+  chains?: { points: number[][][]; links: number }
 }
 
 /** Standing heights of the two modelled bodies. */
 export const TALL: Record<Sex, number> = { man: 1.8, woman: 1.72 }
+
+const IRIS: Record<Sex, readonly [number, number, number]> = { man: [0.075, 0.085, 0.05], woman: [0.06, 0.1, 0.12] }
 
 /** The player's own realistic body. */
 export class Avatar implements Character {
@@ -39,6 +44,7 @@ export class Avatar implements Character {
   private readonly animator: Animator
   private readonly damp = new Damp()
   private inside = false
+  private under = 0
   manner: Manner | undefined
 
   private constructor(
@@ -47,7 +53,7 @@ export class Avatar implements Character {
     motions: Motions,
     private readonly table: Table,
     private readonly body: Troop,
-    private readonly locks: Troop | undefined,
+    private readonly locks: readonly Troop[],
     private readonly hair: Hair | undefined,
   ) {
     this.height = build.height
@@ -63,16 +69,22 @@ export class Avatar implements Character {
     const get = (at: Slice, colour: boolean) => loadPicture(pack, at, colour)
     const [shape, hairShape, body, face, bodyDetail, headDetail, mask, strands] = await Promise.all([
       loadShape(pack, head.mesh),
-      head.hair ? loadShape(pack, head.hair.mesh) : undefined,
+      loadShape(pack, head.hair),
       get(t.body, true), get(t.head, true), get(t.bodyDetail, false), get(t.headDetail, false), get(t.mask, false),
-      head.hair ? get(t.strands, false) : undefined,
+      get(t.strands, false),
     ])
     const build = new Build(head.joints, TALL[sex])
     const table = new Table(1, true)
-    const pics = { body, head: face, bodyDetail, headDetail, mask, noise, ...(strands ? { strands } : {}) }
-    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone }), 1)
-    const locks = hairShape ? new Troop(hairShape, 0, personMaterial('hair', table, pics), 1) : undefined
-    const hair = head.hair ? new Hair(head.hair.chains, head.hair.links, build.pivot) : undefined
+    const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
+    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] } }), 1)
+    const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach! }), 1))
+    const [solid, fringe] = locks
+    // Cropped hair shades nothing that the head does not.
+    solid!.mesh.castShadow = !!head.chains
+    fringe!.mesh.castShadow = false
+    // After the water, which would otherwise be painted over it.
+    fringe!.mesh.renderOrder = 3
+    const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
     const avatar = new Avatar(sex, build, motions, table, skin, locks, hair)
     avatar.dress(head.tone)
     return avatar
@@ -84,19 +96,17 @@ export class Avatar implements Character {
     table.set(0, 'skin', tone[0]! * sun[0]!, tone[1]! * sun[1]!, tone[2]! * sun[2]!, 0)
     table.set(0, 'head', sun[0]!, sun[1]!, sun[2]!, 0)
     if (sex === 'man') {
-      table.set(0, 'hair', 0.05, 0.03, 0.018, 0.35)
+      table.set(0, 'hair', 0.07, 0.042, 0.026, 0.5)
       table.set(0, 'top', 0.01, 0.03, 0.06, 3)
       table.set(0, 'bottom', 0.012, 0.035, 0.065, 3)
       table.set(0, 'hat', 0.03, 0.09, 0.16, 0)
     } else {
-      table.set(0, 'hair', 0.17, 0.085, 0.045, 0.85)
+      table.set(0, 'hair', 0.105, 0.05, 0.026, 0.85)
       table.set(0, 'top', 0.012, 0.11, 0.12, 0)
       table.set(0, 'bottom', 0.012, 0.11, 0.12, 0)
       table.set(0, 'hat', 0.6, 0.5, 0.36, 0)
     }
-    table.set(0, 'layers', 0, 0, 0, 0.37)
-    for (const troop of [body, locks]) {
-      if (!troop) continue
+    for (const troop of [body, ...locks]) {
       troop.add(0)
       troop.commit()
       this.object.add(troop.mesh)
@@ -110,7 +120,7 @@ export class Avatar implements Character {
 
   setFirstPerson(on: boolean): void {
     this.inside = this.animator.inside = on
-    if (this.locks) this.locks.mesh.visible = !on
+    for (const { mesh } of this.locks) mesh.visible = !on
   }
 
   reset(): void {
@@ -139,5 +149,9 @@ export class Avatar implements Character {
     table.setW(0, 'skin', damp.skin)
     table.set(0, 'cover', this.sex === 'man' ? 1 : 0, 0, 0, damp.line)
     table.setW(0, 'hat', damp.hairShare)
+    const { x, y, z } = this.eye
+    this.under += (Number(y < around.waterAt(x, z) - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
+    table.set(0, 'layers', this.under, 0, 0, 0.37)
+    table.setW(0, 'head', this.animator.smile)
   }
 }

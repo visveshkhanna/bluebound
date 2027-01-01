@@ -1,15 +1,15 @@
 import {
-  CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, PhysicalLightingModel, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
+  CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PhysicalLightingModel, SrcAlphaFactor, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
 } from 'three/webgpu'
 import {
-  abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract, int, ivec2, length, max, mix,
-  normalize, normalLocal, normalMap, normalView, normalGeometry, normalViewGeometry, positionGeometry, positionView, positionViewDirection, pow, select, sin, smoothstep,
+  abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract, If, int, ivec2, length, max, mix,
+  normalize, normalLocal, normalMap, normalView, normalGeometry, normalViewGeometry, positionGeometry, positionView, positionViewDirection, pow, select, sin, smoothstep, step,
   texture, textureLoad, transformNormalToView, uv, varying, varyingProperty, vec2, vec3, vec4, atan,
 } from 'three/tsl'
 import { FIELD, FIRST_BONE, type Field, type Table } from './table'
 
-/** What a mesh is made of. `skin` covers bodies and heads with any painted clothes. */
-export type Stuff = 'skin' | 'cards' | 'hair' | 'shorts'
+/** What a mesh is made of. `skin` covers bodies and heads with any painted clothes. `fringe` is the see-through edge of `hair`. */
+export type Stuff = 'skin' | 'cards' | 'hair' | 'fringe' | 'shorts'
 
 export interface Pictures {
   /** Colour and detail of bodies, by layer. A plain texture means there is only one. */
@@ -29,6 +29,10 @@ export interface Tones {
   chestLayer?: number
   /** In their own clothes, which are tinted rather than replaced. `cover` then holds how bright each half is. */
   dressed?: boolean
+  /** Middles of the eyeballs as modelled, right then left, for eyes drawn in depth, and the colour of the iris. */
+  eyes?: { at: readonly (readonly number[])[]; iris: readonly [number, number, number] }
+  /** Metres that the mesh's extra shape spans: a smile on skin, clinging when wet on hair. */
+  reach?: number
 }
 
 type Float = Node<'float'>
@@ -36,13 +40,17 @@ type Vec2 = Node<'vec2'>
 type Vec3 = Node<'vec3'>
 type Vec4 = Node<'vec4'>
 
+/** Coverage from which hair is drawn solid. Below it, it is blended. */
+const SOLID = 0.6
 const LUMA = vec3(0.3, 0.59, 0.11)
 
 interface Extra {
   /** 1 where light enters and spreads under the surface. */
   flesh?: Float
   soft?: Vec3
-  strand?: { along: Vec3; shift: Float; tint: Vec3; wet: Float; shine: number }
+  /** 1 where the body is thin enough for light to come through. */
+  thin?: Float
+  strand?: { along: Vec3; shift: Float; tint: Vec3; wet: Float; shine: Float }
 }
 
 interface Direct {
@@ -59,7 +67,7 @@ class PeopleLighting extends PhysicalLightingModel {
 
   override direct(input: LightingModelDirectInput, builder: NodeBuilder): void {
     const { lightDirection, lightColor, reflectedLight } = input as unknown as Direct
-    const { flesh, soft, strand } = this.extra
+    const { flesh, soft, strand, thin } = this.extra
     if (strand) {
       const { along, shift, tint, wet, shine } = strand
       const view = positionViewDirection
@@ -70,16 +78,19 @@ class PeopleLighting extends PhysicalLightingModel {
         return pow(max(0, float(1).sub(s.mul(s))).sqrt(), sharp).mul(smoothstep(-1, 0, s))
       }
       const facing = dot(normalView, lightDirection)
-      const around = clamp(facing.mul(0.6).add(0.4)).toVar()
-      const through = pow(max(0, dot(view.negate(), lightDirection)), 4).mul(0.55)
+      // Strands let light past, so a lock darkens slowly as it turns away from the sun.
+      const around = clamp(facing.mul(0.62).add(0.38)).toVar()
+      const through = pow(max(0, dot(view.negate(), lightDirection)), 5).mul(0.9)
       const diffuse = reflectedLight.directDiffuse as unknown as { addAssign(v: Vec3): void }
       const specular = reflectedLight.directSpecular as unknown as { addAssign(v: Vec3): void }
       const lit = lightColor.mul(0.318)
-      diffuse.addAssign(lit.mul(tint).mul(around.mul(around).mul(0.9).add(through)))
-      const gloss = mix(float(0.07 * shine), float(0.4 * shine), wet)
-      const first = streak(shift.sub(0.12), mix(float(70), float(160), wet)).mul(gloss)
-      const second = streak(shift.add(0.14), float(14)).mul(0.75 * shine)
-      specular.addAssign(lit.mul(vec3(1).mul(first).add(tint.mul(second).mul(1.6))).mul(smoothstep(-0.2, 0.4, facing)))
+      const across = float(1).sub(pow(dot(along, lightDirection), 2)).mul(0.7).add(0.3).sqrt()
+      const warm = pow(max(tint, 0.0001), vec3(0.85)) as unknown as Vec3
+      diffuse.addAssign(lit.mul(tint.mul(pow(around, 1.4).mul(across)).mul(1.1).add(warm.mul(through))))
+      const open = smoothstep(-0.25, 0.5, facing)
+      const first = streak(shift.sub(0.14), mix(float(48), float(150), wet)).mul(mix(float(0.035), float(0.1), wet).mul(shine))
+      const second = streak(shift.add(0.16), mix(float(11), float(26), wet)).mul(shine.mul(0.3))
+      specular.addAssign(lit.mul(vec3(1).mul(first).add(warm.mul(second))).mul(open))
       return
     }
     if (flesh && soft) {
@@ -91,6 +102,7 @@ class PeopleLighting extends PhysicalLightingModel {
       const plain = clamp(dot(normalView, lightDirection))
       // Only the light that plain shading misses, since the rest is added below.
       diffuse.addAssign(max(wrapped.mul(wrapped.mul(0.25).add(0.75)).sub(plain), 0).mul(lightColor).mul(this.albedo).mul(0.318))
+      if (thin) diffuse.addAssign(lightColor.mul(this.albedo).mul(vec3(1, 0.3, 0.16)).mul(thin.mul(clamp(dot(soft, lightDirection).negate().add(0.25))).mul(0.3)))
     }
     super.direct(input, builder)
   }
@@ -185,9 +197,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const { field } = person(table)
   const marks = attribute<'vec4'>('marks', 'vec4')
   const part = varying(marks.x.mul(255)) as unknown as Float
-  const eye = varying(marks.y) as unknown as Float
-  const shade = varying(marks.z) as unknown as Float
-  const rim = varying(marks.w) as unknown as Float
+  // Coverage samples can lie outside a sliver of a triangle, where these would run far past their range.
+  const held = (mark: Float) => clamp(varying(mark) as unknown as Float) as Float
+  const eye = held(marks.y)
+  const shade = held(marks.z)
+  const rim = held(marks.w)
   const at = uv()
   const model = varying(positionGeometry.mul(1.2).add(vec3(0, 0.95, 0))) as unknown as Vec3
   const cover = field('cover').toVar()
@@ -196,41 +210,65 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const layers = field('layers').toVar()
   const seed = layers.w
   const strand = varyingProperty('vec3', 'vStrand') as unknown as Vec3
-  material.positionNode = place(table, stuff === 'hair' ? (p, n) => {
-    // Wet hair clings together in thinner locks.
-    const held = smoothstep(0.1, 0.4, uv().y).mul(field('skin').w).mul(field('hat').w)
-    return p.sub(n.mul(held.mul(0.008))) as Vec3
-  } : undefined, stuff === 'hair' ? strand : undefined)
+  const loose = stuff === 'hair' || stuff === 'fringe'
+  const shapeBy = (amount: Float) => (p: Vec3) => p.add(attribute<'vec4'>('morph', 'vec4').xyz.mul(amount.mul(tones.reach!))) as Vec3
+  // Wet locks draw together and hang straighter. Under water their strands drift apart.
+  const cling = mix(field('skin').w.mul(field('hat').w).mul(0.85), float(-0.4), field('layers').x)
+  material.positionNode = place(table, tones.reach ? shapeBy(loose ? cling : field('head').w) : undefined, loose ? strand : undefined)
 
-  if (stuff === 'hair' || stuff === 'cards') {
+  if (loose || stuff === 'cards') {
     const hair = field('hair')
-    const s = (stuff === 'hair' ? texture(pics.strands!, at) : look(pics.head!, at, layers.z)).toVar() as unknown as Vec4
+    const s = (loose ? texture(pics.strands!, at) : look(pics.head!, at, layers.z)).toVar() as unknown as Vec4
     const grain = texture(pics.noise, at.mul(vec2(3, 0.7))).b
-    const damp = stuff === 'hair' ? bodyWet.mul(field('hat').w) : bodyWet.mul(smoothstep(1.5, 1.6, cover.w))
-    const painted = stuff === 'cards' ? s.rgb : vec3(1)
-    const shadeOf = stuff === 'hair' ? mix(float(0.3), float(1.3), s.r).mul(rim.mul(0.6).add(0.72)).mul(mix(float(0.55), float(1.12), smoothstep(0, 0.9, at.y))) : mix(float(0.8), float(1.1), grain)
-    const base = (stuff === 'hair' ? hair.rgb : mix(painted, hair.rgb.mul(dot(painted, LUMA)).mul(4), hair.w)) as Vec3
+    const damp = loose ? bodyWet.mul(field('hat').w).toVar() : bodyWet.mul(smoothstep(1.5, 1.6, cover.w))
+    const painted = loose ? vec3(1) : s.rgb
+    // Short hairs share the picture's lower quarter; its second and third cells are brows and lashes.
+    const short = step(0.752, at.y)
+    const dark = mix(float(1), mix(float(0.42), float(0.08), step(0.5, at.x)), short.mul(step(0.25, at.x)).mul(step(at.x, 0.75)))
+    const shadeOf = loose
+      ? mix(float(0.35), float(1.35), s.r).mul(rim.mul(0.75).add(0.62)).mul(mix(float(0.62), float(1.1), max(short, smoothstep(0, 0.7, s.b)))).mul(dark)
+      : mix(float(0.8), float(1.1), grain)
+    const base = (loose ? hair.rgb : mix(painted, hair.rgb.mul(dot(painted, LUMA)).mul(4), hair.w)) as Vec3
     // Sun-lightened ends.
-    const ends = stuff === 'hair' ? mix(vec3(1), vec3(1.5, 1.3, 1.1), smoothstep(0.35, 1, at.y).mul(s.g)) : vec3(1)
-    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.45), damp)).mul(stuff === 'hair' ? shade.mul(0.75).add(0.25) : shade.mul(0.4).add(0.6)) as Vec3
+    const ends = loose ? mix(vec3(1), vec3(1.35, 1.22, 1.1), smoothstep(0.3, 1, s.b).mul(s.g.mul(0.7).add(0.3)).mul(float(1).sub(short))) : vec3(1)
+    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.4), damp)).mul(loose ? shade.mul(0.7).add(0.3) : shade.mul(0.4).add(0.6)).toVar() as Vec3
     material.colorNode = vec4(colour, s.a)
     material.roughnessNode = mix(float(0.62), float(0.3), damp)
-    material.specularIntensityNode = float(stuff === 'hair' ? 0.1 : 0.03)
+    material.specularIntensityNode = float(loose ? 0.1 : 0.03)
     material.aoNode = shade
-    material.alphaTest = 0.42
-    material.alphaToCoverage = true
-    // Alpha is how much of each pixel a lock covers. In the picture it must read as height above
-    // the water instead, so the larger of the two is kept, which is above it.
-    material.blending = CustomBlending
-    material.blendSrc = OneFactor
-    material.blendDst = ZeroFactor
-    material.blendSrcAlpha = OneFactor
-    material.blendDstAlpha = OneFactor
-    material.blendEquationAlpha = MaxEquation
+    // Light finds its way between strands, so hair never falls wholly into its own shadow.
+    if (loose) material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
+    if (stuff === 'fringe') {
+      // What is too thin to hide what lies behind it, laid over the picture after the water.
+      material.transparent = true
+      material.depthWrite = false
+      material.alphaTest = 0.03
+      // The solid pass has already drawn the rest.
+      material.maskNode = s.a.lessThan(SOLID) as never
+      material.blending = CustomBlending
+      material.blendSrc = SrcAlphaFactor
+      material.blendDst = OneMinusSrcAlphaFactor
+      material.blendSrcAlpha = ZeroFactor
+      material.blendDstAlpha = OneFactor
+    } else {
+      // Long and short hair get their soft edge from the fringe, which coverage dots would spoil.
+      material.alphaTest = loose ? SOLID : 0.42
+      material.alphaToCoverage = !loose
+      // Alpha is how much of each pixel a lock covers. In the picture it must read as height above
+      // the water instead, so the larger of the two is kept, which is above it.
+      material.blending = CustomBlending
+      material.blendSrc = OneFactor
+      material.blendDst = ZeroFactor
+      material.blendSrcAlpha = OneFactor
+      material.blendDstAlpha = OneFactor
+      material.blendEquationAlpha = MaxEquation
+    }
     material.side = DoubleSide
+    // Both faces of a strip belong to the same rounded lock.
+    if (loose) material.normalNode = normalViewGeometry
     const px = dFdx(positionView), py = dFdy(positionView), ux = dFdx(at), uy = dFdy(at)
-    const along = stuff === 'hair' ? normalize(strand) : normalize(py.mul(ux.x).sub(px.mul(uy.x)).mul(select(ux.x.mul(uy.y).sub(ux.y.mul(uy.x)).greaterThan(0), float(1), float(-1))).add(vec3(0, 1e-6, 0)))
-    material.extra = { strand: { along, shift: stuff === 'hair' ? s.g.sub(0.5).mul(0.22) : dot(painted, LUMA).sqrt().add(grain.mul(0.5)).sub(0.55).mul(0.7), tint: colour, wet: damp, shine: stuff === 'hair' ? 1 : 0.4 } }
+    const along = loose ? normalize(strand) : normalize(py.mul(ux.x).sub(px.mul(uy.x)).mul(select(ux.x.mul(uy.y).sub(ux.y.mul(uy.x)).greaterThan(0), float(1), float(-1))).add(vec3(0, 1e-6, 0)))
+    material.extra = { strand: { along, shift: loose ? s.g.sub(0.5).mul(0.26).add(rim.sub(0.5).mul(0.12)) : dot(painted, LUMA).sqrt().add(grain.mul(0.5)).sub(0.55).mul(0.7), tint: colour, wet: damp, shine: loose ? mix(float(1), float(0.4), short) : float(0.4) } }
     return material
   }
 
@@ -277,10 +315,20 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   // Uneven blood and sun under the surface keeps large areas from looking like plastic.
   const blotch = texture(pics.noise, model.xy.add(model.zz).mul(2.3).add(seed)).a.sub(0.5)
   const flushed = bare.mul(vec3(1).add(vec3(0.03, -0.01, -0.02).mul(blotch).mul(2)))
-  let colour = mix(mix(flushed, skin, rim), dyed, hairy) as Vec3
-  colour = mix(colour, raw.mul(0.82), eye) as Vec3
+  let colour = mix(tones.eyes ? flushed : mix(flushed, skin, rim), dyed, hairy) as Vec3
+  // The upper lid and lashes shade the top of the eye, which keeps it from staring.
+  const { eyes } = tones
+  const ball = eyes && (Fn(() => {
+    const seen = vec4(0, 0, 0, 1).toVar()
+    If(eye.greaterThan(0.01), () => {
+      seen.assign(eyeball(eyes, model, pics.noise))
+    })
+    return seen
+  })().toVar() as unknown as Vec4)
+  colour = mix(colour, ball ? ball.rgb : raw.mul(0.62), eye) as Vec3
 
   let fabric: Float = float(0)
+  let folds: Float = float(1)
   if (pics.mask) {
     const m = (isArray(pics.mask) ? look(pics.mask, at, layers.x) : texture(pics.mask, at)).toVar() as unknown as Vec4
     const body = select(onHead, float(0), float(1))
@@ -290,6 +338,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
       const worn = mix(raw, mix(top.rgb.mul(shadeBy(cover.x)), bottom.rgb.mul(shadeBy(cover.y)), m.g), bottom.w)
       colour = mix(colour, worn, fabric) as Vec3
     } else {
+      if (tones.eyes) folds = mix(float(1), m.a.mul(1.275), step(0.01, m.a))
       const upper = smoothstep(1.0, 1.02, model.y)
       const long = mix(m.r, m.g, cover.x)
       fabric = clamp(max(long, m.b.mul(cover.y))).mul(body).toVar()
@@ -298,7 +347,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
       const kept = clamp(luma.mul(3.2), 0.2, 2.2)
       const worn = mix(plain, plain.mul(kept), m.r.mul(smoothstep(4.5, 5, max(top.w, bottom.w))))
       const seam = smoothstep(0.5, 0.2, abs(fabric.sub(0.5)))
-      colour = mix(colour, worn.mul(float(1).sub(seam.mul(0.3))).mul(fuzz.b.mul(0.16).add(0.9)), smoothstep(0.3, 0.6, fabric)) as Vec3
+      colour = mix(colour, worn.mul(float(1).sub(seam.mul(tones.eyes ? 0.1 : 0.3))).mul(folds).mul(fuzz.b.mul(0.16).add(0.9)), smoothstep(0.3, 0.6, fabric)) as Vec3
       fabric = smoothstep(0.3, 0.6, fabric)
     }
   }
@@ -313,18 +362,46 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const drops = texture(pics.noise, at.mul(9)).toVar()
   const bead = smoothstep(0.6, 0.72, drops.b).mul(wet).mul(isSkin)
   const pores = fuzz.rg.sub(0.5).mul(mix(float(0.09), float(0.04), wet)).mul(away)
-  const flat = mix(float(0.85), float(0.35), max(soft, fabric.mul(tones.dressed ? 0 : 1)))
-  const bump = detail.rg.sub(0.5).mul(2).mul(flat).add(pores.mul(float(1).sub(eye))).add(drops.rg.sub(0.5).mul(bead.mul(0.8)))
+  const flat = mix(float(0.85), float(tones.eyes ? 1 : 0.35), max(soft, fabric.mul(tones.dressed ? 0 : 1))).mul(float(1).sub(eye))
+  // The pictures count up as up, while their coordinates run down.
+  const bump = detail.rg.sub(0.5).mul(vec2(2, -2)).mul(flat).add(pores.mul(float(1).sub(eye))).add(drops.rg.sub(0.5).mul(bead.mul(0.8)))
   const mapped = normalMap(vec3(bump.mul(0.5).add(0.5), 1) as never) as unknown as Vec3
   material.normalNode = mapped
+  // A film of water shines only in air.
+  const sunk = tones.eyes ? layers.x : float(0)
   const oily = smoothstep(0.35, 0.7, fuzz.a).mul(0.08)
-  const skinRough = mix(float(0.5).sub(oily), float(0.24), wet)
-  material.roughnessNode = mix(mix(mix(skinRough, float(0.8).sub(wet.mul(0.45)), fabric), mix(float(0.62), float(0.3), wet), hairy), float(0.06), eye)
-  material.specularIntensityNode = mix(float(0.75), float(1), max(wet, eye)).mul(smoothstep(0.1, 0.7, shade)).mul(float(1).sub(hairy.mul(0.92)))
+  const shine = tones.eyes ? detail.a : float(0.5)
+  const skinRough = mix(tones.eyes ? mix(float(0.66), float(0.36), shine).sub(oily) : float(0.5).sub(oily), float(0.24).add(sunk.mul(0.2)), wet)
+  material.roughnessNode = mix(mix(mix(skinRough, float(0.8).sub(wet.mul(0.45)), fabric), mix(float(0.62), float(0.3), wet), hairy), float(0.05), eye)
+  material.specularIntensityNode = mix(float(0.75), float(1), max(wet, eye)).mul(sunk.mul(-0.6).add(1)).mul(smoothstep(0.1, 0.7, shade)).mul(ball ? mix(float(1), ball.a, eye) : float(1)).mul(float(1).sub(hairy.mul(0.92)))
   material.aoNode = shade
   material.side = FrontSide
-  material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3 }
+  material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3, ...(tones.eyes ? { thin: rim.mul(isSkin) as Float } : {}) }
   return material
+}
+
+/** A wet eyeball: veined white, a dark-rimmed iris of fine threads, and the shadow of the lid above it. Alpha is how lit it is. */
+function eyeball({ at, iris }: NonNullable<Tones['eyes']>, model: Vec3, noise: Texture): Vec4 {
+  const [right, left] = at.map((p) => vec3(p[0]!, p[1]!, p[2]!))
+  const side = model.x.sign()
+  const from = model.sub(select(side.greaterThan(0), right!, left!)).toVar()
+  const d = normalize(from).toVar()
+  const ahead = normalize(vec3(side.mul(0.11), 0.005, -1))
+  const r = length(d.sub(ahead)).mul(length(from)).div(0.0059).toVar()
+  const a = atan(d.y.sub(ahead.y), d.x.sub(ahead.x))
+  const threads = texture(noise, vec2(a.mul(1.6), r.mul(0.12))).level(float(0)).b
+  const ring = smoothstep(1.02, 0.78, r)
+  const inner = smoothstep(0.62, 0.4, r)
+  const tone = vec3(...iris)
+  // Light crosses the clear front of the eye and lands on the far side of the iris.
+  const lit = mix(float(1.35), float(0.6), smoothstep(-0.005, 0.004, from.y))
+  const coloured = mix(tone, tone.mul(vec3(1.5, 1.15, 0.75)), inner).mul(threads.mul(1.1).add(0.45)).mul(ring.mul(0.82).add(0.18)).mul(lit).mul(smoothstep(0.3, 0.38, r))
+  const veins = smoothstep(0.62, 0.8, texture(noise, d.xy.mul(3)).level(float(0)).b).mul(0.16)
+  const corner = smoothstep(0.35, 0.72, abs(d.x.sub(ahead.x)))
+  const white = mix(vec3(0.5, 0.44, 0.4), vec3(0.42, 0.2, 0.16), corner.mul(0.55).add(veins))
+  const open = smoothstep(0.0048, 0.0008, from.y).mul(0.72).add(0.28).toVar()
+  const sides = smoothstep(0.85, 0.45, abs(d.x.sub(ahead.x))).mul(0.45).add(0.55)
+  return vec4(mix(coloured, white, smoothstep(0.94, 1.06, r)).mul(open).mul(sides), open) as Vec4
 }
 
 const step01 = (v: Float) => float(1).sub(smoothstep(0.3, 0.6, v)) as unknown as Float

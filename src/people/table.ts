@@ -4,7 +4,7 @@ import { BONE, BONE_COUNT } from '../view/character/skeleton'
 
 /** Texels before the bones: placement, then looks. */
 export const FIRST_BONE = 16
-export const HAIR_BONES = 60
+export const HAIR_BONES = 96
 export const FIELD = { skin: 3, hair: 4, top: 5, bottom: 6, cover: 7, head: 8, layers: 9, hat: 10 } as const
 export type Field = keyof typeof FIELD
 
