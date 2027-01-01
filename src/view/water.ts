@@ -371,7 +371,9 @@ export class WaterView {
       }
       const land = onScreen(positionWorld.add(direction.mul(reach)))
       const seen = look(land.uv).toVar()
-      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11), positionWorld.add(direction.mul(reach)), float(0), float(-10))
+      // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
+      const bed = float(-10).toVar()
+      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11), positionWorld.add(direction.mul(reach)), float(0), bed)
       // Whoever stands in front of the hill is not part of it.
       const expected = positionWorld.y.add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))

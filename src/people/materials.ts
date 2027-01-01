@@ -327,7 +327,8 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   })().toVar() as unknown as Vec4)
   colour = mix(colour, ball ? ball.rgb : raw.mul(0.62), eye) as Vec3
 
-  let fabric: Float = float(0)
+  // Firefox refuses to mix plain numbers in a shader.
+  let fabric: Float = float(0).toVar()
   let folds: Float = float(1)
   if (pics.mask) {
     const m = (isArray(pics.mask) ? look(pics.mask, at, layers.x) : texture(pics.mask, at)).toVar() as unknown as Vec4
