@@ -98,6 +98,7 @@ interface Group {
   goalZ: number
   /** Metres over which it spreads. */
   wide: number
+  passingDepth?: number
 }
 
 interface Cell {
@@ -378,7 +379,42 @@ export class Shoals {
     })
   }
 
-  private found(home: Resident, who: number, cell: Cell, x: number, z: number, chance: Chance): void {
+  /** A travelling group enters beyond the fade and swims across the watcher’s course. */
+  stream(id: KindId, from: Watcher & { y: number }, yaw: number, speed: number, chance: Chance) {
+    const who = this.info.species.findIndex(h => h.id === id)
+    const home = this.info.species[who]
+    if (!home) return false
+    for (const g of this.groups) if (g.passingDepth || (home.station && g.home === home)) return false
+    const ahead = this.radius + 5
+    const across = (chance.next() < 0.5 ? -1 : 1) * min(10, ahead * 1.6 / speed)
+    const x = from.x - sin(yaw) * ahead + cos(yaw) * across
+    const z = from.z - cos(yaw) * ahead - sin(yaw) * across
+    const depth = max(1.4, -from.y + chance.between(0.3, 1.9))
+    if (this.terrain.heightAt(x, z) > -depth - 1.5) return false
+    const size = home.station ? 1 : min(15, max(5, home.group[1]))
+    const band = this.found({ ...home, group: [size, size], essential: true }, who,
+      { i: floor(x / CELL), j: floor(z / CELL), groups: 0 }, x, z, new Chance(chance.state))
+    if (!band) return false
+    band.passingDepth = depth
+    band.moving = true
+    band.speed = band.kind.travel * 1.7
+    const angle = yaw + Math.sign(across) * 2.16
+    band.yaw = angle
+    band.goalX = x - sin(angle) * 75
+    band.goalZ = z - cos(angle) * 75
+    band.left = 120
+    for (const i of band.members) {
+      const o = i * ROW
+      this.mode[i] = FOLLOW
+      this.speed[i] = band.speed
+      this.now[o + YAW] = this.wantYaw[i] = angle
+      this.now[o + Y] = this.wantY[i] = max(this.bed.topAt(this.now[o + X]!, this.now[o + Z]!) + 0.4, -depth)
+      this.before.set(this.now.subarray(o, o + ROW), o)
+    }
+    return true
+  }
+
+  private found(home: Resident, who: number, cell: Cell, x: number, z: number, chance: Chance) {
     const kind: Kind = KINDS[home.id]
     if (-this.bed.topAt(x, z) < covers(kind, home.length)) return
     const size = floor(chance.between(home.group[0], home.group[1] + 1))
@@ -433,6 +469,7 @@ export class Shoals {
     this.groups.add(g)
     if (g.moving) this.depart(g)
     else g.left = chance.between(home.station ? kind.stay[0] : 0, kind.stay[1])
+    return g
   }
 
   private release(g: Group): void {
@@ -485,7 +522,7 @@ export class Shoals {
       const deep = (turn: number, far: number) => -this.terrain.heightAt(g.x - sin(g.yaw + turn) * far, g.z - cos(g.yaw + turn) * far)
       if (deep(0, 1.5) < shallow) want = g.yaw + (deep(0.9, 1.5) > deep(-0.9, 1.5) ? 1.2 : -1.2)
       g.yaw += clamp(turnTo(g.yaw, want) * 1.5, -0.9, 0.9) * TICK
-      g.speed += (kind.travel - g.speed) * ease(0.9)
+      g.speed += (kind.travel * (g.passingDepth ? 1.7 : 1) - g.speed) * ease(0.9)
     } else {
       const creep = kind.habit === 'hover' ? 0 : 0.035
       g.speed += (creep - g.speed) * ease(0.8)
@@ -694,7 +731,7 @@ export class Shoals {
       pitch = 0
       if (mode === BITE) this.mode[i] = GO
     }
-    let level = floor + body + high
+    let level = g.passingDepth ? max(floor + body + kind.low, -g.passingDepth + 0.45 * this.slot[i * 3 + 1]!) : floor + body + high
     if (this.close.length || this.fear[i]!) {
       const { act } = this
       act.speed = want

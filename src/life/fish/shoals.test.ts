@@ -1,3 +1,4 @@
+import { Chance } from '../../people/chance'
 import { within } from '../../sim/step'
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
@@ -309,4 +310,25 @@ test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('notebook g
     shoals.enter(0, [at!])
     expect(shoals.nearest(id, at!), id).toBeDefined()
   }
+})
+
+test('a travelling shoal enters beyond sight and swims across open water well above the bottom', () => {
+  const shoals = create()
+  const p = { x: 40, y: -2, z: 60 }
+  const chance = new Chance(23)
+  shoals.enter(0, [p])
+  const before = new Set(Array.from(shoals.alive, (v, i) => v ? i : -1))
+  expect(shoals.stream('trevally', p, -Math.PI / 2, 2, chance)).toBe(true)
+  expect(shoals.stream('trevally', p, -Math.PI / 2, 2, chance)).toBe(false)
+  const group = Array.from(shoals.alive, (v, i) => v && !before.has(i) ? i : -1).filter(i => i >= 0)
+  expect(group.length).toBeGreaterThan(3)
+  const gap = () => Math.min(...group.map(i => Math.hypot(shoals.now[i * ROW + X]! - p.x, shoals.now[i * ROW + Y]! - p.y, shoals.now[i * ROW + Z]! - p.z)))
+  expect(gap()).toBeGreaterThan(20)
+  let closest = Infinity
+  for (let i = 1; i <= 14 * 60; i++) {
+    p.x += 2 / 60
+    shoals.tick(i / 60, [p])
+    closest = Math.min(closest, gap())
+  }
+  expect(closest).toBeLessThan(6)
 })
