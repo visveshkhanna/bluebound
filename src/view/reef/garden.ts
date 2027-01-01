@@ -261,8 +261,8 @@ interface Growing {
 }
 
 const CELL = 2
-const MOST = 1600
-const REACH: Record<Quality, number> = { low: 0, medium: 9, high: 14 }
+const MOST = 4000
+const REACH: Record<Quality, number> = { low: 0, medium: 15, high: 30 }
 
 class Bed {
   readonly mesh: Mesh
@@ -417,7 +417,7 @@ export class Garden implements Layer {
     if (reach && y - this.ground.heightAt(x, z) < reach) {
       frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
       // A few at a time, so that no frame is slow. The furthest are too faint to be missed.
-      let room = cells.size ? 5 : Infinity
+      let room = cells.size ? 8 : Infinity
       for (let ring = 0; ring <= Math.ceil(reach / CELL); ring++)
         for (let i = floor(x / CELL) - ring; i <= floor(x / CELL) + ring; i++)
           for (let j = floor(z / CELL) - ring; j <= floor(z / CELL) + ring; j++) {
@@ -434,10 +434,10 @@ export class Garden implements Layer {
               if (away > far) continue
               sphere.center.set(g.x, g.y, g.z)
               sphere.radius = g.size + 0.2
-              if (frustum.intersectsSphere(sphere)) beds[g.kind]!.put(g, least(1, (far - away) / (far * 0.25)))
+              if (frustum.intersectsSphere(sphere)) beds[g.kind]!.put(g, least(1, (far - away) / (far * 0.55)))
             }
           }
-      if (cells.size > 900) for (const key of cells.keys()) {
+      if (cells.size > 2400) for (const key of cells.keys()) {
         const [i, j] = key.split(',').map(Number)
         if (hypot(i! * CELL - x, j! * CELL - z) > reach * 2) cells.delete(key)
       }

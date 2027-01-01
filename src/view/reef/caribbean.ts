@@ -114,8 +114,8 @@ function elkhorn(rand: Random, form: number) {
   return mergeGeometries(parts)
 }
 
-function brain(fallback: boolean, form: number) {
-  const g = new SphereGeometry(1, fallback ? 46 : 64, fallback ? 30 : 42, 0, 2 * Math.PI, 0, 2.06)
+function brain(across: number, form: number) {
+  const g = new SphereGeometry(1, across, Math.round(across * 0.65), 0, 2 * Math.PI, 0, 2.06)
   const p = g.getAttribute('position')
   const rgb = []
   for (let i = 0; i < p.count; i++) {
@@ -223,18 +223,19 @@ export function garden(
   const at = positionLocal.xz
   const sway = swell.sway(at, swell.sample(at).toVar(), positionLocal.y).mul(smoothstep(0, 1, positionGeometry.y))
   for (let form = 0; form < FORMS; form++) {
-    add(BRAIN, brain(fallback, form), brainStone, 64, false)
-    add(ELKHORN, elkhorn(rand, form), stony, 64, !fallback)
-    add(TUBES, sponge(true, rand, form), stony, 64, !fallback)
-    add(BARREL, sponge(false, rand, form), stony, 64, !fallback)
+    add(BRAIN, brain(fallback ? 46 : 64, form), brainStone, 256, false)
+    add(ELKHORN, elkhorn(rand, form), stony, 768, !fallback)
+    add(TUBES, sponge(true, rand, form), stony, 768, !fallback)
+    add(BARREL, sponge(false, rand, form), stony, 768, !fallback)
     for (const k of [FAN, PLUME]) {
       const { g, map } = gorgonian(k === PLUME, rand, form)
       const m = new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: 0.34 })
       m.positionNode = positionLocal.add(vec3(sway.x, 0, sway.y).mul(0.85))
-      add(k, g, m, 96, !fallback)
+      add(k, g, m, 1536, !fallback)
     }
   }
+  for (let form = 0; form < FORMS; form++) add(BRAIN, brain(20, form), brainStone, 1536, false)
   const grass = new MeshLambertNodeMaterial({ side: DoubleSide, vertexColors: true })
   grass.positionNode = positionLocal.add(vec3(sway.x, 0, sway.y).mul(0.36))
-  add(GRASS, blades(rand), grass, 2048, false)
+  add(GRASS, blades(rand), grass, 6144, false)
 }

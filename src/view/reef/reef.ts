@@ -31,6 +31,7 @@ import {
 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { Afar, grown, type Put } from './afar'
 import { BRAIN, FORMS, GRASS, garden, growth } from './caribbean'
 import { trail } from './trail'
 import type { SwellNodes } from '../water/swell'
@@ -137,6 +138,18 @@ class Batch {
     m.setMatrixAt(m.count, transform.matrix)
     m.setColorAt(m.count++, tint.setHex(head.colour))
   }
+  /** Copies a row made for a distance. */
+  copy(rows: Float32Array, at: number, scale: number) {
+    const m = this.mesh
+    if (m.count >= m.instanceMatrix.count) return
+    const to = m.instanceMatrix.array
+    const o = m.count * 16
+    for (let k = 0; k < 12; k++) to[o + k] = rows[at + k]! * scale
+    for (let k = 12; k < 16; k++) to[o + k] = rows[at + k]!
+    const c = m.instanceColor!.array
+    const q = m.count++ * 3
+    for (let k = 0; k < 3; k++) c[q + k] = rows[at + 17 + k]!
+  }
   flush() {
     const m = this.mesh
     m.visible = m.count > 0
@@ -166,12 +179,20 @@ export const TURF = 7
 const LEDGE = 8,
   BASALT = 9,
   FAR = 10,
-  DISTANT_BASALT = 11
+  DISTANT_BASALT = 11,
+  MOUND = 19
+/** Blades are too many to draw as far off as rocks. */
+const MEADOW = 75
+/** Corals are many and small, and sit on rocks that show from further off. */
+const CORAL = 110 / 170
 export class Reef implements Layer {
   readonly object = new Group()
   private cells = new Map<string, Head[]>()
-  private batches: Batch[][] = Array.from({ length: GRASS + 1 }, () => [])
+  private batches: Batch[][] = Array.from({ length: MOUND + 1 }, () => [])
   private distance = 18
+  /** How many times its own radius away a thing can be seen. */
+  private sight = 170
+  private readonly afar: Afar
   private frustum = new Frustum()
   private matrix = new Matrix4()
   private sphere = new Sphere()
@@ -181,7 +202,10 @@ export class Reef implements Layer {
     private ground: Ground,
     swell: SwellNodes,
     private fallback = false,
+    /** Metres at which things disappear in the clearest water. */
+    private clear = 20,
   ) {
+    this.afar = new Afar(CELL, (i, j) => Reef.populate(ground, i, j), (hex) => tint.setHex(hex))
     const map = new TextureLoader().load(root + 'coral_ground_02.webp')
     map.wrapS = map.wrapT = RepeatWrapping
     map.colorSpace = SRGBColorSpace
@@ -239,7 +263,7 @@ export class Reef implements Layer {
       if (kind !== BASALT && kind !== DISTANT_BASALT) batch.mesh.layers.set(CLOSE)
       this.batches[kind]!.push(batch)
     }
-    add(RUBBLE, crag(1, 3), stone, 1024, false)
+    add(RUBBLE, crag(1, 3), stone, 4096, false)
     add(ROCK, crag(4, 8), stone, 2048)
     if (!ground.reef.garden) {
       for (let form = 0; form < FORMS; form++) {
@@ -250,8 +274,9 @@ export class Reef implements Layer {
     }
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
     add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
-    add(DISTANT_BASALT, crag(5, 19), basalt, 1024)
-    add(FAR, crag(1, 8), stone, 4096, false)
+    add(DISTANT_BASALT, crag(3, 19), basalt, 6144)
+    add(FAR, crag(1, 8), stone, 36000, false)
+    if (!ground.reef.garden) add(MOUND, crag(2, 5), living, 16384, false)
     if (ground.reef.trail) this.object.add(trail(ground, ground.reef.trail))
     if (ground.reef.garden) {
       garden(add, swell, randomAt(943, 106), fallback, roughNormal, surface)
@@ -266,7 +291,7 @@ export class Reef implements Layer {
         this.object,
         tufts,
         new MeshLambertNodeMaterial({ map: grass, side: DoubleSide, alphaTest: 0.4, alphaToCoverage: false }),
-        1024,
+        8192,
       ),
     ]
     this.batches[TURF][0]!.mesh.castShadow = false
@@ -298,6 +323,7 @@ export class Reef implements Layer {
   }
   setQuality(q: Quality) {
     this.distance = q === 'high' ? (this.fallback ? 13 : 18) : q === 'medium' ? 13 : 9
+    this.sight = (q === 'high' ? 170 : q === 'medium' ? 115 : 70) * (this.fallback ? 0.8 : 1)
     this.previous.x = Infinity
   }
   /** Everything that grows in one square cell. It depends on nothing but the place. */
@@ -427,8 +453,16 @@ export class Reef implements Layer {
     }
     return top
   }
-  update({ camera }: Frame) {
+  private sightOf = (kind: number) => (kind === GRASS ? Math.min(MEADOW, this.sight) : kind >= LOBES && kind <= TURF ? this.sight * CORAL : this.sight)
+  private readonly putFar: Put = (kind, form, rows, at, scale) => {
+    const batch = kind === LEDGE ? FAR : kind === BASALT ? DISTANT_BASALT : kind >= LOBES && kind < TURF ? MOUND : kind
+    const forms = this.batches[batch]!
+    forms[batch === kind ? (kind === BRAIN ? form + FORMS : form) : 0]?.copy(rows, at, scale)
+  }
+  update({ camera, dt }: Frame) {
     const p = camera.position
+    const leapt = !(p.distanceTo(this.previous) < 30)
+    if (this.afar.build(p, 1.05 * this.sight, dt, leapt ? 80 : 1.5, leapt)) this.direction.set(0, 0, 0)
     const forward = camera.getWorldDirection(this.sphere.center)
     if (p.distanceToSquared(this.previous) < 0.001 && this.direction.dot(forward) > 0.999) return
     this.direction.copy(forward)
@@ -449,13 +483,11 @@ export class Reef implements Layer {
         next.set(key, cell)
         for (const head of cell) {
           const kind = head.kind
-          const colony = kind >= 2 && kind <= TURF
-          const limit = kind >= BRAIN ? reach * 0.76 : kind === RUBBLE ? reach * 0.34 : colony ? reach * 0.39 : reach
           this.sphere.center.set(head.x, head.y, head.z)
           this.sphere.radius = head.r * 1.5 + 0.8
           const d = this.sphere.center.distanceTo(p)
-          if (d >= limit || !this.frustum.intersectsSphere(this.sphere)) continue
-          const fade = Math.min(1, (limit - d) / (limit * 0.3))
+          if (d >= reach || !this.frustum.intersectsSphere(this.sphere)) continue
+          const fade = grown(head.r, d, this.sightOf(kind))
           const root = head.shelf ?? head
           const distance = head.shelf ? Math.hypot(p.x - root.x, p.y - root.y, p.z - root.z) : d
           const attached = Math.min(1, Math.max(0, (distance - 0.15) / (root.r * 1.5)))
@@ -467,7 +499,7 @@ export class Reef implements Layer {
           if (kind === LEDGE || kind === BASALT) {
             const transition = this.fallback ? 5 : 7
             const high = Math.min(1, Math.max(0, (transition + 2 - lod) * 0.5))
-            const mid = Math.min(1, Math.max(0, (18 - lod) * 0.25))
+            const mid = Math.min(1, Math.max(0, Math.min((18 - lod) * 0.25, (reach * 0.97 - d) / (reach * 0.15))))
             if (high > 0) near[0]!.put(head, scale * Math.sqrt(high))
             if (kind === BASALT) {
               if (high < 1) this.batches[DISTANT_BASALT]![0]!.put(head, scale * (1 - high * high))
@@ -475,11 +507,13 @@ export class Reef implements Layer {
             }
             if (high < 1 && mid > 0) this.batches[ROCK]![0]!.put(head, scale * (1 - high * high) * Math.sqrt(mid))
             if (mid < 1) this.batches[FAR]![0]!.put(head, scale * (1 - mid * mid))
-          } else if (kind >= BRAIN || kind === RUBBLE || kind === PLATE || kind === TURF) {
+          } else if (kind >= BRAIN || kind === RUBBLE || (kind === PLATE && d < reach * 0.32) || kind === TURF) {
             near[head.form ?? 0]!.put(head, scale, attached)
           } else {
             const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.249 - d) * 0.86)) : 0
-            if (blend < 1) this.batches[PLATE]![0]!.put(head, scale * (1 - blend * blend), attached)
+            const flat = Math.min(1, Math.max(0, (reach * 0.42 - d) / (reach * 0.1)))
+            if (blend < 1 && flat > 0) this.batches[PLATE]![0]!.put(head, scale * (1 - blend * blend) * Math.sqrt(flat), attached)
+            if (flat < 1) this.batches[MOUND]![0]!.put(head, scale * (1 - flat * flat), attached)
             if (blend > 0) {
               const size = scale * Math.sqrt(blend)
               if (kind >= SCAN) {
@@ -490,6 +524,7 @@ export class Reef implements Layer {
         }
       }
     }
+    this.afar.draw(p, reach, p.y < -1 ? this.clear * 1.8 : Infinity, this.sightOf, this.sight, this.frustum, this.sphere, this.putFar)
     this.cells = next
     for (const parts of this.batches) for (const b of parts) b.flush()
   }

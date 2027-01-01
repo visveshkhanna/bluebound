@@ -152,7 +152,7 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.medium.torch = this.lens
     if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
-    this.reef = new Reef(this.ground, this.medium.swell, fallback)
+    this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
     this.add(this.reef)
     if (site.info.birds) this.add(new Birds(site.info.birds))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
