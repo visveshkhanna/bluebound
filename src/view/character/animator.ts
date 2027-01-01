@@ -393,7 +393,7 @@ export class Animator {
       onGround(other, 'supine', 0, time, 0)
       other.trunk.lean = 0
       // The chest and face ride above the water.
-      other.trunk.rise = 0.13 + 0.02 * sin(time * 1.1)
+      other.trunk.rise = 0.11 + 0.02 * sin(time * 1.1)
       other.trunk.nod = -0.05
       for (const [limb, offset] of [[other.right, 0], [other.left, 2]] as const) {
         limb.handX = 0.42

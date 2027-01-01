@@ -33,6 +33,8 @@ interface Place extends Spot {
 }
 
 export type Doing = 'rest' | 'chat' | 'stroll' | 'paddle' | 'float' | 'laps' | 'snorkel' | 'leave' | 'guard'
+/** Not for people in their everyday clothes. */
+const SEAGOING: ReadonlySet<Doing> = new Set<Doing>(['paddle', 'float', 'laps', 'snorkel'])
 
 type Task =
   | { kind: 'go'; x: number; z: number; near: number; way?: Spot[] }
@@ -728,6 +730,7 @@ export class Crowd {
     const { chance, beach, time } = this
     const from = p.body.position
     const { place, member } = p
+    if (member.dressed && SEAGOING.has(doing)) return
     const fromHere = (list: readonly Spot[]) => {
       const free = list.filter((s) => this.people.every((o) => o === p || o.away || (hypot(o.body.position.x - s.x, o.body.position.z - s.z) > 2.6 && !headedFor(o, s))))
       return free.length ? free[Math.floor(chance.next() ** 1.6 * free.length)] : undefined

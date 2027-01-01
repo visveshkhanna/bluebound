@@ -354,3 +354,15 @@ input {
     transition: none !important;
   }
 }
+
+@media (max-height: 53rem) {
+  .start-column,
+  .start-body,
+  .start form {
+    gap: 0.7rem;
+  }
+
+  .start-column {
+    margin-block: 0.6rem;
+  }
+}
