@@ -415,3 +415,50 @@ input {
     margin-block: 0.6rem;
   }
 }
+
+.start progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: var(--sand);
+}
+
+.guide, .hints {
+  max-width: min(94vw, 72rem);
+  padding: 0.55rem 1rem;
+  border-radius: 0.7rem;
+  background: rgb(7 34 45 / 85%);
+}
+
+.guide {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  pointer-events: auto;
+}
+
+.guide button, .keys button {
+  white-space: nowrap;
+  padding: 0.25rem 0.6rem;
+}
+
+.keys {
+  align-items: center;
+}
+
+summary { cursor: pointer; color: var(--sand); }
+.row input[type='range'] { width: min(8rem, 30vw); }
+.row output { width: 3rem; }
+.panel { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 520px) {
+  .panel { padding: 1rem; }
+  .row { flex-wrap: wrap; gap: 0.5rem; }
+  .guide { font-size: 0.85rem; }
+  .start-column { margin-inline: 1rem; width: calc(100vw - 2rem); }
+}
+
+@media (max-height: 800px) {
+  .start-column, .start-body, .start form { gap: 0.48rem; }
+  .start button { padding-block: 0.36rem; }
+  .start .quiet { padding-block: 0; }
+  .sheet canvas { max-height: max(12rem, 36vh); }
+}

@@ -1,3 +1,6 @@
+import { describe } from '../input/keys'
+import { Guide } from './guide'
+import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
 import { el } from './dom'
 
@@ -37,18 +40,27 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
 /** The hint line and short notices. */
 export class Hud {
   readonly root = el('div', { className: 'hud', hidden: true })
-  private readonly hints = el('p', { className: 'hints' })
+  private readonly hints = el('p', { className: 'hints', hidden: true })
   private readonly notice = el('p', { className: 'notice' })
   private shown = ''
   private timer = 0
 
-  constructor() {
+  readonly guide: Guide
+
+  constructor(private readonly settings: Settings) {
+    this.guide = new Guide(settings)
+    this.root.append(this.guide.root)
     this.notice.setAttribute('role', 'status')
     this.root.append(this.notice, this.hints)
   }
 
-  update(s: Readonly<Swimmer>, depth: number): void {
+  update(s: Readonly<Swimmer>, depth: number, time: number): void {
+    if (this.root.hidden) return
+    this.guide.update(s.mode, depth, time)
+    this.hints.hidden = !this.settings.hints || !this.guide.root.hidden
+    if (this.hints.hidden) return
     const hints = hintsFor(s, depth)
+    for (const hint of hints) hint[0] = describe(this.settings.keys, hint[0])
     const key = hints.join()
     if (key === this.shown) return
     this.shown = key

@@ -1,3 +1,5 @@
+import { BaySound } from './sound/bay'
+import { watchLayout } from './input/keys'
 import { Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
@@ -30,6 +32,7 @@ const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
 const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
+document.documentElement.style.fontSize = settings.textSize * 100 + '%'
 let credits: HTMLDialogElement | undefined
 const start = new StartScreen(() => credits?.showModal())
 app.append(start.root)
@@ -51,7 +54,13 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }))
   let human = first
   let company: Company | undefined
-  const hud = new Hud()
+  const hud = new Hud(settings)
+  const sound = new BaySound(settings, stage.ground, site.sea)
+  controls.keys = settings.keys
+  controls.onLook = () => { if (!flying) hud.guide.look() }
+  canvas.addEventListener('click', () => {
+    if (!flying && !hud.guide.root.hidden && document.pointerLockElement === canvas) hud.guide.skip()
+  })
   const debug = new DebugOverlay()
   const clock = new FixedClock()
   const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
@@ -67,11 +76,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.scene.add(human.object)
 
   const applySettings = () => {
+    document.documentElement.style.fontSize = settings.textSize * 100 + '%'
+    panel.showKeys(settings.keys, settings.hints)
+    sound.volume()
     controls.look = settings
     cameras.reducedMotion = settings.reducedMotion
     saveSettings(settings)
   }
   const setPlaying = (on: boolean) => {
+    sound.play(on)
     mode = on ? 'play' : 'pause'
     clock.reset()
     show()
@@ -166,7 +179,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     leave: () => fly(false),
   })
+  let quality = settings.quality
   const pause = new PauseMenu(settings, {
+    replay: () => {
+      hud.guide.replay()
+      applySettings()
+      pause.show(false)
+      fly(false)
+      setPlaying(true)
+    },
     drone: () => {
       pause.show(false)
       fly(true)
@@ -185,10 +206,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     credits: () => credits?.showModal(),
     changed: () => {
       applySettings()
-      stage.setQuality(settings.quality)
+      if (quality !== settings.quality) {
+        quality = settings.quality
+        stage.setQuality(quality)
+      }
     },
   })
   applySettings()
+  watchLayout(() => {
+    panel.showKeys(settings.keys, settings.hints)
+    pause.refresh()
+  })
   app.append(hud.root, panel.root, debug.root, pause.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
@@ -250,7 +278,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (action === 'drone') return fly(!flying)
     if (action === 'debug') debug.toggle()
     if (flying) return
+    if (action === 'skip') hud.guide.skip()
     if (action === 'camera') {
+      hud.guide.view()
       cameras.view = cameras.view === 'third' ? 'first' : 'third'
       hud.say(cameras.view === 'third' ? 'Third person' : 'First person')
     }
@@ -308,7 +338,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
     const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
-    hud.update(drawn.now, depth)
+    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying)
+    hud.update(drawn.now, depth, drawn.time)
     if (show) debug.print(drawn.now, depth)
   }
 
@@ -376,6 +407,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         },
         become,
         stats: debug.stats,
+        sound,
         stage,
         waterAt: stage.waterAt,
         /** Overrides parts of the player's intent until called with nothing. */
@@ -410,14 +442,21 @@ async function boot(): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.tabIndex = -1
   app.prepend(canvas)
+  const gpu = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)
+  if (!gpu && !document.createElement('canvas').getContext('webgl2')) {
+    start.fail('Bluebound needs WebGPU or WebGL 2 to draw the bay. Try turning on hardware acceleration or opening the game in a newer browser.')
+    return
+  }
   const site = await loadSite('hanauma-bay')
   credits = createCredits([...site.info.credits, PEOPLE_CREDIT])
   app.append(credits)
+  start.progress(2, 'Building the shore and waves…')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
   stage.setQuality(settings.quality)
   const moving = loadMotions(`${PEOPLE}motion.bin`)
   await stage.start(cameras.camera)
+  start.progress(3, 'Getting your swimmer ready…')
   const motions = await moving
   const first = await loadAvatar(settings.character, motions, stage)
   await stage.prepare(first.object, cameras.camera)
