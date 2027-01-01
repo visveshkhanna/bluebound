@@ -1,7 +1,6 @@
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
 import { TICK as dt } from './types'
-import { surfaceHeight, WAVES, waveScale } from './waves'
 
 export function createWorld(): World {
   return { tick: 0, time: 0, swimmers: {} }
@@ -40,6 +39,7 @@ const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
 const DIVE_PITCH = -0.6
 const SCULL = 0.1
 const normal = { x: 0, y: 0, z: 0 }
+const flow = { x: 0, z: 0 }
 
 // Signed distance to the nearest edge, with a restoring acceleration across the buffer.
 function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
@@ -123,7 +123,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   if (input?.activity === 'swim' || input?.activity === 'freedive') s.activity = input.activity
   const free = s.activity === 'freedive'
   const floor = env.terrain.heightAt(p.x, p.z)
-  const surface = surfaceHeight(p.x, p.z, time, floor)
+  const surface = env.sea.height(p.x, p.z, time, floor)
   const depth = surface - floor
   const wasSwimming = s.mode === 'surface' || s.mode === 'underwater'
   const diving = vertical < -0.1 || (forward > 0 && pitch < DIVE_PITCH)
@@ -177,20 +177,13 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
       ? 1 + 0.85 * Math.sin(cycle)
       : 1 + 0.34 * Math.sin(2 * cycle) + 0.1 * Math.sin(6 * cycle)
 
-  let flowX = 0,
-    flowZ = 0,
-    waveRate = 0
-  const scale = waveScale(floor)
-  for (const w of WAVES) {
-    const angle = w.k * (w.dx * p.x + w.dz * p.z) - w.omega * time + w.phase
-    waveRate += scale * w.amplitude * Math.cos(angle) * (w.k * (w.dx * v.x + w.dz * v.z) - w.omega)
-    const flow = scale * w.amplitude * w.omega * Math.exp(w.k * Math.min(0, p.y)) * Math.sin(angle)
-    flowX += w.dx * flow
-    flowZ += w.dz * flow
-  }
+  const nextX = p.x + dt * v.x,
+    nextZ = p.z + dt * v.z
+  const waveRate = (env.sea.height(nextX, nextZ, time + dt, env.terrain.heightAt(nextX, nextZ)) - surface) / dt
+  env.sea.flow(p.x, p.y, p.z, time, floor, flow)
   // Quadratic drag per unit mass, with extra resistance broadside.
-  const ux = v.x - flowX,
-    uz = v.z - flowZ
+  const ux = v.x - flow.x,
+    uz = v.z - flow.z
   const drag = free && kick ? 0.36 : 0.53
   const resistance = 0.22 + drag * Math.hypot(ux, uz, v.y)
   const thrust = speed * (0.22 + drag * speed) * pulse

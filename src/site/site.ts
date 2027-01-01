@@ -1,4 +1,5 @@
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
+import { buildSwell, Sea } from '../sim/waves'
 
 export interface Entry {
   id: string
@@ -23,6 +24,7 @@ export interface SiteInfo {
 export interface Site {
   info: SiteInfo
   terrain: HeightGrid
+  sea: Sea
 }
 
 export class HeightGrid implements Terrain {
@@ -92,5 +94,6 @@ export async function loadSite(id: string): Promise<Site> {
     get(`${root}/height.dat`),
   ])
   const bytes = await unpack(await packed.arrayBuffer())
-  return { info, terrain: new HeightGrid(info.grid, decodeHeights(bytes, info.grid)) }
+  const terrain = new HeightGrid(info.grid, decodeHeights(bytes, info.grid))
+  return { info, terrain, sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z))) }
 }

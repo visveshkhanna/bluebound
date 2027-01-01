@@ -22,7 +22,7 @@ const start = new StartScreen(() => credits?.showModal())
 app.append(start.root)
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig): void {
-  const environment: Environment = { terrain: site.terrain, bounds: site.info.bounds }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds }
   const controls = new Controls(canvas)
   const human = new Human()
   const hud = new Hud()
@@ -61,6 +61,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     leave: () => {
       pause.show(false)
       drawn = undefined
+      stage.bathers = []
       human.object.visible = false
       start.show(true)
     },
@@ -75,6 +76,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const place = () => {
     drawn = new Interpolated(world, ME)
+    stage.bathers = [drawn.now]
     human.reset()
     cameras.reset()
   }
@@ -181,6 +183,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
           return cameras.camera
         },
         stats: debug.stats,
+        stage,
+        waterAt: stage.waterAt,
         /** Overrides parts of the player's intent until called with nothing. */
         setIntent(intent?: Partial<Intent>) {
           forced = intent

@@ -69,6 +69,7 @@
   "credits": [
     "Elevation: NOAA Office for Coastal Management, 2013 USACE NCMP Topobathy Lidar DEM, Oahu. Clipped, resampled and gap-filled.",
     "Gap fill: NOAA NCEI CUDEM Hawaii 2021.",
+    "Sky: Kloofendal 48d Partly Cloudy (Pure Sky) by Greg Zaal and Jarod Guest, Poly Haven, CC0. Cropped and recoloured.",
     "Not for navigation. No endorsement by NOAA or USACE is implied."
   ]
 }

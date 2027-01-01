@@ -1,10 +1,7 @@
-import { Vector3, Vector4 } from 'three/webgpu'
-import type { Node } from 'three/webgpu'
+import { Vector2, Vector3, type Color, type DirectionalLight, type Node, type NodeBuilder, type PerspectiveCamera } from 'three/webgpu'
 import {
   abs,
   cameraPosition,
-  clamp,
-  cos,
   dot,
   exp,
   float,
@@ -14,9 +11,12 @@ import {
   max,
   min,
   mix,
+  normalize,
+  normalWorld,
   output,
   positionWorld,
   pow,
+  reflect,
   screenCoordinate,
   sin,
   smoothstep,
@@ -27,16 +27,18 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { WAVES } from '../sim/waves'
+import type { Sea } from '../sim/waves'
 import type { Ground } from './ground'
+import type { SkyLight } from './sky'
+import type { Ripples } from './water/ripples'
+import type { Shore } from './water/shore'
+import { SUN, SUN_BELOW } from './water/sun'
+import { SwellNodes } from './water/swell'
 
-export const SUN = new Vector3(-0.55, 0.74, 0.4).normalize()
-
-/** TSL twin of waveScale in sim/waves.ts. */
-function scaleNode(ground: Node<'float'>): Node<'float'> {
-  const t = clamp(ground.negate().div(6), 0, 1).toVar()
-  return t.mul(t).mul(float(3).sub(t.mul(2))).mul(0.8).add(min(1, t.mul(6)).mul(0.2))
-}
+/** How much of each colour is lost per metre the eye looks through. Red goes first. */
+const LOOK = [0.3, 0.045, 0.026] as const
+/** The same for daylight coming down. */
+const DOWN = [0.24, 0.042, 0.027] as const
 
 /**
  * Air and water between the eye and whatever is drawn. It is worked out per pixel along the view
@@ -44,111 +46,150 @@ function scaleNode(ground: Node<'float'>): Node<'float'> {
  */
 export class Medium {
   readonly sun = uniform(SUN)
-  /** Phase of each wave now, wrapped on the CPU so long sessions keep their precision. */
-  private readonly phases = uniform(new Vector4())
+  readonly swell: SwellNodes
   /** Water surface height at the eye. */
-  private readonly eyeLevel = uniform(0)
+  readonly eyeLevel = uniform(0)
   /** Seabed height below the eye. */
   private readonly eyeGround = uniform(0)
+  /** How the water slopes at the eye, along x and z. */
+  private readonly eyeSlope = uniform(new Vector2())
+  private readonly forward = uniform(new Vector3())
+  private readonly near = uniform(0.08)
+  private readonly time = uniform(0)
 
-  constructor(private readonly ground: Ground) {}
+  constructor(
+    private readonly ground: Ground,
+    sea: Sea,
+    readonly sky: SkyLight,
+    private readonly ripples: Ripples,
+    private readonly shore: Shore,
+  ) {
+    this.swell = new SwellNodes(sea)
+  }
 
-  update(time: number, eyeLevel: number, eyeGround: number): void {
-    const p = WAVES.map((w) => (w.phase - w.omega * time) % (2 * Math.PI))
-    this.phases.value.set(p[0]!, p[1]!, p[2]!, p[3]!)
+  update(time: number, camera: PerspectiveCamera, eyeLevel: number, eyeGround: number, slope: { x: number; z: number }): void {
+    this.swell.setTime(time)
     this.eyeLevel.value = eyeLevel
     this.eyeGround.value = eyeGround
+    this.eyeSlope.value.set(slope.x, slope.z)
+    this.near.value = camera.near
+    this.time.value = time % 1000
+    camera.getWorldDirection(this.forward.value)
   }
 
-  private angle(i: number, xz: Node<'vec2'>): Node<'float'> {
-    const w = WAVES[i]!
-    return dot(xz, vec2(w.dx * w.k, w.dz * w.k)).add(this.phases[(['x', 'y', 'z', 'w'] as const)[i]!])
+  /**
+   * How far above the water the glass of the lens is, where a view in this direction passes it.
+   * Each pixel belongs to air or water by this, so the water line runs across the picture.
+   */
+  lensHeight(direction: Node<'vec3'>, eye: Node<'vec3'> = cameraPosition): Node<'float'> {
+    const glass = direction.mul(this.near.div(max(dot(direction, this.forward), 0.05))).toVar()
+    const along = glass.x.sub(glass.z).mul(70).toVar()
+    const wobble = sin(along.add(this.time.mul(2.3)))
+      .add(sin(along.mul(2.37).sub(this.time.mul(3.7))).mul(0.5))
+      .add(sin(along.mul(5.13).add(this.time.mul(5.9))).mul(0.16))
+      .mul(0.0007)
+    return eye.y.add(glass.y).sub(this.eyeLevel).sub(dot(glass.xz, this.eyeSlope)).add(wobble)
   }
 
-  /** Height of the water surface, the same as surfaceHeight in sim/waves.ts. */
-  level(xz: Node<'vec2'>, ground: Node<'float'>): Node<'float'> {
-    let y: Node<'float'> = float(0)
-    WAVES.forEach((w, i) => (y = y.add(sin(this.angle(i, xz)).mul(w.amplitude))))
-    return y.mul(scaleNode(ground))
+  /** Endless water in this direction. */
+  beyond(direction: Node<'vec3'>): Node<'vec3'> {
+    const end = cameraPosition.add(direction.mul(900)).toVar()
+    const sunk = max(this.lensHeight(direction).negate(), 0)
+    return this.seen(vec3(0), end, end.y.add(sunk), this.eyeGround)
   }
 
-  /** Slope of the water surface along x and z. Short waves fade out before they alias. */
-  slope(xz: Node<'vec2'>, ground: Node<'float'>, distance: Node<'float'>): Node<'vec2'> {
-    let s: Node<'vec2'> = vec2(0)
-    WAVES.forEach((w, i) => {
-      const steep = cos(this.angle(i, xz)).mul(exp(distance.mul(-w.k / 200)))
-      s = s.add(vec2(w.dx, w.dz).mul(steep.mul(w.amplitude * w.k)))
-    })
-    return s.mul(scaleNode(ground))
+  /** Light scattered back by a long stretch of water, seen from `depth` metres down. */
+  glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
+    const open = smoothstep(1, 12, ground.negate())
+    const colour = mix(vec3(0.04, 0.2, 0.25), vec3(0.01, 0.09, 0.2), open)
+    return colour.mul(exp(vec3(...DOWN).mul(depth.negate())))
   }
 
-  sky(direction: Node<'vec3'>): Node<'vec3'> {
-    const up = max(direction.y, 0)
-    const towardsSun = max(dot(direction, this.sun), 0).toVar()
-    const base = mix(vec3(0.52, 0.73, 0.92), vec3(0.06, 0.2, 0.56), pow(up, 0.55))
-    return base.add(vec3(1, 0.86, 0.62).mul(pow(towardsSun, 24).mul(0.12)))
+  /** Metres at which things disappear into the blue. */
+  private clear(ground: Node<'float'>): Node<'float'> {
+    return mix(float(7), float(20), smoothstep(1.5, 9, ground.negate()))
   }
 
-  /** Light scattered back by a deep column of water, seen from `depth` metres down. */
-  private glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
-    const open = smoothstep(1, 14, ground.negate())
-    const colour = mix(vec3(0.09, 0.44, 0.47), vec3(0.012, 0.17, 0.34), open)
-    return colour.mul(exp(vec3(0.17, 0.05, 0.03).mul(depth.negate())))
-  }
-
-  /** What the underside of the surface reflects outside the window to the sky. */
-  underside(ground: Node<'float'>): Node<'vec3'> {
-    return this.glow(float(1.5), ground).mul(1.15)
-  }
-
-  /** Colour as it reaches the eye. `level` and `ground` are the water and seabed heights there. */
-  seen(
-    colour: Node<'vec3'>,
-    position: Node<'vec3'>,
-    level: Node<'float'>,
-    ground: Node<'float'>,
-    hazy: Node<'float'> = float(1),
-  ): Node<'vec3'> {
+  /**
+   * Colour as it reaches the eye. `level` and `ground` are the water and seabed heights at the
+   * thing seen, which lies in air where it is above `level`.
+   */
+  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
     return Fn(() => {
       const ray = position.sub(cameraPosition).toVar()
       const distance = length(ray).toVar()
-      const eye = cameraPosition.y.sub(this.eyeLevel).toVar()
+      const direction = ray.div(max(distance, 1e-3)).toVar()
+      const eye = this.lensHeight(direction).toVar()
       const end = position.y.sub(level).toVar()
+      const above = step(0, eye).toVar()
       const eyeDepth = max(eye.negate(), 0).toVar()
       const endDepth = max(end.negate(), 0).toVar()
       const wet = distance.mul(eyeDepth.add(endDepth)).div(max(abs(eye).add(abs(end)), 1e-4)).toVar()
 
-      const clear = (g: Node<'float'>) => mix(float(7), float(20), smoothstep(1.5, 9, g.negate()))
       const byEye = exp(max(eye, 0).negate()).toVar()
-      const visibility = mix(clear(ground), clear(this.eyeGround), byEye.mul(0.5)).toVar()
+      const visibility = mix(this.clear(ground), this.clear(this.eyeGround), byEye.mul(0.5)).toVar()
       // Seen from the air, scattered light still carries the shape of the bottom.
-      const range = visibility.mul(mix(float(1), float(2.4), smoothstep(0, 5, eye))).toVar()
+      const range = visibility.mul(mix(float(1), float(2.4), smoothstep(0, 4, eye))).toVar()
       const reach = min(wet.div(range), 1).toVar()
       const murk = pow(wet.div(range), 1.4).mul(3.2)
-      const passed = exp(vec3(0.16, 0.02, 0.012).mul(wet).add(murk).negate())
+      const passed = exp(vec3(...LOOK).mul(wet).add(murk).negate())
       // Beyond the range only water near the eye is seen, so the distance settles on one colour.
       const column = mix(ground, this.eyeGround, byEye.mul(mix(float(0.5), float(1), reach)))
       const lit = mix(eyeDepth, endDepth, min(range.mul(0.5).div(max(wet, 1e-3)), 1))
-      // Water glows brighter overhead than below, which tells a diver which way is up.
-      const lean = mix(float(1), ray.y.div(max(distance, 1e-3)).mul(0.5).add(0.95), step(eye, 0).mul(reach))
-      const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(lean)
-      const sunlit = colour.mul(exp(vec3(0.2, 0.035, 0.025).mul(endDepth.negate())))
+      // Water glows brighter overhead than below, which tells a diver which way is up, and brighter towards the sun.
+      const towards = max(dot(direction, this.sun), 0)
+      const lean = direction.y.mul(0.8).add(1).add(pow(towards, 4).mul(0.5))
+      // Little of the glow leaves the water again, so from the air the deep looks dark.
+      const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
+      const sunlit = colour.mul(exp(vec3(...DOWN).mul(endDepth.negate())))
 
-      const air = max(distance.sub(wet), 0).mul(hazy)
-      const haze = float(1).sub(exp(pow(air.div(3800), 1.6).negate()))
-      const horizon = this.sky(vec3(ray.x, 0, ray.z).div(max(length(ray.xz), 1e-3)))
+      const air = max(distance.sub(wet), 0)
+      const haze = float(1).sub(exp(pow(air.div(5200), 1.3).negate()))
+      const horizon = this.sky.haze(direction)
       const fromAir = mix(mix(scattered, sunlit, passed), horizon, haze)
       const fromWater = mix(scattered, mix(sunlit, horizon, haze), passed)
       // A trace of noise hides banding in the smooth blues.
       const grain = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5)
-      return mix(fromWater, fromAir, step(0, eye)).mul(grain.mul(0.022).add(1))
+      return mix(fromWater, fromAir, above).mul(grain.mul(0.016).add(1))
     })() as unknown as Node<'vec3'>
   }
 
   /** Applied to every ordinary material through scene.fogNode. */
   fog(): Node<'vec4'> {
-    const ground = varying(this.ground.height(positionWorld.xz))
-    const level = varying(this.level(positionWorld.xz, this.ground.height(positionWorld.xz)))
-    return vec4(this.seen(output.rgb, positionWorld, level, ground), output.a)
+    return Fn((builder: NodeBuilder) => {
+      const at = positionWorld.xz
+      const ground = varying(this.ground.height(at)).toVar()
+      const level = varying(this.swell.height(at, this.ground.height(at))).toVar()
+      const colour = output.rgb.toVar()
+
+      // Sand the last wave reached is darker, and shines until it dries.
+      const view = normalize(cameraPosition.sub(positionWorld)).toVar()
+      const low = smoothstep(0.07, 0.02, positionWorld.y.sub(ground)).mul(smoothstep(1.6, 1, positionWorld.y))
+      const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).toVar()
+      const normal = normalize(mix(vec3(0, 1, 0), normalWorld, 0.35)).toVar()
+      const fresnel = pow(float(1).sub(max(dot(view, normal), 0)), 5).mul(0.9).add(0.03)
+      const mirror = reflect(view.negate(), normal).toVar()
+      const sheen = this.sky.radiance(vec3(mirror.x, max(mirror.y, 0.02), mirror.z), float(3.5))
+      colour.mulAssign(mix(vec3(1), vec3(0.5, 0.46, 0.44), smoothstep(0, 0.45, wet)))
+      colour.assign(mix(colour, sheen, fresnel.mul(smoothstep(0.35, 0.95, wet)).mul(0.85)))
+
+      const shown = this.seen(colour, positionWorld, level, ground)
+      // Solid things leave their height above the water in the alpha, so the surface knows what it covers.
+      const opaque = (builder as unknown as { isOpaque(): boolean }).isOpaque()
+      return vec4(shown, opaque ? positionWorld.y.sub(level) : output.a)
+    })() as unknown as Node<'vec4'>
+  }
+
+  /** Makes the sun ripple over everything under water. */
+  dapple(lamp: DirectionalLight, colour: Color, intensity: number): void {
+    const light = Fn(() => {
+      const at = positionWorld.xz
+      const level = varying(this.swell.height(at, this.ground.height(at)))
+      const depth = level.sub(positionWorld.y).max(0).toVar()
+      const entry = at.sub(vec2(SUN_BELOW.x, SUN_BELOW.z).mul(depth.div(-SUN_BELOW.y)))
+      const strength = smoothstep(0.02, 0.9, depth).mul(exp(depth.mul(-0.035))).toVar()
+      return vec3(colour.r, colour.g, colour.b).mul(intensity).mul(mix(float(1), this.ripples.light(entry, depth), strength))
+    })
+    ;(lamp as DirectionalLight & { colorNode?: Node }).colorNode = light() as unknown as Node
   }
 }

@@ -5,7 +5,7 @@ import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
 
 import { createSwimmer, createWorld, step } from './step'
 import type { Intent } from './types'
-import { surfaceHeight } from './waves'
+import { buildSwell, Sea } from './waves'
 
 const root = 'public/sites/hanauma-bay'
 const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
@@ -14,7 +14,8 @@ const terrain = new HeightGrid(
   info.grid,
   decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
 )
-const env = { terrain, bounds: info.bounds }
+const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z)))
+const env = { terrain, sea, bounds: info.bounds }
 function setup(index = 0) {
   const world = createWorld()
   const s = createSwimmer('a', info.entries[index]!, env)
@@ -90,7 +91,7 @@ test('float', () => {
   let max = 0
   for (let i = 0; i < 7200; i++) {
     tick()
-    max = Math.max(max, Math.abs(surfaceHeight(p.x, p.z, world.time, ground()) - p.y - 0.17))
+    max = Math.max(max, Math.abs(sea.height(p.x, p.z, world.time, ground()) - p.y - 0.17))
   }
   expect(s.mode).toBe('surface')
   expect(max).toBeLessThan(0.15)
@@ -147,7 +148,7 @@ test('open water buffer gradually opposes outward swimming', () => {
   input.forward = 1
   let peak = 0
   for (let i = 0; i < 1200; i++) {
-    step(world, { a: input }, { terrain, bounds })
+    step(world, { a: input }, { terrain, sea, bounds })
     peak = Math.max(peak, s.velocity.z)
     if (p.z >= edge) throw Error('Left bay')
   }
