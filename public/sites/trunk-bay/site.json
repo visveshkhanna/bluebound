@@ -29,7 +29,7 @@
     "corals": ["#d5aa60", "#d0954d", "#dbb987", "#a8ad63", "#b59c62"],
     "garden": "caribbean",
     "outcrops": [[29, 41, 5], [25, 33, 4], [28, 24, 6], [27, 14, 4], [26, -10, 5], [18, -19, 4], [10, -31, 5], [-3, -42, 4], [-18, -54, 4], [-37, -65, 4], [-45, -78, 5], [-46, -103, 6]],
-    "meadows": [{"x": -104, "z": 209, "radius": 23}, {"x": -78, "z": 181, "radius": 19}, {"x": -195, "z": 241, "radius": 34}],
+    "meadows": [{"x": -104, "z": 209, "radius": 13}, {"x": -92, "z": 203, "radius": 9}, {"x": -118, "z": 215, "radius": 8}, {"x": -83, "z": 190, "radius": 8}, {"x": -74, "z": 180, "radius": 12}, {"x": -62, "z": 166, "radius": 9}, {"x": -88, "z": 172, "radius": 7}, {"x": -133, "z": 214, "radius": 7}, {"x": -152, "z": 222, "radius": 10}, {"x": -166, "z": 231, "radius": 8}, {"x": -189, "z": 236, "radius": 15}, {"x": -205, "z": 246, "radius": 11}, {"x": -214, "z": 232, "radius": 9}, {"x": -180, "z": 221, "radius": 8}, {"x": -226, "z": 251, "radius": 10}, {"x": -243, "z": 249, "radius": 7}],
     "trail": [
       {"x": 23, "z": 44, "title": "Reef trail", "lines": ["Follow the signs along", "the west side of the cay."]},
       {"x": 19, "z": 31, "title": "Green turtles", "lines": ["Look for grazing turtles", "in the seagrass beds."]},
