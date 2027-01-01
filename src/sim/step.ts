@@ -97,6 +97,32 @@ function boundary(s: Swimmer, { water, soften }: Environment['bounds']) {
   s.velocity.z += nz * push
 }
 
+/** Most metres in one tick that rock pushes a swimmer. More than anyone can swim. */
+const PUSH = 0.08
+
+/** Keeps a swimmer out of the roof of a cave, and out of its walls, which are where the roof comes down. */
+function duck(s: Swimmer, terrain: Environment['terrain']) {
+  if (!terrain.roofAt) return
+  const { position: p, velocity: v } = s
+  const head = (1 - s.prone) * s.height + s.prone * (0.3 + 0.6 * Math.abs(Math.sin(s.pitch)))
+  const roof = (x: number, z: number) => Math.min(99, terrain.roofAt!(x, z))
+  const over = p.y + head - roof(p.x, p.z)
+  if (over <= 0) return
+  const d = 0.05
+  const nx = (roof(p.x + d, p.z) - roof(p.x - d, p.z)) / (2 * d)
+  const nz = (roof(p.x, p.z + d) - roof(p.x, p.z - d)) / (2 * d)
+  const length = Math.hypot(nx, 1, nz)
+  const push = Math.min(PUSH, over / length) / length
+  p.x += nx * push
+  p.y -= push
+  p.z += nz * push
+  const into = Math.min(0, v.x * nx - v.y + v.z * nz) / length ** 2
+  v.x -= nx * into
+  v.y += into
+  v.z -= nz * into
+  p.y = Math.max(p.y, terrain.heightAt(p.x, p.z) + s.prone * 0.18)
+}
+
 function move(s: Swimmer, env: Environment, floor: number) {
   const { position: p, velocity: v } = s
   const { terrain, bounds } = env
@@ -137,6 +163,7 @@ function move(s: Swimmer, env: Environment, floor: number) {
     p.y = bottom
     v.y = onFoot ? 0 : Math.max(0, v.y)
   }
+  duck(s, terrain)
 }
 
 /** Half the length over which a floating body averages the waves, in metres. */

@@ -176,6 +176,10 @@ export class WaterView {
       const distance = length(toEye).toVar()
       const view = toEye.div(distance).toVar()
       const depth = surface.sub(seabed).toVar()
+      const roofed = !!ground.site.caves
+      const daylit = float(1).toVar()
+      if (roofed) daylit.assign(ground.daylight(vec3(at.x, 0, at.y)))
+      const dim = medium.dim(daylit).toVar()
 
       // Wind reaches the sheltered flats less than the open bay, and in moving patches.
       const gust = texture(lace, at.div(340)).a.mul(0.7).add(texture(lace, at.div(97)).a.mul(0.5))
@@ -238,7 +242,7 @@ export class WaterView {
             highest.assign(max(highest, look(screenUV.add(bend).add(vec2(x, y).div(screenSize))).a))
           }
         })
-        const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed)
+        const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed, daylit)
         // What just breaks the surface may still lie behind the flat cells it is drawn with.
         const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.6), 0.02)).mul(float(1).sub(past))).toVar()
         floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
@@ -250,7 +254,7 @@ export class WaterView {
         const glow = vec3(0.03, 0.3, 0.27).mul(tint).mul(standing).mul(against).mul(float(1).sub(fresnel))
         // Bubbles just below fresh foam make the water milky.
         const milk = smoothstep(0.1, 1.1, marks.r.add(marks.b.mul(0.12))).mul(0.55).mul(smoothstep(0.04, 0.7, depth))
-        const water = mix(floor.add(glow), vec3(0.34, 0.62, 0.66).mul(tint).mul(pattern.mul(0.5).add(0.75)), milk)
+        const water = mix(floor.add(glow.mul(dim)), vec3(0.34, 0.62, 0.66).mul(tint).mul(dim).mul(pattern.mul(0.5).add(0.75)), milk)
 
         // Sky and shore, mirrored.
         const mirrored = reflect(view.negate(), up).toVar()
@@ -261,6 +265,14 @@ export class WaterView {
         const mirror = sky.radiance(lifted, blur).toVar()
         const shoreHit = this.reflected(relief, lifted, onScreen, look).toVar()
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
+        if (roofed) {
+          If(daylit.lessThan(0.98), () => {
+            // In a cave the mirror holds its walls and its bright mouth, both of which are in the picture or dark.
+            const rock = onScreen(positionWorld.add(lifted.mul(16)))
+            const walls = mix(vec3(0.1, 0.1, 0.09).mul(ambient).mul(dim), look(rock.uv).rgb, rock.shown)
+            mirror.assign(mix(walls, mirror, smoothstep(0.75, 0.98, daylit)))
+          })
+        }
 
         // The sun, broken up by ripples too small to draw.
         const half = normalize(view.add(direction)).toVar()
@@ -275,9 +287,9 @@ export class WaterView {
         const step1 = direction.xz.mul(0.16)
         const lumps = cells.r.sub(texture(lace, drift.add(step1).div(3.4)).r).mul(1.5).add(froth.g.sub(texture(lace, drift.add(step1.mul(0.35)).div(1.15)).g).mul(0.9))
         const relit = lumps.mul(smoothstep(60, 12, distance)).add(1).clamp(0.45, 1.5)
-        const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, direction), 0).mul(0.92).add(0.08)).mul(relit).add(ambient)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75))
-        const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))))
-        const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed)
+        const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, direction), 0).mul(0.92).add(0.08)).mul(relit).add(ambient)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75)).mul(dim).mul(daylit)
+        const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))).mul(daylit))
+        const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed, daylit)
         const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected)
         // The last film of water thins out to nothing, on the sand and over a body.
         const film = mix(float(1), smoothstep(0, 0.06, under), afloat)
@@ -299,16 +311,18 @@ export class WaterView {
         const burst = pow(towards, 220).mul(7).add(pow(towards, 24).mul(0.7))
         const window = sky.radiance(outward, log2(fine.z.mul(6000).add(2))).add(direct.mul(vec3(1, 0.94 / 0.93, 1)).mul(burst.div(4.1))).toVar()
 
+        if (roofed) window.assign(mix(look(screenUV).rgb, window, smoothstep(0.75, 0.98, daylit)))
+
         const bounced = reflect(ray, down).toVar()
         const fall = depth.clamp(0, 12).div(max(bounced.y.negate(), 0.12)).toVar()
         const seen = onScreen(positionWorld.add(bounced.mul(min(fall, 16))))
         const bottom = look(seen.uv).toVar()
-        const deep = medium.glow(float(1.2), seabed).mul(1.05)
+        const deep = medium.glow(float(1.2), seabed).mul(1.05).mul(dim)
         const passed = exp(vec3(0.3, 0.06, 0.045).mul(fall).negate())
         const mirror = mix(deep, mix(deep, bottom.rgb, passed), seen.shown.mul(step(bottom.a, 0.02)).mul(step(bounced.y, -0.02)))
-        const veil = vec3(0.75, 0.88, 0.9).mul(white.add(ambient)).mul(0.55)
+        const veil = vec3(0.75, 0.88, 0.9).mul(white.add(ambient)).mul(0.55).mul(dim)
         const below = mix(mix(window, mirror, fresnel), veil, foam.mul(0.75).add(marks.r.mul(0.12).min(0.12)))
-        const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed)
+        const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed, daylit)
         // With the eye at the water line, whoever stands up through the surface stays in one piece.
         const whole = look(screenUV).toVar()
         const standing = step(-0.5, whole.a).mul(smoothstep(2.6, 2.2, whole.a)).mul(smoothstep(0.55, 0.2, medium.eyeLevel.sub(cameraPosition.y)))
@@ -344,7 +358,7 @@ export class WaterView {
     const h = Math.floor((height * cell) / coarse)
     const data = new Uint16Array(w * h)
     for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.heightAt(x + (i + 0.5) * coarse, z + (j + 0.5) * coarse))
+      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.landAt(x + (i + 0.5) * coarse, z + (j + 0.5) * coarse))
     const map = new DataTexture(data, w, h, RedFormat, HalfFloatType)
     map.minFilter = map.magFilter = LinearFilter
     map.wrapS = map.wrapT = ClampToEdgeWrapping

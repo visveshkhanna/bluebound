@@ -1,5 +1,6 @@
 import {
   Box3,
+  DoubleSide,
   BufferAttribute,
   DynamicDrawUsage,
   Frustum,
@@ -149,7 +150,8 @@ export class TerrainView {
     let min = new Float32Array(across * across).fill(Infinity)
     let max = new Float32Array(across * across).fill(-Infinity)
     let highest = 0
-    for (const { grid, heights } of site.far ? [site, site.far] : [site]) {
+    const land = site.caves?.land ?? site
+    for (const { grid, heights } of site.far ? [land, site.far] : [land]) {
       for (let v = 0, a = 0; v < grid.height; v++) {
         const z = (grid.z + v * grid.cell - originZ) / size
         for (let u = 0; u < grid.width; u++, a++) {
@@ -215,7 +217,7 @@ function createMaterial(
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  const h = ground.height(xz).toVar()
+  const h = ground.land(xz).toVar()
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
@@ -228,6 +230,12 @@ function createMaterial(
 
   const p = positionWorld.xz
   const y = positionWorld.y
+  if (ground.site.caves) {
+    // The rock of a cave is drawn by itself, and shows through the gap this leaves.
+    const hollow = ground.hollow(p).toVar()
+    material.side = DoubleSide
+    material.maskNode = hollow.x.lessThan(0.1).or(y.greaterThan(hollow.y)) as never
+  }
   const baked = ground.sampleDetail(p).toVar()
   const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
   const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()

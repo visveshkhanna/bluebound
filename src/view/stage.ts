@@ -22,6 +22,7 @@ import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
+import { CaveRock } from './shore/caves'
 import { Birds } from './shore/birds'
 import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
@@ -142,6 +143,8 @@ export class Stage {
       this.add(this.forest)
     }
     this.lens = new Lens(this.medium, this.ripples, 4)
+    this.medium.torch = this.lens
+    if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
     this.reef = new Reef(this.ground, this.medium.swell, fallback)
     this.add(this.reef)
     if (site.info.birds) this.add(new Birds(site.info.birds))
@@ -250,6 +253,9 @@ export class Stage {
 
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
   groundAt = (x: number, z: number): number => this.ground.heightAt(x, z)
+  /** The same, but over caves instead of in them. */
+  landAt = (x: number, z: number): number => this.ground.landAt(x, z)
+  roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
 
   /** Call after the sea of the site has changed size. */
   refreshSea(): void {
@@ -325,6 +331,7 @@ export class Stage {
     this.terrain.update(camera)
     this.shadows.update(focus, dt, this.light.direction.value)
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
+    this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)
   }

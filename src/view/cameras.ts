@@ -60,6 +60,7 @@ export class CameraRig {
     if (this.fresh || this.reducedMotion) this.blend = goal
     else this.blend += max(-dt / 0.45, min(dt / 0.45, goal - this.blend))
 
+    const { roofAt = () => Infinity } = around
     // Third person: behind the look direction, eased vertically so steps and waves do not shake it.
     const swim = s.prone
     const along = s.passage ? 0 : swim * min(1, Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) / 0.5)
@@ -71,6 +72,7 @@ export class CameraRig {
     target.z = body.centre.z - cos(s.yaw) * lead
     const height = body.centre.y + 0.42 + (s.mode === 'underwater' ? -0.1 : 0.3) * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
+    target.y = min(target.y, roofAt(target.x, target.z) - 0.3)
     this.deck += (Number(!!s.passage && s.passage.phase !== 'glide') - this.deck) * settle(3)
     pitch -= this.deck * (1 - this.blend) * 0.2
     const beside = 0.34 * trail * max(0, 2 * trail - 1)
@@ -97,20 +99,29 @@ export class CameraRig {
     const above = max(third.y, water + WATERLINE)
     const below = min(third.y, water - WATERLINE)
     third.y = below + (above - below) * this.side
-    third.y = max(third.y, bed + CLEARANCE)
+    // In a cave the line to the camera stops at a wall. Going over it would lead through the roof.
+    const caved = min(roofAt(target.x, target.z), roofAt(third.x, third.z)) < Infinity
+    if (!caved || bed < target.y) third.y = max(third.y, bed + CLEARANCE)
     let pushed = 0
     for (const boat of this.boats) pushed = max(pushed, this.avoid(boat, third, bed))
 
     const open = this.sight(target, third, around)
-    this.clear += (open - this.clear) * (open < this.clear ? settle(30) : settle(4))
-    third.lerpVectors(target, third, this.clear)
-    third.y = max(third.y, around.groundAt(third.x, third.z) + CLEARANCE * 0.7)
+    this.clear += (open - this.clear) * (open < this.clear ? (caved ? 1 : settle(30)) : settle(4))
+    if (caved) {
+      // Small steps, since a cave can be little wider than the swimmer.
+      const far = back.copy(third)
+      const fits = () => third.y > around.groundAt(third.x, third.z) + 0.15 && third.y < roofAt(third.x, third.z) - 0.15
+      do third.lerpVectors(target, far, this.clear)
+      while (!fits() && (this.clear -= 0.03) > 0)
+      this.clear = max(0, this.clear)
+    } else third.lerpVectors(target, third, this.clear)
+    if (!caved) third.y = max(third.y, around.groundAt(third.x, third.z) + CLEARANCE * 0.7)
 
     // First person: at the eyes, held off the water line while swimming at the surface.
     first.copy(body.eye)
     const over = around.waterAt(first.x, first.z)
     if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
-    first.y = max(first.y, around.groundAt(first.x, first.z) + 0.16)
+    first.y = max(min(first.y, roofAt(first.x, first.z) - 0.1), around.groundAt(first.x, first.z) + 0.16)
 
     const t = smooth(this.blend)
     camera.position.lerpVectors(third, first, t)
@@ -145,11 +156,14 @@ export class CameraRig {
 
   /** How much of the line from the swimmer to the camera is free of ground. */
   private sight(from: Vector3, to: Vector3, around: Surroundings): number {
+    const { roofAt = () => Infinity } = around
     const steps = 14
     for (let i = 2; i <= steps; i++) {
       const t = i / steps
-      const ground = around.groundAt(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t)
-      if (from.y + (to.y - from.y) * t < ground + 0.12) return max(0.12, (i - 1.5) / steps)
+      const x = from.x + (to.x - from.x) * t
+      const y = from.y + (to.y - from.y) * t
+      const z = from.z + (to.z - from.z) * t
+      if (y < around.groundAt(x, z) + 0.12 || y > roofAt(x, z) - 0.2) return max(0.12, (i - 1.5) / steps)
     }
     return 1
   }

@@ -246,7 +246,7 @@ function landCaster(ground: Ground): Mesh {
       const x = grid.x + i * CELL
       const z = grid.z + j * CELL
       position[a] = x
-      position[a + 1] = ground.heightAt(x, z)
+      position[a + 1] = ground.landAt(x, z)
       position[a + 2] = z
     }
   }

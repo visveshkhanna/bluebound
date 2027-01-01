@@ -86,6 +86,8 @@ export interface Terrain {
   heightAt(x: number, z: number): number
   /** Writes the unit surface normal into `out`. */
   normalAt(x: number, z: number, out: Vec3): Vec3
+  /** Underside of the rock overhead in a cave. Infinite, or not given, under the open sky. */
+  roofAt?(x: number, z: number): number
 }
 
 export interface Bounds {

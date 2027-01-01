@@ -6,6 +6,8 @@ import type { StingrayHome } from '../life/large/stingray'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
+import { Caves, type CaveInfo } from './caves'
+import { readTown, type Town, type TownInfo } from './town'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -152,6 +154,9 @@ export interface SiteInfo {
   /** Warm, clear and blue unless the place says otherwise. */
   water?: Partial<WaterLook>
   kelp?: KelpInfo
+  /** Present if the site pack has buildings and streets, in town.dat. */
+  town?: TownInfo
+  caves?: CaveInfo[]
   plants: Plants
   birds?: Flight[]
   entries: Entry[]
@@ -162,6 +167,7 @@ export interface Site {
   info: SiteInfo
   terrain: HeightGrid
   sea: Sea
+  town?: Town
 }
 
 export class HeightGrid implements Terrain {
@@ -171,7 +177,19 @@ export class HeightGrid implements Terrain {
     readonly heights: Float32Array,
     /** Takes over outside this grid. */
     readonly far?: HeightGrid,
+    /** Already cut out of `heights`. */
+    readonly caves?: Caves,
   ) {}
+
+  /** Underside of the rock overhead, if there is any. */
+  roofAt(x: number, z: number): number {
+    return this.caves ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
+  }
+
+  /** The top of the land, over any caves. */
+  landAt(x: number, z: number): number {
+    return (this.caves?.land ?? this).heightAt(x, z)
+  }
 
   /** Whether the finest data reaches here. */
   covers(x: number, z: number): boolean {
@@ -234,10 +252,14 @@ async function get(url: string): Promise<Response> {
 }
 
 /** The land and the sea of a place, from its unpacked files. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer): Site {
+export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
-  const terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
-  return { info, terrain, sea: new Sea(swellOf(info, terrain)) }
+  let terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
+  if (info.caves) {
+    const caves = new Caves(info.caves, terrain)
+    terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
+  }
+  return { info, terrain, sea: new Sea(swellOf(info, terrain)), town }
 }
 
 /** Where animals rest ashore, with room around them. */
@@ -247,7 +269,9 @@ export function quietOf(info: SiteInfo): Environment['quiet'] {
 
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */
 export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info.sea, size = 1): SwellField {
-  return buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), day, size, info.far)
+  const { caves } = terrain
+  const bed = (x: number, z: number) => terrain.heightAt(x, z)
+  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far)
 }
 
 export async function loadSite(id: string): Promise<Site> {
@@ -257,6 +281,6 @@ export async function loadSite(id: string): Promise<Site> {
   // Reported when it is awaited below.
   coming.catch(() => {})
   const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
-  const [near, far] = await Promise.all([coming, info.far && heights('far.dat')])
-  return buildSite(info, near, far)
+  const [near, far, town] = await Promise.all([coming, info.far && heights('far.dat'), info.town && heights('town.dat')])
+  return buildSite(info, near, far, town && readTown(town))
 }

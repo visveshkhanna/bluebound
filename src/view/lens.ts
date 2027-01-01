@@ -80,6 +80,8 @@ export class Lens {
   readonly source = uniform(new Vector3())
   readonly aim = uniform(new Vector3())
   fancy = true
+  /** How much more light the lens takes in, in a dark place. */
+  gain = 1
 
   constructor(medium: Medium, ripples: Ripples, samples: number) {
     this.target = new RenderTarget(1, 1, { type: HalfFloatType, samples })
@@ -196,7 +198,7 @@ export class Lens {
             const weight = exp(abs(near.b.sub(far)).div(far).mul(-14))
             open.addAssign(vec2(near.g.mul(weight), weight))
           }
-          beam.mulAssign(this.drowned.mul(water))
+          beam.mulAssign(this.drowned.mul(water).mul(medium.eyeOpen))
           // Corners lose skylight, not sunlight, and the water between hides them.
           const bright = smoothstep(0.25, 1.1, luminance(colour)).mul(0.55)
           const clear = mix(float(1), exp(far.mul(-0.14)), water)
@@ -235,7 +237,7 @@ export class Lens {
     const depth = level - camera.position.y
     const t = Math.min(1, Math.max(0, depth / 0.4))
     // Partly makes up for the light lost on the way down, as a camera on automatic would.
-    const goal = 1.3 + t * (0.3 + 0.055 * Math.min(25, Math.max(0, depth)))
+    const goal = this.gain * (1.3 + t * (0.3 + 0.055 * Math.min(25, Math.max(0, depth))))
     const rate = this.settled ? 1 - Math.exp(-dt * 2.2) : 1
     this.exposure.value += (goal - this.exposure.value) * rate
     this.settled = true

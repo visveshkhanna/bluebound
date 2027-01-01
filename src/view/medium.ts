@@ -60,6 +60,10 @@ export class Medium {
   readonly canopy = uniform(0)
   /** How much light plants let in at a place on the surface, where there are any. */
   openAbove?: (at: Node<'vec2'>) => Node<'float'>
+  /** Share of daylight at the eye, which is less in a cave. */
+  readonly eyeOpen = uniform(1)
+  /** The dive torch. */
+  torch?: { torch: Node<'float'>; source: Node<'vec3'>; aim: Node<'vec3'> }
   /** How the water slopes at the eye, along x and z. */
   private readonly eyeSlope = uniform(new Vector2())
   private readonly forward = uniform(new Vector3())
@@ -84,6 +88,7 @@ export class Medium {
     this.eyeGround.value = eyeGround
     this.eyeSlope.value.set(slope.x, slope.z)
     this.near.value = camera.near
+    this.eyeOpen.value = this.ground.site.caves?.openAt(camera.position.x, camera.position.y, camera.position.z) ?? 1
     this.time.value = time % 1000
     camera.getWorldDirection(this.forward.value)
   }
@@ -121,11 +126,16 @@ export class Medium {
     return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate()))
   }
 
+  /** Tint of the light in a cave, where `open` of the daylight gets in. Most of it has come through the water. */
+  dim(open: Node<'float'>): Node<'vec3'> {
+    return vec3(pow(open, 1.5), pow(open, 1.12), pow(open, 0.95))
+  }
+
   /**
    * Colour as it reaches the eye. `level` and `ground` are the water and seabed heights at the
    * thing seen, which lies in air where it is above `level`.
    */
-  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
+  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>, open?: Node<'float'>): Node<'vec3'> {
     return Fn(() => {
       const ray = position.sub(cameraPosition).toVar()
       const distance = length(ray).toVar()
@@ -154,6 +164,7 @@ export class Medium {
       // Little of the glow leaves the water again, so from the air the deep looks dark.
       const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
         // Under plants the water is dim, and the light that is left has come through brown leaves.
+        .mul(this.ground.site.caves ? this.dim(this.eyeOpen.mul(open ?? 1).sqrt()) : vec3(1).toVar())
         .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
       const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
@@ -178,11 +189,25 @@ export class Medium {
       const ground = varying(this.ground.height(at)).toVar()
       const level = varying(this.swell.height(at, this.ground.height(at))).toVar()
       const colour = output.rgb.toVar()
+      const open = float(1).toVar()
+      if (this.ground.site.caves) {
+        // For each corner and not each pixel, which would take one texture too many on people.
+        open.assign(varying(this.ground.daylight(positionWorld)))
+        If(open.lessThan(0.999), () => {
+          const lit = this.dim(open).toVar()
+          if (this.torch) {
+            const { torch, source, aim } = this.torch
+            const beam = positionWorld.sub(source).toVar()
+            lit.assign(mix(lit, vec3(1), smoothstep(0.93, 0.98, dot(normalize(beam), aim)).mul(torch)))
+          }
+          colour.mulAssign(lit)
+        })
+      }
 
       // Sand the last wave reached is darker, and shines until it dries.
       const view = normalize(cameraPosition.sub(positionWorld)).toVar()
       const low = smoothstep(0.07, 0.02, positionWorld.y.sub(ground)).mul(smoothstep(1.6, 1, positionWorld.y))
-      const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).toVar()
+      const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).mul(open).toVar()
       colour.mulAssign(mix(vec3(1), vec3(0.5, 0.46, 0.44), smoothstep(0, 0.45, wet)))
       If(wet.greaterThan(0.35), () => {
         const normal = normalize(mix(vec3(0, 1, 0), normalWorld, 0.35)).toVar()
@@ -192,7 +217,7 @@ export class Medium {
         colour.assign(mix(colour, sheen, fresnel.mul(smoothstep(0.35, 0.95, wet)).mul(0.85)))
       })
 
-      const shown = this.seen(colour, positionWorld, level, ground)
+      const shown = this.seen(colour, positionWorld, level, ground, open)
       // Solid things leave their height above the water in the alpha, so the surface knows what it covers.
       const opaque = (builder as unknown as { isOpaque(): boolean }).isOpaque()
       const height = positionWorld.y.sub(level)

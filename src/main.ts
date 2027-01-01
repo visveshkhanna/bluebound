@@ -108,7 +108,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     else controls.stop()
   }
 
-  const drone = new Drone(cameras.camera, stage.groundAt)
+  const drone = new Drone(cameras.camera, site.terrain)
   let flying = false
   let rate = 1
   const show = () => {
@@ -219,7 +219,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       const to = within(site.info.bounds, x, z)
       return to.x === x && to.z === z
     },
-    groundAt: stage.groundAt,
+    groundAt: stage.landAt,
     fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
     swim({ x, y, z }) {
       fly(false)
@@ -390,7 +390,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
 
   const focus = new Vector3()
-  const around = { dt: 0, time: 0, groundAt: stage.groundAt, waterAt: stage.waterAt }
+  const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, waterAt: stage.waterAt }
 
   const frame = (now: number) => {
     const began = performance.now()

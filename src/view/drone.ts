@@ -17,7 +17,7 @@ export class Drone {
 
   constructor(
     readonly camera: PerspectiveCamera,
-    private readonly groundAt: (x: number, z: number) => number,
+    private readonly land: { heightAt(x: number, z: number): number; landAt(x: number, z: number): number; roofAt(x: number, z: number): number },
   ) {}
 
   zoom(steps: number): void {
@@ -41,10 +41,19 @@ export class Drone {
     )
     wish.clampLength(0, 1).multiplyScalar(this.speed * (intent.fast ? 4 : 1))
     velocity.lerp(wish, 1 - exp(-6 * dt))
-    const p = camera.position.addScaledVector(velocity, dt)
+    const p = camera.position
+    const { x, z } = p
+    const cave = p.y < this.land.roofAt(x, z) && this.land.roofAt(x, z) < Infinity
+    p.addScaledVector(velocity, dt)
     p.x = MathUtils.clamp(p.x, -CEILING, CEILING)
     p.z = MathUtils.clamp(p.z, -CEILING, CEILING)
-    p.y = min(CEILING, max(p.y, this.groundAt(p.x, p.z) + 0.3))
+    const ground = this.land.heightAt(p.x, p.z) + 0.3
+    const roof = this.land.roofAt(p.x, p.z) - 0.3
+    if (cave && (ground > p.y + 2 || roof < ground)) {
+      p.x = x
+      p.z = z
+    } else if (roof < Infinity && (cave || p.y < roof)) p.y = max(ground, min(roof, p.y))
+    else p.y = min(CEILING, max(p.y, this.land.landAt(p.x, p.z) + 0.3))
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
     camera.fov = 60
     camera.updateProjectionMatrix()
