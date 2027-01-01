@@ -37,3 +37,16 @@ test('the route goes around land and other swimmers', () => {
   expect(path.length).toBeGreaterThan(1)
   expect(path.some(p => Math.abs(p.z) > 14)).toBe(true)
 })
+
+test('a boat stops following a swimmer who blacked out', () => {
+  const { info, env } = sites[0]!
+  const world = createWorld()
+  const boat = createBoat(info.moorings![0]!)
+  world.boats = [boat]
+  const s = world.swimmers.me = createSwimmer('me', info.entries[0]!, env)
+  s.position = { x: 40, z: 40, y: -0.2 }
+  expect(call(boat, world, env, 'me')).toBe(true)
+  s.vitals = { health: 0, air: 0, airFull: 40, stamina: 0, out: { at: 0, by: 'breath' } }
+  boatsStep(world, {}, env)
+  expect(boat.pickup).toBeUndefined()
+})
