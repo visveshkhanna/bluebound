@@ -91,7 +91,12 @@ export class Lens {
       return abs(this.unproject.y.div(depth.add(this.unproject.x))).min(9000)
     }
     /** Where the picture's surface lies, from the eye. */
-    const place = (uv: Node<'vec2'>) => ray(uv).mul(metres(uv))
+    const place = (uv: Node<'vec2'>) => {
+      // A half size pixel lies on the corner of four depths. Left to rounding, which one it reads changes in stripes.
+      const one = this.texel.mul(0.5)
+      const at = uv.div(one).add(0.25).floor().add(0.5).mul(one).toVar()
+      return ray(at).mul(metres(at))
+    }
     /** How much of the sky the surroundings leave open. */
     const openness = (jitter: Node<'float'>, far: Node<'float'>) =>
       Fn(() => {
