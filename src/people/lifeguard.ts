@@ -172,7 +172,9 @@ export class Lifeguard {
       case 'beside':
         // Keeps them company on the way in.
         if (!guest || now - duty.since > BESIDE * (guest.position.y < 0.3 ? 3 : 1) || hypot(guest.position.x - p.body.position.x, guest.position.z - p.body.position.z) > 25) return this.turnBack(duty)
-        crowd.race(p, guest.position, 2.2)
+        if (!crowd.race(p, guest.position, 2.2)) return
+        p.intent.yaw = atan2(p.body.position.x - guest.position.x, p.body.position.z - guest.position.z)
+        p.act = p.body.prone > 0 ? p.act : 'talk'
         return
       case 'back': {
         if (!p.member.guard || !this.tower) {

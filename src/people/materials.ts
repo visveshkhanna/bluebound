@@ -374,7 +374,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const hair = field('hair')
   const bare = raw.mul(select(onHead, headTint, bodyTint))
   const luma = dot(raw, LUMA)
-  const dyed = mix(raw, hair.rgb.mul(clamp(luma, 0, age.mul(-0.13).add(0.2)).mul(age.mul(7).add(4)).add(age.mul(0.1))), hair.w.mul(smoothstep(0.3, 0.8, hairy)))
+  // The shade of a man's nape and ears is painted much like his hair, and must not take its colour.
+  const up = model.y.sub(field('eyes').y)
+  const neckOrEar = max(smoothstep(-0.05, -0.075, up), smoothstep(0.077, 0.082, abs(model.x)).mul(smoothstep(0.012, 0, up)))
+  const scalp = tones.crowd ? float(1).sub(neckOrEar.mul(build.z)) : float(1)
+  const dyed = mix(raw, hair.rgb.mul(clamp(luma, 0, age.mul(-0.13).add(0.2)).mul(age.mul(7).add(4)).add(age.mul(0.1))), hair.w.mul(smoothstep(0.3, 0.8, hairy)).mul(scalp))
   // Uneven blood and sun under the surface keeps large areas from looking like plastic.
   const mottling = texture(pics.noise, model.xy.add(model.zz.mul(vec2(0.65, -0.77))).mul(3.7).add(seed)).toVar()
   const blotch = mottling.a.sub(0.5).add(mottling.b.sub(0.5).mul(0.6))

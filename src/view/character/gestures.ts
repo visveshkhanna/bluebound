@@ -72,7 +72,7 @@ export function gesture(pose: Pose, kind: Gesture, { t, time, seed, aim, act }: 
       return
     }
     case 'shade':
-      place(right, [-0.08 + drift(1), 0.235 + drift(2), -0.185], [1, -0.35, -0.25], [0.1, -1, 0.25], -0.3)
+      place(right, [-0.08 + drift(1), 0.262 + drift(2), -0.185], [1, -0.35, -0.25], [0.1, -1, 0.25], -0.3)
       out.right = 1
       return
     case 'shout':

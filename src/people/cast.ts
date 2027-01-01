@@ -62,7 +62,7 @@ const ACCENTS: readonly Colour[] = [[0.75, 0.72, 0.64], [0.02, 0.05, 0.12], [0.7
 /** Heads whose hair reads as black, with dark eyes. */
 const DARK = new Set(['f014', 'm007', 'm006', 'm016', 'm300', 'm002', 'f013', 'f022', 'm017'])
 /** Heads that look old enough to go grey. */
-const GREY = new Set(['m012', 'm018', 'm016', 'm014', 'm024', 'f018', 'f008', 'f002', 'f006'])
+const GREY = new Set(['m012', 'm018', 'm016', 'm024', 'f018', 'f008', 'f002', 'f006'])
 const DYES: readonly (readonly [number, number, number])[] = [[0.045, 0.026, 0.016], [0.02, 0.013, 0.01], [0.12, 0.06, 0.03], [0.3, 0.19, 0.09], [0.2, 0.075, 0.03], [0.24, 0.23, 0.22]]
 
 /** The same people for the same seed. */

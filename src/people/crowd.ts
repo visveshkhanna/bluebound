@@ -55,7 +55,7 @@ const SEAGOING: ReadonlySet<Doing> = new Set<Doing>(['paddle', 'float', 'bob', '
 const PRESSED: ReadonlySet<Doing> = new Set<Doing>(['flee', 'gather', 'help', 'guard'])
 
 type Task =
-  | { kind: 'go'; x: number; z: number; near: number; way?: Spot[]; gait?: 'jog' | 'run' }
+  | { kind: 'go'; x: number; z: number; near: number; way?: Spot[]; dry?: boolean; gait?: 'jog' | 'run' }
   | { kind: 'settle'; x: number; z: number; yaw: number }
   // `until` is filled in once they get there.
   | { kind: 'do'; acts: readonly Act[]; x: number; z: number; yaw: number; lasts: number; until?: number; group?: Group; ball?: Ball; habits?: Habits; vigil?: boolean }
@@ -186,6 +186,7 @@ export class Crowd {
   private readonly lifeguard: Lifeguard
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
+  private laughed = -Infinity
   private readonly firm: Spot[]
 
   constructor(
@@ -303,7 +304,10 @@ export class Crowd {
     const sizes = [2, 3, 1, 2, 4, 2, 3, 1, 2, 3, 2, 2, 1, 2, 3]
     for (let n = 0, i = 0; i < rest.length; n++) {
       const size = min(sizes[n % sizes.length]!, rest.length - i)
-      const near = sand.filter((s) => this.free(s.x, s.z, 3.2 + size * 0.55))
+      // People sit closer together where there is little sand.
+      const roomy = (apart: number) => sand.filter((s) => this.free(s.x, s.z, apart + size * 0.55))
+      const wide = roomy(3.2)
+      const near = wide.length ? wide : roomy(2.3)
       if (!near.length) break
       // Closer to the entry is likelier, so the crowd thins out along the beach.
       const at = near[Math.floor(chance.next() ** 1.5 * near.length)]!
@@ -373,10 +377,15 @@ export class Crowd {
   /** Puts everyone straight into the middle of something, so the beach is alive from the first moment. */
   private begin(): void {
     const first: Doing[] = ['rest', 'rest', 'chat', 'rest', 'paddle', 'stroll', 'rest', 'snorkel', 'catch', 'rest', 'chat', 'laps', 'rest', 'bob', 'jog', 'paddle', 'rest', 'stroll', 'photo', 'chat', 'rest', 'float', 'rest']
-    let n = 0
+    const left = [...first]
     for (const p of this.people) {
       if (p.tasks.length || p.doing === 'guard') continue
-      for (let k = 0; k < first.length && !p.tasks.length; k++) this.start(p, first[n++ % first.length]!)
+      // What does not suit one person waits for the next.
+      for (let k = 0; k < left.length && !p.tasks.length; k++) {
+        this.start(p, left[k]!)
+        if (p.tasks.length) left.splice(k, 1)
+      }
+      if (!left.length) left.push(...first)
       if (!p.tasks.length) this.start(p, 'rest')
     }
     for (const p of this.people) this.skip(p)
@@ -508,7 +517,8 @@ export class Crowd {
         continue
       }
       const hardy = party.members.reduce((sum, m) => sum + m.mind.temper.bold + m.mind.temper.sporty, 0) / (2 * party.members.length)
-      const way = hardy > 0.68 ? 'stay' : party.umbrella && chance.next() < 0.7 ? 'shelter' : 'leave'
+      // Whoever carried an umbrella here puts it up.
+      const way = party.rolled || (party.umbrella && hardy <= 0.68 && chance.next() < 0.7) ? 'shelter' : hardy > 0.68 ? 'stay' : 'leave'
       party.plan = { way, at: time + chance.between(3, 26) }
     }
   }
@@ -564,6 +574,9 @@ export class Crowd {
     if (kind === 'shout') {
       if (this.time - this.shouted < 0.8) return
       this.shouted = this.time
+    } else if (kind === 'laugh') {
+      if (this.time - this.laughed < 4) return
+      this.laughed = this.time
     }
     const { x, y, z } = p.body.position
     this.cues.push({ kind, at: { x, y: p.body.prone > 0.5 ? y + 0.2 : y + p.body.height * 0.9, z } })
@@ -889,21 +902,26 @@ export class Crowd {
     const { x, z } = body.position
     const d = hypot(t.x - x, t.z - z)
     if (d < t.near) return true
-    const wet = body.position.y < DRY || this.beach.heightAt(t.x, t.z) < DRY
+    const goal = this.beach.heightAt(t.x, t.z)
+    const wet = body.position.y < DRY || goal < DRY
+    // Nobody wades to get somewhere while there is danger in the water.
+    const wary = t.gait !== 'run' && this.beach.toShore(x, z) > 0 && goal >= DRY && !p.duty && this.alarm.phase !== 'calm'
+    if (wary && !t.dry) t.way = undefined
     if (!t.way) {
       if (this.paths++ > 0) {
         // Nobody in a hurry waits to work out the way.
         if (t.gait && d > 3) this.head(p, t, 1, body.prone > 0.5, t.gait)
         return false
       }
-      t.way = this.beach.path(body.position, t, !wet && p.member.dressed) ?? (t.gait === 'run' ? [{ x: t.x, z: t.z }] : undefined)
+      t.dry = wary
+      t.way = this.beach.path(body.position, t, wary || (!wet && p.member.dressed)) ?? (t.gait === 'run' ? [{ x: t.x, z: t.z }] : undefined)
       if (!t.way) {
-        p.tasks.length = 0
+        p.tasks = wary ? [{ kind: 'do', acts: ['stand'], x, z, yaw: this.beach.seaward(x, z), lasts: this.chance.between(8, 20), habits: { none: 1 } }] : []
         return false
       }
     }
     const { way } = t
-    while (way.length > 1 && (hypot(way[0]!.x - x, way[0]!.z - z) < 1.1 || this.beach.clear(body.position, way[1]!, p.member.dressed))) way.shift()
+    while (way.length > 1 && (hypot(way[0]!.x - x, way[0]!.z - z) < 1.1 || this.beach.clear(body.position, way[1]!, t.dry || p.member.dressed))) way.shift()
     const next = way[0]!
     if (way.length === 1) Object.assign(next, { x: t.x, z: t.z })
     if (t.gait) intent.stroke = 'freestyle'
@@ -1309,7 +1327,7 @@ export class Crowd {
     const { chance, beach, time } = this
     const from = p.body.position
     const { place, member, mind } = p
-    if (member.dressed && SEAGOING.has(doing)) return
+    if (member.dressed && (SEAGOING.has(doing) || doing === 'jog')) return
     /** People who could be asked along: friends first, then neighbours. */
     const company = (most: number, swimmers: boolean) => {
       const free = (o: Person) => o !== p && !o.away && !o.duty && !o.geared && o.body.prone === 0 && o.body.position.y > DRY && !(swimmers && (o.member.dressed || o.mind.energy < 0.4)) && (!o.tasks.length || time === 0 || (o.tasks[0]!.kind === 'do' && o.doing === 'rest' && o.party === p.party))
