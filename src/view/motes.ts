@@ -25,6 +25,7 @@ import {
   vec4,
 } from 'three/tsl'
 import { Vector3, Vector4 } from 'three/webgpu'
+import type { WaterLook } from '../site/site'
 
 const COUNT = 1400
 /** Side of the cube of water around the eye that holds the motes. */
@@ -43,7 +44,7 @@ export class Motes {
   private readonly spots = Array.from({ length: STIRS }, () => new Vector4(0, -999, 0, 1))
   private readonly pushes = Array.from({ length: STIRS }, () => new Vector4())
 
-  constructor(tint: Node<'vec3'>, night: Node<'float'>) {
+  constructor(tint: Node<'vec3'>, night: Node<'float'>, down: WaterLook['down']) {
     const geometry = new InstancedBufferGeometry()
     geometry.instanceCount = COUNT
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
@@ -79,7 +80,7 @@ export class Motes {
       .mul(smoothstep(0, -0.15, centre.y.sub(this.surface)))
       .mul(size.div(size.add(blur)).pow(1.3))
     const spot = smoothstep(1, 0.1, length(varying(positionGeometry.xy)))
-    const daylight = exp(vec3(0.24, 0.042, 0.027).mul(max(this.surface.sub(centre.y), 0).negate()))
+    const daylight = exp(vec3(...down).mul(max(this.surface.sub(centre.y), 0).negate()))
     const flash = varying(smoothstep(0.001, 0.06, length(centre.sub(adrift))))
     const glimmer = vec3(0.01, 1.1, 0.89).mul(night).mul(flash)
     material.outputNode = vec4(vec3(0.72, 0.84, 0.8).mul(tint).mul(varying(daylight)).add(glimmer), varying(shown).mul(spot).mul(0.42))

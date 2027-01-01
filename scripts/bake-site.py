@@ -11,6 +11,8 @@ Without "survey" in site.json the file is the site, cell for cell. With it, "ori
 easting and northing of x = z = 0 and the grids are cut out of a larger file of 1 m cells.
 "far" is then a coarser grid of the same size in cells. The fine one turns into it over its
 last metres, so that both have the same height where they meet.
+"ledges" in "survey" are areas of sea floor known to be rock, where the survey is too smooth to
+show it. They get tilted beds, boulders and sandy gullies.
 """
 import gzip
 import json
@@ -39,6 +41,45 @@ def along(points, x, z):
         closer = d < near
         near[closer], level[closer] = d[closer], (ah + t * (bh - ah))[closer]
     return near, level
+
+
+def noise(x, z, size, seed):
+    """Smooth random values from -1 to 1, `size` metres apart."""
+    table = np.random.default_rng(seed).uniform(-1, 1, (256, 256))
+    u, v = x / size, z / size
+    i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+    u, v = u - i, v - j
+    u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    at = lambda a, b: table[(j + b) % 256, (i + a) % 256]
+    return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v
+
+
+def ease(low, high, v):
+    t = np.clip((v - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def within(area, x, z):
+    """Metres inside an outline, negative outside it."""
+    inside = np.zeros(x.shape, bool)
+    for (ax, az), (bx, bz) in zip(area, area[1:] + area[:1]):
+        crosses = (az > z) != (bz > z)
+        inside ^= crosses & (x < ax + (bx - ax) * (z - az) / ((bz - az) or 1))
+    away, _ = along([(*p, 0) for p in area + area[:1]], x, z)
+    return np.where(inside, away, -away)
+
+
+def ledges(x, z, sand):
+    """Relief of bare rock: long beds that dip one way and break off the other, with boulders and gullies."""
+    bend = noise(x, z, 47, 1) * 9 + noise(x, z, 17, 2) * 3.5
+    bed = ((x * 0.45 + z * 0.9 + bend) / 11.5) % 1
+    beds = np.where(bed < 0.86, bed / 0.86, (1 - bed) / 0.14) - 0.5
+    lumps = noise(x, z, 5.1, 3) * 0.3 + noise(x, z, 2.3, 4) * 0.26
+    boulders = ease(0.52, 0.8, noise(x, z, 4.3, 5)) * 0.9
+    rise = beds * (0.75 + 0.45 * noise(x, z, 31, 6)) + lumps + boulders
+    gully = noise(x, z, 38, 7) * 0.6 + noise(x + z * 0.5, z, 15, 8) * 0.4
+    rock = ease(sand * 1.2 - 0.62, sand * 1.2 - 0.34, gully)
+    return rise * rock - 0.35 * (1 - rock)
 
 
 def crop(g):
@@ -78,6 +119,13 @@ if survey:
         weight *= weight * (3 - 2 * weight)
         laid = height[box] + (level - height[box]) * weight
         height[box] = np.minimum(laid, height[box]) if path["cut"] else laid
+    for bed in survey.get("ledges", []):
+        area = np.array(bed["area"])
+        box = (x > area[:, 0].min()) & (x < area[:, 0].max()) & (z > area[:, 1].min()) & (z < area[:, 1].max())
+        bx, bz, old = x[box].astype(np.float64), z[box].astype(np.float64), height[box]
+        # None where people stand or waves break.
+        weight = ease(0, bed["soften"], within(bed["area"], bx, bz)) * ease(1.3, 3.2, -old)
+        height[box] = old + ledges(bx, bz, bed["sand"]) * bed["rise"] * weight
     del rows, cols, x, z
     outer = crop(far)
     height = crop(grid)

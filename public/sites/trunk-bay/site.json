@@ -23,7 +23,7 @@
     "shrub": "sea-grape",
     "thickets": [{"west": -50, "east": 78, "north": -157, "south": 17, "tries": 4100}]
   },
-  "water": {"visibility": [20, 25], "shallows": [0.028, 0.31, 0.33], "open": [0.008, 0.13, 0.24]},
+  "water": {"clear": [20, 25], "glow": [[0.028, 0.31, 0.33], [0.008, 0.13, 0.24]]},
   "reef": {
     "cover": 0.66,
     "corals": ["#d5aa60", "#d0954d", "#dbb987", "#a8ad63", "#b59c62"],

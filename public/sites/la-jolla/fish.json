@@ -1,0 +1,21 @@
+{
+  "density": 0.25,
+  "species": [
+    {"id": "blacksmith", "count": 45, "length": 0.18, "depth": [3, 22], "ground": "reef", "group": [8, 24], "range": 14},
+    {"id": "senorita", "count": 22, "length": 0.16, "depth": [2, 15], "ground": "edge", "group": [3, 9], "range": 11},
+    {"id": "garibaldi", "count": 12, "length": 0.25, "depth": [1, 15], "ground": "reef", "group": [1, 1], "range": 3},
+    {"id": "kelp-bass", "count": 8, "length": 0.32, "depth": [2, 18], "ground": "reef", "group": [1, 3], "range": 12},
+    {"id": "opaleye", "count": 6, "length": 0.24, "depth": [1, 10], "ground": "reef", "group": [2, 4], "range": 7},
+    {"id": "sheephead", "count": 3, "length": 0.42, "depth": [3, 21], "ground": "reef", "group": [1, 2], "range": 11}
+  ],
+  "reefs": [
+    {"x": -600, "z": 203, "across": 62, "along": 73},
+    {"x": -535, "z": 200, "across": 75, "along": 65},
+    {"x": -315, "z": 240, "across": 87, "along": 44},
+    {"x": -700, "z": 115, "across": 110, "along": 70},
+    {"x": -950, "z": -70, "across": 125, "along": 150},
+    {"x": -800, "z": -50, "across": 130, "along": 165},
+    {"x": -660, "z": -50, "across": 130, "along": 160},
+    {"x": -550, "z": 20, "across": 85, "along": 135}
+  ]
+}

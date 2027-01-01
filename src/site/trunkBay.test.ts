@@ -21,7 +21,7 @@ test('the trail stays underwater, clear of colonies and in sight of the next pla
   for (const [i, sign] of trail.entries()) {
     const { x, z } = sign
     const next = trail[i + 1]
-    if (next) expect(Math.hypot(next.x - x, next.z - z)).toBeLessThan(info.water!.visibility[0])
+    if (next) expect(Math.hypot(next.x - x, next.z - z)).toBeLessThan(info.water!.clear![0])
     expect(terrain.heightAt(x, z)).toBeLessThan(-1.5)
     expect(terrain.heightAt(x, z)).toBeGreaterThan(-5.5)
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {

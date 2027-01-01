@@ -142,6 +142,10 @@ class Batch {
   }
 }
 
+/** Colours of the bare rock: the usual one, then two others. */
+const WARM = [0x849368, 0xb59886, 0xbdb084] as const
+const COLD = [0x7d6e48, 0x8a5f5c, 0x94855f] as const
+
 export const CELL = 6
 const RUBBLE = 0,
   ROCK = 1,
@@ -215,6 +219,7 @@ export class Reef implements Layer {
     basalt.colorNode = basalt.colorNode
       .mul(mix(vec3(1), vec3(0.65, 1.18, 0.47), algae))
       .mul(rind.x.mul(0.65).add(1))
+      .mul(vec3(...(ground.reef.stones ?? [1, 1, 1])))
     const bumps = project(normal).rg.sub(0.5).mul(1.8).add(rind.mul(0.75))
     basalt.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bumps.x, bumps.y, bumps.x.mul(0.4)))))
     const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {
@@ -343,7 +348,8 @@ export class Reef implements Layer {
       const h = Math.min(r * (0.31 + rand() * 0.39), clearance * 0.75)
       const aspect = 0.64 + rand() * 0.47
       const base = y - h * 0.19
-      const colour = rand() < 0.48 ? 0x849368 : rand() < 0.5 ? 0xb59886 : 0xbdb084
+      const [often, some, rest] = look.growth ? COLD : WARM
+      const colour = rand() < 0.48 ? often : rand() < 0.5 ? some : rest
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)
       if (look.garden) {

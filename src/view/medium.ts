@@ -29,7 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import type { SiteInfo } from '../site/site'
+import type { WaterLook } from '../site/site'
 import type { Sea } from '../sim/waves'
 import type { Ground } from './ground'
 import type { SkyLight } from './sky'
@@ -37,10 +37,14 @@ import type { Ripples } from './water/ripples'
 import type { Shore } from './water/shore'
 import { SwellNodes } from './water/swell'
 
-/** How much of each colour is lost per metre the eye looks through. Red goes first. */
-const LOOK = [0.3, 0.045, 0.026] as const
-/** The same for daylight coming down. */
-const DOWN = [0.24, 0.042, 0.027] as const
+/** Warm water over a reef. Red goes first. */
+export const TROPICAL: WaterLook = {
+  clear: [7, 20],
+  look: [0.3, 0.045, 0.026],
+  down: [0.24, 0.042, 0.027],
+  glow: [[0.04, 0.2, 0.25], [0.01, 0.09, 0.2]],
+  beam: [0.14, 0.5 / 0.93, 0.6 / 0.82],
+}
 
 /**
  * Air and water between the eye and whatever is drawn. It is worked out per pixel along the view
@@ -52,6 +56,10 @@ export class Medium {
   readonly eyeLevel = uniform(0)
   /** Seabed height below the eye. */
   private readonly eyeGround = uniform(0)
+  /** How much of the sky above the eye is hidden by plants, 0 to 1. */
+  readonly canopy = uniform(0)
+  /** How much light plants let in at a place on the surface, where there are any. */
+  openAbove?: (at: Node<'vec2'>) => Node<'float'>
   /** How the water slopes at the eye, along x and z. */
   private readonly eyeSlope = uniform(new Vector2())
   private readonly forward = uniform(new Vector3())
@@ -64,7 +72,7 @@ export class Medium {
     readonly sky: SkyLight,
     private readonly ripples: Ripples,
     private readonly shore: Shore,
-    private readonly water?: SiteInfo['water'],
+    readonly water: WaterLook,
   ) {
     this.swell = new SwellNodes(sea)
   }
@@ -104,16 +112,13 @@ export class Medium {
   /** Light scattered back by a long stretch of water, seen from `depth` metres down. */
   glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
     const open = smoothstep(1, 12, ground.negate())
-    const colour = this.water
-      ? mix(vec3(...this.water.shallows), vec3(...this.water.open), open)
-      : mix(vec3(0.04, 0.2, 0.25), vec3(0.01, 0.09, 0.2), open)
-    return colour.mul(this.sky.light.water).mul(exp(vec3(...DOWN).mul(depth.negate())))
+    const colour = mix(vec3(...this.water.glow[0]), vec3(...this.water.glow[1]), open)
+    return colour.mul(this.sky.light.water).mul(exp(vec3(...this.water.down).mul(depth.negate())))
   }
 
   /** Metres at which things disappear into the blue. */
   private clear(ground: Node<'float'>): Node<'float'> {
-    const [near, far] = this.water?.visibility ?? [7, 20]
-    return mix(float(near), float(far), smoothstep(1.5, 9, ground.negate()))
+    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate()))
   }
 
   /**
@@ -138,7 +143,7 @@ export class Medium {
       const range = visibility.mul(mix(float(1), float(2.4), smoothstep(0, 4, eye))).toVar()
       const reach = min(wet.div(range), 1).toVar()
       const murk = pow(wet.div(range), 1.4).mul(3.2)
-      const passed = exp(vec3(...LOOK).mul(wet).add(murk).negate())
+      const passed = exp(vec3(...this.water.look).mul(wet).add(murk).negate())
       // Beyond the range only water near the eye is seen, so the distance settles on one colour.
       const column = mix(ground, this.eyeGround, byEye.mul(mix(float(0.5), float(1), reach)))
       const lit = mix(eyeDepth, endDepth, min(range.mul(0.5).div(max(wet, 1e-3)), 1))
@@ -148,7 +153,9 @@ export class Medium {
       const lean = direction.y.mul(0.8).add(1).add(pow(towards, 4).mul(0.5))
       // Little of the glow leaves the water again, so from the air the deep looks dark.
       const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
-      const sunlit = colour.mul(exp(vec3(...DOWN).mul(endDepth.negate())))
+        // Under plants the water is dim, and the light that is left has come through brown leaves.
+        .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
+      const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
       const air = max(distance.sub(wet), 0)
       const haze = float(1).sub(exp(pow(air.div(5200), 1.3).negate()))

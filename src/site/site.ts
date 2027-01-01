@@ -1,10 +1,11 @@
 import type { Gathering, SeaLion } from '../life/large/cove'
 import type { Offshore } from '../life/large/cetaceans'
 import type { Mooring } from '../sim/boat'
+import type { KelpInfo } from '../life/kelp'
 import type { StingrayHome } from '../life/large/stingray'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
-import type { Bounds, Terrain, Vec3 } from '../sim/types'
+import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -70,10 +71,39 @@ export interface ReefLook {
   cover: number
   /** Colours that the corals take, as #rrggbb. */
   corals: string[]
+  /** What grows between: coral rubble and grassy turf if not given, or the weeds and animals of a cold rocky shore. */
+  growth?: 'cold'
+  /** What the colour of loose rocks along the water is multiplied by. Dark lava if not given. */
+  stones?: Rgb
   garden?: 'caribbean'
   outcrops?: [number, number, number][]
   meadows?: { x: number; z: number; radius: number }[]
   trail?: { x: number; z: number; title: string; lines: string[] }[]
+}
+
+type Rgb = [number, number, number]
+
+/** How far one sees under water, and in what colour. */
+export interface WaterLook {
+  /** Metres at which things disappear, by the shore and over deeper ground. */
+  clear: [number, number]
+  /** How much of each colour is lost per metre the eye looks through, and per metre that daylight comes down. */
+  look: Rgb
+  down: Rgb
+  /** Colour of shallow and of deep water by itself. */
+  glow: [Rgb, Rgb]
+  /** Colour of sun shafts. */
+  beam: Rgb
+}
+
+/** Sea birds on their rounds: pelicans in a line, gulls in a loose flock. */
+export interface Flight {
+  kind: 'pelican' | 'gull'
+  count: number
+  x: number
+  z: number
+  radius: number
+  height: number
 }
 
 /** How the bare land of a place looks. */
@@ -84,7 +114,9 @@ export interface Land {
   lava?: number
   /** 0 for dry scrub, 1 for a wet and green valley. */
   lush: number
-  sand?: [number, number, number]
+  /** What the colours of bare rock and of sand are multiplied by. */
+  rock?: Rgb
+  sand?: Rgb
 }
 
 export interface SiteInfo {
@@ -106,11 +138,6 @@ export interface SiteInfo {
   /** A coarser grid of as many cells for the wider surroundings. The fine one lies inside it. */
   far?: Grid
   bounds: Bounds
-  water?: {
-    visibility: [number, number]
-    shallows: [number, number, number]
-    open: [number, number, number]
-  }
   sea: SeaInfo
   /** Other days that can be chosen. */
   otherSeas?: SeaInfo[]
@@ -122,7 +149,11 @@ export interface SiteInfo {
   sands: Area[]
   land: Land
   reef: ReefLook
+  /** Warm, clear and blue unless the place says otherwise. */
+  water?: Partial<WaterLook>
+  kelp?: KelpInfo
   plants: Plants
+  birds?: Flight[]
   entries: Entry[]
   credits: string[]
 }
@@ -207,6 +238,11 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
   const terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
   return { info, terrain, sea: new Sea(swellOf(info, terrain)) }
+}
+
+/** Where animals rest ashore, with room around them. */
+export function quietOf(info: SiteInfo): Environment['quiet'] {
+  return info.seaLions?.filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 }))
 }
 
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */

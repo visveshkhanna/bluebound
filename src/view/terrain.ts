@@ -72,7 +72,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
-    info: Pick<SiteInfo, 'land' | 'bounds'>,
+    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
     private readonly fallback = false,
   ) {
     const { x, z, width, height, cell } = ground.extent
@@ -196,10 +196,12 @@ export class TerrainView {
   }
 }
 
+const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...colour).toVar()
+
 function createMaterial(
   ground: Ground,
   noise: Texture,
-  { land: look, bounds }: Pick<SiteInfo, 'land' | 'bounds'>,
+  { land: look, bounds, reef: { growth } }: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
   maps: Surfaces,
   fallback: boolean,
 ): MeshLambertNodeMaterial {
@@ -273,23 +275,23 @@ function createMaterial(
   const sandColour = mix(sand.rgb.mul(vec3(1.53, 1.65, 2.15)), damp.rgb.mul(1.32), swash).mul(
     float(1).add(submerged.mul(0.22)).add(sin(phase).mul(ripples).mul(0.14)),
   )
+    .mul(tint(look.sand))
   const sandNormal = sand.xy
     .mul(float(1).sub(swash.mul(0.77)))
     .mul(0.48)
     .add(vec2(0.12, 0.19).mul(cos(phase)).mul(ripples))
   const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26)))
   const turf = mix(
-    vec3(0.26, 0.49, 0.34),
-    vec3(1.1, 1.04, 0.91),
+    vec3(...(growth ? [0.24, 0.27, 0.13] as const : [0.26, 0.49, 0.34] as const)),
+    vec3(...(growth ? [0.78, 0.56, 0.42] as const : [1.1, 1.04, 0.91] as const)),
     smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
   )
-  const sandTint = look.sand ? vec3(...look.sand) : undefined
-  let bottom = mix(sandTint ? sandColour.mul(sandTint) : sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(1.39), gravel), rough)
+  let bottom = mix(sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(growth ? 0.72 : 1.39), gravel), rough)
   for (const m of ground.reef.meadows ?? []) {
     const edge = length(p.sub(vec2(m.x, m.z))).add(broad.b.sub(0.5).mul(28)).add(fine.a.sub(0.5).mul(4))
     const density = broad.b.mul(0.55).add(fine.b.mul(0.45)).add(grain.mul(0.12))
-    const growth = smoothstep(m.radius - 7, m.radius + 5, edge).oneMinus().mul(smoothstep(0.17, 0.71, density))
-    bottom = mix(bottom, bottom.mul(vec3(0.17, 0.33, 0.15)), growth)
+    const grown = smoothstep(m.radius - 7, m.radius + 5, edge).oneMinus().mul(smoothstep(0.17, 0.71, density))
+    bottom = mix(bottom, bottom.mul(vec3(0.17, 0.33, 0.15)), grown)
   }
   const bedNormal = mix(sandNormal, mix(reef.xy, rubble.xy, gravel), rough)
   const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a)
@@ -301,6 +303,7 @@ function createMaterial(
     .mul(vec3(1.27, 1.63, 2.03))
     .mul(bedsLight.add(1))
     .mul(erosion.mul(0.48).add(0.78))
+    .mul(tint(look.rock))
   const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
   const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : vec3(0.12, 0.15, 0.2), wet))
   const moss = look.lush * 0.85
@@ -328,7 +331,7 @@ function createMaterial(
     .mul(0.36)
     .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
     .mul(float(1).sub(wet.mul(0.78)))
-  const land = mix(mix(sandTint ? beach.mul(sandTint) : beach, lava, rock), scrub, grass)
+  const land = mix(mix(beach.mul(tint(look.sand)), lava, rock), scrub, grass)
   const landNormal = mix(
     mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
     fine.rg.sub(0.5).mul(0.58),
