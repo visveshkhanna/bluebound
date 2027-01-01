@@ -1,41 +1,26 @@
 import { HalfFloatType, LinearFilter, RenderTarget, Vector2, Vector4, type Node, type QuadMesh, type WebGPURenderer } from 'three/webgpu'
-import { abs, exp, float, Fn, If, length, Loop, max, screenUV, smoothstep, step, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl'
-import type { Swimmer } from '../../sim/types'
+import { abs, dot, exp, float, Fn, If, length, Loop, max, screenUV, smoothstep, step, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl'
 import { pass } from './ripples'
-import type { Spray } from './spray'
-
-/** What is needed of anyone in the water. Every `Swimmer` fits. */
-export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'stroke' | 'phase' | 'effort' | 'prone'>
 
 /** Metres of water around the player in which rings spread, and the size of its map. */
 const AREA = 30
 const PIXELS = 512
 const TEXEL = AREA / PIXELS
 const STEP = 1 / 60
-/** Metres per second. */
-const SPEED = 1.9
-const MOST = 24
-
-interface Track {
-  x: number
-  y: number
-  z: number
-  mode: Swimmer['mode']
-  phase: number
-  walked: number
-  seen: number
-}
+/** Metres per second. Ripples a hand wide really travel this slowly, so a swimmer outruns them and leaves a V. */
+const SPEED = 0.75
+const MOST = 32
+const FOAMS = 18
 
 interface Touch {
   x: number
   z: number
   radius: number
-  /** Metres per second given to the surface, downwards. */
   push: number
   foam: number
 }
 
-/** Rings, churned foam and splashes wherever somebody meets the surface. */
+/** Rings and churned foam wherever something meets the surface. */
 export class Wakes {
   private targets: [RenderTarget, RenderTarget]
   private readonly source
@@ -43,18 +28,18 @@ export class Wakes {
   private readonly corner = uniform(new Vector2())
   private readonly before = uniform(new Vector2())
   private readonly touches = Array.from({ length: MOST }, () => new Vector4())
-  private readonly foams = Array.from({ length: MOST }, () => new Vector4())
+  private readonly foams = Array.from({ length: FOAMS }, () => new Vector4())
   private readonly count = uniform(0, 'int')
   private readonly foamCount = uniform(0, 'int')
   private readonly quad: QuadMesh
   private readonly foamList
-  private readonly tracks = new Map<string, Track>()
   private readonly pending: Touch[] = []
+  private waiting: Touch[] = []
+  private stepped = false
   private owed = 0
-  private frame = 0
   enabled = true
 
-  constructor(private readonly spray: Spray) {
+  constructor() {
     const make = () => {
       const t = new RenderTarget(PIXELS, PIXELS, { type: HalfFloatType, depthBuffer: false })
       t.texture.minFilter = t.texture.magFilter = LinearFilter
@@ -76,7 +61,7 @@ export class Wakes {
       const n = load(0, -1).r.toVar()
       const s = load(0, 1).r.toVar()
       const bend = w.add(e).add(n).add(s).sub(here.r.mul(4))
-      const rate = here.g.add(bend.mul((SPEED * SPEED * STEP) / (TEXEL * TEXEL))).mul(0.988).toVar()
+      const rate = here.g.add(bend.mul((SPEED * SPEED * STEP) / (TEXEL * TEXEL))).mul(0.991).toVar()
       Loop({ start: 0, end: this.count, type: 'int' }, ({ i }) => {
         const touch = list.element(i) as unknown as Node<'vec4'>
         const d = length(at.sub(touch.xy)).div(touch.z).toVar()
@@ -93,102 +78,34 @@ export class Wakes {
     this.quad = pass(body)
   }
 
-  /** Call once per frame with everyone who might touch the water. */
-  follow(people: Iterable<Readonly<Bather>>, dt: number, eye: { x: number; z: number }, waterAt: (x: number, z: number) => number, groundAt: (x: number, z: number) => number): void {
-    this.frame++
-    // On fast displays some frames pass without a step of the rings, so what they missed waits.
-    if (this.count.value === 0) this.pending.length = 0
-    if (dt > 0) for (const s of people) this.trace(s, dt, eye, waterAt, groundAt)
-    for (const [id, track] of this.tracks) if (track.seen < this.frame - 5) this.tracks.delete(id)
-    this.pending.sort((a, b) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 - (b.x - eye.x) ** 2 - (b.z - eye.z) ** 2)
-    const n = Math.min(MOST, this.pending.length)
-    for (let i = 0; i < n; i++) {
-      const t = this.pending[i]!
-      this.touches[i]!.set(t.x, t.z, t.radius, t.push)
-      this.foams[i]!.set(t.x, t.z, t.radius * 1.15, t.foam)
-    }
-    this.count.value = this.foamCount.value = n
+  /** Gives the surface `push` metres per second downwards, and `foam` of whiteness, once. */
+  touch(x: number, z: number, radius: number, push: number, foam: number): void {
+    if (Math.abs(push) > 0.002 || foam > 0.001) this.pending.push({ x, z, radius, push, foam })
   }
 
-  private trace(s: Readonly<Bather>, dt: number, eye: { x: number; z: number }, waterAt: (x: number, z: number) => number, groundAt: (x: number, z: number) => number): void {
-    const { x, y, z } = s.position
-    let t = this.tracks.get(s.id)
-    if (!t || Math.hypot(t.x - x, t.z - z) > 2) {
-      t = { x, y, z, mode: s.mode, phase: s.phase, walked: 0, seen: 0 }
-      this.tracks.set(s.id, t)
-    }
-    t.seen = this.frame
-    const away = Math.hypot(x - eye.x, z - eye.z)
-    const level = waterAt(x, z)
-    const depth = level - groundAt(x, z)
-    const speed = Math.hypot(s.velocity.x, s.velocity.z)
-    const ahead = { x: -Math.sin(s.yaw), z: -Math.cos(s.yaw) }
-    const right = { x: Math.cos(s.yaw), z: -Math.sin(s.yaw) }
-    const spot = (f: number, r: number) => ({ x: x + ahead.x * f + right.x * r, z: z + ahead.z * f + right.z * r })
-    const burst = (at: { x: number; z: number }, count: number, power: number, along = 0) => {
-      if (away < 45) this.spray.burst(at.x, waterAt(at.x, at.z), at.z, count, power, s.velocity.x * 0.6 + ahead.x * along, s.velocity.z * 0.6 + ahead.z * along)
-    }
-    const passed = (mark: number) => (t.phase < mark && s.phase >= mark) || (t.phase > s.phase + 0.5 && (t.phase < mark || s.phase >= mark))
-
-    const submerged = s.mode === 'underwater'
-    if (s.mode === 'surface' || (s.prone > 0.3 && !submerged)) {
-      const going = Math.min(1, speed / 1.5)
-      const bow = spot(0.55, 0)
-      this.pending.push({ ...bow, radius: 0.24, push: (0.1 + 1.5 * going) * dt * 9, foam: speed > 2 ? 0.35 : 0 })
-      if (s.effort > 0.15) {
-        if (s.stroke === 'freestyle') {
-          // A hand enters on each half of the cycle; the feet flutter all the time.
-          for (const [mark, side] of [[0.05, 1], [0.55, -1]] as const) {
-            if (!passed(mark)) continue
-            const hand = spot(0.85, 0.24 * side)
-            this.pending.push({ ...hand, radius: 0.16, push: 0.9, foam: 13 * s.effort })
-            burst(hand, 16, 1.1, 0.8)
-          }
-          const beat = Math.sin(s.phase * 2 * Math.PI * 3)
-          const feet = spot(-0.95, 0.1 * Math.sign(beat))
-          this.pending.push({ ...feet, radius: 0.13, push: beat * 4 * dt * s.effort, foam: 1.9 * s.effort })
-          if (speed > 0.6 && Math.abs(beat) > 0.9) burst(feet, 2 + Math.round(2.5 * speed), 0.9 + 0.3 * speed)
-        } else if (passed(0.6)) {
-          this.pending.push({ ...spot(-0.8, 0), radius: 0.32, push: 0.7, foam: 10 * s.effort })
-          burst(spot(-0.8, 0), 10, 0.7)
-        }
-      }
-    } else if (!submerged && depth > 0.03) {
-      // Legs: one push per step, and a steady trail while they drag through the water.
-      t.walked += speed * dt
-      const wet = Math.min(1, depth / 0.35)
-      const swing = Math.sin((t.walked / 0.75) * Math.PI)
-      for (const side of [-1, 1]) {
-        const leg = spot(0.28 * swing * side, 0.11 * side)
-        this.pending.push({ ...leg, radius: 0.13, push: (0.25 + 1.6 * Math.min(2, speed)) * wet * dt * 8, foam: Math.max(0, speed - 0.7) * 2.2 * wet })
-      }
-      if (speed > 0.5 && t.walked > 0.75) {
-        t.walked %= 0.75
-        burst(spot(0.25, swing * 0.12), Math.round(8 + 20 * Math.min(2, speed / 1.5)), 0.7 + 0.5 * speed, 0.5)
-      }
-    }
-    const under = t.mode === 'underwater'
-    if (under !== submerged) {
-      const hard = Math.min(1, Math.abs(s.velocity.y) / 1.5 + speed / 4)
-      this.pending.push({ x, z, radius: 0.42, push: submerged ? 1.2 : -1, foam: 9 })
-      // Patches of different sizes, or the foam would be a neat round plate.
-      for (let n = 0; n < 6; n++) {
-        const turn = n * 2.4 + s.phase * 7
-        const out = 0.16 + 0.075 * n
-        const patch = { x: x + Math.cos(turn) * out, z: z + Math.sin(turn) * out }
-        this.pending.push({ ...patch, radius: 0.1 + 0.05 * ((n * 5) % 4), push: 0, foam: (8 + 14 * hard) * (1 - n * 0.1) })
-      }
-      burst({ x, z }, Math.round(35 + 60 * hard), 1.3 + hard)
-    } else if (submerged && level - y < 0.9) {
-      // Just below, a body or a fin still lifts the surface.
-      this.pending.push({ x, z, radius: 0.5, push: -0.9 * dt * speed * (0.9 - level + y), foam: 0 })
-    }
-    Object.assign(t, { x, y, z, mode: s.mode, phase: s.phase })
+  /** Call once per frame after all touches. Where there are too many, the strongest and nearest count. */
+  gather(eye: { x: number; z: number }, dt: number): void {
+    const { pending, touches, foams } = this
+    const reach = (t: Touch) => Math.max(0, 1 - Math.hypot(t.x - eye.x, t.z - eye.z) / (AREA / 2))
+    const pushes = pending.filter((t) => Math.abs(t.push) > 0.002 && reach(t) > 0)
+    if (pushes.length > MOST) pushes.sort((a, b) => Math.abs(b.push) * b.radius * reach(b) - Math.abs(a.push) * a.radius * reach(a))
+    const n = Math.min(MOST, pushes.length)
+    for (let i = 0; i < n; i++) touches[i]!.set(pushes[i]!.x, pushes[i]!.z, pushes[i]!.radius, pushes[i]!.push)
+    const whites = pending.filter((t) => t.foam > 0.001)
+    if (whites.length > FOAMS) whites.sort((a, b) => b.foam * (0.2 + reach(b)) - a.foam * (0.2 + reach(a)))
+    const m = Math.min(FOAMS, whites.length)
+    for (let i = 0; i < m; i++) foams[i]!.set(whites[i]!.x, whites[i]!.z, whites[i]!.radius * 1.15, dt > 0 ? whites[i]!.foam / dt : 0)
+    this.count.value = n
+    this.foamCount.value = m
+    this.stepped = false
+    // On fast displays some frames pass without a step of the rings, so what they missed waits.
+    this.waiting = pushes
+    pending.length = 0
   }
 
   render(renderer: WebGPURenderer, dt: number, x: number, z: number): void {
     if (!this.enabled) {
-      this.count.value = 0
+      this.count.value = this.foamCount.value = 0
       return
     }
     this.owed = Math.min(0.05, this.owed + dt)
@@ -204,7 +121,9 @@ export class Wakes {
       this.targets = [to, from]
       this.map.value = to.texture
       this.count.value = 0
+      this.stepped = true
     }
+    if (!this.stepped) for (const t of this.waiting) this.pending.push({ ...t, foam: 0 })
     renderer.setRenderTarget(null)
   }
 
@@ -222,13 +141,13 @@ export class Wakes {
     })() as unknown as Node<'float'>
   }
 
-
-
   /** Slope of the rings around swimmers. */
   slope(xz: Node<'vec2'>): Node<'vec2'> {
     const uv = xz.sub(this.corner).div(AREA).toVar()
     const edge = abs(uv.sub(0.5)).toVar()
     const inside = step(max(edge.x, edge.y), 0.499)
-    return (this.map.sample(uv).level(float(0)) as unknown as Node<'vec4'>).ba.mul(inside).clamp(-0.9, 0.9)
+    const slope = (this.map.sample(uv).level(float(0)) as unknown as Node<'vec4'>).ba.mul(inside).toVar()
+    // Ripples this short break before they grow steep, and a steeper one would turn into a flat mirror of the sky.
+    return slope.div(dot(slope, slope).mul(6).add(1).sqrt())
   }
 }

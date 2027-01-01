@@ -196,6 +196,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const gather = () => {
     company?.join(drawn.now)
     stage.bathers = company?.bathers ?? [drawn.now]
+    stage.figure = (id) => (id === ME ? human.figure : company?.figure(id))
   }
 
   const place = () => {

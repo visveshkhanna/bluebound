@@ -63,6 +63,15 @@ export class Ground {
     return h + (SKIRT_FLOOR - h) * t * t * (3 - 2 * t)
   }
 
+  /** 0 on clean sand, 1 on broken reef. */
+  brokenAt(x: number, z: number): number {
+    const g = this.site.grid
+    const i = Math.round((x - g.x) / g.cell)
+    const j = Math.round((z - g.z) / g.cell)
+    if (i < 0 || j < 0 || i >= g.width || j >= g.height) return 0
+    return (this.detail.image.data as Uint8Array)[(j * g.width + i) * 4 + 2]! / 255
+  }
+
   sampleDetail(xz: Node<'vec2'>): Node<'vec4'> {
     const { width, height, cell, x, z } = this.site.grid
     const p = xz.sub(vec2(x, z)).div(cell)

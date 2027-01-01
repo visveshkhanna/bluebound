@@ -10,6 +10,7 @@ import { Animator } from './animator'
 import type { Character, Surroundings } from './character'
 import { Hair } from './hair'
 import type { Motions } from './motion'
+import type { Figure } from '../water/limbs'
 import { Build } from './posture'
 import { Rig } from './rig'
 
@@ -96,6 +97,11 @@ export class Avatar implements Character {
       troop.commit()
       this.object.add(troop.mesh)
     }
+  }
+
+  /** The body as last posed. */
+  get figure(): Figure {
+    return this.animator
   }
 
   setFirstPerson(on: boolean): void {

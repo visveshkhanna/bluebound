@@ -9,7 +9,7 @@ import { Rig } from '../view/character/rig'
 import { BONE } from '../view/character/skeleton'
 import { Interpolated } from '../view/loop'
 import { SUN } from '../view/water/sun'
-import type { Bather } from '../view/water/wakes'
+import type { Bather, Figure } from '../view/water/limbs'
 import type { Frame, Layer, Quality } from '../view/stage'
 import { createCast, type Member } from './cast'
 import { DRY } from './beach'
@@ -250,6 +250,12 @@ export class Company implements Layer {
   private *swimming(): Generator<Readonly<Bather>> {
     if (this.me) yield this.me
     for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.position.y < DRY + 0.2) yield drawn.now
+  }
+
+  /** Someone's body as last posed, if they are in sight. */
+  figure(id: string): Figure | undefined {
+    const a = this.actors.find((a) => a.person?.id === id)
+    return a && a.shown >= 0 ? a.animator : undefined
   }
 
   /** Places everyone between two ticks. */

@@ -27,7 +27,9 @@ import { Shore } from './water/shore'
 import { Spray } from './water/spray'
 import { SUN } from './water/sun'
 import { Surf } from './water/surf'
-import { Wakes, type Bather } from './water/wakes'
+import { Bubbles } from './water/bubbles'
+import { Limbs, type Bather, type Figure } from './water/limbs'
+import { Wakes } from './water/wakes'
 
 /** What every part of the picture is told before a frame is drawn. */
 export interface Frame {
@@ -75,7 +77,18 @@ export class Stage {
   private readonly ripples = new Ripples()
   private readonly shore = new Shore()
   private readonly spray = new Spray()
-  private readonly wakes = new Wakes(this.spray)
+  private readonly wakes = new Wakes()
+  private readonly bubbles = new Bubbles()
+  private readonly limbs = new Limbs({
+    touch: (x, z, radius, push, foam) => this.wakes.touch(x, z, radius, push, foam),
+    drop: (x, y, z, vx, vy, vz, size) => this.spray.drop(x, y, z, vx, vy, vz, size),
+    mist: (x, y, z, count, power, size) => this.spray.burst(x, y, z, count, power, 0, 0, size),
+    bubble: (x, y, z, vx, vy, vz, size, surface) => this.bubbles.bubble(x, y, z, vx, vy, vz, size, surface),
+    sand: (x, y, z, vx, vy, vz, size, surface) => this.bubbles.sand(x, y, z, vx, vy, vz, size, surface),
+    levelAt: (x, z) => this.waterAt(x, z),
+    groundAt: (x, z) => this.groundAt(x, z),
+    brokenAt: (x, z) => this.ground.brokenAt(x, z),
+  })
   private surf: Surf
   private readonly lens: Lens
   private readonly sea: Sea
@@ -84,6 +97,8 @@ export class Stage {
   private readonly drift = { x: 0, z: 0 }
   /** Everyone who can splash, ring and foam the water. Set it whenever the cast changes. */
   bathers: Iterable<Readonly<Bather>> = []
+  /** The body of a bather as last drawn, or nothing while it is out of sight. */
+  figure: (id: string) => Figure | undefined = () => undefined
   private readonly shadows: Shadows
   private readonly layers: Layer[] = []
   private quality: Quality = 'high'
@@ -122,6 +137,7 @@ export class Stage {
       this.water.mesh,
       this.motes.mesh,
       this.spray.mesh,
+      this.bubbles.mesh,
       this.shadows.land,
       sun,
       sun.target,
@@ -186,7 +202,8 @@ export class Stage {
     this.terrain.setDetail(reach)
     this.shore.setPixels(foam)
     this.water.setDetail(quality !== 'low')
-    this.wakes.enabled = quality !== 'low'
+    this.wakes.enabled = this.bubbles.enabled = quality !== 'low'
+    this.limbs.range = quality === 'low' ? 8 : 45
     this.lens.fancy = quality !== 'low'
     this.shadows.setPixels(shadow)
   }
@@ -212,6 +229,14 @@ export class Stage {
     this.surf = new Surf(this.sea, this.groundAt, this.spray)
   }
 
+  /**
+   * A whole body, or something its size, going into the sea at `speed` metres per second. `size` is 1
+   * for a grown person landing feet first. Anyone among the bathers who falls in does this by themselves.
+   */
+  plunge(x: number, z: number, speed: number, size = 1): void {
+    this.limbs.plunge(x, z, speed, size)
+  }
+
   setTime(time: number): void {
     this.time = time
   }
@@ -228,7 +253,10 @@ export class Stage {
     this.motes.update(this.time, dt, level, y, drift)
     this.spray.update(this.time)
     this.surf.update(this.time, dt, camera.position)
-    this.wakes.follow(this.bathers, dt, focus, this.waterAt, this.groundAt)
+    this.bubbles.update(this.time, camera.position, level)
+    this.limbs.follow(this.bathers, this.figure, dt, focus)
+    this.motes.stir(this.limbs.stirring, dt)
+    this.wakes.gather(focus, dt)
     this.ripples.render(renderer, this.time)
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)

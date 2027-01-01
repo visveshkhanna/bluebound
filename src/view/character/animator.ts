@@ -3,6 +3,7 @@ import type { Swimmer } from '../../sim/types'
 import { ON_SAND, type Act, type Ground, type Manner, type Sex } from '../../people/manner'
 import type { Surroundings } from './character'
 import * as clips from './clips'
+import type { Feel } from './clips'
 import type { Clip, Motions } from './motion'
 import { createPose, mixPose, type Pose } from './pose'
 import { Posture, type Build } from './posture'
@@ -34,7 +35,7 @@ export class Animator {
   readonly eye = new Vector3()
   /** Eases every change, so that no state starts or ends with a jump. */
   readonly ease = {
-    speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, dive: 0, effort: 0,
+    speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, effort: 0, hard: 0, coast: 0, lag: 0, duck: 0,
     step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0,
   }
   private readonly written: Posture
@@ -51,7 +52,8 @@ export class Animator {
   private readonly facing = new Quaternion()
   private readonly offset = new Vector3()
   private readonly scale = new Vector3()
-  private readonly last = { x: 0, z: 0, yaw: 0, pitch: 0 }
+  private readonly last = { x: 0, z: 0, yaw: 0, phase: 0 }
+  private readonly feel: Feel = { hard: 0, cycle: 0, seed: 0 }
   private fresh = true
   inside = false
   /** Strides walked, driven by distance so that planted feet do not slide. */
@@ -115,7 +117,8 @@ export class Animator {
     const { dt } = around
     const e = this.ease
     if (this.fresh) {
-      Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, pitch: s.pitch })
+      Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, phase: s.phase })
+      e.lag = s.pitch
       if (manner) this.gait = manner.seed
     }
     const settle = (rate: number) => (this.fresh ? 1 : 1 - exp(-rate * dt))
@@ -132,12 +135,19 @@ export class Animator {
     towards('breast', s.stroke === 'breaststroke' ? 1 : 0, 5)
     towards('under', s.mode === 'underwater' ? 1 : 0, 5)
     towards('yawRate', wrap(turned) * rate, 8)
-    towards('dive', s.pitch < -0.3 ? max(0, this.last.pitch - s.pitch) * rate : 0, 7)
+    // The legs follow the chest into a turn up or down.
+    towards('lag', s.pitch, 2.1)
+    if (s.phase < this.last.phase - 0.5) this.feel.cycle++
+    const beats = ((s.phase - this.last.phase + 1) % 1) * rate
+    const easy = (s.stroke === 'breaststroke' ? (s.mode === 'underwater' ? 0.42 : 0.6) : 0.52) * max(0.2, s.effort)
+    towards('hard', s.effort > 0.1 && beats < 3 ? between(1.1, 1.4, beats / easy) : 0, 2.5)
     const swim = between(0, 1, s.prone)
     const along = hypot(s.velocity.x, s.velocity.y, s.velocity.z)
     const act = manner?.act ?? 'stand'
     const seed = manner?.seed ?? 0
     const time = around.time + seed * 50
+    this.feel.hard = e.hard
+    this.feel.seed = seed
 
     const { posture, written, spare, build } = this
     const p = this.pose_
@@ -153,19 +163,25 @@ export class Animator {
     const low = between(0, 1, e.sand)
 
     const stroking = between(0.06, 0.4, s.effort) * between(-0.3, 0.15, e.ahead + e.under)
-    towards('moving', stroking, stroking > e.moving ? 5 : 2.2)
+    towards('moving', stroking, stroking > e.moving ? 3.5 : 2.2)
     towards('calm', act === 'float' ? 1 : 0, 1.5)
 
     // The body hangs upright when it rests, if the water is deep enough to hang in.
     const room = between(0.35, 1.0, s.position.y - around.groundAt(s.position.x, s.position.z))
-    const restful = (1 - e.moving) * (1 - between(0.3, 0.9, along) * e.under)
+    // Way carried from the last stroke is ridden out flat before the legs sink.
+    towards('coast', (1 - e.moving) * between(0.35, 1, e.ahead) * (1 - e.under), 3)
+    const restful = (1 - e.moving) * (1 - between(0.3, 0.9, along) * e.under) * (1 - e.coast)
     const lazy = act === 'snorkel' || act === 'float'
-    towards('upright', lazy ? 0 : restful * room * (1 - 0.45 * e.under), 3)
+    towards('upright', lazy ? 0 : restful * room * (1 - 0.45 * e.under), 2.4)
     const flat = PI / 2 - s.pitch - 0.05 * (1 - e.under)
     const lay = flat + (0.14 - flat) * e.upright
     const bank = e.yawRate * -0.16 * swim * e.moving
 
     clips.idle(p, time)
+    const fold = max(-0.22, min(1.25, (e.lag - s.pitch) * 1.35)) * swim * (1 - e.upright)
+    // Arms press down past the hips as the body folds, and only then reach ahead again.
+    const ducking = between(0.25, 0.7, fold)
+    e.duck = ducking > e.duck ? e.duck + (ducking - e.duck) * settle(9) : max(ducking, e.duck - dt / 0.9)
     if (swim > 0) {
       this.swimPose(s, time, along)
       if (lazy) this.lazyPose(act, time, e.moving)
@@ -185,14 +201,17 @@ export class Animator {
     const tilt = swim * (lay + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
     p.trunk.turn += e.yawRate * 0.1
     p.trunk.bend += e.yawRate * -0.05 * (1 - swim)
-    p.trunk.pike += min(1.1, e.dive * 0.34) * swim * (1 - 0.7 * e.under)
+    p.trunk.bend += e.yawRate * 0.07 * swim
+    p.trunk.pike += fold
 
     // Recorded poses give way before the body starts to tilt.
     const dry = (1 - swim) * (1 - between(0, 0.22, e.sand))
     const landRise = dry > 0 ? this.land(s, around, dx, dz, aside, act, seed, dry) : 0
 
+    // Someone treading water floats with the chin at the surface.
+    const sunk = lazy ? 0 : 0.2 * e.upright * swim * (1 - e.under)
     // Root first, since hands and feet are placed against the ground.
-    const rise = p.trunk.rise * (1 - dry) + landRise * dry
+    const rise = p.trunk.rise * (1 - dry) + landRise * dry - sunk
     this.scale.setScalar(size)
     this.offset.set(s.position.x, s.position.y + ((1 - s.prone) * build.pivot + rise) * size, s.position.z)
     this.facing
@@ -204,14 +223,14 @@ export class Animator {
     const wading = between(0.22, 0.5, s.immersion) * dry * (1 - e.chair)
     if (dry < 1) {
       this.rig.apply(p, written, this.root, around.groundAt, 0)
-      hands(written, 0.35 + 0.3 * (1 - swim))
+      hands(written, p, 0.3 * (1 - swim))
       if (dry <= 0) posture.copy(written)
       else posture.mix(written, 1 - dry)
     }
     if (wading > 0) {
       clips.wadeArms(this.other, this.gait, between(0.1, 0.6, e.speed))
       this.rig.apply(this.other, spare, this.root, around.groundAt, 0)
-      hands(spare, 0.5)
+      hands(spare, this.other, 0.15)
       posture.mix(spare, wading * 0.8, ...ARMS)
     }
     this.face(s, around, manner, seed, swim, low)
@@ -221,7 +240,7 @@ export class Animator {
     if (dry > 0.5 && gap < 0.3) this.rig.plant(posture, this.root, around.groundAt, 1 + (this.stride - 1) * dry)
     posture.spread()
 
-    this.centre.set(s.position.x, s.position.y + (1 - s.prone) * build.pivot * size, s.position.z)
+    this.centre.set(s.position.x, s.position.y + ((1 - s.prone) * build.pivot - sunk) * size, s.position.z)
     // Lying flat, the eye sits a little high and back so that the reaching hands stay in view.
     const lying = swim * (1 - e.upright)
     this.offset.set(0, 0.55 - 0.21 * lying, -0.13 + lying * (0.46 - 0.17 * e.under))
@@ -233,7 +252,7 @@ export class Animator {
       .multiplyScalar(size)
       .add(this.centre)
 
-    Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, pitch: s.pitch })
+    Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, phase: s.phase })
     this.fresh = false
   }
 
@@ -409,37 +428,57 @@ export class Animator {
 
   private swimPose(s: Readonly<Swimmer>, time: number, speed: number): void {
     const e = this.ease
-    const { water, stroke, other } = this
+    const { water, stroke, other, feel } = this
     clips.tread(water, time)
     if (e.under > 0) {
       clips.hover(other, time)
       mixPose(water, other, e.under)
     }
+    if (e.coast > 0) {
+      clips.glide(other)
+      mixPose(water, other, e.coast)
+    }
     if (e.moving > 0 && e.under < 1) {
-      clips.freestyle(stroke, s.phase, e.effort)
+      clips.freestyle(stroke, s.phase, e.effort, feel)
       if (this.inside) {
         // A flatter, lower recovery keeps the arms from sweeping through the view.
-        stroke.trunk.roll *= 0.35
+        stroke.trunk.roll *= 0.5
+        stroke.trunk.twist *= 0.5
         for (const limb of [stroke.right, stroke.left]) {
           limb.handZ = min(limb.handZ, 0.02)
           limb.elbowZ = min(limb.elbowZ, 0.15)
         }
       }
-      clips.breaststroke(other, s.phase)
+      clips.breaststroke(other, s.phase, feel)
+      // The eye does not rise with the chest, which would come up into view.
+      if (this.inside) Object.assign(other.trunk, { flex: -0.03, lean: 0, rise: 0 })
       mixPose(stroke, other, e.breast)
       mixPose(water, stroke, e.moving * (1 - e.under))
     }
     if (e.under > 0) {
       clips.glide(other)
       mixPose(water, other, e.under * between(0.25, 0.8, speed))
-      clips.flutterKick(other, s.phase, e.effort)
+      clips.flutterKick(other, s.phase, e.effort, feel)
       if (this.inside) {
         // Arms held out ahead would hang motionless across the view.
         for (const limb of [other.right, other.left]) Object.assign(limb, { handX: 0.05, handY: -0.52, handZ: -0.03, elbowX: 0.5, elbowZ: 0.8 })
       }
-      clips.underwaterBreaststroke(stroke, s.phase)
+      clips.underwaterBreaststroke(stroke, s.phase, feel)
       mixPose(other, stroke, e.breast)
       mixPose(water, other, e.under * e.moving)
+      // On the way up to breathe the face looks for the light and the hands come down.
+      const up = e.under * between(0.2, 0.7, s.pitch)
+      water.trunk.nod -= 0.5 * up
+      water.trunk.flex -= 0.12 * up
+    }
+    if (e.duck > 0) {
+      const gone = 1 - e.duck
+      clips.duck(other, between(0, 0.35, gone))
+      const legs = { ...water.right }
+      const left = { ...water.left }
+      mixPose(water, other, between(0, 0.3, e.duck) * (1 - e.breast * 0.6))
+      for (const [limb, kept] of [[water.right, legs], [water.left, left]] as const)
+        for (const k of ['footX', 'footY', 'footZ', 'kneeX', 'kneeY', 'toe', 'level'] as const) limb[k] = kept[k]
     }
   }
 }
@@ -456,9 +495,10 @@ function set(posture: Posture, bone: number, yaw: number, pitch: number): void {
   q.setFromAxisAngle(Y, yaw).multiply(r.setFromAxisAngle(X, pitch)).toArray(posture.local, bone * 4)
 }
 
-/** Curls the fingers from flat towards a loose hand. */
-function hands(posture: Posture, curl: number): void {
-  for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
+/** Closes the fingers by as much as the pose says, and `more`. */
+function hands(posture: Posture, pose: Pose, more: number): void {
+  for (const [side, sign, limb] of [['R', 1, pose.right], ['L', -1, pose.left]] as const) {
+    const curl = limb.curl + more
     // Fingers hang down and out in the model, so they close about an axis that runs front to back.
     q.setFromAxisAngle(CURL, -curl * sign * 0.8)
     q.toArray(posture.local, BONE[`fingers${side}`] * 4)
