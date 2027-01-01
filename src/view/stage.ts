@@ -65,6 +65,7 @@ export class Stage {
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
   readonly ground: Ground
+  readonly noise = noiseTexture()
   readonly reef: Reef
   private readonly medium: Medium
   private readonly terrain: TerrainView
@@ -100,7 +101,7 @@ export class Stage {
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, noiseTexture(), fallback)
+    this.terrain = new TerrainView(this.ground, this.noise, fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, {
       sun: SUNLIGHT,
       sunlight: SUN_POWER,
@@ -147,6 +148,20 @@ export class Stage {
     this.renderer.setRenderTarget(this.lens.gathering)
     await this.renderer.compileAsync(this.scene, camera)
     this.renderer.setRenderTarget(null)
+  }
+
+  /** Builds the shaders of something new before it is shown, so that no frame waits for them. */
+  async prepare(object: Object3D, camera: PerspectiveCamera): Promise<void> {
+    const hidden: Object3D[] = []
+    object.traverse((o) => {
+      if (!o.visible) hidden.push(o)
+      o.visible = true
+    })
+    this.renderer.setRenderTarget(this.lens.gathering)
+    const ready = this.renderer.compileAsync(object, camera, this.scene)
+    this.renderer.setRenderTarget(null)
+    for (const o of hidden) o.visible = false
+    await ready
   }
 
   get backend(): string {

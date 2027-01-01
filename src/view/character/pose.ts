@@ -7,7 +7,7 @@
  */
 const LIMB = [
   'handX', 'handY', 'handZ', 'elbowX', 'elbowY', 'elbowZ', 'wrist', 'palm',
-  'footX', 'footY', 'footZ', 'kneeX', 'toe', 'level',
+  'footX', 'footY', 'footZ', 'kneeX', 'kneeY', 'toe', 'level',
 ] as const
 const TRUNK = ['rise', 'lean', 'roll', 'pike', 'flex', 'twist', 'bend', 'nod', 'turn'] as const
 

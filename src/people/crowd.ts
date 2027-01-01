@@ -1,0 +1,926 @@
+import { createSwimmer } from '../sim/step'
+import { TICK, type Environment, type Intent, type Swimmer, type World } from '../sim/types'
+import { Beach, DRY, type Spot } from './beach'
+import type { Member } from './cast'
+import { Chance } from './chance'
+import { ON_SAND, type Act, type Manner } from './manner'
+
+const { PI, sin, cos, hypot, abs, min, max, atan2 } = Math
+const wrap = (a: number) => atan2(sin(a), cos(a))
+const clamp = (v: number, lo: number, hi: number) => min(hi, max(lo, v))
+/** Each person thinks again after this many ticks. */
+const THINK = 6
+/** Nobody comes or goes nearer to a player than this, in metres. */
+const OUT_OF_SIGHT = 62
+export const PLATFORM = 2.1
+
+/** Something put down on the beach. */
+export interface Prop extends Spot {
+  kind: 'towel' | 'umbrella' | 'bag' | 'chair' | 'tower' | 'gear'
+  yaw: number
+  seed: number
+  /** False while it is packed away. */
+  out: boolean
+}
+
+/** Somewhere to sit or lie that belongs to one person. */
+interface Place extends Spot {
+  yaw: number
+  chair: boolean
+  prop: Prop
+  bag: Prop | undefined
+  gear: Prop | undefined
+}
+
+export type Doing = 'rest' | 'chat' | 'stroll' | 'paddle' | 'float' | 'laps' | 'snorkel' | 'leave' | 'guard'
+/** Not for people in their everyday clothes. */
+const SEAGOING: ReadonlySet<Doing> = new Set<Doing>(['paddle', 'float', 'laps', 'snorkel'])
+
+type Task =
+  | { kind: 'go'; x: number; z: number; near: number; way?: Spot[] }
+  | { kind: 'settle'; x: number; z: number; yaw: number }
+  // `until` is filled in once they get there.
+  | { kind: 'do'; acts: readonly Act[]; x: number; z: number; yaw: number; lasts: number; until?: number; group?: Group }
+  | { kind: 'swim'; points: readonly Spot[]; act: Act; lasts: number; until?: number; next: number; pause: number }
+  | { kind: 'wear'; on: boolean }
+  | { kind: 'pack'; out: boolean; until: number }
+  | { kind: 'away'; until: number }
+
+interface Group extends Spot {
+  members: string[]
+  speaker: string
+  next: number
+  until: number
+}
+
+interface Party extends Spot {
+  members: Person[]
+  /** When they have had enough of the beach. */
+  until: number
+}
+
+/** One of the other people. Plain data apart from links to the things they use. */
+export interface Person extends Manner {
+  readonly id: string
+  readonly member: Member
+  readonly body: Swimmer
+  doing: Doing
+  /** Gone from the beach for now. */
+  away: boolean
+  carrying: boolean
+  /** Wearing mask, snorkel and fins. */
+  geared: boolean
+  /** Stands on something above the sand. */
+  lifted: number
+  intent: Intent
+  tasks: Task[]
+  readonly place: Place | undefined
+  readonly party: Party
+  actUntil: number
+  /** What to lie down as once turned round. */
+  after: Act | undefined
+  busyUntil: number
+  glance: number
+  nextGlance: number
+  greeted: boolean
+  veer: number
+  stuck: { x: number; z: number; since: number; tries: number }
+}
+
+/** A round-ended line that nobody walks through. */
+export interface Hazard {
+  ax: number
+  az: number
+  bx: number
+  bz: number
+  r: number
+  vx: number
+  vz: number
+  /** The person or thing this is, so that owners can ignore it. */
+  of: unknown
+}
+
+const CAPS: Record<Doing, number> = { rest: 99, chat: 10, stroll: 6, paddle: 6, float: 2, laps: 3, snorkel: 4, leave: 99, guard: 1 }
+
+/** Everyone on the beach who is not a player. Moves them only through intents. */
+export class Crowd {
+  readonly people: Person[] = []
+  readonly props: Prop[] = []
+  readonly beach: Beach
+  readonly intents: Record<string, Intent> = {}
+  private readonly chance: Chance
+  private readonly fixed: Hazard[] = []
+  private readonly near: Hazard[] = []
+  private readonly gates: Spot[]
+  private readonly waist: Spot[]
+  private readonly lanes: [Spot, Spot][] = []
+  private readonly reef: Spot[]
+  private readonly calm: Spot[]
+  private groups: Group[] = []
+  private guests: Swimmer[] = []
+  private time = 0
+  private paths = 0
+
+  constructor(
+    seed: number,
+    private readonly env: Environment,
+    readonly entry: { id: string; name: string; x: number; z: number; facing: [number, number] },
+    cast: readonly Member[],
+  ) {
+    this.chance = new Chance(seed)
+    const beach = (this.beach = new Beach(env, entry))
+    const fromHome = (s: Spot) => hypot(s.x - entry.x, s.z - entry.z)
+    const spaced = (from: Spot[], gap: number, most: number) => {
+      const out: Spot[] = []
+      for (const s of from) if (out.length < most && out.every((o) => hypot(o.x - s.x, o.z - s.z) > gap)) out.push(s)
+      return out
+    }
+    this.gates = spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
+    this.waist = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -0.8 && d > -34), 4, 24)
+    this.calm = spaced(beach.find(entry, (h, d) => h < -0.85 && h > -1.8 && d < -12 && d > -45), 9, 10)
+    this.reef = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -2.5 && d < -18 && d > -70), 12, 14)
+    this.findLanes()
+
+    this.putTower()
+    this.settleParties(cast)
+    this.begin()
+  }
+
+  // ---- setting up
+
+  private findLanes(): void {
+    const { beach } = this
+    const starts = beach.find(this.entry, (h, d) => h < -0.9 && d < -16 && d > -75)
+    for (const a of starts) {
+      if (this.lanes.length > 5) return
+      if (this.lanes.some(([p]) => hypot(p.x - a.x, p.z - a.z) < 10)) continue
+      for (let k = 0; k < 12; k++) {
+        const angle = (k / 12) * 2 * PI
+        const b = { x: a.x + 24 * sin(angle), z: a.z + 24 * cos(angle) }
+        let fine = true
+        for (let t = 0; t <= 24 && fine; t += 2) {
+          const x = a.x + t * sin(angle)
+          const z = a.z + t * cos(angle)
+          fine = beach.isOpen(x, z) && beach.heightAt(x, z) < -0.72
+        }
+        if (!fine) continue
+        this.lanes.push([a, b])
+        break
+      }
+    }
+  }
+
+  private free(x: number, z: number, room: number): boolean {
+    return this.fixed.every((h) => gap(h, x, z) > room)
+  }
+
+  /** The way a player walks in stays clear. */
+  private inTheWay(x: number, z: number, room: number): boolean {
+    const { entry } = this
+    const yaw = this.beach.seaward(entry.x, entry.z)
+    const path = { ax: entry.x, az: entry.z, bx: entry.x - 40 * sin(yaw), bz: entry.z - 40 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 }
+    return gap(path, x, z) < room
+  }
+
+  private put(kind: Prop['kind'], x: number, z: number, yaw: number, out = true): Prop {
+    const prop: Prop = { kind, x, z, yaw, seed: this.chance.next(), out }
+    this.props.push(prop)
+    return prop
+  }
+
+  private putTower(): void {
+    const { beach, entry } = this
+    const fits = beach.find(entry, (h, d, s) => h > 0.9 && d > 7 && d < 13 && !this.inTheWay(s.x, s.z, 9))
+    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > 15 && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    if (!at) return
+    this.put('tower', at.x, at.z, beach.seaward(at.x, at.z))
+    this.solid(at.x, at.z, at.x, at.z, 1.75, 'tower')
+  }
+
+  private solid(ax: number, az: number, bx: number, bz: number, r: number, of: unknown): void {
+    this.fixed.push({ ax, az, bx, bz, r, vx: 0, vz: 0, of })
+    const n = Math.ceil(hypot(bx - ax, bz - az))
+    for (let k = 0; k <= n; k++) this.beach.litter(ax + ((bx - ax) * k) / max(1, n), az + ((bz - az) * k) / max(1, n), 3)
+  }
+
+  private settleParties(cast: readonly Member[]): void {
+    const { beach, chance, entry } = this
+    const fromHome = (s: Spot) => hypot(s.x - entry.x, s.z - entry.z)
+    const guard = cast.find((m) => m.guard)
+    const rest = cast.filter((m) => m !== guard)
+    const tower = this.props.find((p) => p.kind === 'tower')
+    if (guard && tower) {
+      const party: Party = { x: tower.x, z: tower.z, members: [], until: Infinity }
+      const p = this.person(guard, party, undefined)
+      p.doing = 'guard'
+      p.lifted = PLATFORM
+      const back = 0.1
+      Object.assign(p.body.position, { x: tower.x + back * sin(tower.yaw), z: tower.z + back * cos(tower.yaw), y: beach.heightAt(tower.x, tower.z) + PLATFORM })
+      p.body.yaw = tower.yaw
+      p.act = 'chair'
+    }
+    const sand = beach.find(entry, (h, d, s) => h > 0.75 && d > 5.5 && d < 30 && fromHome(s) < 62 && !this.inTheWay(s.x, s.z, 4.5))
+    const sizes = [2, 3, 1, 2, 4, 2, 3, 1, 2, 3, 2, 2, 1, 2, 3]
+    for (let n = 0, i = 0; i < rest.length; n++) {
+      const size = min(sizes[n % sizes.length]!, rest.length - i)
+      const near = sand.filter((s) => this.free(s.x, s.z, 3.2 + size * 0.55))
+      if (!near.length) break
+      // Closer to the entry is likelier, so the crowd thins out along the beach.
+      const at = near[Math.floor(chance.next() ** 1.5 * near.length)]!
+      this.settleParty(rest.slice(i, i + size), at)
+      i += size
+    }
+  }
+
+  private settleParty(members: readonly Member[], at: Spot): void {
+    const { beach, chance } = this
+    const face = beach.seaward(at.x, at.z) + chance.between(-0.2, 0.2)
+    const party: Party = { ...at, members: [], until: chance.between(200, 1500) }
+    const along = (d: number, back: number): Spot => ({
+      x: at.x + d * cos(face) + back * sin(face),
+      z: at.z - d * sin(face) + back * cos(face),
+    })
+    members.forEach((member, i) => {
+      const s = along((i - (members.length - 1) / 2) * 1.75, chance.between(-0.35, 0.35))
+      const yaw = face + chance.between(-0.14, 0.14)
+      const chair = member.chair
+      const prop = this.put(chair ? 'chair' : 'towel', s.x, s.z, yaw)
+      const f = { x: -sin(yaw), z: -cos(yaw) }
+      const [front, back] = chair ? [0.25, 0.3] : [0.72, 0.72]
+      const place: Place = { ...s, yaw, chair, prop, bag: undefined, gear: undefined }
+      this.solid(s.x + f.x * front, s.z + f.z * front, s.x - f.x * back, s.z - f.z * back, 0.42, place)
+      // Bags and gear lie by the head end, between neighbours.
+      const beside = (side: number, behind: number): Spot => ({ x: s.x + side * cos(yaw) + behind * sin(yaw), z: s.z - side * sin(yaw) + behind * cos(yaw) })
+      if (i % 2 === 0 || chance.next() < 0.4) {
+        const b = beside(0.72, 0.75)
+        place.bag = this.put('bag', b.x, b.z, yaw + chance.between(-0.6, 0.6))
+      }
+      if (member.snorkel) {
+        const g = beside(-0.86, -0.3)
+        place.gear = this.put('gear', g.x, g.z, yaw + chance.between(-0.4, 0.4))
+      }
+      this.person(member, party, place)
+    })
+    if (members.length > 1 ? chance.next() < 0.75 : chance.next() < 0.3) {
+      const u = along(members.length % 2 ? 0.87 : 0, 1.15)
+      this.put('umbrella', u.x, u.z, chance.between(0, 6))
+      this.solid(u.x, u.z, u.x, u.z, 0.1, 'umbrella')
+    }
+  }
+
+  private person(member: Member, party: Party, place: Place | undefined): Person {
+    const { chance, entry } = this
+    const body = createSwimmer(member.id, entry, this.env)
+    body.height = member.height
+    body.stroke = chance.next() < 0.5 ? 'freestyle' : 'breaststroke'
+    Object.assign(body.abilities, { walkSpeed: chance.between(1.0, 1.35), swimSpeed: chance.between(0.75, 1.15), fastSwimSpeed: 1.7 })
+    const p: Person = {
+      id: member.id, member, body, place, party, seed: chance.next(), act: 'stand', doing: 'rest', away: false, carrying: false, geared: false, lifted: 0,
+      intent: { forward: 0, strafe: 0, vertical: 0, yaw: body.yaw, pitch: 0, fast: false, stroke: body.stroke, activity: 'swim' },
+      tasks: [], actUntil: 0, after: undefined, busyUntil: 0, glance: 0, nextGlance: chance.between(0, 6), greeted: false, veer: 0,
+      stuck: { x: 0, z: 0, since: 0, tries: 0 },
+    }
+    party.members.push(p)
+    this.people.push(p)
+    return p
+  }
+
+  /** Puts everyone straight into the middle of something, so the beach is alive from the first moment. */
+  private begin(): void {
+    const first: Doing[] = ['rest', 'rest', 'chat', 'rest', 'paddle', 'stroll', 'rest', 'snorkel', 'rest', 'chat', 'laps', 'rest', 'paddle', 'stroll', 'chat', 'rest', 'float', 'rest']
+    let n = 0
+    for (const p of this.people) {
+      if (p.tasks.length || p.doing === 'guard') continue
+      for (let k = 0; k < first.length && !p.tasks.length; k++) this.start(p, first[n++ % first.length]!)
+      if (!p.tasks.length) this.start(p, 'rest')
+    }
+    for (const p of this.people) this.skip(p)
+  }
+
+  /** Carries out the travelling part of someone's plans at once. */
+  private skip(p: Person): void {
+    const { position } = p.body
+    const ground = (s: Spot) => this.env.terrain.heightAt(s.x, s.z)
+    if (p.doing === 'stroll') {
+      // Already part of the way along, and never on top of someone else.
+      const way = p.tasks.filter((t) => t.kind === 'go')
+      const at = way.find((t) => this.people.every((o) => o === p || hypot(o.body.position.x - t.x, o.body.position.z - t.z) > 5))
+      if (!at) return
+      Object.assign(position, { x: at.x, z: at.z, y: ground(at) })
+      p.tasks.splice(0, p.tasks.indexOf(at) + 1)
+      return
+    }
+    while (p.tasks.length > 1 && !(p.tasks[0]!.kind === 'do' && p.doing !== 'snorkel')) {
+      const t = p.tasks.shift()!
+      if (t.kind === 'go' || t.kind === 'settle') Object.assign(position, { x: t.x, z: t.z, y: ground(t) })
+      if (t.kind === 'settle') p.body.yaw = p.intent.yaw = t.yaw
+      if (t.kind === 'wear') this.wear(p, t.on)
+    }
+    const t = p.tasks[0]
+    if (t?.kind === 'swim') {
+      const s = t.points[0]!
+      Object.assign(position, { x: s.x, z: s.z, y: -0.15 })
+      Object.assign(p.body, { prone: 1, mode: 'surface', grounded: false })
+    } else if (t?.kind === 'do') {
+      Object.assign(position, { x: t.x, z: t.z, y: ground(t) })
+      p.body.yaw = p.intent.yaw = t.yaw
+      t.lasts *= this.chance.between(0.3, 1)
+    }
+  }
+
+  // ---- every tick
+
+  /** Decides what everyone does next. Call before `step`, and pass it `intents`. */
+  think(world: World): void {
+    this.time = world.time
+    this.paths = 0
+    this.guests.length = 0
+    for (const id in world.swimmers) if (!this.intents[id]) this.guests.push(world.swimmers[id]!)
+    this.converse()
+    this.people.forEach((p, i) => {
+      if ((world.tick + i) % THINK === 0 || !this.intents[p.id]) this.decide(p)
+      this.intents[p.id] = p.intent
+      // Those off the sand are not held by the ground, so they stay out of the simulation.
+      if (p.away || p.lifted) delete world.swimmers[p.id]
+      else world.swimmers[p.id] = p.body
+    })
+  }
+
+  /** Keeps bodies out of each other and out of solid things. Call after `step`. */
+  settle(): void {
+    const { people, guests } = this
+    for (let i = 0; i < people.length; i++) {
+      const p = people[i]!
+      if (p.away || p.lifted) continue
+      for (let j = i + 1; j < people.length; j++) {
+        const o = people[j]!
+        if (!o.away && !o.lifted) part(p, o)
+      }
+      for (const g of guests) this.hold(g, hazardOf(p, this.scratch), p.body)
+    }
+    for (const g of guests) for (const h of this.fixed) if (typeof h.of === 'string') this.hold(g, h)
+  }
+  private readonly scratch: Hazard = { ax: 0, az: 0, bx: 0, bz: 0, r: 0, vx: 0, vz: 0, of: undefined }
+
+  /** Keeps a player out of something solid. */
+  private hold(g: Swimmer, h: Hazard, body?: Swimmer): void {
+    const r = h.r * 0.85 + (g.prone > 0.5 ? 0.24 : 0.2)
+    const d = gap(h, g.position.x, g.position.z) + h.r - r
+    if (d >= 0) return
+    if (body) {
+      const [low, high] = span(body)
+      const [a, b] = span(g)
+      if (a > high || b < low) return
+    }
+    const away = outOf(h, g.position.x, g.position.z)
+    const x = g.position.x - away.x * d
+    const z = g.position.z - away.z * d
+    const y = this.env.terrain.heightAt(x, z)
+    if (y > this.env.bounds.maxLandHeight || y - g.position.y > 0.3) return
+    Object.assign(g.position, { x, z, y: g.grounded ? max(y, g.position.y - 0.05) : g.position.y })
+  }
+
+  private depthAt(x: number, z: number): number {
+    const floor = this.env.terrain.heightAt(x, z)
+    return this.env.sea.height(x, z, this.time, floor) - floor
+  }
+
+  private decide(p: Person): void {
+    const { intent, body } = p
+    intent.forward = intent.strafe = intent.vertical = 0
+    intent.fast = false
+    intent.pitch = 0
+    this.look(p)
+    if (p.doing === 'guard') return
+    if (!p.tasks.length) this.choose(p)
+    const t = p.tasks[0]
+    if (!t) return
+    if (t.kind !== 'do' && p.act !== 'stand' && t.kind !== 'swim') {
+      if (ON_SAND.has(p.act) || p.act === 'chair') p.busyUntil = this.time + 2.2
+      p.act = 'stand'
+    }
+    // Swimmers still have to stay afloat while they wait.
+    if (this.time < p.busyUntil && body.prone < 0.1) return
+    if (this.run(p, t)) {
+      p.tasks.shift()
+      p.stuck.since = this.time
+      p.stuck.tries = 0
+    }
+  }
+
+  private run(p: Person, t: Task): boolean {
+    const { body, intent } = p
+    const { x, z } = body.position
+    const { time, chance } = this
+    switch (t.kind) {
+      case 'go':
+        return this.travel(p, t)
+      case 'settle': {
+        const d = hypot(t.x - x, t.z - z)
+        if (d < 0.07) {
+          intent.yaw = t.yaw
+          return abs(wrap(body.yaw - t.yaw)) < 0.12
+        }
+        // The last step is taken already facing the right way, which also backs people into chairs.
+        intent.yaw = d > 0.45 && !p.place?.chair ? atan2(x - t.x, z - t.z) : t.yaw
+        const pace = min(0.6, d * 1.6) / body.abilities.walkSpeed
+        const dx = (t.x - x) / d
+        const dz = (t.z - z) / d
+        intent.forward = pace * (-dx * sin(intent.yaw) - dz * cos(intent.yaw))
+        intent.strafe = pace * (dx * cos(intent.yaw) - dz * sin(intent.yaw))
+        if (abs(wrap(body.yaw - intent.yaw)) > 0.9) intent.forward = intent.strafe = 0
+        return false
+      }
+      case 'do':
+        return this.behave(p, t)
+      case 'wear':
+        this.wear(p, t.on)
+        return true
+      case 'swim': {
+        t.until ??= time + t.lasts
+        if (time > t.until) return true
+        if (body.prone < 0.9) {
+          this.head(p, t.points[t.next]!, 1, true)
+          intent.fast = true
+          intent.forward = max(0.4, intent.forward)
+          return false
+        }
+        p.act = t.act
+        if (t.act === 'float' || time < t.pause) return false
+        const goal = t.points[t.next]!
+        if (hypot(goal.x - x, goal.z - z) < 1.3) {
+          t.next = (t.next + 1) % t.points.length
+          if (t.act === 'snorkel') t.pause = time + chance.between(1, 9)
+          else if (chance.next() < 0.15) t.pause = time + chance.between(3, 8)
+        }
+        this.head(p, goal, t.act === 'snorkel' ? 0.45 : 1, true)
+        return false
+      }
+      case 'pack': {
+        if (!p.place) return true
+        intent.yaw = p.place.yaw + 2.2
+        p.place.prop.out = t.out || p.place.chair
+        if (p.place.bag) p.place.bag.out = t.out
+        if (p.place.gear) p.place.gear.out = t.out
+        p.carrying = !t.out && !!p.place.bag
+        if (!t.until) t.until = time + 2.5
+        return time > t.until
+      }
+      case 'away': {
+        p.away = true
+        p.greeted = false
+        if (time < t.until) return false
+        const gate = this.gate(p.body.position, 30)
+        if (!gate) return false
+        Object.assign(body.position, { x: gate.x, z: gate.z, y: this.env.terrain.heightAt(gate.x, gate.z) })
+        Object.assign(body.velocity, { x: 0, y: 0, z: 0 })
+        p.party.until = max(p.party.until, time + chance.between(300, 900))
+        p.away = false
+        return true
+      }
+    }
+  }
+
+  /** A way in or out that no player would see someone vanish at. */
+  private gate(from: Spot, most = Infinity): Spot | undefined {
+    const fine = this.gates.filter((g) => this.guests.every((s) => hypot(s.position.x - g.x, s.position.z - g.z) > OUT_OF_SIGHT))
+    fine.sort((a, b) => hypot(a.x - from.x, a.z - from.z) - hypot(b.x - from.x, b.z - from.z))
+    return most < Infinity ? fine[Math.floor(this.chance.next() * fine.length)] : fine[0]
+  }
+
+  // ---- moving
+
+  private travel(p: Person, t: Task & { kind: 'go' }): boolean {
+    const { body, intent, stuck } = p
+    const { x, z } = body.position
+    const d = hypot(t.x - x, t.z - z)
+    if (d < t.near) return true
+    const wet = body.position.y < DRY || this.beach.heightAt(t.x, t.z) < DRY
+    if (!t.way) {
+      if (this.paths++ > 0) return false
+      t.way = this.beach.path(body.position, t, !wet && p.member.dressed)
+      if (!t.way) {
+        p.tasks.length = 0
+        return false
+      }
+    }
+    const { way } = t
+    while (way.length > 1 && (hypot(way[0]!.x - x, way[0]!.z - z) < 1.1 || this.beach.clear(body.position, way[1]!, p.member.dressed))) way.shift()
+    this.head(p, way[0]!, min(1, 0.35 + d * 0.5), false)
+    // Swimmers stand up once the water is shallow enough.
+    if (body.prone > 0 && this.depthAt(x, z) < 0.8) intent.vertical = 1
+
+    if (hypot(stuck.x - x, stuck.z - z) > 0.7) Object.assign(stuck, { x, z, since: this.time, tries: 0 })
+    else if (this.time - stuck.since > 4) {
+      stuck.since = this.time
+      delete t.way
+      if (++stuck.tries > 3) p.tasks = []
+    }
+    return false
+  }
+
+  /** Steers towards a point, round whatever is in the way. */
+  private head(p: Person, goal: Spot, pace: number, swimming: boolean): void {
+    const { body, intent } = p
+    const { x, y, z } = body.position
+    const yaw = atan2(x - goal.x, z - goal.z)
+    const swims = body.prone > 0.5
+    const top = swims ? body.abilities.swimSpeed : body.abilities.walkSpeed
+    this.gather(p)
+    const own = swims ? 0.5 : 0.27
+    const needs = swimming ? -0.5 : p.member.dressed ? 0.2 : -Infinity
+    const highest = swimming ? needs : Infinity
+    const here = this.beach.heightAt(x, z)
+    // Once stuck in a corner, rough ground is better than staying.
+    const edge = p.stuck.tries > 0 && !swimming ? 0.5 : 8
+    let best = Infinity
+    for (const offset of TURNS) {
+      const a = yaw + offset
+      for (const share of PACES) {
+        const vx = -sin(a) * top * pace * share
+        const vz = -cos(a) * top * pace * share
+        let cost = abs(offset) * 0.55 + (1 - share) * 0.9 + abs(wrap(offset - p.veer)) * 0.12
+        if (share > 0) {
+          const ax = x - sin(a) * 1.3
+          const az = z - cos(a) * 1.3
+          const h = this.beach.heightAt(ax, az)
+          const bad = swimming ? h > max(highest, here) : !this.beach.isOpen(ax, az) || (h < needs && h < here)
+          if (bad) cost += edge
+        }
+        for (const h of this.near) {
+          if (swims && h.r < 0.2) continue
+          let worst = 0
+          for (const s of LOOK) {
+            const clear = gapMoving(h, x + vx * s, z + vz * s, s) - own
+            const c = clear < 0 ? (1.3 - s * 0.35) * (4 - 7 * clear) : clear < 0.25 ? (0.25 - clear) * 1.2 : 0
+            if (c > worst) worst = c
+          }
+          cost += worst
+        }
+        if (cost < best) {
+          best = cost
+          intent.yaw = a
+          intent.forward = pace * share
+          this.chosen = offset
+        }
+      }
+    }
+    p.veer = this.chosen
+    if (y > -0.5) intent.forward *= clamp(cos(wrap(intent.yaw - body.yaw)) * 1.3, 0.05, 1)
+  }
+  private chosen = 0
+
+  private gather(p: Person): void {
+    const { near } = this
+    const { x, z } = p.body.position
+    near.length = 0
+    for (const h of this.fixed) if (h.of !== p.place && gap(h, x, z) < 4) near.push(h)
+    for (const o of this.people) {
+      if (o === p || o.away || o.lifted || hypot(o.body.position.x - x, o.body.position.z - z) > 6) continue
+      near.push(hazardOf(o))
+    }
+    for (const g of this.guests) if (hypot(g.position.x - x, g.position.z - z) < 7) near.push(hazardOfBody(g))
+  }
+
+  // ---- doing things
+
+  private behave(p: Person, t: Task & { kind: 'do' }): boolean {
+    const { body, intent } = p
+    const { time, chance } = this
+    const { x, z } = body.position
+    const { group } = t
+    t.until ??= time + t.lasts
+    if (time > (group?.until ?? t.until)) {
+      if (group) group.members = group.members.filter((id) => id !== p.id)
+      p.act = ON_SAND.has(p.act) || p.act === 'chair' ? p.act : 'stand'
+      return true
+    }
+    if (group) {
+      const others = this.people.filter((o) => o !== p && group.members.includes(o.id))
+      const cx = others.reduce((s, o) => s + o.body.position.x, 0) / max(1, others.length)
+      const cz = others.reduce((s, o) => s + o.body.position.z, 0) / max(1, others.length)
+      if (others.length && hypot(cx - x, cz - z) < 4) intent.yaw = atan2(x - cx, z - cz)
+      const here = others.some((o) => o.tasks[0]?.kind === 'do')
+      if (p.act !== 'wave' || time > p.actUntil) {
+        if (!here) p.act = 'stand'
+        else if (group.speaker === p.id) p.act = 'talk'
+        else if (time > p.actUntil) {
+          p.act = chance.weigh({ listen: 6, laugh: 1.2, fidget: p.member.sex === 'man' ? 0 : 0.7 })
+          p.actUntil = time + (p.act === 'laugh' ? 4 : chance.between(5, 11))
+        } else if (p.act === 'talk') p.act = 'listen'
+      }
+    } else if (time > p.actUntil) {
+      if (p.after) {
+        p.act = p.after
+        p.after = undefined
+        p.actUntil = time + chance.between(28, 90)
+      } else {
+        const next = chance.pick(t.acts)
+        const turns = (next === 'prone') !== (p.act === 'prone') && ON_SAND.has(next)
+        // Rolling over goes by way of standing up, facing the other way.
+        if (turns && ON_SAND.has(p.act)) {
+          p.act = 'stand'
+          p.after = next
+          p.actUntil = time + 4.4
+        } else {
+          p.act = next
+          p.actUntil = time + (ON_SAND.has(next) || next === 'chair' ? chance.between(28, 90) : chance.between(5, 12))
+        }
+      }
+    }
+    if (!group) intent.yaw = t.yaw + (p.act === 'prone' || p.after === 'prone' ? PI : 0)
+    // A wave can lift a wader off their feet.
+    if (body.prone > 0) intent.vertical = 1
+    const d = hypot(t.x - x, t.z - z)
+    if (d > 0.12 && d < 2 && body.prone === 0) {
+      const pace = min(0.5, d) / body.abilities.walkSpeed
+      intent.forward = (pace * (-(t.x - x) * sin(intent.yaw) - (t.z - z) * cos(intent.yaw))) / d
+      intent.strafe = (pace * ((t.x - x) * cos(intent.yaw) - (t.z - z) * sin(intent.yaw))) / d
+    }
+    return false
+  }
+
+  private converse(): void {
+    const { time, chance } = this
+    this.groups = this.groups.filter((g) => g.members.length > 1 && time < g.until)
+    for (const g of this.groups) {
+      if (time < g.next) continue
+      g.speaker = chance.pick(g.members.filter((id) => id !== g.speaker))
+      g.next = time + chance.between(3.5, 11)
+    }
+  }
+
+  private look(p: Person): void {
+    const { time, chance } = this
+    const { x, z } = p.body.position
+    p.gaze = undefined
+    const guest = this.guests.find((g) => hypot(g.position.x - x, g.position.z - z) < 6)
+    if (guest && p.body.prone < 0.3) {
+      if (time > p.nextGlance) {
+        p.glance = time + chance.between(1.6, 4)
+        p.nextGlance = p.glance + chance.between(5, 16)
+        const t = p.tasks[0]
+        if (!p.greeted && t?.kind === 'do' && !ON_SAND.has(p.act) && p.act !== 'chair') {
+          p.greeted = true
+          if (chance.next() < 0.5) {
+            p.act = 'wave'
+            p.actUntil = time + 3.2
+          }
+        }
+      }
+      if (time < p.glance) {
+        p.gaze = { x: guest.position.x, y: guest.position.y + (1 - guest.prone) * 1.6, z: guest.position.z }
+        return
+      }
+    }
+    if (p.doing === 'guard') {
+      const a = p.body.yaw + 0.8 * sin(time * 0.11 + p.seed * 6)
+      p.gaze = { x: x - 40 * sin(a), y: 0, z: z - 40 * cos(a) }
+      return
+    }
+    const t = p.tasks[0]
+    const group = t?.kind === 'do' ? t.group : undefined
+    const speaker = group && this.people.find((o) => o.id === (group.speaker === p.id ? group.members.find((m) => m !== p.id) : group.speaker))
+    if (speaker && hypot(speaker.body.position.x - x, speaker.body.position.z - z) < 4) {
+      const at = speaker.body.position
+      p.gaze = { x: at.x, y: at.y + speaker.body.height * 0.92, z: at.z }
+    }
+  }
+
+  // ---- choosing
+
+  private count(doing: Doing): number {
+    return this.people.filter((p) => p.doing === doing && !p.away).length
+  }
+
+  private choose(p: Person): void {
+    const { chance, time } = this
+    if (time > p.party.until && p.doing !== 'leave') {
+      this.start(p, 'leave')
+      if (p.tasks.length) return
+    }
+    const { dressed, snorkel } = p.member
+    const inSea = p.body.position.y < 0
+    const swims = dressed ? 0 : 1
+    const weights: Record<Exclude<Doing, 'leave' | 'guard'>, number> = {
+      rest: p.place ? (inSea ? 5 : 2.6) : 0,
+      chat: 3.2,
+      stroll: 1.1 + (dressed ? 1 : 0),
+      paddle: 1.5 * swims,
+      float: 0.5 * swims,
+      laps: 0.55 * swims,
+      snorkel: snorkel && !inSea ? 1.8 : 0,
+    }
+    for (let k = 0; k < 6 && !p.tasks.length; k++) {
+      const next = chance.weigh(weights)
+      const again = next === p.doing && next !== 'rest'
+      if (!again && this.count(next) < CAPS[next]) this.start(p, next)
+      weights[next] = 0
+    }
+    if (!p.tasks.length) this.start(p, p.place ? 'rest' : 'stroll')
+  }
+
+  private wear(p: Person, on: boolean): void {
+    p.geared = on
+    if (p.place?.gear) p.place.gear.out = !on
+  }
+
+  /** Lines up the tasks for an activity. Leaves none if it is not possible now. */
+  private start(p: Person, doing: Doing): void {
+    const { chance, beach, time } = this
+    const from = p.body.position
+    const { place, member } = p
+    if (member.dressed && SEAGOING.has(doing)) return
+    const fromHere = (list: readonly Spot[]) => {
+      const free = list.filter((s) => this.people.every((o) => o === p || o.away || (hypot(o.body.position.x - s.x, o.body.position.z - s.z) > 2.6 && !headedFor(o, s))))
+      return free.length ? free[Math.floor(chance.next() ** 1.6 * free.length)] : undefined
+    }
+    const lasts = (a: number, b: number) => chance.between(a, b)
+    // Gear goes back to the towel before anything else is done.
+    const home: Task[] = place ? this.goHome(place) : []
+    if (p.geared && doing !== 'snorkel' && doing !== 'rest' && doing !== 'leave') return
+    if (doing !== 'snorkel' && p.geared && doing === 'leave') this.wear(p, false)
+    switch (doing) {
+      case 'rest': {
+        if (!place) return
+        const acts: Act[] = place.chair ? ['chair'] : member.dressed ? ['knees', 'back', 'cross'] : ['knees', 'back', 'cross', 'supine', 'supine', 'prone', 'prone']
+        p.tasks = [...home, ...(p.geared ? [{ kind: 'wear', on: false } as const] : []), { kind: 'do', acts, x: place.x, z: place.z, yaw: place.yaw, lasts: lasts(90, 320) }]
+        break
+      }
+      case 'chat': {
+        const free = (o: Person) => o !== p && !o.away && o.doing !== 'guard' && o.doing !== 'leave' && o.doing !== 'chat' && !o.geared && o.body.prone === 0 && o.body.position.y > DRY && (!o.tasks.length || time === 0 || (o.tasks[0]!.kind === 'do' && o.doing === 'rest' && o.party === p.party))
+        const own = p.party.members.filter(free)
+        const others = own.length ? own : this.people.filter((o) => free(o) && hypot(o.party.x - p.party.x, o.party.z - p.party.z) < 18)
+        const friends = others.slice(0, 1 + Math.floor(chance.next() * 3))
+        if (!friends.length) return
+        const base = p.party
+        const spot = beach
+          .find(base, (h, d, s) => h > 0.5 && d > 2.5 && hypot(s.x - base.x, s.z - base.z) < 14 && !this.inTheWay(s.x, s.z, 2.5))
+          .find((s) => this.free(s.x, s.z, 1.5) && this.groups.every((g) => hypot(g.x - s.x, g.z - s.z) > 4))
+        if (!spot) return
+        const all = [p, ...friends]
+        const group: Group = { ...spot, members: all.map((o) => o.id), speaker: p.id, next: time + 4, until: time + lasts(60, 190) }
+        this.groups.push(group)
+        const turn = chance.between(0, 6)
+        all.forEach((o, i) => {
+          const a = turn + (i / all.length) * 2 * PI + chance.between(-0.2, 0.2)
+          const r = all.length === 2 ? 0.56 : 0.5 + all.length * 0.11
+          const x = spot.x + r * sin(a)
+          const z = spot.z + r * cos(a)
+          o.doing = 'chat'
+          o.after = undefined
+          o.tasks = [{ kind: 'go', x, z, near: 0.45 }, { kind: 'settle', x, z, yaw: a }, { kind: 'do', acts: ['stand'], x, z, yaw: a, lasts: 0, group }]
+        })
+        return
+      }
+      case 'stroll': {
+        // Along the firm sand by the water, there and perhaps back.
+        const side = chance.next() < 0.5 ? 1 : -1
+        const yaw = beach.seaward(from.x, from.z)
+        const ahead = (s: Spot) => side * ((s.x - from.x) * cos(yaw) - (s.z - from.z) * sin(yaw))
+        const strip = beach.find(from, (h, d, s) => h > DRY + 0.05 && d > 1 && d < 5 && ahead(s) > 14 && ahead(s) < 75)
+        if (!strip.length) return
+        p.tasks = []
+        let last = -99
+        for (const s of strip) {
+          if (ahead(s) < last + 14) continue
+          last = ahead(s)
+          p.tasks.push({ kind: 'go', x: s.x, z: s.z, near: 1.2 })
+          if (chance.next() < 0.25) p.tasks.push({ kind: 'do', acts: ['stand', 'fidget'], x: s.x, z: s.z, yaw: beach.seaward(s.x, s.z), lasts: lasts(5, 16) })
+        }
+        break
+      }
+      case 'paddle': {
+        const s = fromHere(this.waist)
+        if (!s) return
+        // Arriving, people turn to the horizon or back to the beach.
+        const yaw = beach.seaward(s.x, s.z) + (chance.next() < 0.6 ? chance.between(-0.9, 0.9) : PI)
+        p.tasks = [{ kind: 'go', ...s, near: 0.8 }, { kind: 'do', acts: ['stand', 'stand', 'fidget'], ...s, yaw, lasts: lasts(45, 150) }]
+        break
+      }
+      case 'float': {
+        const s = fromHere(this.calm)
+        if (!s) return
+        p.tasks = [{ kind: 'go', ...s, near: 2 }, { kind: 'swim', points: [s], act: 'float', lasts: lasts(50, 130), next: 0, pause: 0 }]
+        break
+      }
+      case 'laps': {
+        const free = this.lanes.filter(([a]) => !this.people.some((o) => o !== p && headedFor(o, a)))
+        if (!free.length) return
+        const [a, b] = chance.pick(free)
+        p.tasks = [{ kind: 'go', ...a, near: 2.5 }, { kind: 'swim', points: [a, b], act: 'stand', lasts: lasts(90, 240), next: 1, pause: 0 }]
+        break
+      }
+      case 'snorkel': {
+        const s = fromHere(this.reef)
+        if (!s || !place) return
+        const points = [s]
+        const around = beach.find(s, (h, d) => h < -0.6 && d < -12).filter((o) => hypot(o.x - s.x, o.z - s.z) < 16)
+        while (points.length < 7 && around.length) points.push(chance.pick(around))
+        p.tasks = [...home, { kind: 'do', acts: ['knees'], x: place.x, z: place.z, yaw: place.yaw, lasts: 7 }, { kind: 'wear', on: true }, { kind: 'go', ...s, near: 3 }, { kind: 'swim', points, act: 'snorkel', lasts: lasts(110, 320), next: 0, pause: 0 }]
+        break
+      }
+      case 'leave': {
+        const gate = this.gate(from)
+        if (!gate) return
+        p.tasks = [...home, { kind: 'pack', out: false, until: 0 }, { kind: 'go', ...gate, near: 1.5 }, { kind: 'away', until: time + lasts(90, 260) }, ...home, { kind: 'pack', out: true, until: 0 }]
+        break
+      }
+      case 'guard':
+        return
+    }
+    p.doing = doing
+  }
+
+  /** Walks up to the foot of the towel, or the front of the chair, and gets onto it. */
+  private goHome(place: Place): Task[] {
+    const out = place.chair ? 0.75 : 1.25
+    const x = place.x - out * sin(place.yaw)
+    const z = place.z - out * cos(place.yaw)
+    return [{ kind: 'go', x, z, near: 0.35 }, { kind: 'settle', x: place.x, z: place.z, yaw: place.yaw }]
+  }
+}
+
+const TURNS = [0, -0.25, 0.25, -0.5, 0.5, -0.8, 0.8, -1.15, 1.15, -1.6, 1.6, -2.2, 2.2]
+const PACES = [1, 0.5, 0]
+const LOOK = [0.25, 0.6, 1.1, 1.7, 2.4]
+
+function headedFor(p: Person, s: Spot): boolean {
+  return p.tasks.some((t) => (t.kind === 'go' && hypot(t.x - s.x, t.z - s.z) < 2.6) || (t.kind === 'swim' && hypot(t.points[0]!.x - s.x, t.points[0]!.z - s.z) < 6))
+}
+
+/** Metres from a point to the surface of something. */
+export function gap(h: Hazard, x: number, z: number): number {
+  return gapMoving(h, x, z, 0)
+}
+
+function gapMoving(h: Hazard, x: number, z: number, t: number): number {
+  const px = x - h.ax - h.vx * t
+  const pz = z - h.az - h.vz * t
+  const dx = h.bx - h.ax
+  const dz = h.bz - h.az
+  const l = dx * dx + dz * dz
+  const s = l > 0 ? clamp((px * dx + pz * dz) / l, 0, 1) : 0
+  return hypot(px - s * dx, pz - s * dz) - h.r
+}
+
+function outOf(h: Hazard, x: number, z: number): Spot {
+  const dx = h.bx - h.ax
+  const dz = h.bz - h.az
+  const l = dx * dx + dz * dz
+  const s = l > 0 ? clamp(((x - h.ax) * dx + (z - h.az) * dz) / l, 0, 1) : 0
+  const ox = x - h.ax - s * dx
+  const oz = z - h.az - s * dz
+  const d = hypot(ox, oz)
+  return d > 1e-4 ? { x: ox / d, z: oz / d } : { x: 1, z: 0 }
+}
+
+const LYING: ReadonlySet<Act> = new Set<Act>(['supine', 'prone', 'back'])
+
+/** The ground a person takes up. */
+export function hazardOf(p: Person, out?: Hazard): Hazard {
+  const h = hazardOfBody(p.body, out)
+  h.of = p
+  if (p.body.prone < 0.5 && ON_SAND.has(p.act)) {
+    const long = LYING.has(p.act) ? 0.75 : 0.35
+    const back = p.act === 'back' || !LYING.has(p.act) ? 0.1 : long
+    const { x, z } = p.body.position
+    const fx = -sin(p.body.yaw)
+    const fz = -cos(p.body.yaw)
+    Object.assign(h, { ax: x + fx * long, az: z + fz * long, bx: x - fx * back, bz: z - fz * back, r: 0.27 })
+  }
+  return h
+}
+
+function hazardOfBody(s: Readonly<Swimmer>, out?: Hazard): Hazard {
+  const { x, z } = s.position
+  const long = 0.7 * s.prone
+  const fx = -sin(s.yaw) * long
+  const fz = -cos(s.yaw) * long
+  const h = out ?? ({} as Hazard)
+  return Object.assign(h, { ax: x + fx, az: z + fz, bx: x - fx, bz: z - fz, r: 0.27, vx: s.velocity.x, vz: s.velocity.z, of: s })
+}
+
+/** Lowest and highest point of a body. */
+function span(s: Readonly<Swimmer>): [number, number] {
+  const { y } = s.position
+  return s.prone > 0.5 ? [y - 0.3, y + 0.3] : [y, y + s.height]
+}
+
+/** Two people standing too close step apart. */
+function part(p: Person, o: Person): void {
+  if (ON_SAND.has(p.act) || ON_SAND.has(o.act) || p.act === 'chair' || o.act === 'chair') return
+  const a = p.body.position
+  const b = o.body.position
+  const swims = p.body.prone > 0.5 && o.body.prone > 0.5
+  const room = swims ? 0.85 : 0.52
+  const dx = b.x - a.x
+  const dz = b.z - a.z
+  const d = hypot(dx, dz)
+  if (d >= room || d < 1e-5) return
+  const push = (min(0.9, (room - d) * 6) * TICK) / d / 2
+  a.x -= dx * push
+  a.z -= dz * push
+  b.x += dx * push
+  b.z += dz * push
+}

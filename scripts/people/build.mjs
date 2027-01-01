@@ -1,0 +1,503 @@
+/**
+ * Turns Microsoft Rocketbox adults (MIT) into the small files the game loads.
+ *   node build.mjs <cache folder> <output folder> [players|crowd|motion]
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { MeshoptSimplifier } from 'meshoptimizer'
+import * as T from 'three'
+import { BONE, BONES } from '../../src/view/character/skeleton.ts'
+import { DRESSED, MEN, MOTIONS, SWIM, WOMEN } from './cast.mjs'
+import { motion } from './clips.mjs'
+import { CHAINS, LINKS, longHair, random, strandTexture, surface } from './hair.mjs'
+import { join, pick, readBody, readFbx, readTga, resized, webp } from './lib.mjs'
+
+const [cache, outDir, only] = process.argv.slice(2)
+fs.mkdirSync(outDir, { recursive: true })
+await MeshoptSimplifier.ready
+const fbx = (n) => path.join(cache, 'fbx', `${n}.fbx`)
+const tga = (n) => path.join(cache, 'tex', `${n}.tga`)
+const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
+const linear = (c) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }
+const name = (b) => BONES[b][0]
+
+// ---- shapes
+
+/** How much open sky each point sees within a hand's width, so folds and armpits darken. */
+function shade(mesh, solid = mesh, reach = 0.16) {
+  const { bvh } = surface(solid)
+  const rnd = random(9), dirs = Array.from({ length: 40 }, () => { const y = rnd(), a = rnd() * 2 * Math.PI, r = Math.sqrt(1 - y * y); return new T.Vector3(r * Math.cos(a), Math.sqrt(y), Math.sin(a) * r).normalize() })
+  const ray = new T.Ray(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0)
+  mesh.ao = mesh.position.map((p, i) => {
+    q.setFromUnitVectors(up, mesh.normal[i])
+    let open = 0
+    for (const d of dirs) {
+      ray.direction.copy(d).applyQuaternion(q)
+      ray.origin.copy(p).addScaledVector(mesh.normal[i], 0.0015)
+      const hit = bvh.raycastFirst(ray, T.DoubleSide, 0, reach)
+      open += hit ? Math.min(1, hit.distance / reach) ** 1.5 : 1
+    }
+    return open / dirs.length
+  })
+  return mesh
+}
+
+/** 1 marks eyeballs, 0 everything else. */
+function mark(mesh) {
+  mesh.kind = mesh.bones.map((b, i) => (mesh.weights[i][b.findIndex((x) => x === BONE.eyeR || x === BONE.eyeL)] > 0.9 ? 1 : 0))
+  return mesh
+}
+
+function components(mesh) {
+  const key = mesh.position.map((p) => p.toArray().map((x) => x.toFixed(4)).join())
+  const ids = new Map(), parent = []
+  const find = (a) => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a }
+  const id = key.map((k) => { if (!ids.has(k)) { ids.set(k, parent.length); parent.push(parent.length) } return ids.get(k) })
+  for (let t = 0; t < mesh.index.length; t += 3) { const a = find(id[mesh.index[t]]); parent[find(id[mesh.index[t + 1]])] = a; parent[find(id[mesh.index[t + 2]])] = a }
+  return id.map(find)
+}
+
+/** Height of the cut around the neck, tilted to run from the nape down to the throat. */
+const CUT = {
+  man: (z) => 1.522 + (z - -0.065) * 0.42,
+  woman: (z) => 1.423 + (z - -0.034) * 0.5,
+}
+
+/** The swimmer's own body up to the neck. Above the cut it shrinks away inside whichever head is worn. */
+function torso(full, sex) {
+  const island = components(full)
+  const neck = full.part.findIndex((p, i) => p === 1 && Math.abs(full.position[i].y - CUT[sex](full.position[i].z)) < 0.01 && Math.abs(full.position[i].x) < 0.07)
+  const main = island[neck]
+  const skin = pick(full, (t) => t.every((i) => full.part[i] === 0 || (full.part[i] === 1 && island[i] === main && full.position[i].y < CUT[sex](full.position[i].z) + 0.035)))
+  skin.position.forEach((p, i) => {
+    const over = skin.part[i] === 1 ? p.y - CUT[sex](p.z) : 0
+    if (over <= 0) return
+    const k = 1 - 0.28 * smooth(0, 0.03, over)
+    const z = full.at[BONE.neck].z * 0.5 + 0.002
+    p.x *= k
+    p.z = z + (p.z - z) * k
+  })
+  return skin
+}
+
+/** A head from another person, fitted to the swimmer's neck. `blend` is how far to fade to plain skin. */
+function head(file, body, sex, drop) {
+  const full = readBody(file)
+  const other = new Set(full.position.filter((_, i) => full.part[i] === 0).map((p) => p.toArray().map((x) => x.toFixed(4)).join()))
+  const island = components(pick(full, () => true))
+  const whole = pick(full, () => true)
+  const loop = whole.position.map((p, i) => whole.part[i] === 1 && other.has(p.toArray().map((x) => x.toFixed(4)).join()))
+  const heads = new Map()
+  loop.forEach((l, i) => l && heads.set(island[i], (heads.get(island[i]) ?? 0) + 1))
+  const main = [...heads].sort((a, b) => b[1] - a[1])[0][0]
+  const line = (p) => p.y - CUT[sex](p.z)
+  const solid = surface(body)
+  const below = whole.position.map((p, i) => island[i] === main && whole.part[i] === 1 && line(p) < -0.012 && solid.near(p).distance < 0.018)
+  const out = pick(whole, (t) => t.every((i) => whole.part[i] !== 0) && !t.every((i) => below[i]) && !(drop && t.some((i) => drop(whole, i))))
+  const edge = new Set()
+  {
+    // Everything on the open rim, whether cut by us or modelled that way.
+    const key = (i) => out.position[i].toArray().map((x) => x.toFixed(4)).join()
+    const count = new Map()
+    for (let t = 0; t < out.index.length; t += 3) for (let e = 0; e < 3; e++) { const a = key(out.index[t + e]), b = key(out.index[t + ((e + 1) % 3)]); const k = a < b ? a + b : b + a; const r = count.get(k); r ? r.n++ : count.set(k, { n: 1, a, b }) }
+    for (const { n, a, b } of count.values()) if (n === 1) { edge.add(a); edge.add(b) }
+    const isl = components(out)
+    const rim = out.position.map((p, i) => edge.has(key(i)) && line(p) < 0.02 && line(p) > -0.05 && solid.near(p).distance < 0.03 && out.part[i] === 1)
+    const biggest = new Map(); rim.forEach((r, i) => r && biggest.set(isl[i], (biggest.get(isl[i]) ?? 0) + 1))
+    const mainHere = [...biggest].sort((a, b) => b[1] - a[1])[0]?.[0]
+    const rims = out.position.filter((_, i) => rim[i] && isl[i] === mainHere)
+    out.tint = out.position.map((p, i) => {
+      if (isl[i] !== mainHere) return 0
+      return 1 - smooth(0.002, 0.04, Math.min(...rims.map((r) => r.distanceTo(p))))
+    })
+    out.position.forEach((p, i) => {
+      if (!out.tint[i]) return
+      const c = solid.near(p)
+      const pull = smooth(0, 0.75, out.tint[i])
+      p.lerp(c.point.addScaledVector(c.normal, 0.0012), pull)
+      out.normal[i].lerp(c.normal, pull * 0.8).normalize()
+      if (out.normal[i].lengthSq() < 0.5) out.normal[i].copy(c.normal)
+    })
+  }
+  return out
+}
+
+/** Loose shorts cut from the body's own surface, so they move with it. */
+function boardShorts(body) {
+  const hem = 0.575, waist = 0.985
+  const legs = /^(hips|hip|thigh|shin|spine)/
+  const src = pick(body, (t) => t.every((i) => legs.test(name(body.bones[i][0]))) && t.some((i) => body.position[i].y > hem) && t.some((i) => body.position[i].y < waist))
+  // Welded and smoothed, so that muscles and seams do not show through the cloth.
+  const key = src.position.map((p) => p.toArray().map((x) => x.toFixed(4)).join())
+  const first = new Map(); key.forEach((k, i) => first.has(k) || first.set(k, i))
+  const at = key.map((k) => first.get(k))
+  const mesh = pick({ ...src, index: src.index.map((i) => at[i]) }, () => true)
+  const near = mesh.position.map(() => new Set())
+  for (let t = 0; t < mesh.index.length; t += 3) for (let e = 0; e < 3; e++) { const a = mesh.index[t + e], b = mesh.index[t + ((e + 1) % 3)]; near[a].add(b); near[b].add(a) }
+  for (let k = 0; k < 6; k++) {
+    const next = mesh.position.map((p, i) => { const m = new T.Vector3(); for (const j of near[i]) m.add(mesh.position[j]); return m.divideScalar(near[i].size).lerp(p, 0.5) })
+    mesh.position = next
+  }
+  const hipX = mesh.at[BONE.thighR].x
+  // Smoothing shrinks the cloth, so it is pushed back out to hang clear of the leg.
+  const solid = surface(body)
+  for (let k = 0; k < 3; k++) mesh.position.forEach((p) => {
+    const down = smooth(waist, hem + 0.05, p.y)
+    const c = solid.near(p)
+    const inner = c.normal.x * Math.sign(p.x) < -0.3 && p.y > 0.7 ? 0.5 : 1
+    const folds = Math.sin(Math.atan2(c.normal.z, c.normal.x) * 7 + p.y * 9) * 0.004 * down
+    const away = (0.012 + 0.022 * down) * inner + folds
+    const now = p.clone().sub(c.point).dot(c.normal)
+    if (now < away) p.addScaledVector(c.normal.clone().setY(0).normalize(), away - now)
+  })
+  // Straight edges at the waist and hem.
+  mesh.position.forEach((p) => { if (p.y > waist) p.y = waist + (p.y - waist) * 0.1; if (p.y < hem) p.y = hem + (p.y - hem) * 0.06 })
+  const normals = mesh.position.map(() => new T.Vector3())
+  const ab = new T.Vector3(), ac = new T.Vector3()
+  for (let t = 0; t < mesh.index.length; t += 3) { const [a, b, c] = [0, 1, 2].map((e) => mesh.index[t + e]); ab.copy(mesh.position[b]).sub(mesh.position[a]); ac.copy(mesh.position[c]).sub(mesh.position[a]).crossVectors(ab, ac.clone()); for (const i of [a, b, c]) normals[i].add(ac) }
+  mesh.normal = normals.map((n) => n.normalize())
+  mesh.uv = mesh.position.map((p) => [0.5 + Math.atan2(p.x - Math.sign(p.x) * hipX * 0.5, -p.z) / 7, (waist - p.y) / (waist - hem)].map((v) => Math.min(1, Math.max(0, v))))
+  mesh.part = mesh.part.map(() => 3)
+  mesh.kind = mesh.part.map(() => 0)
+  return shade(mesh, join(mesh, body), 0.1)
+}
+
+// ---- pictures
+
+/** For every texel, where it lies on the body. */
+function atlas(mesh, part, size) {
+  const pos = new Float32Array(size * size * 3).fill(NaN), arm = new Float32Array(size * size)
+  const isArm = (i) => mesh.bones[i].reduce((a, b, k) => a + (/^(cap|arm|fore|twist|hand|thumb|fing|tips)/.test(name(b)) ? mesh.weights[i][k] : 0), 0)
+  for (let t = 0; t < mesh.index.length; t += 3) {
+    const ix = [0, 1, 2].map((e) => mesh.index[t + e])
+    if (mesh.part[ix[0]] !== part) continue
+    const [a, b, c] = ix.map((i) => mesh.uv[i].map((v) => v * size))
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+    if (Math.abs(area) < 1e-6) continue
+    const arms = ix.map(isArm)
+    const pad = 2
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]) - pad)); y < Math.min(size, Math.max(a[1], b[1], c[1]) + pad); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]) - pad)); x < Math.min(size, Math.max(a[0], b[0], c[0]) + pad); x++) {
+        const px = x + 0.5, py = y + 0.5
+        const wb = ((px - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (py - a[1])) / area
+        const wc = ((b[0] - a[0]) * (py - a[1]) - (px - a[0]) * (b[1] - a[1])) / area
+        const w = [1 - wb - wc, wb, wc]
+        const slack = -pad * 1.5 / Math.sqrt(Math.abs(area))
+        if (Math.min(...w) < slack) continue
+        const o = y * size + x, inside = Math.min(...w) >= 0
+        if (!inside && !Number.isNaN(pos[o * 3])) continue
+        for (let k = 0; k < 3; k++) pos[o * 3 + k] = ix.reduce((s, i, e) => s + mesh.position[i].getComponent(k) * w[e], 0)
+        arm[o] = ix.reduce((s, _, e) => s + arms[e] * w[e], 0)
+      }
+  }
+  return { pos, arm, size }
+}
+
+const lum = (d, o) => 0.3 * d[o] + 0.59 * d[o + 1] + 0.11 * d[o + 2]
+function average(img, test) {
+  const sum = [0, 0, 0]; let n = 0
+  for (let i = 0; i < img.width * img.height; i++) if (test(i)) { for (let k = 0; k < 3; k++) sum[k] += linear(img.data[i * 4 + k]); n++ }
+  return sum.map((s) => +(s / Math.max(1, n)).toFixed(4))
+}
+
+/** Cloth regions. R: as painted. G: one-piece or long trunks. B: short-sleeved top. */
+function suitMask(img, map, sex) {
+  const { size, pos, arm } = map
+  const raw = new Float32Array(size * size), out = Buffer.alloc(size * size * 4, 255)
+  for (let i = 0; i < size * size; i++) {
+    const r = img.data[i * 4], g = img.data[i * 4 + 1], b = img.data[i * 4 + 2], y = pos[i * 3 + 1]
+    if (Number.isNaN(y)) continue
+    raw[i] = sex === 'woman' ? +((r - g > 0.3 * r && b > g * 1.02 && arm[i] < 0.3 && y > 0.75) || (r - g > 0.12 * r && b > g && arm[i] < 0.1 && y > 0.86 && y < 1.02) || (Math.min(r, g, b) > 170 && Math.max(r, g, b) - Math.min(r, g, b) < 28 && y > 0.85 && y < 1.3)) : +((lum(img.data, i * 4) < 88 || b > r + 8 || (r < 205 && Math.abs(r - b) < 22)) && y > 0.72 && y < 1.02 && arm[i] < 0.3)
+  }
+  // Fill specks left by prints and lettering, then soften the edge.
+  const box = (src, r) => {
+    const t = new Float32Array(src.length), o = new Float32Array(src.length)
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let s = 0; for (let k = -r; k <= r; k++) s += src[y * size + Math.min(size - 1, Math.max(0, x + k))]; t[y * size + x] = s / (2 * r + 1) }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { let s = 0; for (let k = -r; k <= r; k++) s += t[Math.min(size - 1, Math.max(0, y + k)) * size + x]; o[y * size + x] = s / (2 * r + 1) }
+    return o
+  }
+  const k = Math.round(size / 256)
+  const wide = box(raw, k * 2).map((v) => +(v > 0.3)), tight = box(wide, k * 2).map((v) => +(v > 0.62)), suit = box(tight, Math.max(1, k >> 1))
+  for (let i = 0; i < size * size; i++) {
+    const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]]
+    let one = 0, top = 0
+    if (!Number.isNaN(y)) {
+      const ax = Math.abs(x), front = smooth(0.02, -0.02, z), e = 0.0025
+      const body = 1 - smooth(0.45, 0.55, arm[i])
+      if (sex === 'woman') {
+        // Scooped at the back, straps over the shoulders, cut high on the leg.
+        const neck = (1 - front) * (1.12 + 2.2 * ax ** 1.5) + front * (1.21 + 3.6 * Math.max(0, ax - 0.02) ** 1.5)
+        const strap = smooth(0.016 + e, 0.016 - e, Math.abs(ax - 0.088)) * smooth(1.1, 1.12, y)
+        const leg = 0.845 + 0.95 * Math.max(0, ax - 0.045) ** 1.15
+        const side = smooth(1.345, 1.335, y + 0.35 * Math.max(0, ax - 0.1))
+        one = body * side * smooth(leg - e, leg + e, y) * Math.max(smooth(neck + e, neck - e, y), strap)
+        top = smooth(0.985 - e, 0.985 + e, y) * smooth(1.405 + e, 1.405 - e, y - 0.3 * Math.max(0, ax - 0.06) + 0.02 * front) * smooth(0.262 + e, 0.262 - e, ax)
+      } else {
+        one = smooth(0.7 - e, 0.7 + e, y) * smooth(1.0 + e, 1.0 - e, y) * (1 - smooth(0.3, 0.4, arm[i]))
+        top = smooth(0.975 - e, 0.975 + e, y) * smooth(1.475 + e, 1.475 - e, y - 0.35 * Math.max(0, ax - 0.07) + 0.02 * front) * smooth(0.32 + e, 0.32 - e, ax)
+      }
+    }
+    out[i * 4] = 255 * suit[i]; out[i * 4 + 1] = 255 * Math.max(one, suit[i]); out[i * 4 + 2] = 255 * top
+  }
+  return { data: out, width: size, height: size }
+}
+
+/** Upper and lower clothes of someone dressed, told from skin by colour. */
+function dressedMask(img, map, tone, waist) {
+  const { size, pos } = map
+  const out = Buffer.alloc(size * size * 4, 255)
+  const [tr, tg, tb] = tone
+  for (let i = 0; i < size * size; i++) {
+    const [r, g, b] = [0, 1, 2].map((k) => linear(img.data[i * 4 + k])), y = pos[i * 3 + 1]
+    const s = r + g + b + 1e-4, q = tr + tg + tb
+    const d = Math.hypot(r / s - tr / q, g / s - tg / q, b / s - tb / q)
+    const cloth = Number.isNaN(y) ? 0 : Math.max(smooth(0.045, 0.085, d), smooth(0.28, 0.2, s / q)) * smooth(0.13, 0.17, y)
+    out[i * 4] = y > waist ? 255 * cloth : 0
+    out[i * 4 + 1] = y <= waist ? 255 * cloth : 0
+    out[i * 4 + 2] = 0
+  }
+  return { data: out, width: size, height: size }
+}
+
+/** Packs a normal map with a picture of where hair grows, which shines differently from skin. */
+function detail(normal, colour, isHead, dark, scalp) {
+  const { width, height } = normal, d = Buffer.from(normal.data)
+  for (let i = 0; i < width * height; i++) {
+    const u = (i % width) / width, v = Math.floor(i / width) / height
+    let hair = 0
+    if (isHead) {
+      const e = Math.hypot((u - 0.5) / 0.175, (v - 0.31) / (v < 0.31 ? 0.17 : 0.3))
+      const up = Math.max(smooth(0.95, 1.15, e) * smooth(0.62, 0.5, v), smooth(0.66, 0.7, v) * smooth(0.36, 0.42, u))
+      const l = linear(lum(colour.data, i * 4))
+      const warm = (colour.data[i * 4] - colour.data[i * 4 + 2]) / (colour.data[i * 4] + 1)
+      hair = up * Math.max(smooth(dark * 0.75, dark * 0.5, l), smooth(0.44, 0.52, warm) * 0.9)
+      // Under long hair the parting must not show as bare skin.
+      if (scalp) hair = Math.max(hair, smooth(1.676, 1.69, scalp.pos[(Math.floor((v * scalp.size)) * scalp.size + Math.floor(u * scalp.size)) * 3 + 1] || 0))
+    }
+    d[i * 4 + 2] = 255 * hair
+    d[i * 4 + 3] = 255
+  }
+  return { data: d, width, height }
+}
+
+const pad = (img, map) => {
+  // Bleeds colour past the islands so that small mipmaps do not pick up black.
+  const { width: w, height: h } = img, d = Buffer.from(img.data)
+  const has = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) has[i] = +!Number.isNaN(map.pos[i * 3])
+  for (let pass = 0; pass < 10; pass++) {
+    const now = has.slice()
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      if (now[i]) continue
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const j = (y + b) * w + x + a
+        if (x + a < 0 || x + a >= w || y + b < 0 || y + b >= h || !now[j]) continue
+        for (let k = 0; k < 3; k++) d[i * 4 + k] = d[j * 4 + k]
+        has[i] = 1
+        break
+      }
+    }
+  }
+  return { ...img, data: d }
+}
+
+/** Spreads the colour of each lock into the clear part round it, which is black in the source. */
+function spill(img) {
+  const { width: w, height: h } = img, d = Buffer.from(img.data)
+  let edge = []
+  const done = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] > 200) { done[i] = 1; edge.push(i) }
+  while (edge.length) {
+    const next = []
+    for (const i of edge) {
+      const x = i % w
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= w * h || done[j]) continue
+        done[j] = 1
+        for (let k = 0; k < 3; k++) d[j * 4 + k] = d[i * 4 + k]
+        next.push(j)
+      }
+    }
+    edge = next
+  }
+  return { ...img, data: d }
+}
+
+// ---- files
+
+class Pack {
+  parts = []; size = 0; head = {}
+  blob(bytes) { const at = this.size; this.parts.push(bytes); this.size += bytes.length; return [at, bytes.length] }
+  write(file) {
+    const json = Buffer.from(JSON.stringify(this.head)), n = Buffer.alloc(4)
+    n.writeUInt32LE(json.length)
+    fs.writeFileSync(file, Buffer.concat([n, json, ...this.parts]))
+    console.log(path.basename(file), (fs.statSync(file).size / 1e6).toFixed(2), 'MB')
+  }
+}
+const s16 = (v, scale) => Math.max(-32767, Math.min(32767, Math.round((v / scale) * 32767)))
+
+/** Vertices are shared by every level of detail; only the triangle lists differ. */
+function putMesh(pack, mesh, ratios, lods) {
+  const n = mesh.part.length
+  if (n > 65535) throw new Error('too many vertices')
+  const P = new Int16Array(n * 4), N = new Int8Array(n * 4), U = new Uint16Array(n * 2), B = new Uint8Array(n * 4), W = new Uint8Array(n * 4), K = new Uint8Array(n * 4)
+  for (let i = 0; i < n; i++) {
+    const p = mesh.position[i], m = mesh.normal[i]
+    P.set([s16(p.x, 1.2), s16(p.y - 0.95, 1.2), s16(p.z, 1.2), 32767], i * 4)
+    N.set([m.x, m.y, m.z, 0].map((v) => Math.round(v * 127)), i * 4)
+    U.set(mesh.uv[i].map((v) => Math.round(Math.min(1, Math.max(0, v)) * 65535)), i * 2)
+    B.set(mesh.bones[i], i * 4)
+    const w = mesh.weights[i].map((v) => Math.round(v * 255)); w[0] += 255 - w.reduce((a, b) => a + b)
+    W.set(w, i * 4)
+    K.set([mesh.part[i], mesh.kind[i] * 255, (mesh.ao?.[i] ?? 1) * 255, (mesh.tint?.[i] ?? 0) * 255], i * 4)
+  }
+  lods ??= ratios.map((r) => {
+    if (r === 1) return mesh.index
+    const flat = new Float32Array(mesh.position.flatMap((p) => p.toArray()))
+    const extra = new Float32Array(mesh.position.flatMap((_, i) => [...mesh.normal[i].toArray(), ...mesh.uv[i]]))
+    const target = Math.floor((mesh.index.length / 3) * r) * 3
+    const [ix] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(mesh.index), flat, 3, extra, 5, [0.25, 0.25, 0.25, 0.6, 0.6], null, target, 0.06, [])
+    return [...ix]
+  })
+  const index = new Uint16Array(lods.flat())
+  const bytes = Buffer.concat([P, N, U, B, W, K, index].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))
+  return { vertices: n, lods: lods.map((l) => l.length), data: pack.blob(gzipSync(bytes, { level: 9 })) }
+}
+const flatten = (at) => at.flatMap((p) => p.toArray().map((x) => +x.toFixed(4)))
+
+const size = { head: 512, body: 1024 }
+const swim = {}
+for (const [sex, [folder]] of Object.entries(SWIM)) swim[sex] = mark(readBody(fbx(folder)))
+
+/** Her tied-back hair is a separate lump, which long hair replaces. */
+function withoutBun(mesh) {
+  const bun = mesh.part.map((p, i) => p === 1 && mesh.position[i].z > 0.02 && mesh.position[i].y > 1.45 && mesh.uv[i][1] > 0.6 && mesh.uv[i][0] > 0.42)
+  const out = pick(mesh, (t) => !t.every((i) => bun[i]))
+  // Close the gap it leaves in the back of the head.
+  const key = out.position.map((p) => p.toArray().map((x) => x.toFixed(4)).join())
+  const edges = new Map()
+  for (let t = 0; t < out.index.length; t += 3) for (let e = 0; e < 3; e++) {
+    const a = out.index[t + e], b = out.index[t + ((e + 1) % 3)]
+    const back = `${key[b]}|${key[a]}`
+    if (edges.has(back)) edges.delete(back)
+    else edges.set(`${key[a]}|${key[b]}`, [a, b])
+  }
+  const rim = [...edges.values()].filter((e) => e.every((i) => out.part[i] === 1 && out.position[i].z > 0.03 && out.position[i].y > 1.52))
+  const middle = rim.reduce((m, [a]) => m.add(out.position[a]), new T.Vector3()).divideScalar(rim.length)
+  const normal = middle.clone().sub(new T.Vector3(0, 1.63, 0.03)).normalize()
+  const at = out.part.length, like = rim[0][0]
+  for (const k of ['uv', 'bones', 'weights']) out[k].push([...out[k][like]])
+  out.position.push(middle.addScaledVector(normal, 0.008)); out.normal.push(normal); out.part.push(1); out.kind.push(0)
+  for (const [a, b] of rim) out.index.push(b, a, at)
+  console.log('closed', rim.length, 'edges')
+  return out
+}
+
+// The two people you can be.
+if (!only || only === 'players') for (const [sex, [, tex]] of Object.entries(SWIM)) {
+  const pack = new Pack()
+  let mesh = swim[sex]
+  if (sex === 'woman') mesh = withoutBun(mesh)
+  shade(mesh)
+  const bodyColour = readTga(tga(`${tex}_body_color`)), headColour = readTga(tga(`${tex}_head_color`))
+  const map = atlas(mesh, 0, 2048), headMap = atlas(mesh, 1, 2048)
+  const small = await resized(bodyColour, 512), smallMap = atlas(mesh, 0, 512)
+  const mask = suitMask(small, smallMap, sex)
+  const tone = average(small, (i) => smallMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && smallMap.arm[i] > 0.5)
+  const img = async (image, o) => pack.blob(await webp(image, o))
+  pack.head = {
+    sex, joints: flatten(mesh.at), tone,
+    mesh: putMesh(pack, mesh, [1, 0.5]),
+    textures: {
+      body: await img(pad(bodyColour, map), { quality: 86 }), head: await img(pad(headColour, headMap), { quality: 88 }),
+      bodyDetail: await img(await resized(detail(readTga(tga(`${tex}_body_normal`)), bodyColour, false), 1024), { quality: 86 }),
+      headDetail: await img(await resized(detail(readTga(tga(`${tex}_head_normal`)), headColour, true, linear(190), sex === 'woman' ? headMap : undefined), 1024), { quality: 86 }),
+      mask: await img(mask, { quality: 90 }),
+    },
+  }
+  if (sex === 'woman') {
+    const { mesh: hair, chains } = longHair(mesh, mesh.at)
+    pack.head.hair = { mesh: putMesh(pack, hair, null, hair.lods), chains, count: CHAINS, links: LINKS }
+    pack.head.textures.strands = await img(strandTexture(), { quality: 82, alphaQuality: 90 })
+  }
+  pack.write(path.join(outDir, `${sex}.bin`))
+}
+
+// Everyone else.
+const crowd = new Pack()
+crowd.head = { joints: {}, bodies: {}, heads: {}, dressed: {}, garments: {}, layers: { head: [], body: [] }, size }
+const LODS = [1, 0.42, 0.14, 0.045]
+const layer = async (kind, colour, normal, mask) => {
+  const list = crowd.head.layers[kind]
+  const s = size[kind]
+  list.push({
+    colour: crowd.blob(await webp(await resized(colour, s), { quality: kind === 'body' ? 80 : 82, alphaQuality: 80 })),
+    detail: normal && crowd.blob(await webp(await resized(normal, kind === 'body' ? 512 : 512), { quality: 74 })),
+    mask: mask && crowd.blob(await webp(await resized(mask, 512), { quality: 85 })),
+  })
+  return list.length - 1
+}
+/** Skin of the neck, just below the jaw, where head and body have to agree. */
+function neckTone(img) {
+  const at = (i) => { const u = (i % img.width) / img.width, v = Math.floor(i / img.width) / img.height; return Math.abs(u - 0.5) < 0.12 && v > 0.46 && v < 0.55 }
+  const light = []
+  for (let i = 0; i < img.width * img.height; i += 7) if (at(i)) light.push(lum(img.data, i * 4))
+  // The darker half is beard, folds and shadow.
+  const middle = light.sort((a, b) => a - b)[light.length >> 1]
+  return average(img, (i) => at(i) && lum(img.data, i * 4) >= middle)
+}
+/** Where a beard covers the neck, the tone is read from the cheeks by eye. */
+const KNOWN = { m006: [0.19, 0.082, 0.038] }
+async function headLayers(tex, map) {
+  const colour = pad(readTga(tga(`${tex}_head_color`)), map)
+  const tone = KNOWN[tex] ?? neckTone(colour)
+  const l = await layer('head', colour, detail(readTga(tga(`${tex}_head_normal`)), colour, true, 0.3 * tone[0] + 0.59 * tone[1] + 0.11 * tone[2]))
+  const cards = tga(`${tex}_opacity_color`)
+  return { tone, layer: l, cards: fs.existsSync(cards) ? await layer('head', spill(readTga(cards))) : -1 }
+}
+if (!only || only === 'crowd') {
+  for (const [sex, [, tex]] of Object.entries(SWIM)) {
+    crowd.head.joints[sex] = flatten(swim[sex].at)
+    const mesh = mark(torso(swim[sex], sex))
+    shade(mesh, swim[sex])
+    const colour = readTga(tga(`${tex}_body_color`)), map = atlas(mesh, 0, 2048)
+    const half = await resized(colour, 1024), halfMap = atlas(mesh, 0, 1024)
+    const mask = suitMask(half, halfMap, sex)
+    const own = await headLayers(tex, atlas(swim[sex], 1, 2048))
+    const tone = average(half, (i) => halfMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && halfMap.arm[i] > 0.5)
+    crowd.head.bodies[sex] = { mesh: putMesh(crowd, mesh, LODS), tone, chest: own.layer, layer: await layer('body', pad(colour, map), detail(readTga(tga(`${tex}_body_normal`)), colour, false), mask) }
+    if (sex === 'man') crowd.head.garments.shorts = { mesh: putMesh(crowd, boardShorts(swim.man), LODS) }
+    for (const [folder, t] of Object.entries(sex === 'man' ? MEN : WOMEN)) {
+      const h = shade(mark(head(fbx(folder), mesh, sex)))
+      const skin = pick(h, (q) => h.part[q[0]] === 1), cards = pick(h, (q) => h.part[q[0]] === 2)
+      const m = atlas(h, 1, 2048)
+      crowd.head.heads[t] = { sex, ...(await headLayers(t, m)), mesh: putMesh(crowd, skin, LODS), hair: cards.index.length ? putMesh(crowd, cards, [1, 0.6, 0.3, 0.12]) : null }
+    }
+  }
+  for (const [folder, t] of Object.entries(DRESSED)) {
+    const whole = shade(mark(readBody(fbx(folder))))
+    const skin = pick(whole, (q) => whole.part[q[0]] !== 2), cards = pick(whole, (q) => whole.part[q[0]] === 2)
+    const colour = readTga(tga(`${t}_body_color`)), half = await resized(colour, 1024), map = atlas(skin, 0, 1024)
+    const known = crowd.head.heads[t]
+    const mask = dressedMask(half, map, known.tone, { m026: 0.99, f013: 0.98 }[t] ?? 0.96)
+    const cloth = average(half, (i) => mask.data[i * 4] > 200), lower = average(half, (i) => mask.data[i * 4 + 1] > 200)
+    crowd.head.dressed[t] = { sex: known.sex, tone: known.tone, cloth, lower, headLayer: known.layer, cards: known.cards, mesh: putMesh(crowd, skin, LODS), hair: cards.index.length ? putMesh(crowd, cards, [1, 0.6, 0.3, 0.12]) : null,
+      layer: await layer('body', pad(colour, atlas(skin, 0, 2048)), detail(readTga(tga(`${t}_body_normal`)), colour, false), mask) }
+  }
+  crowd.write(path.join(outDir, 'crowd.bin'))
+}
+
+// Motion.
+if (!only || only === 'motion') {
+  const moves = new Pack()
+  const bind = { M: readFbx(fbx(SWIM.man[0])), F: readFbx(fbx(SWIM.woman[0])) }
+  for (const [id, file, seconds] of MOTIONS) {
+    const s = id.at(-1)
+    const m = motion(path.join(cache, 'an', `${file}.max.fbx`), bind[s], swim[s === 'M' ? 'man' : 'woman'].at, seconds)
+    moves.head.bones = m.bones
+    ;(moves.head.clips ??= {})[id] = { frames: m.frames, duration: +m.duration.toFixed(4), length: +m.length.toFixed(3), data: moves.blob(gzipSync(Buffer.from(m.data.buffer), { level: 9 })) }
+  }
+  moves.write(path.join(outDir, 'motion.bin'))
+}

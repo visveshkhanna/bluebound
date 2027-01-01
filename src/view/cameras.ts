@@ -4,7 +4,7 @@ import type { Character, Surroundings } from './character/character'
 
 export type View = 'third' | 'first'
 
-const { sin, cos, asin, exp, max, min, PI } = Math
+const { sin, cos, asin, exp, max, min } = Math
 /** The eye is kept at least this far from the ground. */
 const CLEARANCE = 0.3
 /** In third person, distance kept from the water line so waves do not lap across the view. */
@@ -119,14 +119,21 @@ export class CameraRig {
     return 1
   }
 
-  /** A slow view over the bay, behind the start screen. */
-  drift(time: number, anchor: { x: number; z: number }, around: Surroundings): void {
-    const t = this.reducedMotion ? 0 : time
-    const { camera } = this
-    camera.position.set(anchor.x + 26 * sin(t * 0.021), 0, anchor.z + 26 * cos(t * 0.021))
-    camera.position.y = max(around.groundAt(camera.position.x, camera.position.z), 0) + 15
-    camera.rotation.set(-0.14, -PI * 0.72 + 0.1 * sin(t * 0.03), 0, 'YXZ')
-    camera.fov = 52
+  /** Behind the start screen: the chosen swimmer on the sand, with the bay beyond them. */
+  portrait(time: number, body: Character, seaward: number, around: Surroundings): void {
+    const { camera, target, back } = this
+    const sway = this.reducedMotion ? 0 : 0.1 * sin(time * 0.13)
+    const wide = camera.aspect > 1.1
+    const yaw = seaward - 0.5 + sway
+    const away = wide ? 3.5 : 4.6
+    target.copy(body.centre)
+    target.y += 0.22
+    back.set(sin(yaw), 0.06, cos(yaw))
+    camera.position.copy(target).addScaledVector(back, away)
+    camera.position.y = max(camera.position.y, around.groundAt(camera.position.x, camera.position.z) + 1)
+    // The panel covers the left of the picture, so the swimmer stands right of the middle.
+    camera.rotation.set(-0.05, yaw + (wide ? 0.3 : 0), 0, 'YXZ')
+    camera.fov = 40
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.fresh = true

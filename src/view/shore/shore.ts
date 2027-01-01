@@ -13,16 +13,33 @@ import {
   TextureLoader,
   type BufferGeometry,
 } from 'three/webgpu'
+import { diffuseColor, positionLocal, positionGeometry, uniform, sin, vec3, uv } from 'three/tsl'
 import type { Ground } from '../ground'
-import type { Layer, Quality } from '../stage'
+import type { Frame, Layer, Quality } from '../stage'
 import { randomAt } from '../reef/reef'
 
 const transform = new Object3D()
+const clock = () => uniform(0)
 const tint = new Color()
-function foliage(name: string) {
+function foliage(name: string, wind: ReturnType<typeof clock>) {
   const map = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
   map.colorSpace = SRGBColorSpace
-  return new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: 0.44, alphaToCoverage: false })
+  const frond = name === 'frond'
+  const m = new MeshLambertNodeMaterial({
+    map,
+    side: DoubleSide,
+    alphaTest: frond ? 0.36 : 0.4,
+    alphaToCoverage: true,
+  })
+  const phase = wind.mul(1.62).add(positionLocal.x.mul(0.54)).add(positionLocal.z.mul(0.36))
+  const tip = frond ? positionGeometry.x : uv().y
+  const sway = sin(phase)
+    .add(sin(phase.mul(2.34)).mul(0.32))
+    .mul(tip.mul(tip))
+    .mul(frond ? 0.145 : 0.055)
+  m.positionNode = positionLocal.add(vec3(sway, sway.mul(0.31), sway.mul(0.46)))
+  m.emissiveNode = diffuseColor.rgb.mul(vec3(0.54, 0.62, 0.3)).mul(tip.mul(0.6).add(0.48))
+  return m
 }
 
 function stand(group: Group, g: BufferGeometry, m: MeshLambertNodeMaterial, capacity: number, castShadow = true) {
@@ -51,7 +68,7 @@ function crown(fallback: boolean) {
     const x = p.getX(i),
       y = p.getY(i)
     p.setXYZ(i, x, y + 0.5, 0.26 - 0.62 * x * x - 0.48 * y * y)
-    n.set(x * 1.4, y + 0.62, 0.48).normalize()
+    n.set(x * 1.4, y + 0.93, 0.48).normalize()
     normal.setXYZ(i, n.x, n.y, n.z)
   }
   return g
@@ -82,6 +99,10 @@ function leaf() {
 
 export class Shore implements Layer {
   readonly object = new Group()
+  private wind = clock()
+  update({ time }: Frame) {
+    this.wind.value = time
+  }
   private detail = new Group()
   constructor(ground: Ground, fallback = false) {
     this.object.add(this.detail)
@@ -97,11 +118,11 @@ export class Shore implements Layer {
     bark.wrapT = RepeatWrapping
     bark.repeat.y = 5
     const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
-    const palm = stand(this.object, leaf(), foliage('frond'), 7200)
+    const palm = stand(this.object, leaf(), foliage('frond', this.wind), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    const shrub = stand(this.object, crown(fallback), foliage('naupaka'), 18000, !fallback)
-    const kiawe = stand(this.object, crown(fallback), foliage('kiawe'), 14000)
-    const grass = stand(this.detail, plane, foliage('grass'), 24000, false)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind), 18000, !fallback)
+    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind), 14000)
+    const grass = stand(this.detail, plane, foliage('grass', this.wind), 24000, false)
     const site = ground.site
     const shade = (x: number, z: number, r: number) => {
       const { width, x: ox, z: oz } = site.grid
@@ -123,17 +144,17 @@ export class Shore implements Layer {
         for (let k = 0; k < 3; k++) stem(x, y + h * 0.39, z, r * 0.037, r * 0.87, k * 2.1 + x, 0.75, 0x75604b)
       }
       const leaf = tree ? kiawe : shrub
-      const colour = tree ? (rand() < 0.42 ? 0x93a168 : 0x66794e) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
+      const colour = tree ? (rand() < 0.42 ? 0xb1b66b : 0x83935a) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
       const count = tree ? 7 : 4
       for (let k = 0; k < count; k++) {
         const a = (k * 6.28) / count + rand() * 0.37
         const d = tree ? r * (0.22 + rand() * 0.73) : 0
         leaf(
           x + d * Math.sin(a),
-          y + h - r * (tree ? 0.25 * rand() : 0.17),
+          y + h - r * (tree ? 0.57 * rand() : 0.17),
           z + d * Math.cos(a),
-          r * (tree ? 1.91 : 1.52),
-          r * (0.59 + rand() * 0.63),
+          r * (tree ? 1.6 : 1.52),
+          r * (0.65 + rand() * 0.84),
           a,
           rand() * 0.37 - 0.19,
           colour,
@@ -165,7 +186,7 @@ export class Shore implements Layer {
             size,
             k * 2.4 + rand() * 0.33,
             k / 13 - 0.29,
-            k < 3 ? 0xb3924d : rand() < 0.54 ? 0xb7ce5c : 0x769444,
+            k < 3 ? 0xca8f48 : rand() < 0.54 ? 0xc6d970 : 0x92ae53,
           )
         }
       }

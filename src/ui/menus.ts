@@ -1,3 +1,4 @@
+import type { Sex } from '../people/manner'
 import type { Site } from '../site/site'
 import type { Activity } from '../sim/types'
 import { createChart } from './chart'
@@ -7,6 +8,15 @@ import type { Settings } from './settings'
 export interface Choices {
   entry: string
   activity: Activity
+  character: Sex
+}
+
+interface StartActions {
+  /** Another way in was chosen. */
+  entry(): void
+  /** Another body was chosen. Settles once it can be seen. */
+  character(sex: Sex): Promise<void>
+  start(): void
 }
 
 const KEYS: [string, string][] = [
@@ -36,7 +46,7 @@ export class StartScreen {
     this.status.textContent = 'Reading the shape of the bay…'
   }
 
-  ready(site: Site, choices: Choices, onStart: () => void): void {
+  ready(site: Site, choices: Choices, actions: StartActions): void {
     const go = el('button', { type: 'submit', className: 'primary' })
     const name = () => {
       const entry = site.info.entries.find((e) => e.id === choices.entry)
@@ -49,7 +59,25 @@ export class StartScreen {
       createChart(site, choices.entry, (id) => {
         choices.entry = id
         name()
+        actions.entry()
       }),
+      choice<Sex>(
+        'Who to be',
+        'character',
+        [
+          { value: 'man', label: 'Man' },
+          { value: 'woman', label: 'Woman' },
+        ],
+        choices.character,
+        (character) => {
+          choices.character = character
+          this.status.textContent = 'Getting ready…'
+          actions.character(character).then(
+            () => (this.status.textContent = ''),
+            () => (this.status.textContent = 'This swimmer could not be loaded. Check your connection and choose again.'),
+          )
+        },
+      ),
       choice<Activity>(
         'How to explore',
         'activity',
@@ -64,7 +92,7 @@ export class StartScreen {
     )
     form.addEventListener('submit', (e) => {
       e.preventDefault()
-      onStart()
+      actions.start()
     })
     this.body.replaceChildren(
       el('p', { className: 'place' }, el('span', {}, site.info.name), ` ${site.info.region}`),
