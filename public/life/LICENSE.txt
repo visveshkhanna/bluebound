@@ -21,3 +21,10 @@ Reef triggerfish: Don Loarie, https://www.inaturalist.org/photos/29421753, CC BY
 Manybar goatfish: cello caruso-turiello, https://www.inaturalist.org/photos/415087233, CC BY 4.0
 Belted wrasse: Don Loarie, https://www.inaturalist.org/photos/29858641, CC BY 4.0
 Redlip parrotfish: a photographer who asked for no credit, https://www.inaturalist.org/photos/461282758, CC0 1.0
+
+humpback.glb: High-Poly Humbpack Whale by K9239, CC BY 4.0
+https://sketchfab.com/3d-models/high-poly-humbpack-whale-5a6a09f1c27e4d0f890f2a30c10d7a81
+Straightened, remeshed, repainted, rigged and animated for Bluebound.
+humpback.ogg: Humpbackwhale2 by Spyrogumas, CC0 1.0
+https://commons.wikimedia.org/wiki/File:Humpbackwhale2.ogg
+spinner.glb: Original spinner dolphin geometry and colours for Bluebound.

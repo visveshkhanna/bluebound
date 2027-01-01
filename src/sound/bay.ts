@@ -1,3 +1,5 @@
+import { WhaleSound } from './whales'
+import type { Offshore } from '../life/large/cetaceans'
 import type { Swimmer, Vec3, World, Stroke } from '../sim/types'
 import type { Sea } from '../sim/waves'
 import type { Boat } from '../sim/boat'
@@ -39,6 +41,7 @@ export function surf(sea: Sea, ear: Vec3, time: number): number {
 
 export class BaySound {
   private mix?: Mixer
+  private whales?: WhaleSound
   private last = -1
   private step = 0
   private phase = 0
@@ -53,7 +56,7 @@ export class BaySound {
   private playing = false
   private lastBoat = -1
 
-  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea) {
+  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore?: Offshore) {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.play(false)
     })
@@ -64,6 +67,7 @@ export class BaySound {
     if (this.playing && !this.mix && typeof AudioContext !== 'undefined') {
       try {
         this.mix = new Mixer()
+        if (this.offshore) this.whales = new WhaleSound(this.mix, this.offshore, this.ground.site, this.sea)
       } catch {
         return
       }
@@ -137,6 +141,7 @@ export class BaySound {
       this.breath = time + 1
       this.submerged = -1
     }
+    this.whales?.update(time, before, ear, below)
     this.last = time
     let near = Infinity
     let running: Boat | undefined

@@ -80,8 +80,8 @@ export class Stage {
   private readonly sky = new SkyLight()
   private readonly ripples = new Ripples()
   private readonly shore = new Shore()
-  private readonly spray = new Spray()
-  private readonly wakes = new Wakes()
+  readonly spray = new Spray()
+  readonly wakes = new Wakes()
   private readonly bubbles = new Bubbles()
   private readonly limbs = new Limbs({
     touch: (x, z, radius, push, foam) => this.wakes.touch(x, z, radius, push, foam),
