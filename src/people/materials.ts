@@ -32,6 +32,8 @@ export interface Tones {
   dressed?: boolean
   /** Middles of the eyeballs as modelled, right then left, for eyes drawn in depth, and the colour of the iris. */
   eyes?: { at: readonly (readonly number[])[]; iris: readonly [number, number, number] }
+  /** 1 while the view is from these eyes and the body lies behind them. */
+  behind?: Node<'float'>
   /** Metres that the mesh's extra shape spans: a smile on skin, clinging when wet on hair. */
   reach?: number
   /** One of the crowd, whose eyes, build and clothes are in the table. */
@@ -482,6 +484,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const specular = mix(mix(strength, float(0.22), fabric), float(0.08), hairy)
   material.specularIntensityNode = mix(specular, ball ? ball.a : float(0.6), eye).mul(sunk.mul(-0.6).add(1)).mul(smoothstep(0.1, 0.7, shade))
   material.aoNode = shade
+  if (tones.behind) {
+    // A chest level with the eyes would only graze the view, as long slivers of skin.
+    const trunk = step(abs(model.x), 0.24).mul(step(0.8, model.y)).mul(step(length(positionView), 0.5))
+    material.maskNode = tones.behind.mul(trunk).lessThan(0.5) as never
+  }
   material.side = FrontSide
   material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3, ...(tones.eyes ? { thin: rim.mul(isSkin) as Float } : {}) }
   return material

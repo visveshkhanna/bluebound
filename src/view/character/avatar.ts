@@ -1,5 +1,6 @@
 import { Equipment } from './gear'
 import { Group, type Texture, type Vector3 } from 'three/webgpu'
+import { uniform } from 'three/tsl'
 import type { Swimmer } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
 import { Damp } from '../../people/damp'
@@ -61,6 +62,7 @@ export class Avatar implements Character {
     private readonly body: Troop,
     private readonly locks: readonly Troop[],
     private readonly hair: Hair | undefined,
+    private readonly behind: { value: number },
   ) {
     this.gear = new Equipment(sex === 'woman')
     this.object.add(this.gear.object)
@@ -84,7 +86,8 @@ export class Avatar implements Character {
     const build = new Build(head.joints, TALL[sex])
     const table = new Table(1, true)
     const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
-    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] } }), 1)
+    const behind = uniform(0)
+    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind }), 1)
     const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach! }), 1))
     const [solid, fringe] = locks
     // Cropped hair shades nothing that the head does not.
@@ -93,7 +96,7 @@ export class Avatar implements Character {
     // After the water, which would otherwise be painted over it.
     fringe!.mesh.renderOrder = 3
     const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
-    const avatar = new Avatar(sex, build, motions, table, skin, locks, hair)
+    const avatar = new Avatar(sex, build, motions, table, skin, locks, hair, behind)
     avatar.tone = head.tone
     avatar.dress()
     return avatar
@@ -139,6 +142,9 @@ export class Avatar implements Character {
   }
 
   setFirstPerson(on: boolean): void {
+    const { eye, centre } = this
+    // Upright, the eyes are right above the middle of the body.
+    this.behind.value = Number(on && eye.y - centre.y < 1.5 * Math.hypot(eye.x - centre.x, eye.z - centre.z))
     this.gear.inside(on)
     this.inside = this.animator.inside = on
     for (const { mesh } of this.locks) mesh.visible = !on
