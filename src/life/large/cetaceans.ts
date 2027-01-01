@@ -39,6 +39,7 @@ const profiles = {
 export const podSize = 12
 const { sin, cos, PI, min, max, abs } = Math
 const turn = 2 * PI
+const CIRCLE = 34
 const mod = (t: number, period: number) => t - Math.floor(t / period) * period
 
 function ramp(t: number) {
@@ -69,11 +70,11 @@ function level(water: Water, x: number, z: number, time: number) {
   return water.sea.height(x, z, time, water.terrain.heightAt(x, z))
 }
 
-// Resting whales make one slow circle as they come up for air and settle again.
-function rest(home: Range, t: number, calf: boolean) {
-  const a = turn * ramp((t + 40) / 120)
+// Whales that stay in one place swim slowly round a wide circle.
+function linger(home: Range, time: number, t: number, pace: number, calf: boolean) {
+  const a = (pace * time + 1.4 * sin(time * 0.17)) / CIRCLE
   const yaw = home.heading + a
-  const at = offset(home, home.heading, 16 * (1 - cos(a)), 16 * sin(a))
+  const at = offset(home, home.heading, CIRCLE * (1 - cos(a)), CIRCLE * sin(a))
   if (!calf) return { ...at, yaw }
   const b = turn * ramp((t - 270) / 100)
   return { ...offset(at, yaw, 2.8 + 7 * (1 - cos(b)), 4.8 + 7 * sin(b)), yaw: yaw + b }
@@ -89,7 +90,7 @@ export function humpback(range: Offshore, role: Whale, water: Water, time: numbe
   const clock = time - firstBreath
   const cycle = mod(clock + 80, 600) - 80
   const t = calf ? mod(cycle - 4 + 80, 300) - 80 : cycle
-  const at = travelling ? pass(range.traveller, 1.77 * time + 1.2 * sin(time * 0.19)) : rest(home, cycle, calf)
+  const at = travelling ? pass(range.traveller, 1.77 * time + 1.2 * sin(time * 0.19)) : linger(home, time, cycle, singer ? 0.75 : 1.05, calf)
   const { x, z, yaw } = at
   const age = t - 20 * max(0, min(2, Math.round(t / 20)))
   const shallow = ramp((t + 27) / 21) * ramp((68 - t) / 22)
@@ -97,7 +98,7 @@ export function humpback(range: Offshore, role: Whale, water: Water, time: numbe
   const roll = ramp((age - 0.4) / 2.5)
   const arch = 0.145 * ramp((age - 0.32) / 1.5) * ramp((4.8 - age) / 2.1)
   const dive = ramp((t - 40) / 5) * ramp((55 - t) / 8)
-  const active = travelling ? 1 : ramp((t + 38) / 13) * ramp((78 - t) / 13)
+  const active = travelling ? 1 : 0.55 + 0.45 * ramp((t + 38) / 13) * ramp((78 - t) / 13)
   const blowhole = offset(at, yaw, 0, 5.06 * scale)
   const headWater = shallow ? level(water, blowhole.x, blowhole.z, time) : 0
   const midWater = shallow ? level(water, x, z, time) : 0
@@ -105,8 +106,8 @@ export function humpback(range: Offshore, role: Whale, water: Water, time: numbe
   const depth = home.depth + (calf ? 1.32 : 0) + (travelling ? 1.6 : 0.22) * sin(time * 0.087 + phase)
   const cruise = -depth + shallow * (depth - 3.1 * scale + surface)
   const stroke = time * turn * (calf ? 0.36 : 0.229) + phase + 0.28 * sin(time * 0.59)
-  const push = 0.1 + 0.9 * ramp(1.1 + 1.5 * sin(time * 0.213 + phase))
-  const effort = (0.055 + active * 0.945) * push * (1 - 0.92 * breathe)
+  const push = 0.34 + 0.66 * ramp(1.1 + 1.5 * sin(time * 0.213 + phase))
+  const effort = active * push * (1 - 0.92 * breathe)
   const rising = ramp((t + 29) / 9) * ramp((-t - 3) / 11)
   const descending = ramp((t - 43) / 8) * ramp((70 - t) / 12)
   const pitch = (singer ? -0.42 : 0) * (1 - active) + (rising - descending) * 0.47 +

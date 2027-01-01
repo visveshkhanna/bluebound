@@ -20,11 +20,23 @@ test('travels at the measured cruising pace with glides between bouts of fluking
   }
   expect(distance / 100).toBeCloseTo(1.77, 1)
   expect((adult(310).stroke - adult(210).stroke) / (200 * Math.PI)).toBeCloseTo(0.229, 2)
-  expect(poses.some(p => p.effort < 0.2)).toBe(true)
+  expect(poses.some(p => p.effort < 0.4)).toBe(true)
   expect(poses.some(p => p.effort > 0.9)).toBe(true)
 })
 
-test('the mother and calf rest side by side and the calf takes an extra breathing trip', () => {
+test('no whale ever hangs still in the water', () => {
+  for (const role of whales) {
+    for (let t = 0; t < 700; t += 10) {
+      const poses = Array.from({ length: 41 }, (_, i) => humpback(range, role, water, t + i * 0.25))
+      const [from, to] = [poses[0]!, poses[40]!]
+      expect(Math.hypot(to.x - from.x, to.z - from.z)).toBeGreaterThan(2)
+      const beats = poses.map((p) => p.effort * Math.sin(p.stroke))
+      expect(Math.max(...beats) - Math.min(...beats)).toBeGreaterThan(0.2)
+    }
+  }
+})
+
+test('the mother and calf stay side by side and the calf takes an extra breathing trip', () => {
   let nearest = Infinity, farthest = 0
   const visits = { mother: 0, calf: 0 }
   for (let t = 0; t < 600; t += 0.25) {
