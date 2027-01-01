@@ -242,6 +242,11 @@ export class Shoals {
     })
     if (spots.every((s) => s.down < 0.35)) return
     this.info.species.forEach((home, who) => {
+      if (home.station) {
+        const [x, z] = home.station
+        if (floor(x / CELL) === i && floor(z / CELL) === j) this.found(home, who, cell, x, z, chance)
+        return
+      }
       const fit = spots.map((s) => suits(home, s.down, s.reef))
       const sum = fit.reduce((a, b) => a + b, 0)
       const [few, many] = home.group
@@ -260,7 +265,7 @@ export class Shoals {
     const size = floor(chance.between(home.group[0], home.group[1] + 1))
     const g: Group = {
       kind, home, members: [], cell, chance, homeX: x, homeZ: z, x, z, y: this.bed.topAt(x, z) + kind.low + 0.1,
-      yaw: chance.between(-PI, PI), speed: 0, high: chance.between(...kind.high), moving: chance.next() < 0.35, left: 0, goalX: x, goalZ: z,
+      yaw: chance.between(-PI, PI), speed: 0, high: chance.between(...kind.high), moving: !home.station && chance.next() < 0.35, left: 0, goalX: x, goalZ: z,
       wide: max(kind.habit === 'graze' ? 0.34 : 0.5, kind.spacing * home.length * 0.9) * sqrt(size),
     }
     const looks = Object.entries(kind.looks)
@@ -273,7 +278,7 @@ export class Shoals {
       const out = sqrt(chance.next())
       const quirk = chance.next()
       const lift = chance.between(-1, 1)
-      if (rank >= this.share) continue
+      if (!home.station && rank >= this.share) continue
       const i = this.alive.indexOf(0)
       if (i < 0) break
       this.top = max(this.top, i + 1)
@@ -307,7 +312,7 @@ export class Shoals {
     cell.groups++
     this.groups.add(g)
     if (g.moving) this.depart(g)
-    else g.left = chance.between(0, kind.stay[1])
+    else g.left = chance.between(home.station ? kind.stay[0] : 0, kind.stay[1])
   }
 
   private release(g: Group): void {

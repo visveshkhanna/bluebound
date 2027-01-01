@@ -31,6 +31,9 @@ import {
 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { BRAIN, GRASS, garden, growth } from './caribbean'
+import { trail } from './trail'
+import type { SwellNodes } from '../water/swell'
 import type { Ground } from '../ground'
 import { CLOSE } from '../shadows'
 import type { Frame, Layer, Quality } from '../stage'
@@ -161,6 +164,7 @@ export class Reef implements Layer {
   private previous = new Vector3(Infinity, 0, 0)
   constructor(
     private ground: Ground,
+    swell: SwellNodes,
     private fallback = false,
   ) {
     const map = new TextureLoader().load(root + 'coral_ground_02.webp')
@@ -221,13 +225,20 @@ export class Reef implements Layer {
     }
     add(RUBBLE, crag(1, 3), stone, 1024, false)
     add(ROCK, crag(4, 8), stone, 2048)
-    add(2, colony(false), living, 256, !fallback)
-    add(3, colony(true), living, 256, !fallback)
-    add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
+    if (!ground.reef.garden) {
+      add(2, colony(false), living, 256, !fallback)
+      add(3, colony(true), living, 256, !fallback)
+      add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
+    }
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
     add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
     add(DISTANT_BASALT, crag(5, 19), basalt, 1024)
     add(FAR, crag(1, 8), stone, 4096, false)
+    if (ground.reef.trail) this.object.add(trail(ground, ground.reef.trail))
+    if (ground.reef.garden) {
+      garden(add, swell, randomAt(943, 106), fallback, roughNormal, surface)
+      return
+    }
     const blade = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
     const grass = new TextureLoader().load(root + 'grass.webp')
     grass.colorSpace = SRGBColorSpace
@@ -301,6 +312,18 @@ export class Reef implements Layer {
         })
         continue
       }
+      if (look.trail?.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < 2.54)) continue
+      if (look.meadows && rough < 0.27 && look.meadows.some((m) => {
+        const edge = m.radius + 2 * Math.sin(x * 0.43) + 1.5 * Math.sin(z * 0.64)
+        return (x - m.x) ** 2 + (z - m.z) ** 2 < edge ** 2
+      })) {
+        const patch = Math.sin(0.73 * x + 0.21 * z) * Math.cos(0.38 * z)
+        if (rand() < 0.78 + patch * 0.45) {
+          heads.push({ x, y, z, r: 0.32 + rand() * 0.24, h: 0.21 + 0.09 * rand(), angle: rand() * 6.28,
+            aspect: 1, kind: GRASS, colour: rand() < 0.6 ? 0x90b057 : 0x71944c })
+        }
+        continue
+      }
       const raised = ground.raisedAt(x, z)
       const reef = Math.max(
         0,
@@ -323,6 +346,10 @@ export class Reef implements Layer {
       const colour = rand() < 0.48 ? 0x849368 : rand() < 0.5 ? 0xb59886 : 0xbdb084
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)
+      if (look.garden) {
+        if (y < -0.84 && rand() < look.cover) heads.push(growth(shelf, rand, clearance * 1.53))
+        continue
+      }
       const count = 2 + Math.floor(rand() * 4)
       const species = 2 + Math.floor(rand() * 5)
       for (let k = 0; k < count; k++) {
@@ -364,7 +391,7 @@ export class Reef implements Layer {
         const cell = this.cells.get(i + ',' + j)
         if (!cell) continue
         for (const head of cell) {
-          if (head.kind === TURF) continue
+          if (head.kind === TURF || head.kind === GRASS) continue
           if ((head.x - x) ** 2 + (head.z - z) ** 2 < (head.r * 1.35 + radius) ** 2) {
             top = Math.max(top, head.y + head.h * 1.4)
           }
@@ -396,7 +423,7 @@ export class Reef implements Layer {
         for (const head of cell) {
           const kind = head.kind
           const colony = kind >= 2 && kind <= TURF
-          const limit = kind === RUBBLE ? reach * 0.34 : colony ? reach * 0.39 : reach
+          const limit = kind >= BRAIN ? reach * 0.76 : kind === RUBBLE ? reach * 0.34 : colony ? reach * 0.39 : reach
           this.sphere.center.set(head.x, head.y, head.z)
           this.sphere.radius = head.r * 1.5 + 0.8
           const d = this.sphere.center.distanceTo(p)
@@ -421,7 +448,7 @@ export class Reef implements Layer {
             }
             if (high < 1 && mid > 0) this.batches[ROCK]![0]!.put(head, scale * (1 - high * high) * Math.sqrt(mid))
             if (mid < 1) this.batches[FAR]![0]!.put(head, scale * (1 - mid * mid))
-          } else if (kind === RUBBLE || kind === PLATE || kind === TURF) {
+          } else if (kind >= BRAIN || kind === RUBBLE || kind === PLATE || kind === TURF) {
             near[0]!.put(head, scale, attached)
           } else {
             const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.249 - d) * 0.86)) : 0

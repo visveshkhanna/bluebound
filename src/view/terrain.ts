@@ -283,7 +283,14 @@ function createMaterial(
     vec3(1.1, 1.04, 0.91),
     smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
   )
-  const bottom = mix(sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(1.39), gravel), rough)
+  const sandTint = look.sand ? vec3(...look.sand) : undefined
+  let bottom = mix(sandTint ? sandColour.mul(sandTint) : sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(1.39), gravel), rough)
+  for (const m of ground.reef.meadows ?? []) {
+    const edge = length(p.sub(vec2(m.x, m.z))).add(broad.b.sub(0.5).mul(28)).add(fine.a.sub(0.5).mul(4))
+    const density = broad.b.mul(0.55).add(fine.b.mul(0.45)).add(grain.mul(0.12))
+    const growth = smoothstep(m.radius - 7, m.radius + 5, edge).oneMinus().mul(smoothstep(0.17, 0.71, density))
+    bottom = mix(bottom, bottom.mul(vec3(0.17, 0.33, 0.15)), growth)
+  }
   const bedNormal = mix(sandNormal, mix(reef.xy, rubble.xy, gravel), rough)
   const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a)
   const bedsLight = sin(strata)
@@ -321,7 +328,7 @@ function createMaterial(
     .mul(0.36)
     .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
     .mul(float(1).sub(wet.mul(0.78)))
-  const land = mix(mix(beach, lava, rock), scrub, grass)
+  const land = mix(mix(sandTint ? beach.mul(sandTint) : beach, lava, rock), scrub, grass)
   const landNormal = mix(
     mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
     fine.rg.sub(0.5).mul(0.58),

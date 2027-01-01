@@ -50,6 +50,16 @@ export class Ground {
       match(site, near, far, wide)
       this.wide = detailTexture(wide, far.grid)
     }
+    for (const [x, z, radius] of look.reef.outcrops ?? []) {
+      const u = (x - grid.x) / grid.cell, v = (z - grid.z) / grid.cell, r = radius / grid.cell
+      for (let j = Math.max(0, Math.ceil(v - r)); j <= Math.min(grid.height - 1, v + r); j++) {
+        for (let i = Math.max(0, Math.ceil(u - r)); i <= Math.min(grid.width - 1, u + r); i++) {
+          const a = (j * grid.width + i) * 4 + 2
+          const patch = 1 - ((i - u) ** 2 + (j - v) ** 2) / (r * r)
+          near[a] = Math.max(near[a]!, patch * (190 + 49 * Math.cos(i * 2.11 + j * 1.34)))
+        }
+      }
+    }
     this.detail = detailTexture(near, grid)
   }
 

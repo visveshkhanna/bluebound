@@ -1,0 +1,12 @@
+{
+  "density": 0.32,
+  "species": [
+    {"id": "blueTang", "count": 22, "length": 0.24, "depth": [0.9, 12], "ground": "reef", "group": [3, 8], "range": 9},
+    {"id": "atlanticSergeant", "count": 26, "length": 0.16, "depth": [0.6, 7], "ground": "reef", "group": [5, 12], "range": 5},
+    {"id": "stoplight", "count": 12, "length": 0.33, "depth": [1, 10], "ground": "reef", "group": [2, 4], "range": 9},
+    {"id": "bluehead", "count": 17, "length": 0.13, "depth": [0.7, 9], "ground": "reef", "group": [2, 5], "range": 6},
+    {"id": "frenchGrunt", "count": 19, "length": 0.22, "depth": [1.4, 12], "ground": "reef", "group": [5, 11], "range": 6},
+    {"id": "yellowtailSnapper", "count": 15, "length": 0.31, "depth": [2, 16], "ground": "edge", "group": [4, 8], "range": 16},
+    {"id": "barracuda", "count": 1, "length": 1.12, "depth": [3, 14], "ground": "edge", "group": [1, 1], "range": 5, "station": [-55, -97]}
+  ]
+}
