@@ -92,7 +92,7 @@ function colony(fingers: boolean) {
   return mergeGeometries(parts)
 }
 
-interface Head {
+export interface Head {
   x: number
   y: number
   z: number
@@ -140,13 +140,13 @@ class Batch {
   }
 }
 
-const CELL = 6
+export const CELL = 6
 const RUBBLE = 0,
   ROCK = 1,
   PLATE = 4,
-  SCAN = 5,
-  TURF = 7,
-  LEDGE = 8,
+  SCAN = 5
+export const TURF = 7
+const LEDGE = 8,
   BASALT = 9,
   FAR = 10,
   DISTANT_BASALT = 11
@@ -272,10 +272,11 @@ export class Reef implements Layer {
     this.distance = q === 'high' ? (this.fallback ? 13 : 18) : q === 'medium' ? 13 : 9
     this.previous.x = Infinity
   }
-  private populate(i: number, j: number) {
+  /** Everything that grows in one square cell. It depends on nothing but the place. */
+  static populate(ground: Pick<Ground, 'site' | 'detail'>, i: number, j: number) {
     const rand = randomAt(i, j),
       heads: Head[] = []
-    const { site, detail } = this.ground
+    const { site, detail } = ground
     const { grid } = site
     for (let k = 0; k < 125; k++) {
       const x = (i + rand()) * CELL,
@@ -392,7 +393,7 @@ export class Reef implements Layer {
     for (let i = Math.floor(p.x / CELL) - range; i <= Math.floor(p.x / CELL) + range; i++) {
       for (let j = Math.floor(p.z / CELL) - range; j <= Math.floor(p.z / CELL) + range; j++) {
         const key = i + ',' + j
-        const cell = this.cells.get(key) ?? this.populate(i, j)
+        const cell = this.cells.get(key) ?? Reef.populate(this.ground, i, j)
         next.set(key, cell)
         for (const head of cell) {
           const kind = head.kind

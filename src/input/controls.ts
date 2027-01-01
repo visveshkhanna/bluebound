@@ -1,23 +1,21 @@
+import { bindings, defaults, physical, type Keys } from './keys'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
-export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone'
+export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip'
 
 export interface LookSettings {
   sensitivity: number
   invert: boolean
 }
 
-const ACTIONS: Record<string, Action> = { KeyV: 'camera', Backquote: 'debug', F3: 'debug', KeyQ: 'stroke', KeyE: 'activity', KeyF: 'drone' }
-const MOVES = new Set([
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'ShiftLeft', 'ShiftRight', 'Space', 'KeyC', 'ControlLeft', 'ControlRight',
-])
 const MAX_PITCH = 1.5
 /** Chrome sometimes reports one huge jump as the pointer locks. */
 const MAX_JUMP = 350
 
 /** Keyboard and mouse. Listens only while active, and holds no key it cannot see released. */
 export class Controls {
+  keys: Keys = { ...defaults }
+  onLook = () => {}
   yaw = 0
   pitch = 0
   stroke: Stroke = 'freestyle'
@@ -28,6 +26,8 @@ export class Controls {
   /** The player left mouse look, usually with Escape. */
   onRelease: () => void = () => {}
   private readonly held = new Set<string>()
+  /** Pressed since last read, so that a tap shorter than a frame counts. */
+  private readonly tapped = new Set<string>()
   private active = false
   private locked = false
   private free = false
@@ -49,13 +49,13 @@ export class Controls {
   /** Call from a click or key press, which browsers require before hiding the pointer. */
   start(): void {
     this.active = true
-    this.held.clear()
+    this.clear()
     this.lock()
   }
 
   stop(): void {
     this.active = false
-    this.held.clear()
+    this.clear()
     if (this.locked) document.exitPointerLock()
   }
 
@@ -67,17 +67,22 @@ export class Controls {
   }
 
   read(): Intent {
-    const on = (...codes: string[]) => Number(codes.some((c) => this.held.has(c)))
-    return {
-      forward: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
-      strafe: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'),
-      vertical: on('Space') - on('KeyC', 'ControlLeft', 'ControlRight'),
+    const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
+      (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
+    const intent: Intent = {
+      board: !!on('boat'),
+      dive: !!on('dive'),
+      forward: on('forward', 'ArrowUp') - on('back', 'ArrowDown'),
+      strafe: on('right', 'ArrowRight') - on('left', 'ArrowLeft'),
+      vertical: on('rise') - Number(on('dive') || this.held.has('ControlLeft') || this.held.has('ControlRight')),
       yaw: this.yaw,
       pitch: this.pitch,
-      fast: on('ShiftLeft', 'ShiftRight') === 1,
+      fast: !!on('fast'),
       stroke: this.stroke,
       activity: this.activity,
     }
+    this.tapped.clear()
+    return intent
   }
 
   private lock(): void {
@@ -93,7 +98,10 @@ export class Controls {
     this.onRelease()
   }
 
-  private clear = (): void => this.held.clear()
+  private clear = (): void => {
+    this.tapped.clear()
+    this.held.clear()
+  }
 
   private lockChanged = (): void => {
     const was = this.locked
@@ -110,22 +118,25 @@ export class Controls {
     }
     // macOS never reports keys released while Command is down.
     if (e.metaKey || e.altKey) return this.clear()
-    if (MOVES.has(e.code)) {
+    if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input') &&
+        (e.code.startsWith('Arrow') || ['Enter', 'Space', 'Home', 'End'].includes(e.code))) return
+    const code = physical(e.code)
+    const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
+    if (action === 'camera' || action === 'debug' || action === 'stroke' || action === 'activity' ||
+        action === 'drone' || action === 'skip') {
       e.preventDefault()
+      if (!e.repeat) this.onAction(action)
+    } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
+      e.preventDefault()
+      if (!e.repeat) this.tapped.add(code)
       this.held.add(e.code)
-      return
+      this.held.add(code)
     }
-    const action = ACTIONS[e.code]
-    if (!action) {
-      if (e.ctrlKey) e.preventDefault()
-      return
-    }
-    e.preventDefault()
-    if (!e.repeat) this.onAction(action)
   }
 
   private up = (e: KeyboardEvent): void => {
     this.held.delete(e.code)
+    if (!e.shiftKey) this.held.delete('ShiftLeft')
   }
 
   /** Ctrl+W cannot be blocked, so swimming down and forward with Ctrl asks before closing. */
@@ -136,6 +147,7 @@ export class Controls {
   private move = (e: MouseEvent): void => {
     if (!this.active || (!this.locked && !(e.buttons & 1 && e.target === this.surface))) return
     if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return
+    if (e.movementX || e.movementY) this.onLook()
     const scale = 0.0021 * this.look.sensitivity
     this.yaw -= e.movementX * scale
     const pitch = this.pitch - e.movementY * scale * (this.look.invert ? -1 : 1)

@@ -1,4 +1,5 @@
 import { PerspectiveCamera, Vector3 } from 'three/webgpu'
+import type { Boat } from '../sim/boat'
 import type { Swimmer } from '../sim/types'
 import type { Character, Surroundings } from './character/character'
 
@@ -20,6 +21,7 @@ export class CameraRig {
   reducedMotion = false
   /** Metres from the swimmer in third person. */
   private reach = 3.4
+  boats: readonly Boat[] = []
   private readonly target = new Vector3()
   private readonly third = new Vector3()
   private readonly first = new Vector3()
@@ -32,6 +34,7 @@ export class CameraRig {
   private clear = 1
   private fresh = true
   private speed = 0
+  private deck = 0
 
   reset(): void {
     this.fresh = true
@@ -59,9 +62,11 @@ export class CameraRig {
     const swim = s.prone
     target.x = body.centre.x
     target.z = body.centre.z
-    const height = body.centre.y + 0.42 + 0.3 * swim
+    const height = body.centre.y + 0.42 + (s.mode === 'underwater' ? -0.1 : 0.3) * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
-    const reach = this.reach * (1 - 0.2 * (1 - this.side))
+    this.deck += (Number(!!s.passage && s.passage.phase !== 'glide') - this.deck) * settle(3)
+    pitch -= this.deck * (1 - this.blend) * 0.2
+    const reach = (this.reach + this.deck * 3.7) * (1 - 0.2 * (1 - this.side))
     // Looking up stops lowering the camera at the ground or the surface, or it would close in on the swimmer.
     const ground = around.groundAt(target.x, target.z) + CLEARANCE
     const surface = around.waterAt(target.x, target.z) + WATERLINE
@@ -74,13 +79,18 @@ export class CameraRig {
     const water = around.waterAt(third.x, third.z)
     const room = s.mode === 'underwater' && water - bed > 2 * CLEARANCE + WATERLINE
     // Stays on its own side of the surface until the view has clearly moved to the other.
+    const down = around.waterAt(target.x, target.z) - body.centre.y
     if (!room) this.submerged = false
+    // Goes under together with a diver, so that the reef is in view and not the top of the sea.
+    else if (down > 0.65) this.submerged = true
     else if (Math.abs(third.y - water) > 0.12 || this.fresh) this.submerged = third.y < water
     this.side += (Number(!this.submerged) - this.side) * settle(9)
     const above = max(third.y, water + WATERLINE)
     const below = min(third.y, water - WATERLINE)
     third.y = below + (above - below) * this.side
     third.y = max(third.y, bed + CLEARANCE)
+    let pushed = 0
+    for (const boat of this.boats) pushed = max(pushed, this.avoid(boat, third, bed))
 
     const open = this.sight(target, third, around)
     this.clear += (open - this.clear) * (open < this.clear ? settle(30) : settle(4))
@@ -98,7 +108,8 @@ export class CameraRig {
     // Where the ground or the surface pushed the camera off its line, tilt to keep the swimmer in view.
     const away = Math.hypot(body.centre.x - third.x, body.centre.z - third.z)
     const swimmer = Math.atan2(body.centre.y - third.y, max(0.2, away))
-    const held = min(swimmer + FRAME, max(swimmer - FRAME, pitch))
+    const frame = FRAME - 0.22 * pushed
+    const held = min(swimmer + frame, max(swimmer - frame, pitch))
     camera.rotation.set(held + (pitch - held) * t, yaw, 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
     const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
@@ -106,6 +117,21 @@ export class CameraRig {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.fresh = false
+  }
+
+  /** Goes over a boat in the way, or under its hull when there is room. Returns how near it is, 0 to 1. */
+  private avoid(boat: Boat, at: Vector3, bed: number): number {
+    const dx = at.x - boat.x
+    const dz = at.z - boat.z
+    const across = Math.abs(dx * cos(boat.yaw) - dz * sin(boat.yaw)) - 1.3
+    const along = Math.abs(dx * sin(boat.yaw) + dz * cos(boat.yaw)) - 3.5
+    const gap = Math.hypot(max(0, across), max(0, along))
+    if (gap > 1.2) return 0
+    const near = smooth(min(1, (1.2 - gap) / 0.9))
+    const under = boat.y - 1.2
+    if (this.side < 0.5 && under > bed + CLEARANCE) at.y += (min(at.y, under) - at.y) * near
+    else at.y += (max(at.y, boat.y + 2.3) - at.y) * near
+    return near
   }
 
   /** How much of the line from the swimmer to the camera is free of ground. */

@@ -1,0 +1,20 @@
+{
+  "density": 0.84,
+  "species": [
+    { "id": "convict", "count": 677, "length": 0.14, "depth": [0.5, 5], "ground": "reef", "group": [14, 46], "range": 12 },
+    { "id": "brown", "count": 517, "length": 0.12, "depth": [0.5, 6], "ground": "reef", "group": [3, 9], "range": 4 },
+    { "id": "palenose", "count": 107, "length": 0.15, "depth": [0.5, 6], "ground": "reef", "group": [3, 7], "range": 9 },
+    { "id": "saddle", "count": 63, "length": 0.12, "depth": [0.5, 10], "ground": "any", "group": [1, 2], "range": 7 },
+    { "id": "belted", "count": 58, "length": 0.08, "depth": [0.5, 4], "ground": "edge", "group": [2, 5], "range": 5 },
+    { "id": "orangespine", "count": 50, "length": 0.24, "depth": [0.8, 12], "ground": "reef", "group": [2, 4], "range": 9 },
+    { "id": "sergeant", "count": 38, "length": 0.15, "depth": [0.5, 3], "ground": "reef", "group": [1, 1], "range": 2 },
+    { "id": "yellowfin", "count": 26, "length": 0.4, "depth": [0.8, 15], "ground": "edge", "group": [2, 5], "range": 14 },
+    { "id": "toby", "count": 25, "length": 0.06, "depth": [0.5, 5], "ground": "reef", "group": [1, 2], "range": 1.5 },
+    { "id": "bird", "count": 21, "length": 0.14, "depth": [0.6, 6], "ground": "reef", "group": [1, 2], "range": 8 },
+    { "id": "trevally", "count": 19, "length": 0.36, "depth": [0.8, 20], "ground": "any", "group": [1, 2], "range": 18 },
+    { "id": "trigger", "count": 19, "length": 0.18, "depth": [0.6, 6], "ground": "edge", "group": [1, 1], "range": 5 },
+    { "id": "ringtail", "count": 17, "length": 0.27, "depth": [0.8, 12], "ground": "edge", "group": [2, 4], "range": 10 },
+    { "id": "goat", "count": 11, "length": 0.16, "depth": [0.5, 10], "ground": "edge", "group": [2, 3], "range": 6 },
+    { "id": "redlip", "count": 11, "length": 0.41, "depth": [0.8, 12], "ground": "reef", "group": [1, 1], "range": 12 }
+  ]
+}

@@ -13,6 +13,8 @@ import type { Site } from '../site/site'
 import type { Sea } from '../sim/waves'
 import { Ground } from './ground'
 import { Lens } from './lens'
+import type { Boat } from '../sim/boat'
+import { skiff } from './skiff'
 import { Medium } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
@@ -69,6 +71,8 @@ export class Stage {
   readonly reef: Reef
   private readonly medium: Medium
   private readonly terrain: TerrainView
+  boats: Boat[] = []
+  private readonly vessels: ReturnType<typeof skiff>[]
   private readonly water: WaterView
   private readonly motes = new Motes()
   private readonly sky = new SkyLight()
@@ -93,6 +97,7 @@ export class Stage {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     // The lens does its own tone mapping and encoding.
     this.renderer.outputColorSpace = LinearSRGBColorSpace
+    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt))
     this.renderer.shadowMap.enabled = true
 
     this.ground = new Ground(site.terrain)
@@ -102,7 +107,7 @@ export class Stage {
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
     this.terrain = new TerrainView(this.ground, this.noise, fallback)
-    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, {
+    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length, {
       sun: SUNLIGHT,
       sunlight: SUN_POWER,
       ambient: this.sky.ambient,
@@ -145,6 +150,10 @@ export class Stage {
     this.scene.environmentIntensity = 0.4
     camera.layers.enable(STILL)
     camera.layers.enable(CLOSE)
+    for (const vessel of this.vessels) {
+      await this.prepare(vessel.root, camera)
+      this.scene.add(vessel.root)
+    }
     this.ripples.render(this.renderer, 0)
     this.renderer.setRenderTarget(this.lens.gathering)
     await this.renderer.compileAsync(this.scene, camera)
@@ -228,7 +237,9 @@ export class Stage {
     this.motes.update(this.time, dt, level, y, drift)
     this.spray.update(this.time)
     this.surf.update(this.time, dt, camera.position)
-    this.wakes.follow(this.bathers, dt, focus, this.waterAt, this.groundAt)
+    this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
+    this.water.hulls(this.boats)
+    this.wakes.follow(this.bathers, dt, focus, this.waterAt, this.groundAt, this.boats)
     this.ripples.render(renderer, this.time)
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)

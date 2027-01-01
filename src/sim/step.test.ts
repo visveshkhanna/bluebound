@@ -89,12 +89,13 @@ test('dive', () => {
 test('float', () => {
   const { world, s, p, tick, ground } = offshore()
   let max = 0
-  for (let i = 0; i < 7200; i++) {
+  for (let i = 0; i < 7800; i++) {
     tick()
-    max = Math.max(max, Math.abs(sea.height(p.x, p.z, world.time, ground()) - p.y - 0.17))
+    // Dropped in at the mean level, they first have to find the wave.
+    if (i >= 600) max = Math.max(max, Math.abs(sea.height(p.x, p.z, world.time, ground()) - p.y - 0.17))
   }
   expect(s.mode).toBe('surface')
-  expect(max).toBeLessThan(0.15)
+  expect(max).toBeLessThan(0.1)
 })
 for (const stroke of ['freestyle', 'breaststroke'] as const)
   for (const fast of [false, true])

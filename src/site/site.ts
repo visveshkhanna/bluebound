@@ -1,3 +1,4 @@
+import type { Mooring } from '../sim/boat'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
@@ -12,7 +13,19 @@ export interface Entry {
   facing: [number, number]
 }
 
+/** A named part of a site, as shown from the air. */
+export interface Region {
+  name: string
+  about: string
+  life: string[]
+  x: number
+  z: number
+  radius: number
+}
+
 export interface SiteInfo {
+  regions: Region[]
+  moorings?: Mooring[]
   honu?: HonuHome[]
   eagleRay?: RayRange
   id: string

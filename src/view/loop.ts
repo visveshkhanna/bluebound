@@ -1,3 +1,4 @@
+import type { Boat } from '../sim/boat'
 import type { Swimmer, World } from '../sim/types'
 import { TICK } from '../sim/types'
 
@@ -82,4 +83,29 @@ function copy(from: Swimmer, to: Swimmer): void {
   Object.assign(to, from)
   to.position = Object.assign(position, from.position)
   to.velocity = Object.assign(velocity, from.velocity)
+}
+
+/** Keep the cockpit and pilot on the same fraction of the simulation tick. */
+export class Fleet {
+  readonly now: Boat[]
+  private readonly before: Boat[]
+
+  constructor(private readonly boats: Boat[]) {
+    this.before = structuredClone(boats)
+    this.now = structuredClone(boats)
+  }
+
+  remember() {
+    this.boats.forEach((b, i) => Object.assign(this.before[i]!, b))
+  }
+
+  blend(t: number) {
+    this.boats.forEach((b, i) => {
+      const previous = this.before[i]!
+      const drawn = Object.assign(this.now[i]!, b)
+      for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'steer'] as const) {
+        drawn[key] = mix(previous[key], b[key], t)
+      }
+    })
+  }
 }

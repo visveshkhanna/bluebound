@@ -51,10 +51,21 @@
     "soften": 30,
     "maxLandHeight": 4
   },
+  "regions": [
+    { "name": "Backdoors", "about": "Clear shallows under the north cliff, with sand between the rocks.", "life": ["Convict tang", "Brown surgeonfish", "Green turtle"], "x": -240, "z": -325, "radius": 42 },
+    { "name": "Keyhole", "about": "The big sandy pool inside the reef. Calm and easy to start in.", "life": ["Convict tang", "Goatfish", "Saddle wrasse"], "x": -350, "z": -200, "radius": 46 },
+    { "name": "Reef crest", "about": "Where the swell breaks. Dive under the white water.", "life": ["Convict tang", "Reef triggerfish", "Parrotfish"], "x": -222, "z": -238, "radius": 40 },
+    { "name": "Cable channel", "about": "The way out through the reef to deep water.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -290, "z": -100, "radius": 40 },
+    { "name": "Coral gardens", "about": "The outer slope of the reef, and the best place for turtles.", "life": ["Green turtle", "Parrotfish", "Orangespine unicornfish"], "x": -150, "z": -205, "radius": 48 },
+    { "name": "Ray sands", "about": "Open sand beyond the reef, where the eagle ray patrols.", "life": ["Spotted eagle ray", "Trevally"], "x": -120, "z": -95, "radius": 46 },
+    { "name": "Witches Brew", "about": "Rocks and restless water under the western point.", "life": ["Surgeonfish", "Trevally"], "x": -235, "z": 70, "radius": 48 },
+    { "name": "Deep bay", "about": "Blue water in the middle. Good for long dives.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": 40, "z": 40, "radius": 80 },
+    { "name": "Outer reef", "about": "A shallow shelf off the eastern point, open to the swell.", "life": ["Surgeonfish", "Parrotfish"], "x": 395, "z": 115, "radius": 55 }
+  ],
   "sea": {
     "swells": [
-      { "period": 8, "heading": -42, "amplitude": 0.42, "phase": 0 },
-      { "period": 5.1, "heading": -58, "amplitude": 0.19, "phase": 2 }
+      { "period": 8.3, "heading": -98, "amplitude": 0.59, "phase": 0 },
+      { "period": 13.3, "heading": -10, "amplitude": 0.31, "phase": 2 }
     ],
     "chop": [
       { "heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4 },
@@ -63,6 +74,7 @@
       { "heading": -101, "length": 2.9, "amplitude": 0.009, "phase": 1.2 }
     ]
   },
+  "moorings": [{ "x": -289.4, "z": -312.6, "yaw": -2.654 }],
   "entries": [
     {
       "id": "north-beach",
@@ -95,6 +107,8 @@
     { "x": -167.28, "z": -217.32, "heading": -0.7854, "ledge": 0, "radius": 5, "length": 0.93, "tone": 1.11, "offset": 76, "depth": 1.86, "rest": 0.119 }
   ],
   "credits": [
+    "Wave sizes, periods and directions fitted to the PacIOOS Oʻahu SWAN wave model, 2020 to 2025.",
+    "Skiff: original geometry and materials created for Bluebound. No third-party boat assets.",
     "Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.",
     "Flatback Turtle by DigitalLife3D — https://sketchfab.com/3d-models/442372b7f02b4730882d41d959726156 (https://creativecommons.org/licenses/by/4.0/). Head and neck adapted, reshaped and repainted.",
     "Sea Turtle by chung_the_artist — https://sketchfab.com/3d-models/c12909c5b64943d6a11a9f2e3dded93e (https://creativecommons.org/licenses/by/4.0/). Rigged, animated and recoloured.",

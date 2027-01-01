@@ -1,4 +1,5 @@
 import {
+  Vector4,
   BufferAttribute,
   BufferGeometry,
   ClampToEdgeWrapping,
@@ -18,6 +19,7 @@ import {
   type Node,
 } from 'three/webgpu'
 import {
+  uniform,
   abs,
   cameraPosition,
   cameraProjectionMatrix,
@@ -53,6 +55,7 @@ import {
   vec4,
   viewportTexture,
 } from 'three/tsl'
+import type { Boat } from '../sim/boat'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
 import { foamTexture } from './water/foam'
@@ -103,14 +106,21 @@ export class WaterView {
   private readonly fine = disc(448, 380)
   private readonly plain = disc(192, 190)
 
+  private readonly footprints
+  hulls(boats: readonly Boat[]) {
+    boats.forEach((b, i) => this.footprints[i]?.value.set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw)))
+  }
+
   constructor(
     private readonly ground: Ground,
     private readonly medium: Medium,
     ripples: Ripples,
     shore: Shore,
     wakes: Wakes,
+    count: number,
     lights: Lights,
   ) {
+    this.footprints = Array.from({ length: count }, () => uniform(new Vector4(1e5, 1e5, 1, 0)))
     const material = new MeshBasicNodeMaterial({
       side: DoubleSide,
       transparent: true,
@@ -304,6 +314,14 @@ export class WaterView {
           .mul(step(whole.a.add(medium.eyeLevel).sub(cameraPosition.y), ray.y.mul(14).add(0.04)))
         out.assign(vec4(mix(seenBelow, whole.rgb, standing), 1))
       })
+      // Premultiplied blending leaves the solid hull untouched and preserves early depth testing.
+      for (const hull of this.footprints) {
+        const delta = positionWorld.xz.sub(hull.xy)
+        const aft = dot(delta, hull.wz)
+        const side = abs(delta.x.mul(hull.z).sub(delta.y.mul(hull.w)))
+        const width = float(0.87).sub(max(aft.negate().sub(1.46), 0).mul(0.63))
+        out.mulAssign(max(step(2.39, aft), step(width, side)))
+      }
       return out
     })() as unknown as Node<'vec4'>
 
