@@ -15,6 +15,17 @@ function water(): Observation {
   return { info, swimmer, profile: createProfile(), cave: false }
 }
 
+test('wading through the shallow centre of Cable channel counts as finding the gap', () => {
+  const goal = goals.find(g => g.id === 'gaps')!
+  const o = water()
+  const channel = destination(goal.steps[1]!, o.info)!
+  Object.assign(o.swimmer.position, { x: channel.x, z: channel.z })
+  o.swimmer.mode = 'wade'
+  expect(advance(goal, 1 / 3, o)).toBe(2 / 3)
+  o.swimmer.mode = 'walk'
+  expect(advance(goal, 1 / 3, o)).toBe(1 / 3)
+})
+
 test('a meeting must follow the descent and a photo must contain the right species', () => {
   const goal = goals.find(g => g.id === 'trigger')!
   const o = water()
