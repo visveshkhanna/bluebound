@@ -332,3 +332,8 @@ test('a travelling shoal enters beyond sight and swims across open water well ab
   }
   expect(closest).toBeLessThan(6)
 })
+
+test('each fish has a renderable appearance when the species has two colour phases', () => {
+  const { shoals } = reef('palenose', { group: [24, 24], station: [1, 1] })
+  expect(new Set(shoals.look.slice(0, shoals.top))).toEqual(new Set([0, 1]))
+})

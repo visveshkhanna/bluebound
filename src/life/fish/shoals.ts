@@ -423,11 +423,10 @@ export class Shoals {
       yaw: chance.between(-PI, PI), speed: 0, high: chance.between(...kind.high), moving: !home.station && chance.next() < 0.35, left: 0, goalX: x, goalZ: z,
       wide: max(kind.habit === 'graze' ? 0.34 : 0.5, kind.spacing * home.length * 0.9) * sqrt(size),
     }
-    const looks = Object.entries(kind.looks)
-    const weights = Object.fromEntries(looks)
+    const looks = Object.keys(kind.looks)
     for (let n = 0; n < size; n++) {
       const rank = chance.next()
-      const look = looks.findIndex(([name]) => name === chance.weigh(weights))
+      const look = looks.indexOf(chance.weigh(kind.looks))
       const wide = chance.next() + chance.next() + chance.next() - 1.5
       const turn = chance.between(0, 2 * PI)
       const out = sqrt(chance.next())
