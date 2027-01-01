@@ -65,3 +65,25 @@ export function readTown(bytes: ArrayBuffer): Town {
     palms: line(packed.palms),
   }
 }
+
+/** Metres from one floor to the next. */
+export const STOREY = 3.05
+
+/** Heights of a building's ground floor and of the top of its walls. */
+export function standing({ storeys, use, outline }: Building, groundAt: (x: number, z: number) => number) {
+  const n = outline.length
+  const ground = outline.map(([x, z]) => groundAt(x, z))
+  const low = Math.min(...ground)
+  const high = Math.max(...ground, groundAt(outline.reduce((sum, p) => sum + p[0], 0) / n, outline.reduce((sum, p) => sum + p[1], 0) / n))
+  const tall = storeys * STOREY + (use ? 0.5 : 0)
+  // Dug into a slope, but never so far that the hill covers it.
+  const floor = Math.max(Math.min(high, low + 3.4) + 0.15, high + 2.4 - tall)
+  return { floor, tall, eaves: floor + tall }
+}
+
+/** The corners of a lifeguard station, from metres to its right and behind its middle. */
+export function station({ x, z, turn }: NonNullable<TownInfo['watch']>[number], wide = 2.6, deep = 2.3): Line {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)]
+  const corners: Line = [[-wide, -deep], [wide, -deep], [wide, deep], [-wide, deep]]
+  return corners.map(([a, b]) => [x + a * c - b * s, z + a * s + b * c])
+}

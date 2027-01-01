@@ -153,7 +153,7 @@ def main():
             a, b = line.interpolate(at), line.interpolate(min(line.length, at + 0.5))
             dx, dz = b.x - a.x, b.y - a.y
             long = math.hypot(dx, dz) or 1
-            yield a.x - side * dz / long * off, a.y + side * dx / long * off, math.atan2(side * dz, -side * dx)
+            yield a.x - side * dz / long * off, a.y + side * dx / long * off, math.atan2(-side * dx, side * dz)
             at, side = at + gap, -side
 
 
@@ -198,7 +198,7 @@ def main():
         grown = []
         for _ in range(round(lawn.area / 12)):
             x, z = chance.uniform(west, east), chance.uniform(north, south)
-            if lawn.buffer(-3).contains(Point(x, z)) and clear(x, z, 4) and all(math.hypot(x - a, z - b) > 13 for a, b in grown):
+            if lawn.buffer(-3).contains(Point(x, z)) and clear(x, z, 4) and all(math.hypot(x - a, z - b) > 18 for a, b in grown):
                 grown.append((x, z))
         palms += grown
 

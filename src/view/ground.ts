@@ -11,6 +11,7 @@ import {
 } from 'three/webgpu'
 import { clamp, float, Fn, If, floor, fract, ivec2, length, mix, select, smoothstep, step, texture, textureLoad, vec2, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
+import type { Streets } from './shore/streets'
 import type { Grid, HeightGrid, SiteInfo } from '../site/site'
 
 /** Metres past the survey over which the land and seabed sink out of sight. */
@@ -30,6 +31,8 @@ export class Ground {
   readonly extent: Grid
   private readonly floor: number
   private caveRow = 0
+  /** Streets, paths and lawns, if there is a town. */
+  streets?: Streets
 
   constructor(
     readonly site: HeightGrid,

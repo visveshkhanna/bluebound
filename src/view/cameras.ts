@@ -105,8 +105,9 @@ export class CameraRig {
     let pushed = 0
     for (const boat of this.boats) pushed = max(pushed, this.avoid(boat, third, bed))
 
+    const walled = around.topAt !== undefined && around.topAt(third.x, third.z, 0.2) > target.y
     const open = this.sight(target, third, around)
-    this.clear += (open - this.clear) * (open < this.clear ? (caved ? 1 : settle(30)) : settle(4))
+    this.clear += (open - this.clear) * (open < this.clear ? (caved || walled ? 1 : settle(30)) : settle(4))
     if (caved) {
       // Small steps, since a cave can be little wider than the swimmer.
       const far = back.copy(third)
@@ -156,13 +157,14 @@ export class CameraRig {
 
   /** How much of the line from the swimmer to the camera is free of ground. */
   private sight(from: Vector3, to: Vector3, around: Surroundings): number {
-    const { roofAt = () => Infinity } = around
+    const { roofAt = () => Infinity, topAt = () => -Infinity } = around
     const steps = 14
     for (let i = 2; i <= steps; i++) {
       const t = i / steps
       const x = from.x + (to.x - from.x) * t
       const y = from.y + (to.y - from.y) * t
       const z = from.z + (to.z - from.z) * t
+      if (y < topAt(x, z, 0.2) + 0.2) return max(0.05, (i - 1.5) / steps)
       if (y < around.groundAt(x, z) + 0.12 || y > roofAt(x, z) - 0.2) return max(0.12, (i - 1.5) / steps)
     }
     return 1

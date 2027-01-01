@@ -123,6 +123,26 @@ function duck(s: Swimmer, terrain: Environment['terrain']) {
   p.y = Math.max(p.y, terrain.heightAt(p.x, p.z) + s.prone * 0.18)
 }
 
+/** Half the width of someone beside a wall. */
+const SHOULDER = 0.32
+const aside = { x: 0, z: 0 }
+
+/** Keeps a swimmer out of buildings. `limit` is the highest ground that can be stepped aside to. */
+function skirt(s: Swimmer, terrain: Environment['terrain'], limit: number, x: number, z: number) {
+  const { position: p, velocity: v } = s
+  aside.x = p.x
+  aside.z = p.z
+  if (!terrain.walls?.keepOut(aside, SHOULDER)) return
+  const nx = aside.x - p.x
+  const nz = aside.z - p.z
+  const into = Math.min(0, v.x * nx + v.z * nz) / Math.max(1e-9, nx * nx + nz * nz)
+  v.x -= nx * into
+  v.z -= nz * into
+  const free = terrain.heightAt(aside.x, aside.z) <= limit && !terrain.walls.keepOut(aside, SHOULDER * 0.9)
+  p.x = free ? aside.x : x
+  p.z = free ? aside.z : z
+}
+
 function move(s: Swimmer, env: Environment, floor: number) {
   const { position: p, velocity: v } = s
   const { terrain, bounds } = env
@@ -152,8 +172,11 @@ function move(s: Swimmer, env: Environment, floor: number) {
       next = floor
     }
   }
+  const { x: fromX, z: fromZ } = p
   p.x = x
   p.z = z
+  skirt(s, terrain, bounds.maxLandHeight, fromX, fromZ)
+  if (p.x !== x || p.z !== z) next = terrain.heightAt(p.x, p.z)
   const bottom = Math.max(next + clearance, -s.abilities.maxDepth)
   p.y += v.y * dt
   // Feet follow the ground downhill instead of hopping off it each tick.

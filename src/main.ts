@@ -170,6 +170,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     ]
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
+    if (site.terrain.walls) ({ x, z } = site.terrain.walls.near(x, z))
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
@@ -390,7 +391,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
 
   const focus = new Vector3()
-  const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, waterAt: stage.waterAt }
+  const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, topAt: stage.topAt, waterAt: stage.waterAt }
 
   const frame = (now: number) => {
     const began = performance.now()

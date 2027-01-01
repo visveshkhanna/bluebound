@@ -7,6 +7,7 @@ import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
+import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
@@ -181,6 +182,9 @@ export class HeightGrid implements Terrain {
     readonly caves?: Caves,
   ) {}
 
+  /** What people have built on it. */
+  walls?: Walls
+
   /** Underside of the rock overhead, if there is any. */
   roofAt(x: number, z: number): number {
     return this.caves ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
@@ -259,6 +263,7 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
     const caves = new Caves(info.caves, terrain)
     terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
   }
+  if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
   return { info, terrain, sea: new Sea(swellOf(info, terrain)), town }
 }
 
