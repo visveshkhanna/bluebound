@@ -182,8 +182,6 @@ export class Crowd {
   /** How dangerous each kind of animal is, from 0 to 5. */
   dangerOf: DangerOf = dangerOf
   readonly alarm = new Alarm()
-  /** Things to watch that the world does not hold. */
-  readonly sights: Interest[] = []
   private readonly interests: Interest[] = []
   /** What was heard in the last tick. */
   readonly cues: Cue[] = []
@@ -505,7 +503,6 @@ export class Crowd {
   private survey(world: World): void {
     const { interests, alarm, time, chance, lookouts } = this
     interests.length = 0
-    interests.push(...this.sights)
     interestsOf(world, interests)
     this.lifeguard.watch(this.guests, time)
     if (this.rain > SHOWER !== this.raining) this.turnWeather()

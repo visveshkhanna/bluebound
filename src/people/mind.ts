@@ -172,7 +172,7 @@ const KINDS: readonly (readonly [RegExp, Wonder])[] = [
 ]
 
 /** What an animal is to someone on the beach, if it can be seen from there at all. */
-export function wonderOf(species: string, y: number): Wonder | undefined {
+function wonderOf(species: string, y: number): Wonder | undefined {
   const kind = KINDS.find(([test]) => test.test(species))?.[1]
   if (kind === 'whale' || kind === 'dolphin') return y > 0.9 ? 'leap' : y > -2.2 ? kind : undefined
   return kind
