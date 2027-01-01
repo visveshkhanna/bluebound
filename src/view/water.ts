@@ -225,8 +225,9 @@ export class WaterView {
         const bend = aside.mul(room).div(room.add(abs(aside)).max(1e-4)).toVar()
         // Seen close and at a slant, an arm is narrower than the bend, which would look right past it.
         // Something afloat well above the bottom therefore bends only a little, and hides what is deeper.
+        // Under a mere film it hardly bends at all, or its waterline would show as a cut.
         const afloat = step(-0.05, under).mul(smoothstep(0.55, 0.4, under.div(max(depth, 0.01)))).toVar()
-        bend.mulAssign(mix(float(1), min(float(0.012).div(length(bend).max(1e-4)), 1), afloat))
+        bend.mulAssign(mix(float(1), min(smoothstep(0, 0.25, under).mul(0.012).div(length(bend).max(1e-4)), 1), afloat))
         const found = look(screenUV.add(bend)).toVar()
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
         // The rim of something afloat is part its own height and part the bottom's, so the pixels around tell.
@@ -239,7 +240,7 @@ export class WaterView {
         const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed)
         // What just breaks the surface may still lie behind the flat cells it is drawn with.
         const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.6), 0.02)).mul(float(1).sub(past))).toVar()
-        floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.3).add(0.12))))
+        floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
 
         // Light that comes through the back of a wave as it stands up.
         const low = normalize(vec3(view.x, 0, view.z))
@@ -277,8 +278,9 @@ export class WaterView {
         const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))))
         const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed)
         const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected)
-        // The last film of water thins out to nothing.
-        const cover = max(smoothstep(0.0, 0.012, depth), foam)
+        // The last film of water thins out to nothing, on the sand and over a body.
+        const film = mix(float(1), smoothstep(0, 0.06, under), afloat)
+        const cover = max(smoothstep(0.0, 0.012, depth).mul(film), foam)
         out.assign(vec4(above.mul(cover), cover))
       }).Else(() => {
         // From below: a window to the sky, and a mirror of the water outside it.

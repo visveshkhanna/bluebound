@@ -253,8 +253,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
       material.blendDstAlpha = OneFactor
     } else {
       // Long and short hair get their soft edge from the fringe, which coverage dots would spoil.
+      // Being solid, it also leaves its true height for the water to read.
       material.alphaTest = loose ? SOLID : 0.42
       material.alphaToCoverage = !loose
+    }
+    if (stuff === 'cards') {
       // Alpha is how much of each pixel a lock covers. In the picture it must read as height above
       // the water instead, so the larger of the two is kept, which is above it.
       material.blending = CustomBlending
