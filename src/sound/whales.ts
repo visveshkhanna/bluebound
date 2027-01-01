@@ -24,11 +24,45 @@ export class WhaleSound {
       .catch(() => {})
   }
 
+  private distantUntil = 0
+
+  offshore() {
+    const now = this.mix.context.currentTime
+    if (!this.song || now < this.next) return false
+    this.distantUntil = now + this.song.duration
+    return true
+  }
+
+  private sing(p: Vec3, distance: number, below: boolean, time: number) {
+    const { mix } = this
+    const now = mix.context.currentTime
+    mix.target(this.side.pan, mix.pan(p.x, p.z), 0.25)
+    const { gain, cutoff } = transmission(distance)
+    mix.target(this.gain.gain, gain * Math.min(1, Math.max(0, (-p.y - 4) / 4)), 0.45)
+    mix.target(this.filter.frequency, cutoff, 0.35)
+    if (below && this.song && now >= this.next && p.y < -8) {
+      mix.caption(distance > 160 ? 'Whale song, far off' : 'Whale song')
+      const source = new AudioBufferSourceNode(mix.context, { buffer: this.song })
+      const envelope = mix.bus(this.gain, 0)
+      envelope.gain.setValueAtTime(0, now)
+      envelope.gain.linearRampToValueAtTime(1, now + 1.5)
+      envelope.gain.setValueAtTime(1, now + this.song.duration - 2)
+      envelope.gain.linearRampToValueAtTime(0, now + this.song.duration)
+      source.connect(envelope)
+      source.start(now)
+      this.next = now + this.song.duration + 47 + 19 * Math.sin(time)
+    }
+  }
+
   update(world: World, time: number, previous: number, ear: Vec3, below: boolean) {
     const { mix } = this
     const dt = time - previous
     const now = mix.context.currentTime
-    let singing = false
+    let singing = now < this.distantUntil
+    if (singing) {
+      const p = { x: 735, y: -22, z: 780 }
+      this.sing(p, Math.hypot(ear.x - p.x, ear.z - p.z), below, time)
+    }
     for (const id in world.creatures) {
       const c = world.creatures[id]!
       if (c.species !== 'Humpback whale') continue
@@ -37,22 +71,7 @@ export class WhaleSound {
       // Only males sing, and only while they hang in one place.
       if (c.sex === 'male' && c.mood === 'rest') {
         singing = true
-        mix.target(this.side.pan, mix.pan(p.x, p.z), 0.25)
-        const { gain, cutoff } = transmission(distance)
-        mix.target(this.gain.gain, gain * Math.min(1, Math.max(0, (-p.y - 4) / 4)), 0.45)
-        mix.target(this.filter.frequency, cutoff, 0.35)
-        if (below && this.song && now >= this.next && p.y < -8) {
-          mix.caption(distance > 160 ? 'Whale song, far off' : 'Whale song')
-          const source = new AudioBufferSourceNode(mix.context, { buffer: this.song })
-          const envelope = mix.bus(this.gain, 0)
-          envelope.gain.setValueAtTime(0, now)
-          envelope.gain.linearRampToValueAtTime(1, now + 1.5)
-          envelope.gain.setValueAtTime(1, now + this.song.duration - 2)
-          envelope.gain.linearRampToValueAtTime(0, now + this.song.duration)
-          source.connect(envelope)
-          source.start(now)
-          this.next = now + this.song.duration + 47 + 19 * Math.sin(time)
-        }
+        this.sing(p, distance, below, time)
       }
       if (dt <= 0 || dt >= 0.5 || distance > 240) continue
       const power = (c.length / 14) / (1 + distance / 26)

@@ -113,7 +113,7 @@ export class BaySound {
         this.body = new Body(m, this.ground)
         this.place = new Place(m, this.ground, this.sea)
         this.life = new Life(m)
-        if (this.offshore) this.whales = new WhaleSound(m)
+        if (this.offshore || this.site?.id === 'hanauma-bay') this.whales = new WhaleSound(m)
       }
       this.volume()
     } else {
@@ -157,6 +157,10 @@ export class BaySound {
       this.engine.hull = this.last + between(0.15, 0.38)
       m.rush(filter, 540, near * Math.min(0.32, Math.abs(b.speed) * 0.028), 0.85)
     }
+  }
+
+  offshoreSong() {
+    return this.whales?.offshore() ?? false
   }
 
   splash(size: number): void {
