@@ -1,3 +1,4 @@
+import { within } from '../../sim/step'
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { DAYS } from '../../site/fixture'
@@ -293,4 +294,19 @@ test('a barracuda hangs off a diver and follows at a distance', () => {
   live(6)
   expect(shoals.now[Z]! - from).toBeGreaterThan(2)
   expect(gaps(p)[0]).toBeGreaterThan(1.8)
+})
+
+test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('notebook grounds have every resident even at low detail in $label', ({ info, env }) => {
+  const homes: FishInfo = JSON.parse(readFileSync('public/sites/' + info.id + '/fish.json', 'utf8'))
+  const floor = new ReefBed(new Ground(env.terrain), noiseTexture())
+  const shoals = new Shoals(7, homes, floor, env.terrain, env.sea)
+  shoals.setRoom(0.25, 15)
+  for (const { id } of homes.species) {
+    const beach = info.entries[0]!
+    shoals.enter(0, [beach])
+    const at = shoals.follow(id, beach, info.regions, (x, z) => within(info.bounds, x, z).x === x)
+    expect(at, id).toBeDefined()
+    shoals.enter(0, [at!])
+    expect(shoals.nearest(id, at!), id).toBeDefined()
+  }
 })

@@ -1,3 +1,4 @@
+import { lengthIn } from './units'
 import { describe } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
@@ -225,6 +226,15 @@ export class Hud {
   /** How a race stands, until called with nothing. */
   race(reading?: RaceReading): void {
     this.racing.show(reading, this.settings.units)
+  }
+
+  search(name: string, hint: string, inside: boolean, radius: number) {
+    this.goaling.show(this.last, 1)
+    const label = inside ? 'Likely here' : 'Search within ' + lengthIn(radius, this.settings.units, 0)
+    const text = name + label + hint
+    if (text === this.goalText) return
+    this.goalText = text
+    this.goal.replaceChildren(el('strong', {}, name), el('span', {}, label), el('span', { className: 'small' }, hint))
   }
 
   follow(goal: { name: string; progress: number } | undefined): void {

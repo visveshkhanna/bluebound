@@ -187,9 +187,17 @@ export class Interface implements Feature {
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
+    const search = !buoy && game.notebook.habitat.area()
     if (buoy) add('Next buoy', 'goal', buoy)
+    else if (search) {
+      if (!search.inside) {
+        points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
+          away: away(search), radius: search.radius })
+      }
+    }
     else if (goal?.at) add(goal.name, 'goal', goal.at)
-    hud.follow(goal)
+    if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
+    else hud.follow(goal)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)

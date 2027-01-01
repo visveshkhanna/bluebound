@@ -261,6 +261,11 @@ export class Shoals {
     for (const [key, cell] of this.cells) {
       if (!cell.groups && this.near((cell.i + 0.5) * CELL, (cell.j + 0.5) * CELL, watchers) > this.radius + 12) this.cells.delete(key)
     }
+    const at = this.target
+    if (at && this.near(at.x, at.z, watchers) < this.radius + 5) {
+      const i = floor(at.x / CELL), j = floor(at.z / CELL)
+      if (!this.cells.has(i + ',' + j)) this.settle(i, j)
+    }
     const span = Math.ceil((this.radius + 6) / CELL)
     for (const w of watchers) {
       const ci = floor(w.x / CELL)
@@ -288,9 +293,65 @@ export class Shoals {
     return reef
   }
 
+  private target?: Watcher & { id: string }
+
+  /** Read the same seeded homes that will fill a cell, without creating fish. */
+  follow(id: string, from: Watcher, regions: readonly Watcher[], reachable: (x: number, z: number) => boolean): Watcher | undefined {
+    this.target = undefined
+    const home = this.info.species.find(h => h.id === id)
+    if (!home) return
+    const distance = (p: Watcher) => hypot(p.x - from.x, p.z - from.z)
+    const here = this.nearest(id, from, true)
+    if (here) {
+      this.target = { id, x: here.homeX, z: here.homeZ }
+      return this.target
+    }
+    if (home.station) {
+      this.target = { id, x: home.station[0], z: home.station[1] }
+      return this.target
+    }
+    const tried = new Set<string>()
+    for (const area of [from, ...[...regions].sort((a, b) => distance(a) - distance(b))]) {
+      const cx = floor(area.x / CELL), cz = floor(area.z / CELL)
+      for (let r = 0; r <= 8; r++) {
+        for (let i = cx - r; i <= cx + r; i++) for (let j = cz - r; j <= cz + r; j++) {
+          if (max(abs(i - cx), abs(j - cz)) !== r) continue
+          const key = i + ',' + j
+          if (this.cells.has(key) || tried.has(key)) continue
+          tried.add(key)
+          this.homes(i, j, (h, _, x, z) => {
+            if (h !== home || -this.terrain.heightAt(x, z) < 1.45 || !reachable(x, z) || -this.bed.topAt(x, z) < covers(KINDS[h.id], h.length)) return
+            this.target = { id, x, z }
+          })
+          if (this.target) return this.target
+        }
+      }
+    }
+  }
+
+  stopFollowing() { this.target = undefined }
+
+  nearest(id: string, from: Watcher, deep = false) {
+    let closest: (Watcher & { homeX: number; homeZ: number }) | undefined, gap = Infinity
+    for (const g of this.groups) {
+      if (g.home.id !== id || (deep && -this.terrain.heightAt(g.homeX, g.homeZ) < 1.45)) continue
+      if (this.target?.id === id && (this.target.x !== g.homeX || this.target.z !== g.homeZ)) continue
+      for (const i of g.members) {
+        const x = this.now[i * ROW + X]!, z = this.now[i * ROW + Z]!
+        const d = hypot(x - from.x, z - from.z)
+        if (d < gap) { closest = { x, z, homeX: g.homeX, homeZ: g.homeZ }; gap = d }
+      }
+    }
+    return closest
+  }
+
   private settle(i: number, j: number): void {
     const cell: Cell = { i, j, groups: 0 }
     this.cells.set(`${i},${j}`, cell)
+    this.homes(i, j, (home, who, x, z, chance) => this.found(home, who, cell, x, z, chance))
+  }
+
+  private homes(i: number, j: number, visit: (home: Resident, who: number, x: number, z: number, chance: Chance) => void) {
     const chance = new Chance(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(this.seed, 83492791))
     const spots = Array.from({ length: 12 }, () => {
       const x = (i + chance.next()) * CELL
@@ -301,7 +362,7 @@ export class Shoals {
     this.info.species.forEach((home, who) => {
       if (home.station) {
         const [x, z] = home.station
-        if (floor(x / CELL) === i && floor(z / CELL) === j) this.found(home, who, cell, x, z, chance)
+        if (floor(x / CELL) === i && floor(z / CELL) === j) visit(home, who, x, z, chance)
         return
       }
       const fit = spots.map((s) => suits(home, s.down, s.reef))
@@ -312,7 +373,7 @@ export class Shoals {
       for (let n = 0; n < groups && sum > 0; n++) {
         let left = chance.next() * sum
         const at = spots[max(0, fit.findIndex((f) => (left -= f) < 0))]!
-        this.found(home, who, cell, at.x, at.z, new Chance((chance.next() * 2 ** 32) | 0))
+        visit(home, who, at.x, at.z, new Chance((chance.next() * 2 ** 32) | 0))
       }
     })
   }
@@ -336,7 +397,8 @@ export class Shoals {
       const out = sqrt(chance.next())
       const quirk = chance.next()
       const lift = chance.between(-1, 1)
-      if (!home.station && !home.essential && rank >= this.share) continue
+      if (!home.station && !home.essential && rank >= this.share &&
+          !(n === 0 && this.target?.id === home.id && this.target.x === x && this.target.z === z)) continue
       const i = this.alive.indexOf(0)
       if (i < 0) break
       this.top = max(this.top, i + 1)
