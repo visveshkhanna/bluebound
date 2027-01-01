@@ -85,6 +85,16 @@ export interface WaterLook {
   beam: Rgb
 }
 
+/** Sea birds on their rounds: pelicans in a line, gulls in a loose flock. */
+export interface Flight {
+  kind: 'pelican' | 'gull'
+  count: number
+  x: number
+  z: number
+  radius: number
+  height: number
+}
+
 /** How the bare land of a place looks. */
 export interface Land {
   /** Heights between which sand gives way to grass. */
@@ -128,6 +138,7 @@ export interface SiteInfo {
   water?: WaterLook
   kelp?: KelpInfo
   plants: Plants
+  birds?: Flight[]
   entries: Entry[]
   credits: string[]
 }

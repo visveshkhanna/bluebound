@@ -23,7 +23,7 @@
   "surf": {"x": -60, "z": -90, "size": 1900},
   "sands": [{"west": -632, "east": -578, "north": 262, "south": 300}, {"west": 300, "east": 1100, "north": -900, "south": 170}],
   "reef": {"cover": 0, "corals": ["#8f7d55"], "growth": "cold"},
-  "water": {"clear": [6.5, 13], "look": [0.15, 0.062, 0.11], "down": [0.105, 0.047, 0.085], "glow": [[0.07, 0.125, 0.098], [0.032, 0.066, 0.06]], "beam": [0.34, 0.5, 0.42]},
+  "water": {"clear": [8, 13], "look": [0.15, 0.062, 0.1], "down": [0.075, 0.048, 0.06], "glow": [[0.068, 0.122, 0.102], [0.03, 0.062, 0.063]], "beam": [0.34, 0.5, 0.42]},
   "kelp": {
     "forests": [[[-1020, 40], [-1015, -170], [-880, -190], [-740, -185], [-610, -155], [-530, -100], [-500, 60], [-490, 165], [-560, 175], [-640, 120], [-760, 95], [-880, 60]]],
     "depth": [5.2, 20],
@@ -38,6 +38,11 @@
     "hedge": {"west": -900, "east": 1000, "north": -700, "south": 560, "tries": 16000},
     "palms": {"west": 0, "east": 0, "north": 0, "south": 0}
   },
+  "birds": [
+    {"kind": "pelican", "count": 7, "x": -560, "z": 70, "radius": 170, "height": 3.2},
+    {"kind": "gull", "count": 11, "x": -630, "z": 215, "radius": 60, "height": 15},
+    {"kind": "gull", "count": 8, "x": 690, "z": -440, "radius": 75, "height": 13}
+  ],
   "regions": [
     {
       "name": "The Cove",
@@ -64,7 +69,7 @@
       "z": 205,
       "radius": 46
     },
-    {"name": "Sea caves", "about": "The swell has cut caves into the cliff. Look in from the water.", "life": ["Garibaldi", "Opaleye"], "x": -170, "z": 395, "radius": 60},
+    {"name": "Cave cliffs", "about": "Tall sandstone cliffs, worn by the swell, that drop straight into the water.", "life": ["Garibaldi", "Opaleye"], "x": -170, "z": 395, "radius": 60},
     {
       "name": "Shores sand",
       "about": "Warm, shallow water over a wide and gentle sand flat. Look for sharks resting in summer.",
@@ -91,7 +96,7 @@
   "credits": [
     "Elevation: OCM Partners, USGS Southern California CoNED Topobathymetric Model, 1930–2014, compiled 2016 (https://www.fisheries.noaa.gov/inport/item/55359). Cropped, resampled and moved to approximate local mean sea level. Rock ledges finer than the survey were added by hand.",
     "Waves follow summer 2024 records of the Scripps Nearshore and Torrey Pines Outer buoys, NOAA NDBC and CDIP.",
-    "Giant kelp, surfgrass, algae and seabed animals were modelled for Bluebound. The extent of the kelp forest is a design estimate.",
+    "Giant kelp, surfgrass, algae and seabed animals and the sea birds were modelled for Bluebound. The extent of the kelp forest is a design estimate.",
     "Species from California Department of Fish and Wildlife and Hastings and others, 2014. Not for navigation, and no guide to real conditions. No endorsement by NOAA, USGS or the City of San Diego is implied."
   ]
 }

@@ -4,6 +4,7 @@ import {
   DoubleSide,
   MeshLambertNodeMaterial,
   Vector2,
+  Vector3,
   Vector4,
   type Node,
 } from 'three/webgpu'
@@ -114,6 +115,9 @@ export class Current {
   readonly time = uniform(0)
   /** Metres that the slow current carries the top of a plant in 12 metres of water. */
   readonly lean = uniform(new Vector2())
+  /** A line that is kept clear of blades: from the eye most of the way to whoever it follows. */
+  readonly eye = uniform(new Vector3())
+  readonly sight = uniform(new Vector3())
   /** Places, and how far around them the fronds give way. */
   readonly bodies = Array.from({ length: BODIES }, () => new Vector4(0, -999, 0, 1))
 
@@ -188,7 +192,11 @@ export function frondMaterial(swell: SwellNodes, current: Current, light: Daylig
     const way = normalize(out).toVar()
     const across = normalize(cross(way, mix(tangent, vec3(0, 1, 0).add(u.mul(sin(turn.mul(1.7)).mul(0.5))), floating))).toVar()
     const face = cross(across, way).toVar()
-    const size = part.w.mul(root.w).toVar()
+    const joint = here.add(vec3(root.x, bed, root.z)).toVar()
+    const off = joint.sub(current.eye).toVar()
+    const share = clamp(dot(off, current.sight).div(max(dot(current.sight, current.sight), 1e-4)), 0, 1)
+    const hidden = smoothstep(0.55, 1.35, length(off.sub(current.sight.mul(share)))).toVar()
+    const size = part.w.mul(root.w).mul(hidden).toVar()
     const reach = size.mul(0.66).toVar()
 
     const a = positionGeometry.x.toVar()
@@ -205,7 +213,7 @@ export function frondMaterial(swell: SwellNodes, current: Current, light: Daylig
     const ring = vec2(cos(a), sin(a)).toVar()
     const swollen = sin(b.mul(3.1)).mul(b.mul(0.5).add(0.55)).mul(0.0155).mul(part.w.mul(0.5).add(0.5)).mul(root.w)
     const onBladder = way.mul(b.mul(0.062)).add(across.mul(ring.x).add(face.mul(ring.y)).mul(swollen))
-    const thick = mix(float(0.0085), float(0.0045), part.x).mul(root.w)
+    const thick = mix(float(0.0085), float(0.0045), part.x).mul(root.w).mul(hidden.mul(0.8).add(0.2))
     const onStem = u.mul(ring.x).add(v.mul(ring.y)).mul(thick)
 
     const p = here.add(onStem.mul(isBlade.add(isBladder).oneMinus())).add(onBlade.mul(isBlade)).add(onBladder.mul(isBladder)).toVar()
@@ -213,12 +221,14 @@ export function frondMaterial(swell: SwellNodes, current: Current, light: Daylig
     p.y.assign(min(p.y, depth.add(rise.mul(length(p.xz).sub(grow.z))).add(0.04).add(sin(turn.mul(3)).mul(0.035))))
     p.addAssign(vec3(root.x, bed, root.z))
 
+    // Measured at the stem, so that each blade moves as one.
     for (let i = 0; i < BODIES; i++) {
       const body = bodies.element(i) as unknown as Node<'vec4'>
-      const gap = p.sub(body.xyz).toVar()
-      const far = length(gap.mul(vec3(1, 0.8, 1))).toVar()
-      const side = gap.xz.div(max(length(gap.xz), 0.05))
-      const give = smoothstep(body.w, 0, far).mul(body.w).mul(0.72).mul(smoothstep(0, 0.12, here.y.div(depth)))
+      const gap = joint.sub(body.xyz).toVar()
+      const flat = length(gap.xz).toVar()
+      const far = length(gap.mul(vec3(1, 0.8, 1)))
+      const give = smoothstep(body.w, 0, far).mul(body.w).mul(0.8).mul(smoothstep(0, 0.12, here.y.div(depth))).mul(smoothstep(0, 0.2, flat))
+      const side = gap.xz.div(max(flat, 0.05))
       p.addAssign(vec3(side.x.mul(give), 0, side.y.mul(give)))
     }
 
@@ -237,16 +247,16 @@ export function frondMaterial(swell: SwellNodes, current: Current, light: Daylig
   const n = normalize(facing)
   material.normalNode = transformNormalToView(fine ? normalize(n.add(vec3(0.3, 0.1, -0.25).mul(wrinkle))) : n)
   const young = smoothstep(0.55, 1, lit)
-  const blade = mix(vec3(0.15, 0.095, 0.02), vec3(0.26, 0.17, 0.034), hue).mul(young.mul(0.35).add(0.8))
+  const blade = mix(vec3(0.15, 0.07, 0.014), vec3(0.28, 0.135, 0.022), hue).mul(young.mul(0.35).add(0.8))
   const stalk = mix(vec3(0.16, 0.115, 0.03), vec3(0.42, 0.3, 0.08), hue)
   const colour = mix(stalk, blade.mul(wrinkle.mul(0.16).add(1)).mul(smoothstep(0, 0.1, leaf.x.abs()).mul(0.14).add(0.86)), leaf.z).toVar()
   // Under the open sky they look darker than against the dim water.
-  material.colorNode = colour.mul(under.mul(0.36).add(0.64))
+  material.colorNode = colour.mul(mix(vec3(0.42, 0.66, 0.9), vec3(1), under))
   // Light shines through a blade, most of all when it hangs between the eye and the sun.
   const view = normalize(positionWorld.sub(cameraPosition))
   const towards = max(dot(view, light.direction), 0)
-  const through = pow(towards, 3).mul(0.55).add(0.085).mul(lit.mul(0.8).add(0.2)).mul(under.mul(0.85).add(0.15))
-  material.emissiveNode = vec3(1.15, 0.72, 0.13)
+  const through = pow(towards, 3).mul(0.5).add(0.05).mul(lit.mul(0.8).add(0.2)).mul(under.mul(0.85).add(0.15))
+  material.emissiveNode = vec3(1.3, 0.55, 0.08)
     .mul(colour.r.mul(2.4))
     .mul(leaf.z.mul(0.75).add(0.25))
     .mul(light.direct)

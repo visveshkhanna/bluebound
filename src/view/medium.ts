@@ -154,7 +154,7 @@ export class Medium {
       // Little of the glow leaves the water again, so from the air the deep looks dark.
       const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
         // Under plants the water is dim, and the light that is left has come through brown leaves.
-        .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy))
+        .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
       const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
       const air = max(distance.sub(wet), 0)

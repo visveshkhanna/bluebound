@@ -206,7 +206,7 @@ export class Forest implements Layer {
     const near = smoothstep(REACH.low.dry * 0.6, REACH.low.dry, away)
     const material = new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: 0.35 })
     // Just under the surface, so that the water still shines over it.
-    material.positionNode = vec3(at.x, level.sub(root.w.mul(53).fract().pow(2.5).mul(0.7)).sub(0.035).sub(near.oneMinus().mul(0.6)), at.y)
+    material.positionNode = vec3(at.x, level.sub(root.w.mul(53).fract().pow(2.5).mul(0.7)).sub(0.035).sub(away.mul(0.0012).min(0.25)).sub(near.oneMinus().mul(0.6)), at.y)
     material.normalNode = transformNormalToView(vec3(0, 1, 0))
     const shown = texture(map, uv())
     material.opacityNode = shown.a.mul(near)
@@ -237,9 +237,11 @@ export class Forest implements Layer {
     const wet = eye.y < level
     current.setTime(time)
     this.under.value = Number(wet)
+    current.eye.value.copy(eye)
+    current.sight.value.subVectors(focus, eye).multiplyScalar(0.8).clampLength(0, 7)
     const bodies: [number, number, number, number][] = [
-      [focus.x, focus.y, focus.z, 1.5],
-      [eye.x, eye.y, eye.z, 0.9],
+      [focus.x, focus.y, focus.z, 2],
+      [eye.x, eye.y, eye.z, 1.5],
       ...this.boats.map((b): [number, number, number, number] => [b.x, b.y, b.z, 3.4]),
     ]
     current.bodies.forEach((body, i) => body.set(...(bodies[i] ?? [0, -999, 0, 1])))
@@ -298,7 +300,7 @@ function mat(): HTMLCanvasElement {
       ink.translate(x, y)
       ink.rotate(way + (n % 2 ? 1 : -1) * (0.45 + rand() * 0.7))
       const shade = rand()
-      ink.fillStyle = `rgb(${78 + shade * 58}, ${68 + shade * 50}, ${32 + shade * 24})`
+      ink.fillStyle = `rgb(${70 + shade * 50}, ${66 + shade * 46}, ${38 + shade * 24})`
       ink.beginPath()
       ink.moveTo(0, 0)
       ink.bezierCurveTo(long * 0.3, -9 - rand() * 4, long * 0.7, -7, long, 0)

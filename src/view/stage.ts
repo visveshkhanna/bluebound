@@ -22,6 +22,7 @@ import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
+import { Birds } from './shore/birds'
 import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
@@ -142,6 +143,7 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
+    if (site.info.birds) this.add(new Birds(site.info.birds))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     this.scene.fogNode = this.medium.fog()
