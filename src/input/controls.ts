@@ -108,6 +108,8 @@ export class Controls {
   private lockChanged = (): void => {
     const was = this.locked
     this.locked = document.pointerLockElement === this.surface
+    // A dialog can open while a request for the pointer is still pending.
+    if (this.locked && (!this.active || this.free)) document.exitPointerLock()
     if (was && !this.locked && !this.free) this.release()
   }
 
