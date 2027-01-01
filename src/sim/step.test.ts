@@ -58,7 +58,7 @@ for (const style of ['freestyle', 'breaststroke'] as const)
             }
             if (p.y < ground()) throw Error('Below terrain')
           }
-          expect(max).toBeLessThan(fast ? 4.5 : 3.5)
+          expect(max).toBeLessThan(fast ? 4.5 : 3.8)
           expect(modes).not.toContain('underwater')
           expect(modes.at(-1)).toBe(out ? 'surface' : 'walk')
           expect(out ? ground() <= -4 : ground() >= 0.5).toBe(true)
@@ -115,10 +115,45 @@ for (const stroke of ['freestyle', 'breaststroke'] as const)
       expect(glide).toBeLessThan(4)
     })
 
-test('shallow reef supports wading, swimming, floating and standing again', () => {
+for (const index of [0, 1])
+  for (const fast of [false, true])
+    test(`${info.entries[index]!.name}: nobody swims until the water covers 85% of them, fast=${fast}`, () => {
+      const { world, s, p, input, tick, ground } = setup(index)
+      input.fast = fast
+      // Looking down at the water is not a wish to lie in it.
+      input.pitch = -1.2
+      for (let i = 0; i < 12000 && s.prone === 0; i++) tick()
+      expect(s.mode).toBe('surface')
+      expect((sea.height(p.x, p.z, world.time, ground()) - ground()) / s.height).toBeGreaterThan(0.84)
+      input.pitch = 0
+      let under = 0
+      for (let i = 0; i < 120; i++) {
+        tick()
+        const hips = p.y + (1 - s.prone) * s.height * 0.55
+        under = Math.max(under, sea.height(p.x, p.z, world.time, ground()) - hips)
+      }
+      expect(under).toBeLessThan(0.75)
+    })
+
+test('standing still at chest depth, waves float nobody, and waist depth is too shallow to lie down', () => {
+  const { s, input, tick, ground } = setup()
+  for (let i = 0; i < 6000 && ground() > -0.95; i++) tick()
+  Object.assign(input, { forward: 0, vertical: -1 })
+  for (let i = 0; i < 20; i++) tick()
+  expect(s.mode).toBe('wade')
+  Object.assign(input, { forward: 1, vertical: 0 })
+  for (let i = 0; i < 6000 && ground() > -1.3; i++) tick()
+  input.forward = 0
+  for (let i = 0; i < 1800; i++) {
+    tick()
+    expect(s.mode).toBe('wade')
+  }
+})
+
+test('chest depth supports wading, lying down to swim, floating and standing again', () => {
   const { s, p, input, tick, ground } = setup()
   input.fast = false
-  for (let i = 0; i < 6000 && ground() > -0.65; i++) tick()
+  for (let i = 0; i < 6000 && ground() > -1.2; i++) tick()
   expect(s.mode).toBe('wade')
   input.forward = 0
   input.vertical = -1

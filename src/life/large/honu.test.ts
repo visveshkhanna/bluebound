@@ -76,8 +76,10 @@ test.each(info.entries)('swimming straight from $name passes a honu within three
       activity: 'swim',
     }
     const meetings = new Set<number>()
-    while (world.time < 180 && meetings.size < 60) {
+    let afloat = Infinity
+    while (world.time < Math.min(afloat, 180) + 180 && meetings.size < 60) {
       step(world, { me }, env)
+      if (player.mode === 'surface') afloat = Math.min(afloat, world.time)
       if (world.tick % 30) continue
       const { x, y, z } = player.position
       for (let start = 0; start < 600; start += 10) {

@@ -9,7 +9,7 @@ import { loadSite, type Site } from './site/site'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
 import { buildSwell } from './sim/waves'
-import { createSwimmer, createWorld, step, within } from './sim/step'
+import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { Atlas, type Sight } from './ui/atlas'
 import { DebugOverlay } from './ui/debug'
@@ -163,9 +163,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
     const floor = site.terrain.heightAt(x, z)
-    Object.assign(s.position, { x, y: floor < -1.1 ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
+    // Deep enough to swim in, or to join an animal that is well under.
+    const swims = -floor > s.height * (y < -0.8 ? LIE_DOWN : AFLOAT)
+    Object.assign(s.position, { x, y: swims ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
-    Object.assign(s, floor < -1.1 ? { prone: 1, mode: y < -0.8 ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
+    Object.assign(s, swims ? { prone: 1, mode: y < -0.8 ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
     place()
   }
   const panel = new DronePanel({

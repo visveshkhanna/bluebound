@@ -41,6 +41,14 @@ const DIVE_PITCH = -0.6
 /** Moving water slower than this, in m/s over the whole body, is held by the feet. */
 const GRIP = 0.16
 const SCULL = 0.2
+/** Depths, as shares of a person's height, at which someone walking in begins to swim, */
+export const AFLOAT = 0.85
+/** may lie down and swim on purpose, */
+export const LIE_DOWN = 0.6
+/** can still stand up on purpose, */
+export const REACH = 0.8
+/** and ends up on their feet. */
+const AGROUND = 0.34
 const normal = { x: 0, y: 0, z: 0 }
 const flow = { x: 0, z: 0 }
 
@@ -96,12 +104,14 @@ function move(s: Swimmer, env: Environment, floor: number) {
   let next = terrain.heightAt(x, z)
   // The position moves from the soles to the torso as the swimmer rolls forward.
   const clearance = s.prone * (0.18 + 0.68 * Math.abs(Math.sin(s.pitch)))
+  // Water carries most of a wader's weight, so a ledge that stops a walker can be climbed.
+  const climb = 0.8 + 3 * s.immersion
   const limit = Math.max(
     floor,
-    Math.min(bounds.maxLandHeight, Math.max(p.y - clearance, floor) + 0.8 * Math.hypot(x - p.x, z - p.z)),
+    Math.min(bounds.maxLandHeight, Math.max(p.y - clearance, floor) + climb * Math.hypot(x - p.x, z - p.z)),
   )
   const { x: nx, y: ny, z: nz } = terrain.normalAt(x, z, normal)
-  const steep = ny < 1 / Math.hypot(1, 0.8) && next > Math.max(p.y - clearance, floor)
+  const steep = ny < 1 / Math.hypot(1, climb) && next > Math.max(p.y - clearance, floor)
   if (next > limit || steep) {
     const into = Math.min(0, v.x * nx + v.z * nz) / Math.max(1e-6, nx * nx + nz * nz)
     v.x -= nx * into
@@ -161,16 +171,17 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const depth = surface - floor
   const wasSwimming = s.mode === 'surface' || s.mode === 'underwater'
   const diving = vertical < -0.1 || (forward > 0 && pitch < DIVE_PITCH)
-  const launch = diving || (fast && (forward !== 0 || side !== 0))
-  const standDepth = vertical > 0.5 ? 0.87 : 0.24
-  const swimDepth = launch && vertical <= 0.5 ? 0.55 : 1.02
+  const standing = vertical > 0.5
+  const lying = vertical < -0.1
+  const moving = forward !== 0 || side !== 0
+  const standDepth = s.height * (standing ? REACH : AGROUND)
+  const swimDepth = s.height * (lying ? LIE_DOWN : AFLOAT)
   // A passing wave neither floats someone who stands nor puts a swimmer on their feet.
   // Only a deliberate start or stop, or the depth of the water at rest, changes that.
   const still = -floor
-  const standing = vertical > 0.5
   const swim = wasSwimming
     ? (standing ? still : Math.max(depth, still)) > standDepth
-    : (launch && !standing ? depth : still) > swimDepth
+    : ((lying || moving) && !standing ? depth : still) > swimDepth
   const submerged = s.mode === 'underwater' ? surface - p.y > 0.29 : diving && surface - p.y > 0.43
   const under = swim && s.prone === 1 && submerged
   s.mode = swim
@@ -185,7 +196,10 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
     forward = Math.max(forward, SCULL * forward)
     side *= SCULL
   }
-  s.prone += clamp(Number(swim) - s.prone, -1.4 * dt, 1.4 * dt)
+  const tip = clamp(Number(swim) - s.prone, -1.4 * dt, 1.4 * dt)
+  s.prone += tip
+  // People tip over about their hips, so the feet leave the ground or reach for it.
+  p.y = Math.max(floor, p.y + tip * s.height * 0.55)
   const blend = s.prone ** 2 * (3 - 2 * s.prone)
   const turn = yaw - s.yaw
   s.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * 7 * dt

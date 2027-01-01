@@ -1,4 +1,4 @@
-import { createSwimmer } from '../sim/step'
+import { AFLOAT, createSwimmer } from '../sim/step'
 import { TICK, type Environment, type Intent, type Swimmer, type World } from '../sim/types'
 import { Beach, DRY, type Spot } from './beach'
 import type { Member } from './cast'
@@ -137,8 +137,14 @@ export class Crowd {
     }
     this.gates = spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
     this.waist = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -0.8 && d > -34), 4, 24)
-    this.calm = spaced(beach.find(entry, (h, d) => h < -0.85 && h > -1.8 && d < -12 && d > -45), 9, 10)
-    this.reef = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -2.5 && d < -18 && d > -70), 12, 14)
+    // Out of their depth if they can be. Some beaches stay chest deep a long way out.
+    const swims = (most: number, far: number, gap: number, count: number) => {
+      const spots = (least: number) => spaced(beach.find(entry, (h, d) => h < -least && h > -most && d < -12 && d > -far), gap, count)
+      const deep = spots(1.6)
+      return deep.length ? deep : spots(1.25)
+    }
+    this.calm = swims(2.6, 70, 9, 10)
+    this.reef = swims(3.2, 80, 12, 14)
     this.findLanes()
 
     this.putTower()
@@ -150,7 +156,7 @@ export class Crowd {
 
   private findLanes(): void {
     const { beach } = this
-    const starts = beach.find(this.entry, (h, d) => h < -0.9 && d < -16 && d > -75)
+    const starts = beach.find(this.entry, (h, d) => h < -1.6 && d < -16 && d > -85)
     for (const a of starts) {
       if (this.lanes.length > 5) return
       if (this.lanes.some(([p]) => hypot(p.x - a.x, p.z - a.z) < 10)) continue
@@ -161,7 +167,7 @@ export class Crowd {
         for (let t = 0; t <= 24 && fine; t += 2) {
           const x = a.x + t * sin(angle)
           const z = a.z + t * cos(angle)
-          fine = beach.isOpen(x, z) && beach.heightAt(x, z) < -0.72
+          fine = beach.isOpen(x, z) && beach.heightAt(x, z) < -1
         }
         if (!fine) continue
         this.lanes.push([a, b])
@@ -443,6 +449,8 @@ export class Crowd {
           this.head(p, t.points[t.next]!, 1, true)
           intent.fast = true
           intent.forward = max(0.4, intent.forward)
+          const goal = t.points[t.next]!
+          if (hypot(goal.x - x, goal.z - z) < 3 && this.beach.heightAt(goal.x, goal.z) > -AFLOAT * body.height) intent.vertical = -1
           return false
         }
         p.act = t.act
@@ -815,7 +823,7 @@ export class Crowd {
         const s = fromHere(this.reef)
         if (!s || !place) return
         const points = [s]
-        const around = beach.find(s, (h, d) => h < -0.6 && d < -12).filter((o) => hypot(o.x - s.x, o.z - s.z) < 16)
+        const around = beach.find(s, (h, d) => h < -1.25 && d < -12).filter((o) => hypot(o.x - s.x, o.z - s.z) < 16)
         while (points.length < 7 && around.length) points.push(chance.pick(around))
         p.tasks = [...home, { kind: 'do', acts: ['knees'], x: place.x, z: place.z, yaw: place.yaw, lasts: 7 }, { kind: 'wear', on: true }, { kind: 'go', ...s, near: 3 }, { kind: 'swim', points, act: 'snorkel', lasts: lasts(110, 320), next: 0, pause: 0 }]
         break

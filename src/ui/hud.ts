@@ -2,6 +2,7 @@ import { describe } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
+import { LIE_DOWN, REACH } from '../sim/step'
 import { el } from './dom'
 
 type Hint = [key: string, does: string]
@@ -18,13 +19,13 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], PAUSE]
     case 'wade':
-      return depth > 0.55
-        ? [['Shift + W', 'start swimming'], ['C', 'dive'], ['V', 'view'], PAUSE]
+      return depth > LIE_DOWN * s.height
+        ? [['C', 'lean in and swim'], ['W', 'wade deeper'], ['V', 'view'], PAUSE]
         : [['W', 'wade deeper to swim'], ['V', 'view'], PAUSE]
     case 'surface':
       return [
         ['C', 'dive'],
-        depth < 0.87 ? ['Space', 'stand up'] : ['Shift', 'faster'],
+        depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', 'faster'],
         ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'freestyle'],
         ['V', 'view'],
         PAUSE,
@@ -62,7 +63,7 @@ export class Hud {
     if (this.root.hidden) return
     // The boat's own hints matter more while on or beside it.
     if (s.passage || s.ladder) this.guide.root.hidden = true
-    else this.guide.update(s.mode, depth, time)
+    else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
     const hints = hintsFor(s, depth)
     this.hints.hidden = !hints.length || !this.settings.hints || !this.guide.root.hidden
     if (this.hints.hidden) return

@@ -54,7 +54,7 @@ export class Guide {
     this.root.hidden = true
   }
 
-  update(mode: Mode, depth: number, time: number): void {
+  update(mode: Mode, depth: number, time: number, chestDeep: boolean): void {
     if (time < this.time) this.droneAt = Infinity
     this.time = time
     if (!this.settings.hints) {
@@ -64,7 +64,7 @@ export class Guide {
     this.step = advance(this.step, mode)
     const key = (s: string) => describe(this.settings.keys, s)
     const walk = `Hold ${key('W')} to walk towards the water.`
-    const swim = depth > 0.55 ? `Hold ${key('Shift + W')} to start swimming.` : `Keep wading with ${key('W')} until the water reaches your waist.`
+    const swim = chestDeep ? `Press ${key('C')} to lean in and swim, or wade on with ${key('W')} until you float.` : `Keep wading with ${key('W')} until the water reaches your chest.`
     const prompts = {
       look: 'Move the mouse to look around. Drag if you see the pointer.',
       walk, swim,

@@ -1,3 +1,4 @@
+import { LIE_DOWN } from './step'
 import { TICK as dt, type Environment, type Intent, type Swimmer, type Vec3, type World } from './types'
 
 export interface Mooring {
@@ -250,7 +251,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
     const surface = env.sea.height(p.x, p.z, world.time, floor)
     const before = s.prone
     s.prone = a.dive ? (flight ? ease(t / 0.44) : 1) : flight ? 0 : ease(t / 0.55)
-    if (!flight && floor > -0.87) s.prone = a.dive ? 1 - ease(t / 0.78) : 0
+    if (!flight && floor > -LIE_DOWN * s.height) s.prone = a.dive ? 1 - ease(t / 0.78) : 0
     p.y += (s.prone - before) * s.height * 0.55
     s.pitch = a.dive ? -0.91 * (flight ? ease((t - 0.23) / 0.34) : 1 - ease(t / 0.8)) : 0
     if (flight && (p.y + (a.dive ? sin(s.pitch) * 0.9 : 0) <= surface || p.y <= floor + s.prone * 0.48)) {
@@ -258,7 +259,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
       a.phase = 'glide'
       a.elapsed = 0
     }
-    if (!flight && floor > -0.87) s.pitch *= s.prone
+    if (!flight && floor > -LIE_DOWN * s.height) s.pitch *= s.prone
     const bottom = floor + s.prone * 0.48
     if (p.y < bottom) {
       p.y = bottom
@@ -266,7 +267,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
     }
     s.immersion = clamp((surface - p.y + 0.18 * s.prone) / (s.height * (1 - s.prone) + 0.36 * s.prone))
     if (!flight) {
-      s.mode = floor > -0.87 ? 'wade' : p.y < surface - 0.29 ? 'underwater' : 'surface'
+      s.mode = floor > -LIE_DOWN * s.height ? 'wade' : p.y < surface - 0.29 ? 'underwater' : 'surface'
       if (t > 0.85) s.passage = undefined
     }
   }
