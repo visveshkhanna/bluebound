@@ -43,7 +43,7 @@ export function randomAt(x: number, z: number) {
 }
 
 const root = import.meta.env.BASE_URL + 'ground/'
-const palette = [0xffcf89, 0xe6a77c, 0xbdc67c, 0xcb9aaf, 0xf5e9d7, 0xd2be87]
+const palette = [0xffcf89, 0xe6a77c, 0xd396ac, 0xb88cc5, 0xf5e9d7, 0xd2be87]
 const transform = new Object3D()
 const tint = new Color()
 
@@ -57,8 +57,14 @@ function crag(detail: number, seed: number) {
     const folds = Math.sin(4 * x + seed) * Math.cos(5 * y + z) + 0.72 * Math.sin(z * 8 + x * 5)
     const pits =
       Math.sin(14 * x + 8 * y) * Math.cos(17 * z + y) + 0.6 * Math.sin(31 * y + z * 9) * Math.cos(x * 23)
-    const r = 1 + folds * 0.16 + pits * 0.042 + 0.044 * Math.sin(17 * y + folds)
-    p.setXYZ(i, x * r, y * r * (1.27 - 0.27 * y * y), z * r)
+    const fracture =
+      seed === 19
+        ? Math.floor((y + x * 0.34) * 7) * 0.019 - y * 0.13 + 0.075 * Math.abs(Math.sin(13 * z + 4 * x))
+        : 0
+    const r = 1 + fracture + folds * 0.16 + pits * 0.042 + 0.044 * Math.sin(17 * y + folds)
+    // Extend the buried half through sloping pavement.
+    const depth = y < 0 && (seed === 8 || seed === 5) ? 2.15 : 1
+    p.setXYZ(i, x * r, y * r * (1.27 - 0.27 * y * y) * depth, z * r)
   }
   geo.deleteAttribute('uv')
   geo.deleteAttribute('normal')
@@ -161,6 +167,9 @@ export class Reef implements Layer {
     map.wrapS = map.wrapT = RepeatWrapping
     map.colorSpace = SRGBColorSpace
     const lava = new TextureLoader().load(root + 'seaside_rock.webp')
+    const cracks = new TextureLoader().load(root + 'rock_face_03.webp')
+    cracks.colorSpace = SRGBColorSpace
+    cracks.wrapS = cracks.wrapT = RepeatWrapping
     const normal = new TextureLoader().load(root + 'seaside_rock_n.webp')
     lava.colorSpace = SRGBColorSpace
     for (const t of [lava, normal]) t.wrapS = t.wrapT = RepeatWrapping
@@ -176,7 +185,11 @@ export class Reef implements Layer {
     const stone = new MeshLambertNodeMaterial()
     stone.colorNode = surface.mul(shade).mul(vec3(1.12, 1.28, 1.55))
     const living = new MeshLambertNodeMaterial()
-    living.colorNode = surface.mul(vec3(1.65, 2.12, 2.45)).mul(shade)
+    living.colorNode = mix(
+      surface.mul(vec3(1.65, 2.12, 2.45)),
+      vec3(0.84, 0.71, 0.52),
+      smoothstep(0.55, 0.93, positionGeometry.y).mul(0.54),
+    ).mul(shade)
     const polypMap = new TextureLoader().load(root + 'coral_gravel_n.webp')
     polypMap.wrapS = polypMap.wrapT = RepeatWrapping
     const pores = texture(polypMap, positionWorld.xz.add(positionWorld.y.mul(0.65)).mul(3.7)).rg.sub(0.45)
@@ -186,10 +199,19 @@ export class Reef implements Layer {
     living.normalNode = roughNormal
     if (!fallback) stone.normalNode = roughNormal
     const basalt = new MeshLambertNodeMaterial()
-    basalt.colorNode = project(lava)
+    const fissures = project(cracks)
+    basalt.colorNode = mix(project(lava), fissures.mul(vec3(0.32, 0.42, 0.55)), 0.62)
+      .mul(smoothstep(0.06, 0.24, fissures.r).mul(0.81).add(0.42))
       .mul(shade)
       .mul(mix(vec3(0.58, 0.62, 0.72), vec3(2.85, 2.68, 2.4), smoothstep(0.12, 0.87, positionWorld.y)))
-    const bumps = project(normal).rg.sub(0.5)
+    const rind = texture(normal, uv.xz.mul(3.2).add(uv.y)).rg.sub(0.5)
+    const algae = smoothstep(-0.47, -0.05, positionWorld.y).mul(
+      smoothstep(0.0, 0.35, positionWorld.y.add(rind.x)).oneMinus(),
+    )
+    basalt.colorNode = basalt.colorNode
+      .mul(mix(vec3(1), vec3(0.65, 1.18, 0.47), algae))
+      .mul(rind.x.mul(0.65).add(1))
+    const bumps = project(normal).rg.sub(0.5).mul(1.8).add(rind.mul(0.75))
     basalt.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bumps.x, bumps.y, bumps.x.mul(0.4)))))
     const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {
       const batch = new Batch(this.object, g, m, limit)
@@ -197,13 +219,13 @@ export class Reef implements Layer {
       this.batches[kind] = [batch]
     }
     add(RUBBLE, crag(1, 3), stone, 1024, false)
-    add(ROCK, crag(3, 8), stone, 2048)
+    add(ROCK, crag(4, 8), stone, 2048)
     add(2, colony(false), living, 256, !fallback)
     add(3, colony(true), living, 256, !fallback)
-    add(PLATE, crag(fallback ? 2 : 4, 5), living, 512, false)
+    add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
     add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
-    add(BASALT, crag(fallback ? 9 : 15, 8), basalt, 512)
-    add(DISTANT_BASALT, crag(3, 8), basalt, 1024, false)
+    add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
+    add(DISTANT_BASALT, crag(5, 19), basalt, 1024, false)
     add(FAR, crag(1, 8), stone, 4096, false)
     const blade = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
     const grass = new TextureLoader().load(root + 'grass.webp')
@@ -273,7 +295,7 @@ export class Reef implements Layer {
           angle: rand() * 6.28,
           aspect: 0.57 + rand() * 0.46,
           kind: BASALT,
-          colour: 0xf3ebe3,
+          colour: r > 0.63 ? 0xb7b2ab : r > 0.3 ? 0xe6dfd9 : 0xc3c3c3,
         })
         continue
       }
@@ -296,23 +318,23 @@ export class Reef implements Layer {
       const h = Math.min(r * (0.31 + rand() * 0.39), clearance * 0.75)
       const aspect = 0.64 + rand() * 0.47
       const base = y - h * 0.19
-      const colour = rand() < 0.48 ? 0x92aa73 : rand() < 0.5 ? 0xb59886 : 0xbdb084
+      const colour = rand() < 0.48 ? 0x849368 : rand() < 0.5 ? 0xb59886 : 0xbdb084
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)
       const count = 2 + Math.floor(rand() * 4)
       const species = 2 + Math.floor(rand() * 5)
       for (let k = 0; k < count; k++) {
         const a = angle + k * 2.4
-        const d = 0.15 + rand() * 0.68
+        const d = 0.12 + rand() * 0.52
         const X = x + r * d * Math.cos(a),
           Z = z + r * d * Math.sin(a)
-        const R = r * (0.19 + rand() * 0.39)
+        const R = r * (0.22 + rand() * 0.41)
         const kind = rand() < 0.23 ? TURF : rand() < 0.44 ? species : 2 + Math.floor(rand() * 5)
         const height = Math.min(
           clearance * 0.42,
-          R * (kind === PLATE ? 0.24 : kind === TURF ? 0.44 : 0.6 + rand() * 0.46),
+          R * (kind === PLATE ? 0.24 : kind === TURF ? 0.52 : 0.6 + rand() * 0.46),
         )
-        const Y = base + h * (0.87 - 0.65 * d * d) - height * 0.12
+        const Y = base + h * (0.79 - 0.57 * d * d) - height * (kind === TURF ? 0.26 : 0.14)
         if (Y + height < site.heightAt(X, Z)) continue
         heads.push({
           shelf,
@@ -399,7 +421,7 @@ export class Reef implements Layer {
           } else if (kind === RUBBLE || kind === PLATE || kind === TURF) {
             near[0]!.put(head, scale, attached)
           } else {
-            const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.226 - d) * 0.86)) : 0
+            const blend = near.length ? Math.max(0, Math.min(1, (reach * 0.249 - d) * 0.86)) : 0
             if (blend < 1) this.batches[PLATE]![0]!.put(head, scale * (1 - blend * blend), attached)
             if (blend > 0) for (const b of near) b.put(head, scale * Math.sqrt(blend), attached)
           }

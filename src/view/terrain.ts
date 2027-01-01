@@ -176,7 +176,12 @@ export class TerrainView {
   }
 }
 
-function createMaterial(ground: Ground, noise: Texture, maps: Surfaces, fallback: boolean): MeshLambertNodeMaterial {
+function createMaterial(
+  ground: Ground,
+  noise: Texture,
+  maps: Surfaces,
+  fallback: boolean,
+): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
   const node = attribute('patch_', 'vec4') as unknown as Node<'vec4'>
@@ -270,11 +275,22 @@ function createMaterial(ground: Ground, noise: Texture, maps: Surfaces, fallback
   const trail = smoothstep(0.32, 0.91, y).mul(
     float(1).sub(smoothstep(7, 16, length(positionWorld.sub(cameraPosition)))),
   )
-  const cream = dry.rgb.mul(vec3(1.98, 2.12, 2.28)).mul(mix(float(1), prints.b, trail))
-  const beach = mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), wet)
+  const debris = maps.relief.at('wrack', p.div(6.4))
+  const strand = float(1).sub(smoothstep(0.04, 0.23, y.add(grain.mul(0.38)).sub(0.46).abs()))
+  const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
+    .mul(trail)
+    .mul(0.045)
+  const cream = dry.rgb
+    .mul(vec3(1.98, 2.12, 2.28))
+    .mul(mix(float(1), prints.b.mul(1.8).sub(0.8).add(breeze), trail))
+  const beach = mix(
+    mix(mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), wet), vec3(0.95, 0.78, 0.61), debris.r),
+    vec3(0.088, 0.068, 0.024),
+    debris.g.mul(strand),
+  )
   const beachNormal = dry.xy
     .mul(0.36)
-    .add(prints.rg.sub(0.5).mul(trail))
+    .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
     .mul(float(1).sub(wet.mul(0.78)))
   const land = mix(mix(beach, lava, rock), scrub, grass)
   const landNormal = mix(
@@ -298,7 +314,15 @@ const COLOURS = [
   'rock_face_03',
   'withered_grass',
 ]
-const RELIEF = ['sand_01_n', 'dense_sand_n', 'coral_ground_02_n', 'coral_gravel_n', 'rock_face_03_n', 'tracks']
+const RELIEF = [
+  'sand_01_n',
+  'dense_sand_n',
+  'coral_ground_02_n',
+  'coral_gravel_n',
+  'rock_face_03_n',
+  'tracks',
+  'wrack',
+]
 
 class Surfaces {
   readonly colours: TextureLayers
