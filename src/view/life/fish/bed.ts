@@ -12,6 +12,7 @@ const WIDE = SIDE + 2 * PAD
 /** Nothing is steeper than this to a fish, so that swimming over an edge never throws it upwards. */
 const STEEPEST = 1.25
 const SPAN = CELL / STEPS
+const SHORE = 0.5
 const MOST = 400
 
 const smooth = (a: number, b: number, v: number) => {
@@ -19,7 +20,7 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t)
 }
 
-/** The drawn bottom, corals and rocks included, as heights 12 cm apart. Made where it is first asked for. */
+/** The drawn bottom, corals and rocks included, as heights 12 cm apart. Made where it is first asked for. Dry land counts as level. */
 export class ReefBed implements Bed {
   private readonly tiles = new Map<number, Float32Array>()
   private readonly heads = new Map<number, Head[]>()
@@ -90,7 +91,8 @@ export class ReefBed implements Bed {
         const x = left + a * SPAN
         const z = near + b * SPAN
         const y = site.heightAt(x, z)
-        wide[at] = y + (y < 0 ? this.unevenness(x, z, y) : 0)
+        // The slope laid against a whole cliff would fill any cave in it.
+        wide[at] = y < 0 ? y + this.unevenness(x, z, y) : Math.min(y, SHORE)
       }
     }
     for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const head of this.grown(a, b)) cover(wide, head, left, near)

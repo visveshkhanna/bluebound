@@ -79,6 +79,9 @@ interface Cell {
 /** Water too shallow for a fish of this size to choose. */
 const needs = (kind: Kind, length: number) => max(0.42, kind.deep * length * 2 + 0.28)
 
+/** Water that a fish needs over a rock to cross it. */
+const covers = (kind: Kind, length: number) => kind.deep * length * 2 + 0.17
+
 /** How well a place suits a kind of fish, 0 to 1. */
 export function suits({ depth, ground }: Resident, down: number, reef: number): number {
   const level = smooth(depth[0] * 0.75, depth[0] * 1.25, down) * (1 - smooth(depth[1] * 0.85, depth[1] * 1.9, down))
@@ -274,6 +277,7 @@ export class Shoals {
 
   private found(home: Resident, who: number, cell: Cell, x: number, z: number, chance: Chance): void {
     const kind: Kind = KINDS[home.id]
+    if (-this.bed.topAt(x, z) < covers(kind, home.length)) return
     const size = floor(chance.between(home.group[0], home.group[1] + 1))
     const g: Group = {
       kind, home, members: [], cell, chance, homeX: x, homeZ: z, x, z, y: this.bed.topAt(x, z) + kind.low + 0.1,
@@ -306,7 +310,7 @@ export class Shoals {
       for (const a of [this.surge, this.drift, this.nudge]) a.fill(0, i * 2, i * 2 + 2)
       const X0 = x + cos(turn) * out * g.wide
       const Z0 = z + sin(turn) * out * g.wide
-      const fits = -this.terrain.heightAt(X0, Z0) > needs(kind, this.length[i]!)
+      const fits = -this.terrain.heightAt(X0, Z0) > needs(kind, this.length[i]!) && -this.bed.topAt(X0, Z0) > covers(kind, this.length[i]!)
       const o = i * ROW
       this.now.fill(0, o, o + ROW)
       this.now[o + X] = fits ? X0 : x
@@ -628,6 +632,19 @@ export class Shoals {
       x = now[o + X]!
       z = now[o + Z]!
     }
+    // Goes round rocks that reach the surface.
+    const under = bed.topAt(now[o + X]!, now[o + Z]!)
+    const blocked = (a: number, b: number) => {
+      const rock = bed.topAt(a, b)
+      return -rock < covers(kind, L) && rock > under
+    }
+    if (blocked(x, z)) {
+      if (!blocked(x, now[o + Z]!)) z = now[o + Z]!
+      else {
+        x = now[o + X]!
+        if (blocked(x, z)) z = now[o + Z]!
+      }
+    }
 
     const nose = PIVOT * L * cos(pitch)
     const sunk = PIVOT * L * sin(pitch)
@@ -646,7 +663,7 @@ export class Shoals {
     y = min(y, max(this.lid[i]! + 0.03, now[o + Y]! - 0.02))
     const back = (1 - PIVOT) * L * cos(pitch)
     const stern = bed.topAt(x + sin(yaw) * back, z + cos(yaw) * back) + (1 - PIVOT) * L * sin(pitch)
-    const least = max(snout + 0.006, bed.topAt(x, z) + kind.deep * L * cos(pitch) + 0.008, stern + 0.01)
+    const least = max(bed.topAt(x, z) + kind.deep * L * cos(pitch) + 0.008, min(this.lid[i]!, max(snout + 0.006, stern + 0.01)))
     if (y < least) {
       y = least
       rise[i] = max(rise[i]!, 0)

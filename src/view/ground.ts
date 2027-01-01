@@ -9,17 +9,20 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from 'three/webgpu'
-import { clamp, float, floor, fract, ivec2, length, mix, select, smoothstep, step, texture, textureLoad, vec2, vec4 } from 'three/tsl'
+import { clamp, float, Fn, If, floor, fract, ivec2, length, mix, select, smoothstep, step, texture, textureLoad, vec2, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
+import type { Streets } from './shore/streets'
 import type { Grid, HeightGrid, SiteInfo } from '../site/site'
 
 /** Metres past the survey over which the land and seabed sink out of sight. */
 const SKIRT = 900
 const SKIRT_FLOOR = -60
+/** Maps of the caves, in the order they are packed in. */
+const CAVE = ['top', 'vault', 'base', 'lid', 'open'] as const
 
 /** The height grid as GPU textures, plus the lookups every shader shares. */
 export class Ground {
-  /** Heights of the fine grid, and below them those of the wider one if there is one. */
+  /** Heights of the fine grid, below them those of the wider one if there is one, then what there is to know about caves. */
   readonly heights: DataTexture
   /** RG: normal x and z. B: how broken the ground is (sand to reef). A: hollow to raised. */
   readonly detail: DataTexture
@@ -27,6 +30,9 @@ export class Ground {
   /** The grid that reaches furthest. */
   readonly extent: Grid
   private readonly floor: number
+  private caveRow = 0
+  /** Streets, paths and lawns, if there is a town. */
+  streets?: Streets
 
   constructor(
     readonly site: HeightGrid,
@@ -35,19 +41,28 @@ export class Ground {
     const { grid, far } = site
     this.extent = (far ?? site).grid
     this.floor = Math.min(SKIRT_FLOOR, this.extent.base)
-    let heights = site.heights
-    if (far) {
-      heights = new Float32Array(site.heights.length * 2)
-      heights.set(site.heights)
-      heights.set(far.heights, site.heights.length)
+    const layers = [site.heights, ...(far ? [far.heights] : [])]
+    const { caves } = site
+    if (caves) {
+      const { width, height } = caves.box
+      // One more texture would be one too many for some shaders, so they share this one.
+      const rows = new Float32Array(grid.width * height * CAVE.length)
+      CAVE.forEach((name, k) => {
+        for (let j = 0; j < height; j++) rows.set(caves[name].subarray(j * width, (j + 1) * width), (k * height + j) * grid.width)
+      })
+      this.caveRow = layers.length * grid.height
+      layers.push(rows)
     }
+    const heights = new Float32Array(layers.reduce((sum, l) => sum + l.length, 0))
+    layers.reduce((at, l) => (heights.set(l, at), at + l.length), 0)
     this.heights = new DataTexture(heights as Float32Array<ArrayBuffer>, grid.width, heights.length / grid.width, RedFormat, FloatType)
     this.heights.minFilter = this.heights.magFilter = NearestFilter
     this.heights.needsUpdate = true
-    const near = bakeDetail(site)
+    const land = caves?.land ?? site
+    const near = bakeDetail(land)
     if (far) {
       const wide = bakeDetail(far)
-      match(site, near, far, wide)
+      match(land, near, far, wide)
       this.wide = detailTexture(wide, far.grid)
     }
     for (const [x, z, radius] of look.reef.outcrops ?? []) {
@@ -88,13 +103,79 @@ export class Ground {
     return mix(mix(north, south, f.y), float(this.floor), smoothstep(1, SKIRT, beyond))
   }
 
-  /** The same extrapolation on the CPU, for culling and cameras. */
+  /** Place in the map of caves, and whether it reaches here. */
+  private cave(xz: Node<'vec2'>) {
+    const { box } = this.site.caves!
+    const p = xz.sub(vec2(box.x, box.z)).div(box.cell).toVar()
+    const inside = p.x.greaterThanEqual(0).and(p.y.greaterThanEqual(0)).and(p.x.lessThan(box.width - 1)).and(p.y.lessThan(box.height - 1))
+    const i = floor(p)
+    const f = fract(p)
+    const read = (name: (typeof CAVE)[number]) => {
+      const row = this.caveRow + CAVE.indexOf(name) * box.height
+      const at = (dx: number, dz: number) => textureLoad(this.heights, ivec2(i.add(vec2(dx, row + dz)))).r
+      return mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y)
+    }
+    return { inside, read }
+  }
+
+  /** Height of the top of the land, over any caves. */
+  land(xz: Node<'vec2'>): Node<'float'> {
+    if (!this.site.caves) return this.height(xz)
+    return Fn(() => {
+      const h = this.height(xz).toVar()
+      const { inside, read } = this.cave(xz)
+      If(inside, () => {
+        h.assign(read('top'))
+      })
+      return h
+    })() as unknown as Node<'float'>
+  }
+
+  /** At a point near a cave: the rock taken out above its floor, and the height of its roof. Without caves, nothing. */
+  hollow(xz: Node<'vec2'>): Node<'vec2'> {
+    return Fn(() => {
+      const out = vec2(0, -100).toVar()
+      if (this.site.caves) {
+        const { inside, read } = this.cave(xz)
+        If(inside, () => {
+          out.assign(vec2(read('top').sub(read('base')), read('vault')))
+        })
+      }
+      return out
+    })() as unknown as Node<'vec2'>
+  }
+
+  /** Share of daylight that reaches a point. 1 except in caves. */
+  daylight(at: Node<'vec3'>): Node<'float'> {
+    return Fn(() => {
+      const open = float(1).toVar()
+      if (this.site.caves) {
+        const { inside, read } = this.cave(at.xz)
+        If(inside, () => {
+          If(at.y.lessThan(read('lid')), () => {
+            open.assign(read('open'))
+          })
+        })
+      }
+      return open
+    })() as unknown as Node<'float'>
+  }
+
+  /** The height of the ground on the CPU, for culling and cameras. */
   heightAt(x: number, z: number): number {
+    return this.extend(this.site, x, z)
+  }
+
+  landAt(x: number, z: number): number {
+    return this.extend(this.site.caves?.land ?? this.site, x, z)
+  }
+
+  private extend(site: HeightGrid, x: number, z: number): number {
     const g = this.extent
     const dx = Math.max(g.x - x, x - g.x - (g.width - 1) * g.cell, 0)
     const dz = Math.max(g.z - z, z - g.z - (g.height - 1) * g.cell, 0)
     const t = Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 1) / (SKIRT - 1)))
-    const h = this.site.heightAt(x + (x < g.x ? 2 : -2) * dx, z + (z < g.z ? 2 : -2) * dz)
+    const h = site.heightAt(x + (x < g.x ? 2 : -2) * dx, z + (z < g.z ? 2 : -2) * dz)
     return h + (this.floor - h) * t * t * (3 - 2 * t)
   }
 

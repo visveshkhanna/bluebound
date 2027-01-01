@@ -59,9 +59,10 @@ export class Rain {
     const opacity = smoothstep(0.55, 1.6, distance).mul(smoothstep(12, 5, distance))
       .mul(seed.w.mul(0.19).add(0.12)).mul(float(0.004).div(width).min(1))
     const air = step(0, varying(point.y.sub(surface))).mul(step(0, medium.lensHeight(normalize(varying(centre)))))
+    const outdoors = (at: Node<'vec3'>) => smoothstep(0.86, 0.99, ground.daylight(at))
     const spot = smoothstep(1, 0.05, length(varying(positionGeometry.xy)))
     falling.material.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(point, 1)))
-    falling.material.outputNode = vec4(ambient.mul(1.5), varying(opacity).mul(air).mul(spot).mul(rain))
+    falling.material.outputNode = vec4(ambient.mul(1.5), varying(opacity.mul(outdoors(point))).mul(air).mul(spot).mul(rain))
 
     const splash = drops(SIDE * SIDE, i => [i % SIDE - SIDE / 2, Math.floor(i / SIDE) - SIDE / 2, 0, 0])
     const cell = floor(cameraPosition.xz.div(CELL)).add(seed.xy)
@@ -74,7 +75,7 @@ export class Rain {
     const bead = positionGeometry.xy.mul(vec2(1, 1.65)).mul(size).mul(strength)
     const shown = smoothstep(0.26, 0.12, age).mul(smoothstep(10, 4, length(view.xyz))).mul(step(0.015, level.sub(bed)))
     splash.material.vertexNode = cameraProjectionMatrix.mul(view.add(vec4(bead, 0, 0)))
-    splash.material.outputNode = vec4(ambient.mul(1.65), varying(shown).mul(spot).mul(rain).mul(0.72))
+    splash.material.outputNode = vec4(ambient.mul(1.65), varying(shown.mul(outdoors(vec3(at.x, level, at.y)))).mul(spot).mul(rain).mul(0.72))
     this.object.add(falling, splash)
   }
 }

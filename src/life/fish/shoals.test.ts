@@ -120,3 +120,20 @@ test('a lower share keeps fewer of the same fish', () => {
   expect(count(0.25) / count(1)).toBeGreaterThan(0.15)
   expect(count(0.25) / count(1)).toBeLessThan(0.35)
 })
+
+test('fish go round rocks that stand out of the water', () => {
+  // A cone every 6 metres, 2 metres higher than the sea.
+  const gap = (v: number) => v - 6 * Math.round(v / 6)
+  const rocks = { topAt: (x: number, z: number) => Math.max(-2, 2 - 2 * Math.hypot(gap(x), gap(z))), reefAt: () => 0.6 }
+  const calm = { height: () => 0, flow: (_x: number, _y: number, _z: number, _t: number, _g: number, out: { x: number; z: number }) => Object.assign(out, { x: 0, z: 0 }) }
+  const shoals = new Shoals(5, fish, rocks, { heightAt: () => -2 }, calm)
+  shoals.setRoom(0.6, 20)
+  let highest = -Infinity
+  let seen = 0
+  live({ x: 0, z: 0 }, 30, ({ at }) => {
+    seen++
+    highest = Math.max(highest, at(Y))
+  }, shoals)
+  expect(seen).toBeGreaterThan(1000)
+  expect(highest).toBeLessThan(0)
+})

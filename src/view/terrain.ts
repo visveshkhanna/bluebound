@@ -1,5 +1,6 @@
 import {
   Box3,
+  DoubleSide,
   BufferAttribute,
   DynamicDrawUsage,
   Frustum,
@@ -34,7 +35,10 @@ import {
 } from 'three/tsl'
 import type { SiteInfo } from '../site/site'
 import type { Ground } from './ground'
+import type { Streets } from './shore/streets'
 import { TextureLayers } from './layers'
+import { lamplight } from './shore/town'
+import type { Daylight } from './water/sun'
 
 const QUADS = 32
 const LEAF = 4
@@ -73,8 +77,8 @@ export class TerrainView {
     private readonly ground: Ground,
     noise: Texture,
     info: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
-    private readonly fallback: boolean,
-    rain: Node<'float'>,
+    light: Daylight,
+    private readonly fallback = false,
   ) {
     const { x, z, width, height, cell } = ground.extent
     this.top = Math.ceil(Math.log2((Math.max(width, height) * cell + 1800) / LEAF))
@@ -100,7 +104,7 @@ export class TerrainView {
 
     const maps = new Surfaces(fallback)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, fallback, rain))
+    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, light, fallback))
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
   }
@@ -150,7 +154,8 @@ export class TerrainView {
     let min = new Float32Array(across * across).fill(Infinity)
     let max = new Float32Array(across * across).fill(-Infinity)
     let highest = 0
-    for (const { grid, heights } of site.far ? [site, site.far] : [site]) {
+    const land = site.caves?.land ?? site
+    for (const { grid, heights } of site.far ? [land, site.far] : [land]) {
       for (let v = 0, a = 0; v < grid.height; v++) {
         const z = (grid.z + v * grid.cell - originZ) / size
         for (let u = 0; u < grid.width; u++, a++) {
@@ -204,8 +209,8 @@ function createMaterial(
   noise: Texture,
   { land: look, bounds, reef: { growth } }: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
   maps: Surfaces,
+  light: Daylight,
   fallback: boolean,
-  rain: Node<'float'>,
 ): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
@@ -217,7 +222,7 @@ function createMaterial(
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  const h = ground.height(xz).toVar()
+  const h = ground.land(xz).toVar()
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
@@ -230,6 +235,12 @@ function createMaterial(
 
   const p = positionWorld.xz
   const y = positionWorld.y
+  if (ground.site.caves) {
+    // The rock of a cave is drawn by itself, and shows through the gap this leaves.
+    const hollow = ground.hollow(p).toVar()
+    material.side = DoubleSide
+    material.maskNode = hollow.x.lessThan(0.1).or(y.greaterThan(hollow.y)) as never
+  }
   const baked = ground.sampleDetail(p).toVar()
   const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
   const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
@@ -324,6 +335,7 @@ function createMaterial(
   const cream = dry.rgb
     .mul(vec3(1.98, 2.12, 2.28))
     .mul(mix(float(1), prints.b.mul(1.8).sub(0.8).add(breeze), trail))
+  const { rain } = light
   const dampness = wet.add(rain.mul(wet.oneMinus()).mul(grain.mul(0.3).add(0.42)))
   const beach = mix(
     mix(mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), dampness), vec3(0.95, 0.78, 0.61), debris.r),
@@ -334,17 +346,38 @@ function createMaterial(
     .mul(0.36)
     .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
     .mul(float(1).sub(dampness.mul(0.78)))
-  const land = mix(mix(beach.mul(tint(look.sand)).mul(rain.mul(-0.1).add(1)), lava, rock), scrub, grass)
-  const landNormal = mix(
+  const wild = mix(mix(beach.mul(tint(look.sand)).mul(rain.mul(-0.1).add(1)), lava, rock), scrub, grass)
+  const laid = ground.streets && pave(ground.streets, p, steep.max(smoothstep(look.grass[0] * 0.65, look.grass[0] * 0.5, y)), fine, broad, wild)
+  const land = laid ? laid.colour : wild
+  const wildNormal = mix(
     mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
     fine.rg.sub(0.5).mul(0.58),
     grass,
   )
+  const landNormal = laid ? wildNormal.mul(laid.hard.oneMinus()) : wildNormal
   const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21)))
   const bump = mix(landNormal, bedNormal, sea)
   material.normalNode = transformNormalToView(normalize(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y))))
   material.colorNode = mix(land, bottom, sea).mul(baked.a.mul(0.76).add(0.59)).mul(grain.mul(0.36).add(1))
+  if (laid) material.emissiveNode = land.mul(lamplight(light)).mul(laid.lamps).mul(sea.oneMinus()).mul(0.9)
   return material
+}
+
+/** Streets, pavements, paths, lawns and gardens over what would be there without them. `steep` is 1 where no garden would hold. */
+function pave(streets: Streets, p: Node<'vec2'>, steep: Node<'float'>, fine: Node<'vec4'>, broad: Node<'vec4'>, wild: Node<'vec3'>) {
+  const at = streets.at(p).toVar()
+  const grain = fine.b.mul(0.5).add(0.75)
+  const level = smoothstep(0.55, 0.15, steep).toVar()
+  const garden = smoothstep(-7.6, -3.5, at.z).mul(0.85).mul(level)
+  const plot = mix(vec3(0.085, 0.125, 0.045), vec3(0.34, 0.31, 0.26), smoothstep(0.5, 0.62, broad.a.add(fine.a.mul(0.16)).sub(0.08)))
+  const lawn = mix(vec3(0.075, 0.15, 0.03), vec3(0.13, 0.19, 0.05), broad.b)
+  const green = mix(mix(wild, plot.mul(grain), garden), lawn.mul(grain), smoothstep(-0.3, 0.3, at.z.add(fine.a.sub(0.5))).mul(level))
+  const walked = smoothstep(-0.25, 0.25, at.y).max(smoothstep(-2.1, -1.8, at.x)).mul(level.mul(0.6).add(0.4)).toVar()
+  const concrete = vec3(0.36, 0.345, 0.315).mul(grain)
+  const driven = smoothstep(-0.12, 0.12, at.x).toVar()
+  const kerb = smoothstep(0.45, 0.1, at.x.abs()).mul(0.35).oneMinus()
+  const asphalt = vec3(0.085, 0.087, 0.092).mul(grain).mul(broad.a.mul(0.5).add(0.75))
+  return { colour: mix(mix(green, concrete, walked), asphalt, driven).mul(kerb), hard: walked.max(driven).mul(0.85), lamps: at.w }
 }
 
 const COLOURS = [

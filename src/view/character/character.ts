@@ -7,6 +7,10 @@ export interface Surroundings {
   dt: number
   time: number
   groundAt(x: number, z: number): number
+  /** Underside of the rock overhead, infinite under the open sky. */
+  roofAt?(x: number, z: number): number
+  /** Top of a building within `room` metres, if there is one. */
+  topAt?(x: number, z: number, room: number): number
   waterAt(x: number, z: number): number
 }
 

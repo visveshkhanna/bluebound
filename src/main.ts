@@ -116,7 +116,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     else controls.stop()
   }
 
-  const drone = new Drone(cameras.camera, stage.groundAt)
+  const drone = new Drone(cameras.camera, site.terrain)
   let flying = false
   let rate = 1
   const show = () => {
@@ -179,6 +179,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     ]
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
+    if (site.terrain.walls) ({ x, z } = site.terrain.walls.near(x, z))
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
@@ -228,7 +229,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       const to = within(site.info.bounds, x, z)
       return to.x === x && to.z === z
     },
-    groundAt: stage.groundAt,
+    groundAt: stage.landAt,
     fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
     swim({ x, y, z }) {
       fly(false)
@@ -257,7 +258,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
 
   /** The camera in the player's hands while the world is held still. */
-  const tripod = new Drone(cameras.camera, stage.groundAt)
+  const tripod = new Drone(cameras.camera, site.terrain)
   tripod.speed = 1.6
   const pose = { yaw: 0, pitch: 0, at: new Vector3() }
   let shutter = false
@@ -339,7 +340,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       const solid = fish?.shoals.bed
       for (let t = 0.1; t < 0.9; t += 0.11) {
         const x = eye.x + (c.x - eye.x) * t, z = eye.z + (c.z - eye.z) * t
-        if ((solid?.topAt(x, z) ?? stage.groundAt(x, z)) > eye.y + (c.y - eye.y) * t) return false
+        const y = eye.y + (c.y - eye.y) * t
+        if (Math.max(solid?.topAt(x, z) ?? -Infinity, stage.groundAt(x, z)) > y || stage.roofAt(x, z) < y || stage.topAt(x, z, 0) > y) return false
       }
       return true
     })
@@ -519,7 +521,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
 
   const focus = new Vector3()
-  const around = { dt: 0, time: 0, groundAt: stage.groundAt, waterAt: stage.waterAt }
+  const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, topAt: stage.topAt, waterAt: stage.waterAt }
 
   const frame = (now: number) => {
     const began = performance.now()

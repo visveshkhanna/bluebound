@@ -16,6 +16,25 @@
       {"area": [[-330, 90], [-150, 40], [60, 70], [230, 190], [215, 330], [90, 450], [-60, 405], [-200, 460], [-330, 340]], "soften": 40, "rise": 0.7, "sand": 0.55}
     ]
   },
+  "town": {
+    "utm": 32611,
+    "origin": [475100, 3635000],
+    "without": [1099478660, 1214601340, 1214601341, 1214601342, 1214601343],
+    "palms": {
+      "parks": ["Ellen Browning Scripps Park", "Kellogg Park"],
+      "streets": ["Coast Boulevard", "Coast Boulevard South", "Avenida de la Playa", "Camino del Oro", "Prospect Street", "Girard Avenue", "La Jolla Shores Drive", "El Paseo Grande"],
+      "gap": 27
+    },
+    "watch": [{"x": -652, "z": 284.5, "turn": 0.3}]
+  },
+  "caves": [
+    {"arch": 2.1, "line": [[-327, 346, 5.8, -3, 7.2], [-331, 356, 6, -3, 7.8], [-336, 370, 6.6, -2.8, 6.6], [-345, 384, 6, -1.7, 5], [-353, 392, 4.6, 0.7, 4.2]]},
+    {"arch": 1.5, "line": [[-295, 367, 3.1, -2.6, 6.8], [-297, 377, 3.4, -2.5, 7], [-303, 393, 2.6, -2, 3.4]]},
+    {"arch": 1.7, "line": [[-263, 393, 2.5, -2.4, 3.6], [-265, 404, 2.8, -2.3, 4], [-270, 417, 2.2, -1.8, 2.2]]},
+    {"arch": 1.9, "line": [[-241, 403, 4.6, -2.6, 5.4], [-243, 414, 4.9, -2.5, 6], [-249, 433, 3.4, -2, 3.6]]},
+    {"arch": 1.4, "line": [[-221, 405, 2.4, -2.4, 5.4], [-223, 415, 2.7, -2.3, 5.2], [-226, 427, 2.1, -1.8, 2.6]]},
+    {"arch": 1.7, "line": [[-193, 424, 3.4, -2.5, 7.4], [-195, 434, 3.7, -2.4, 7.2], [-200, 450, 2.7, -1.9, 3.4]]}
+  ],
   "grid": {"width": 2000, "height": 1200, "cell": 1, "x": -1059.5, "z": -699.5, "base": -164.0},
   "far": {"width": 2000, "height": 1200, "cell": 3, "x": -3058.5, "z": -1898.5, "base": -311.0},
   "bounds": {"water": [[-2000, -1300], [300, -1300], [1000, -1150], [1020, -800], [900, -300], [480, 220], [50, 560], [-450, 420], [-1200, 740], [-2000, 900]], "soften": 30, "maxLandHeight": 4},
@@ -86,7 +105,7 @@
       "z": 205,
       "radius": 46
     },
-    {"name": "Cave cliffs", "about": "Tall sandstone cliffs, worn by the swell, that drop straight into the water.", "life": ["Garibaldi", "Opaleye"], "x": -170, "z": 395, "radius": 60},
+    {"name": "Sea caves", "about": "Dark arches worn into tall sandstone cliffs. The widest, at the west end, is big enough to swim into and look back out at the sea.", "life": ["Garibaldi", "Opaleye"], "x": -265, "z": 385, "radius": 78},
     {
       "name": "Shores sand",
       "about": "Warm, shallow water over a wide and gentle sand flat. Look for sharks resting in summer.",
@@ -112,6 +131,7 @@
   "entries": [{"id": "cove", "name": "La Jolla Cove", "x": -600, "z": 286, "facing": [-600, 225]}, {"id": "shores", "name": "La Jolla Shores", "x": 775, "z": -480, "facing": [640, -480]}],
   "credits": [
     "Elevation: OCM Partners, USGS Southern California CoNED Topobathymetric Model, 1930–2014, compiled 2016 (https://www.fisheries.noaa.gov/inport/item/55359). Cropped, resampled and moved to approximate local mean sea level. Rock ledges finer than the survey were added by hand.",
+    "Streets, building outlines, parks, railings and some lamps and trees: © OpenStreetMap contributors, Open Database Licence (https://www.openstreetmap.org/copyright). Building heights, roofs, colours and most lamps and palms are estimates. The sea caves follow the line of the real ones, but their shapes are a design.",
     "Waves follow summer 2024 records of the Scripps Nearshore and Torrey Pines Outer buoys, NOAA NDBC and CDIP.",
     "Giant kelp, surfgrass, algae and seabed animals and the sea birds were modelled for Bluebound. The extent of the kelp forest is a design estimate.",
     "Species from California Department of Fish and Wildlife and Hastings and others, 2014. Not for navigation, and no guide to real conditions. No endorsement by NOAA, USGS or the City of San Diego is implied.",

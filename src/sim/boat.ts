@@ -75,7 +75,11 @@ function water(b: Mooring, env: Environment) {
     const width = j === -5 ? 0.32 : j === 6 ? 0.18 : 0.88
     for (let i = -2; i <= 2; i++) {
       const side = (i * width) / 2
-      depth = min(depth, -terrain.heightAt(x + r * side + (f * j) / 2, z - f * side + (r * j) / 2))
+      const px = x + r * side + (f * j) / 2
+      const pz = z - f * side + (r * j) / 2
+      depth = min(depth, -terrain.heightAt(px, pz))
+      // Boats stay out of caves.
+      if (terrain.roofAt && terrain.roofAt(px, pz) < Infinity) return 0
     }
   }
   return depth

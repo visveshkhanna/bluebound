@@ -394,6 +394,8 @@ export class Garden implements Layer {
         const luck = chance()
         const count = floor(few + chance() * (many - few + 1))
         const y = ground.site.heightAt(x, z)
+        // Too dark in caves.
+        if (ground.site.roofAt(x, z) < Infinity) continue
         const fits = least(1, most(0, (-y - low) / 0.6)) * least(1, most(0, (high + y) / 2))
         // Each kind has places where it does well.
         const patch = 0.35 + 0.65 * (0.5 + 0.5 * S(x * 0.31 + kind * 2.1 + 1.7 * S(z * 0.23 + kind)))

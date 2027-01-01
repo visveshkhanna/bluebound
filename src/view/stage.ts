@@ -24,6 +24,9 @@ import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
+import { CaveRock } from './shore/caves'
+import { Streets } from './shore/streets'
+import { TownView } from './shore/town'
 import { Birds } from './shore/birds'
 import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
@@ -133,23 +136,27 @@ export class Stage {
     const water = { ...TROPICAL, ...site.info.water }
     this.motes = new Motes(light.water, light.night, water.down)
     this.ground = new Ground(site.terrain, site.info)
+    if (site.town) this.ground.streets = new Streets(site.town)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
     this.sea = site.sea
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback, light.rain)
+    this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
     if (site.info.kelp) {
       this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
       this.add(this.forest)
     }
     this.lens = new Lens(this.medium, this.ripples, 4)
+    this.medium.torch = this.lens
+    if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
     this.reef = new Reef(this.ground, this.medium.swell, fallback)
     this.add(this.reef)
     if (site.info.birds) this.add(new Birds(site.info.birds))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
+    if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     this.scene.fogNode = this.medium.fog()
 
@@ -254,6 +261,10 @@ export class Stage {
 
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
   groundAt = (x: number, z: number): number => this.ground.heightAt(x, z)
+  /** The same, but over caves instead of in them. */
+  landAt = (x: number, z: number): number => this.ground.landAt(x, z)
+  roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
+  topAt = (x: number, z: number, room: number): number => this.ground.site.walls?.topAt(x, z, room) ?? -Infinity
 
   /** Call after the sea of the site has changed size. */
   refreshSea(): void {
@@ -335,6 +346,7 @@ export class Stage {
     this.terrain.update(camera)
     if (this.weather.cloud < 1) this.shadows.update(focus, dt, this.light.direction.value)
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
+    this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)
   }

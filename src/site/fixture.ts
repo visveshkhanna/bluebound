@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Sea } from '../sim/waves'
 import { PLACES } from './places'
+import { readTown } from './town'
 import { buildSite, quietOf, swellOf, type SiteInfo } from './site'
 
 function unpacked(path: string): ArrayBuffer {
@@ -16,6 +17,7 @@ export function readSite(id: string, root = 'public/sites') {
     info,
     unpacked(`${root}/${id}/height.dat`),
     info.far && unpacked(`${root}/${id}/far.dat`),
+    info.town && readTown(unpacked(`${root}/${id}/town.dat`)),
   )
 }
 

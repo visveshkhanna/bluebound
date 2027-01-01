@@ -169,7 +169,8 @@ export class Shore implements Layer {
     const kiawe = stand(this.object, crown(fallback), leaves, TREES * LEAVES * more)
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     if (wood.uplands) uplands(this.object, ground, leaves, wood)
-    const site = ground.site
+    const site = ground.site.caves?.land ?? ground.site
+    const taken = (x: number, z: number) => ground.streets?.built(x, z)
     const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {
       const leaf = tree ? kiawe : beach && y < from + 4 && r < 2.1 ? beach : shrub
       const colour = tree ? tint.setHex(0x6f8f4c).lerp(gold, rand()) : tint.setHex(0x84a15e).lerp(lime, rand())
@@ -207,6 +208,7 @@ export class Shore implements Layer {
     const within = (a: Area) => [a.west + rand() * (a.east - a.west), a.north + rand() * (a.south - a.north)] as const
     for (let i = 0; i < wood.tries; i++) {
       const [x, z] = within(wood)
+      if (taken(x, z)) continue
       const y = site.heightAt(x, z)
       if (y < from || y > to) continue
       const slope = Math.hypot(site.heightAt(x + 1, z) - y, site.heightAt(x, z + 1) - y)
@@ -246,6 +248,7 @@ export class Shore implements Layer {
     }
     for (let i = 0; i < hedge.tries; i++) {
       const [x, z] = within(hedge)
+      if (taken(x, z)) continue
       const y = site.heightAt(x, z)
       if (y < from - 0.15 || y > from + 17.75) continue
       if (Math.abs(site.heightAt(x + 1, z) - y) + Math.abs(site.heightAt(x, z + 1) - y) > 0.93) continue
