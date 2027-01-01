@@ -28,7 +28,12 @@ export const SWELLS: readonly [Swell, Swell] = [
 ]
 /** Swell arrives in sets: each train swells and fades once every this many waves. */
 export const SET = 5
-export const SET_DEPTH = 0.3
+export const SET_DEPTH = 0.4
+/** Radians by which a set runs ahead, per metre along a crest. Crests rise and fall along their length. */
+export const SET_ALONG = (() => {
+  const a = (SWELLS[0].heading * PI) / 180
+  return { x: 0.052 * cos(a), z: 0.052 * sin(a), wander: 1.1, bend: 1.9, start: 3 } as const
+})()
 
 export interface Wave {
   /** Unit direction of travel. */
@@ -97,6 +102,12 @@ function group(depth: number, omega: number): number {
   const h = min(40, max(THIN, depth))
   const kh = (omega / speed(h, omega)) * h
   return 0.5 + kh / sinh(2 * kh)
+}
+
+/** 0 below `from`, 1 above `to`, eased between. */
+function ramp(from: number, to: number, v: number): number {
+  const t = min(1, max(0, (v - from) / (to - from)))
+  return t * t * (3 - 2 * t)
 }
 
 function smooth(source: Float32Array, width: number, height: number, passes: number, open: (a: number) => boolean) {
@@ -222,6 +233,12 @@ export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: numb
   const second = arrivals(ground, width, height, SWELLS[1])
   const times = [smooth(first.time, width, height, 8, reached), smooth(second.time, width, height, 8, reached)]
 
+  // Where wave fronts meet over the sand they leave creases, which the edge of the wash would trace.
+  for (const t of times) {
+    const soft = smooth(t, width, height, 36, reached)
+    for (let a = 0; a < size; a++) if (reached(a)) t[a] = t[a]! + (soft[a]! - t[a]!) * ramp(-1.4, -0.3, ground[a]!)
+  }
+
   const waves = new Float32Array(size * 4)
   const slopes = new Float32Array(size * 4)
   const breaking = new Float32Array(size)
@@ -287,13 +304,16 @@ export function buildSwell(grid: SiteInfo['grid'], heightAt: (x: number, z: numb
     amplitude[a] = f * shoal
   }
   // Enough always gets through to lap at the sand.
-  for (let a = 0; a < size; a++) amplitude[a] = max(amplitude[a]!, LAP / base)
+  // It stands up once more before it falls on the beach.
+  for (let a = 0; a < size; a++) {
+    const shoal = ramp(-1.9, -0.8, ground[a]!) * (1 - ramp(-0.3, 0.5, ground[a]!))
+    amplitude[a] = max(amplitude[a]!, (LAP * (1 + 0.65 * shoal)) / base)
+  }
   const height1 = smooth(amplitude, width, height, 10, reached)
   const foam = smooth(breaking, width, height, 5, reached)
   for (let a = 0; a < size; a++) {
     const tall = (height1[a]! * base) / max(0.3, -ground[a]!)
-    const t = min(1, max(0, (tall - 0.06) / 0.2))
-    waves.set([times[0]![a]!, times[1]![a]!, height1[a]!, t * t * (3 - 2 * t)], a * 4)
+    waves.set([times[0]![a]!, times[1]![a]!, height1[a]!, ramp(0.06, 0.26, tall)], a * 4)
     breaking[a] = min(1, foam[a]! * 2)
   }
   return { width, height, cell: CELL, x: x0, z: z0, waves, slopes, breaking }
@@ -305,15 +325,41 @@ export function chopScale(ground: number): number {
   return t * (2 - t)
 }
 
-/** How a wave leans as it nears breaking: a narrower crest, and a front steeper than its back. */
-export const PEAK = [0.18, 0.3] as const
-export const LEAN = 0.72
+/** Slow lobes in the thin wash on the sand, which never runs up in a straight line. Metres, then radians per metre and second. */
+export const LOBES = [
+  { height: 0.026, x: 0.61, z: -0.38, rate: 0.31 },
+  { height: 0.02, x: -0.47, z: -1.03, rate: -0.43 },
+  { height: 0.012, x: 1.72, z: 0.94, rate: 0.57 },
+] as const
 
-/** -1 to 1 over one wave. `angle` grows with time and the crest passes near 0. */
+/** Full at the water's edge, gone where it is knee deep. */
+export function lobeScale(ground: number): number {
+  return ramp(-0.55, -0.12, ground)
+}
+
+/** In open water crests are a little sharper than troughs. */
+export const PEAK = 0.18
+/**
+ * Near breaking a wave is a lone ridge with flat water between: how far its front and its back
+ * reach, in radians of the cycle.
+ */
+export const FRONT = 0.5
+export const BACK = 1.05
+/** Height of the flat water below rest level, so that the average stays at zero. */
+export const SAG = ((FRONT + BACK) * sqrt(PI)) / TAU
+
+/** About -1 to 1 over one wave. `angle` grows with time and the crest passes at 0. */
 export function waveShape(angle: number, steep: number): number {
-  const peak = PEAK[0] + PEAK[1] * steep
-  // The last term keeps the average at zero.
-  return cos(angle + peak * sin(angle) + LEAN * steep * cos(angle)) + (peak / 2) * (1 - 0.3 * steep)
+  const swell = cos(angle + PEAK * sin(angle)) + PEAK / 2
+  const a = angle - TAU * Math.round(angle / TAU)
+  const r = a / (a < 0 ? FRONT : BACK)
+  return swell + (2 * exp(-r * r) - SAG - swell) * steep
+}
+
+/** Share of its full height that a wave has here, as sets come and go. */
+function setShare(angle: number, x: number, z: number): number {
+  const along = x * SET_ALONG.x + z * SET_ALONG.z
+  return 1 - SET_DEPTH * (1 - cos(angle / SET + SET_ALONG.start + along + SET_ALONG.wander * sin(along * SET_ALONG.bend)))
 }
 
 const at: [number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0]
@@ -347,18 +393,19 @@ export class Sea {
     }
   }
 
-  private train(n: 0 | 1, time: number): number {
+  private train(n: 0 | 1, x: number, z: number, time: number, steep = at[3]): number {
     const { period, amplitude, phase } = SWELLS[n]
     const angle = (TAU / period) * (time - at[n]!) + phase
-    const set = 1 - SET_DEPTH * (1 - cos(angle / SET))
-    return amplitude * at[2] * set * waveShape(angle, at[3])
+    return amplitude * at[2] * setShare(angle, x, z) * waveShape(angle, steep)
   }
 
   /** Height of the water at a point. Over dry land it is how far the last wave can reach up. */
   height(x: number, z: number, time: number, ground: number): number {
     this.sample(x, z)
-    let y = this.train(0, time) + this.train(1, time)
+    let y = this.train(0, x, z, time) + this.train(1, x, z, time)
     const chop = chopScale(ground)
+    const wash = lobeScale(ground)
+    if (wash > 0) for (const l of LOBES) y += wash * l.height * sin(l.x * x + l.z * z + l.rate * time)
     if (chop > 0) for (const w of CHOP) y += chop * w.amplitude * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
     return y
   }
@@ -376,7 +423,9 @@ export class Sea {
       const omega = TAU / SWELLS[n].period
       const kh = min(8, omega * slow * depth)
       const reach = cosh(kh * min(1, max(0, (y - ground) / depth))) / sinh(kh)
-      const u = (min(0.9, omega * reach * Math.abs(this.train(n, time))) * Math.sign(this.train(n, time))) / slow
+      // The whole wave carries a swimmer along, not the sharp ridge on it, which would jerk.
+      const rise = this.train(n, x, z, time, 0)
+      const u = (min(0.9, omega * reach * Math.abs(rise)) * Math.sign(rise)) / slow
       out.x += u * gx
       out.z += u * gz
     }

@@ -69,6 +69,7 @@ export class Medium {
 
   update(time: number, camera: PerspectiveCamera, eyeLevel: number, eyeGround: number, slope: { x: number; z: number }): void {
     this.swell.setTime(time)
+    this.sky.setTime(time)
     this.eyeLevel.value = eyeLevel
     this.eyeGround.value = eyeGround
     this.eyeSlope.value.set(slope.x, slope.z)

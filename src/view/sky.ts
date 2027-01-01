@@ -15,7 +15,7 @@ import {
   Texture,
   type Node,
 } from 'three/webgpu'
-import { asin, atan, cameraPosition, dot, float, mix, normalize, positionLocal, positionWorld, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { asin, atan, cameraPosition, cos, dot, exp, float, luminance, max, mix, normalize, positionLocal, positionWorld, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl'
 import type { Medium } from './medium'
 import { SUN } from './water/sun'
 
@@ -24,6 +24,15 @@ const FAR = 7000
 const PEAK = 3
 const LOWEST = (-4 * Math.PI) / 180
 const SPAN = (94 * Math.PI) / 180
+/** Radians per second that the clouds turn. */
+const WIND = 0.0009
+/** Brightness of clear sky towards the sun, fitted to the photo: how its logarithm rises with the cosine of the angle. */
+const GLOW = [
+  [0.818, 0.849, 0.642],
+  [1.077, 0.897, 0.611],
+  [0, 0.082, 0.458],
+  [0.98, 0.781, 0.419],
+] as const
 const SUN_HEADING = Math.atan2(SUN.x, -SUN.z)
 
 /** A photographed sky, its sun lined up with the game's. */
@@ -33,6 +42,7 @@ export class SkyLight {
   readonly texels = 4096 / (2 * Math.PI)
   /** The sky as surroundings for shiny materials. The sun is left out: the lamp adds it. */
   readonly surroundings = new DataTexture(new Float32Array(128 * 64 * 4), 128, 64, RGBAFormat, FloatType)
+  private readonly drift = uniform(0)
   /** Average light falling on level ground from the whole sky. */
   readonly ambient = new Color(1, 1, 1)
 
@@ -88,12 +98,29 @@ export class SkyLight {
     this.ambient.setRGB(sum[0]! / weight, sum[1]! / weight, sum[2]! / weight)
   }
 
+  setTime(time: number): void {
+    this.drift.value = (time * WIND) % (2 * Math.PI)
+  }
+
   /** Light from a direction above the horizon. `blur` is a mipmap level. */
   radiance(direction: Node<'vec3'>, blur: Node<'float'> = float(0)): Node<'vec3'> {
-    const heading = atan(direction.x, direction.z.negate()).sub(SUN_HEADING)
-    const up = asin(direction.y.clamp(-1, 1))
-    const at = vec2(heading.div(2 * Math.PI).add(0.5), float(1).sub(up.sub(LOWEST).div(SPAN)).clamp(0.001, 0.999))
-    const light = texture(this.photo, at).level(blur).rgb.pow(2.2).mul(PEAK)
+    const heading = atan(direction.x, direction.z.negate()).sub(SUN_HEADING).toVar()
+    const up = asin(direction.y.clamp(-1, 1)).toVar()
+    const turned = heading.sub(this.drift)
+    const at = vec2(turned.div(2 * Math.PI).add(0.5), float(1).sub(up.sub(LOWEST).div(SPAN)).clamp(0.001, 0.999))
+    const photo = texture(this.photo, at).level(blur).rgb.pow(2.2).mul(PEAK)
+    // The clouds turn but the glow stays round the sun: take it out where it was photographed, put it where it is.
+    const side = sqrt(float(1).sub(direction.y.mul(direction.y)).max(0)).mul(Math.sqrt(1 - SUN.y * SUN.y))
+    const near = (angle: Node<'float'>) => side.mul(cos(angle)).add(direction.y.mul(SUN.y)).clamp(-1, 1).toVar()
+    const now = near(heading)
+    const then = near(turned)
+    const glow = vec3(...GLOW[0]).mul(now.sub(then))
+      .add(vec3(...GLOW[1]).mul(now.mul(now).sub(then.mul(then))))
+      .add(vec3(...GLOW[2]).mul(exp(now.sub(1).mul(9)).sub(exp(then.sub(1).mul(9)))))
+      .add(vec3(...GLOW[3]).mul(exp(now.sub(1).mul(70)).sub(exp(then.sub(1).mul(70)))))
+    const even = photo.mul(exp(glow)).toVar()
+    // The photo was taken under duller air than the trade winds bring.
+    const light = max(mix(vec3(luminance(even)), even, 1.22), vec3(0)).mul(1.08)
     // Sea air near the horizon is paler and bluer than over the land where this was taken.
     const low = smoothstep(0.16, 0, up)
     return mix(light, light.mul(vec3(0.95, 1.12, 1.2)).add(vec3(0.02, 0.07, 0.11)), low.mul(0.85))

@@ -18,6 +18,7 @@ import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
+import { Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
@@ -56,8 +57,8 @@ const QUALITY: Record<Quality, { pixels: number; reach: number; shadow: number; 
 }
 const SUNLIGHT = new Color(1, 0.93, 0.82)
 const SUN_POWER = 4.1
-/** Half the width of the square around the player that gets shadows. */
-const SHADOW = 26
+/** Share of each colour that the ground of the bay reflects. */
+const BOUNCE = [0.34, 0.27, 0.19] as const
 
 /** Owns the renderer and everything in the picture that is not a person. */
 export class Stage {
@@ -78,12 +79,11 @@ export class Stage {
   private readonly lens: Lens
   private readonly sea: Sea
   private readonly sun = new DirectionalLight(SUNLIGHT, SUN_POWER)
-  private readonly skylight = new HemisphereLight(new Color(1, 1, 1), new Color(0.3, 0.27, 0.2), 1)
+  private readonly skylight = new HemisphereLight(0xffffff, 0xffffff, 1)
   private readonly drift = { x: 0, z: 0 }
   /** Everyone who can splash, ring and foam the water. Set it whenever the cast changes. */
   bathers: Iterable<Readonly<Bather>> = []
-  private readonly lightX = new Vector3()
-  private readonly lightY = new Vector3()
+  private readonly shadows: Shadows
   private readonly layers: Layer[] = []
   private quality: Quality = 'high'
   private time = 0
@@ -109,27 +109,19 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
-    this.add(new Coast(this.ground, fallback))
+    this.add(new Coast(this.ground, fallback), true)
     this.scene.fogNode = this.medium.fog()
 
     const { sun } = this
-    sun.castShadow = true
     this.medium.dapple(sun, SUNLIGHT, SUN_POWER)
-    const { camera } = sun.shadow
-    camera.left = camera.bottom = -SHADOW
-    camera.right = camera.top = SHADOW
-    camera.near = 1
-    camera.far = 120
-    sun.shadow.normalBias = 0.012
-    sun.shadow.bias = -0.0002
-    this.lightX.set(0, 1, 0).cross(SUN).normalize()
-    this.lightY.crossVectors(SUN, this.lightX)
+    this.shadows = new Shadows(sun, this.ground)
     this.scene.add(
       this.terrain.mesh,
       createSky(this.medium),
       this.water.mesh,
       this.motes.mesh,
       this.spray.mesh,
+      this.shadows.land,
       sun,
       sun.target,
       this.skylight,
@@ -140,9 +132,17 @@ export class Stage {
 
   async start(camera: PerspectiveCamera): Promise<void> {
     await Promise.all([this.renderer.init(), this.sky.load(), this.terrain.ready])
-    this.skylight.color.copy(this.sky.ambient).multiplyScalar(0.72 * Math.PI)
+    const { ambient } = this.sky
+    this.skylight.color.copy(ambient).multiplyScalar(0.72 * Math.PI)
+    // Sand and pale rock throw a good part of the sunlight back up into the shade.
+    this.skylight.groundColor.setRGB(
+      BOUNCE[0] * (SUN_POWER * SUNLIGHT.r * SUN.y + ambient.r * Math.PI),
+      BOUNCE[1] * (SUN_POWER * SUNLIGHT.g * SUN.y + ambient.g * Math.PI),
+      BOUNCE[2] * (SUN_POWER * SUNLIGHT.b * SUN.y + ambient.b * Math.PI),
+    )
     this.scene.environment = this.sky.surroundings
     this.scene.environmentIntensity = 0.4
+    camera.layers.enable(STILL)
     this.ripples.render(this.renderer, 0)
     this.renderer.setRenderTarget(this.lens.gathering)
     await this.renderer.compileAsync(this.scene, camera)
@@ -153,9 +153,11 @@ export class Stage {
     return 'isWebGPUBackend' in this.renderer.backend ? 'WebGPU' : 'WebGL 2'
   }
 
-  add(layer: Layer): void {
+  /** `still`: nothing in it ever moves, so its shadows are drawn once and reach across the bay. */
+  add(layer: Layer, still = false): void {
     this.layers.push(layer)
     layer.setQuality?.(this.quality)
+    if (still) Shadows.keepStill(layer.object)
     this.scene.add(layer.object)
   }
 
@@ -170,8 +172,7 @@ export class Stage {
     this.water.setDetail(quality !== 'low')
     this.wakes.enabled = quality !== 'low'
     this.lens.fancy = quality !== 'low'
-    this.sun.shadow.mapSize.setScalar(shadow)
-    this.sun.shadow.needsUpdate = true
+    this.shadows.setPixels(shadow)
   }
 
   /** Called again whenever the window moves to a display with another pixel density. */
@@ -210,23 +211,9 @@ export class Stage {
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
-    this.lightAt(focus)
+    this.shadows.update(focus, camera.position, dt)
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus })
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)
-  }
-
-  /** Follows the player in whole shadow texels, so shadow edges do not crawl. */
-  private lightAt(focus: Vector3): void {
-    const { sun, lightX, lightY } = this
-    const texel = (2 * SHADOW) / sun.shadow.mapSize.x
-    const { target } = sun
-    const snap = (axis: Vector3) => Math.round(focus.dot(axis) / texel) * texel - focus.dot(axis)
-    target.position.copy(focus)
-    const dx = snap(lightX)
-    const dy = snap(lightY)
-    target.position.addScaledVector(lightX, dx).addScaledVector(lightY, dy)
-    sun.position.copy(target.position).addScaledVector(SUN, 60)
-    target.updateMatrixWorld()
   }
 }

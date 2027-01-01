@@ -11,8 +11,8 @@ import {
   Vector4,
   type Node,
 } from 'three/webgpu'
-import { clamp, cos, dot, exp, float, floor, fract, ivec2, mix, sin, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
-import { CHOP, LEAN, PEAK, SET, SET_DEPTH, SWELLS, type Sea } from '../../sim/waves'
+import { clamp, cos, dot, exp, float, floor, fract, ivec2, mix, round, select, sin, smoothstep, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
+import { BACK, CHOP, FRONT, LOBES, PEAK, SAG, SET, SET_ALONG, SET_DEPTH, SWELLS, type Sea } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
 const AXES = ['x', 'y', 'z', 'w'] as const
@@ -33,6 +33,7 @@ export class SwellNodes {
   /** Phase of each swell now, wrapped on the CPU so long sessions keep their precision. */
   private readonly trains = uniform(new Vector4())
   private readonly chop = uniform(new Vector4())
+  private readonly lobe = uniform(new Vector4())
 
   constructor(private readonly sea: Sea) {
     const { width, height, waves, slopes, breaking } = sea.field
@@ -55,6 +56,8 @@ export class SwellNodes {
     const wrap = (s: (typeof SWELLS)[number]) => ((TAU / s.period) * time + s.phase) % (TAU * SET)
     this.trains.value.set(wrap(a), wrap(b), 0, 0)
     const p = CHOP.map((w) => (w.phase - w.omega * time) % TAU)
+    const l = LOBES.map((w) => (w.rate * time) % TAU)
+    this.lobe.value.set(l[0]!, l[1]!, l[2]!, 0)
     this.chop.value.set(p[0]!, p[1]!, p[2]!, p[3]!)
   }
 
@@ -91,14 +94,27 @@ export class SwellNodes {
     return this.trains[AXES[n]].sub(s[AXES[n]].mul(TAU / SWELLS[n].period))
   }
 
+  /** The same as setShare in sim/waves.ts. */
+  private set(angle: Node<'float'>, xz: Node<'vec2'>): Node<'float'> {
+    const along = dot(xz, vec2(SET_ALONG.x, SET_ALONG.z)).toVar()
+    const phase = angle.div(SET).add(SET_ALONG.start).add(along).add(sin(along.mul(SET_ALONG.bend)).mul(SET_ALONG.wander))
+    return float(1).sub(float(1).sub(cos(phase)).mul(SET_DEPTH))
+  }
+
+  /** The lone ridge of a wave near breaking: its height from 0 to 1, and its rate of change over the cycle. */
+  private ridge(angle: Node<'float'>): { rise: Node<'float'>; rate: Node<'float'>; a: Node<'float'> } {
+    const a = angle.sub(round(angle.div(TAU)).mul(TAU)).toVar()
+    const reach = select(a.lessThan(0), float(FRONT), float(BACK)).toVar()
+    const r = a.div(reach).toVar()
+    const rise = exp(r.mul(r).negate()).toVar()
+    return { rise, rate: r.mul(-2).mul(rise).div(reach), a }
+  }
+
   /** Height of one train over its amplitude, with sets but without the local amplitude factor. */
-  private train(n: 0 | 1, s: Node<'vec4'>): Node<'float'> {
+  private train(n: 0 | 1, s: Node<'vec4'>, xz: Node<'vec2'>): Node<'float'> {
     const angle = this.angle(n, s).toVar()
-    const steep = s.w
-    const peak = steep.mul(PEAK[1]).add(PEAK[0]).toVar()
-    const shape = cos(angle.add(peak.mul(sin(angle))).add(steep.mul(LEAN).mul(cos(angle))))
-    const centred = shape.add(peak.mul(0.5).mul(float(1).sub(steep.mul(0.3))))
-    return centred.mul(float(1).sub(float(1).sub(cos(angle.div(SET))).mul(SET_DEPTH)))
+    const swell = cos(angle.add(sin(angle).mul(PEAK))).add(PEAK / 2)
+    return mix(swell, this.ridge(angle).rise.mul(2).sub(SAG), s.w).mul(this.set(angle, xz))
   }
 
   private chopScale(ground: Node<'float'>): Node<'float'> {
@@ -109,12 +125,16 @@ export class SwellNodes {
   /** Same as Sea.height. */
   height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>): Node<'float'> {
     const s = sample ?? this.sample(xz).toVar()
-    let y = this.train(0, s).mul(SWELLS[0].amplitude).add(this.train(1, s).mul(SWELLS[1].amplitude)).mul(s.z)
+    let y = this.train(0, s, xz).mul(SWELLS[0].amplitude).add(this.train(1, s, xz).mul(SWELLS[1].amplitude)).mul(s.z)
     let chop: Node<'float'> = float(0)
     CHOP.forEach((w, i) => {
       chop = chop.add(sin(dot(xz, vec2(w.dx * w.k, w.dz * w.k)).add(this.chop[AXES[i]!])).mul(w.amplitude))
     })
-    y = y.add(chop.mul(this.chopScale(ground)))
+    let lobes: Node<'float'> = float(0)
+    LOBES.forEach((l, i) => {
+      lobes = lobes.add(sin(dot(xz, vec2(l.x, l.z)).add(this.lobe[AXES[i]!])).mul(l.height))
+    })
+    y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground)))
     return y
   }
 
@@ -125,11 +145,8 @@ export class SwellNodes {
     let total: Node<'vec2'> = vec2(0)
     for (const n of [0, 1] as const) {
       const angle = this.angle(n, s).toVar()
-      const peak = s.w.mul(PEAK[1]).add(PEAK[0]).toVar()
-      const inner = angle.add(peak.mul(sin(angle))).add(s.w.mul(LEAN).mul(cos(angle)))
-      const rate = float(1).add(peak.mul(cos(angle))).sub(s.w.mul(LEAN).mul(sin(angle)))
-      const set = float(1).sub(float(1).sub(cos(angle.div(SET))).mul(SET_DEPTH))
-      const steep = sin(inner).mul(rate).mul(set).mul((SWELLS[n].amplitude * TAU) / SWELLS[n].period).mul(s.z)
+      const swell = sin(angle.add(sin(angle).mul(PEAK))).mul(cos(angle).mul(PEAK).add(1))
+      const steep = mix(swell, this.ridge(angle).rate.mul(-2), s.w).mul(this.set(angle, xz)).mul((SWELLS[n].amplitude * TAU) / SWELLS[n].period).mul(s.z)
       total = total.add(along[n].mul(steep))
     }
     let chop: Node<'vec2'> = vec2(0)
@@ -144,12 +161,30 @@ export class SwellNodes {
   breaking(xz: Node<'vec2'>, s: Node<'vec4'>): { made: Node<'float'>; crest: Node<'float'> } {
     const front = (n: 0 | 1) => {
       const angle = this.angle(n, s).toVar()
-      const set = float(1).sub(float(1).sub(cos(angle.div(SET))).mul(SET_DEPTH * 1.6))
-      // The crest of a leaning wave passes a little before the middle of the cycle.
-      return cos(angle.add(0.75)).sub(0.45).max(0).mul(1.8).mul(set)
+      const { a } = this.ridge(angle)
+      // Only the larger waves of a set break.
+      const tall = smoothstep(0.42, 0.85, this.set(angle, xz))
+      return smoothstep(-0.62, -0.25, a).mul(smoothstep(0.55, -0.1, a)).mul(tall)
     }
-    const crest = front(0).add(front(1).mul(0.35)).toVar()
+    const crest = front(0).add(front(1).mul(0.3)).toVar()
     return { made: crest.mul(texture(this.breaks, this.soft(xz)).level(float(0)).r), crest }
+  }
+
+  /**
+   * How the picture's surface departs from `height` where a wave breaks: the crest is thrown
+   * forward in `push`, and the tumbling water in front stands up by `heap`. For vertices only.
+   */
+  curl(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>): { push: Node<'vec2'>; heap: Node<'float'> } {
+    const g = this.gentle(xz).toVar()
+    const angle = this.angle(0, s).toVar()
+    const set = this.set(angle, xz).toVar()
+    const { rise, a } = this.ridge(angle)
+    const tall = s.z.mul(SWELLS[0].amplitude * 2).mul(set).toVar()
+    const near = smoothstep(-1.5, -0.6, ground).mul(smoothstep(0.25, -0.15, ground))
+    const broken = texture(this.breaks, this.soft(xz)).level(float(0)).r
+    const lip = s.w.mul(near.max(broken)).mul(rise.mul(rise).mul(rise)).mul(smoothstep(0.35, 0.8, set))
+    const heap = broken.mul(tall).mul(smoothstep(-0.9, -0.45, a)).mul(smoothstep(0.5, -0.2, a)).mul(0.5)
+    return { push: g.xy.div(dot(g.xy, g.xy).sqrt().max(1e-4)).mul(lip.mul(tall).mul(1.25)), heap }
   }
 
   /** Metres that water at the surface has been carried from its rest position by the swell. */

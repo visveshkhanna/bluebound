@@ -122,12 +122,20 @@ export class WaterView {
     material.forceSinglePass = true
     const { swell, sky } = medium
 
+    const lace = foamTexture()
     const xz = positionLocal.xz.add(cameraPosition.xz).toVar()
     const bed = ground.height(xz).toVar()
     const fade = float(1).sub(smoothstep(600, 1400, length(positionLocal.xz)))
-    const level = swell.height(xz, bed).mul(fade).toVar()
-    material.positionNode = vec3(xz.x, level, xz.y)
+    const train = swell.sample(xz).toVar()
+    const curl = swell.curl(xz, train, bed)
+    // Heaped foam is for distant breakers. Close by, the surface is the one people swim in.
+    const clump = texture(lace, xz.div(13)).level(float(0)).a
+    const heap = curl.heap.mul(clump.mul(1.5).add(0.25)).mul(smoothstep(12, 40, length(positionLocal.xz)))
+    const level = swell.height(xz, bed, train).add(heap).mul(fade).toVar()
+    const thrown = xz.add(curl.push.mul(smoothstep(160, 60, length(positionLocal.xz)))).toVar()
+    material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)
+    const rest = varying(xz)
 
     const behind = new FramebufferTexture(1, 1)
     behind.type = HalfFloatType
@@ -140,7 +148,7 @@ export class WaterView {
       const uv = clip.xy.div(max(clip.w, 1e-3)).mul(vec2(0.5, -0.5)).add(0.5).toVar()
       const edge = abs(uv.sub(0.5)).toVar()
       const shown = smoothstep(0.5, 0.4, max(edge.x, edge.y)).mul(step(1e-3, clip.w))
-      return { uv: uv.clamp(0.002, 0.998), shown }
+      return { uv: uv.clamp(0.002, 0.998), free: uv, shown }
     }
     const relief = this.relief()
     const white = vec3(
@@ -149,10 +157,9 @@ export class WaterView {
       (lights.sun.b * lights.sunlight) / Math.PI,
     )
     const shade = vec3(lights.ambient.r, lights.ambient.g, lights.ambient.b)
-    const lace = foamTexture()
 
     material.outputNode = Fn(() => {
-      const at = positionWorld.xz.toVar()
+      const at = rest.toVar()
       const seabed = ground.height(at).toVar()
       const s = swell.sample(at).toVar()
       const toEye = cameraPosition.sub(positionWorld).toVar()
@@ -177,10 +184,16 @@ export class WaterView {
       const cells = texture(lace, drift.div(3.4)).toVar()
       const wide = texture(lace, vec2(drift.x.mul(0.8).add(drift.y.mul(0.6)), drift.y.mul(0.8).sub(drift.x.mul(0.6))).div(11.3)).toVar()
       const bubbles = texture(lace, drift.div(0.83)).toVar()
-      const pattern = cells.r.mul(0.42).add(wide.g.mul(0.26)).add(bubbles.g.mul(0.2)).add(bubbles.b.mul(0.16)).toVar()
-      const thick = smoothstep(float(0.98).sub(marks.r.mul(0.72)), float(1.22).sub(marks.r.mul(0.66)), pattern.add(0.18)).toVar()
+      // The wash on the sand is a finer froth than the foam at sea.
+      const froth = texture(lace, drift.div(1.15)).toVar()
+      const shallow = smoothstep(0.45, 0.06, depth).toVar()
+      const coarse = cells.r.mul(0.42).add(wide.g.mul(0.26)).add(bubbles.g.mul(0.2)).add(bubbles.b.mul(0.16))
+      const pattern = mix(coarse, froth.g.mul(0.62).add(bubbles.g.mul(0.3)).add(cells.r.mul(0.22)), shallow.mul(0.8)).toVar()
+      // However much there is, foam keeps gaps: it tears as it spreads.
+      const open = mix(float(1.02), float(0.36), marks.r.clamp(0, 1)).toVar()
+      const thick = smoothstep(open, open.add(0.34), pattern.add(0.08)).mul(smoothstep(0, 0.25, marks.r)).toVar()
       const web = smoothstep(float(1.02).sub(marks.b.mul(0.62)), float(1.16).sub(marks.b.mul(0.4)), cells.g.mul(0.75).add(wide.r.mul(0.35))).mul(0.8)
-      const foam = max(thick, web).mul(smoothstep(0.003, 0.02, depth)).toVar()
+      const foam = max(thick.mul(0.94), web).mul(smoothstep(0.003, 0.02, depth)).toVar()
 
       const out = vec4(0).toVar()
       If(frontFacing, () => {
@@ -197,7 +210,10 @@ export class WaterView {
         const reach = mix(depth, min(under, depth), step(0.001, under)).clamp(0, 14).toVar()
         const bent = refract(view.negate(), normalize(mix(vec3(0, 1, 0), up, 0.75)), 1 / 1.333).toVar()
         const hit = onScreen(positionWorld.add(bent.mul(reach.div(max(bent.y.negate(), 0.2)))))
-        const found = look(mix(screenUV, hit.uv, hit.shown)).toVar()
+        // Near the rim of the picture there is less and less to bend in from, so the bend eases off.
+        const aside = hit.free.sub(screenUV).clamp(-1, 1).toVar()
+        const room = mix(screenUV, screenUV.oneMinus(), step(0, aside)).toVar()
+        const found = look(screenUV.add(aside.mul(room).div(room.add(abs(aside)).max(1e-4)))).toVar()
         const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed)
         const floor = mix(mix(body, straight.rgb, step(0.0, under)), found.rgb, step(found.a, min(reach.mul(-0.4), 0.02))).toVar()
 
@@ -207,8 +223,8 @@ export class WaterView {
         const standing = smoothstep(0.05, 0.5, surface).mul(smoothstep(0.02, 0.28, length(slope)))
         const glow = vec3(0.03, 0.3, 0.27).mul(standing).mul(against).mul(float(1).sub(fresnel))
         // Bubbles just below fresh foam make the water milky.
-        const milk = smoothstep(0, 0.9, marks.r.add(marks.b.mul(0.35))).mul(0.4)
-        const water = mix(floor.add(glow), vec3(0.3, 0.52, 0.52), milk)
+        const milk = smoothstep(0.1, 1.1, marks.r.add(marks.b.mul(0.12))).mul(0.55).mul(smoothstep(0.04, 0.7, depth))
+        const water = mix(floor.add(glow), vec3(0.34, 0.62, 0.66).mul(pattern.mul(0.5).add(0.75)), milk)
 
         // Sky and shore, mirrored.
         const mirrored = reflect(view.negate(), up).toVar()
@@ -229,7 +245,11 @@ export class WaterView {
         const sunFresnel = float(0.02).add(pow(float(1).sub(max(dot(half, view), 0)), 5).mul(0.98))
         const glint = min(peak.mul(sunFresnel).div(max(facing, 0.12).mul(4)), 30).mul(SUN.y)
 
-        const lit = vec3(0.86).mul(white.mul(max(dot(up, medium.sun), 0).mul(0.92).add(0.08)).add(shade)).mul(pattern.mul(0.7).add(0.5)).mul(thick.mul(0.25).add(0.75))
+        // Froth is lumpy: compare it with itself a step towards the sun to light the lumps.
+        const step1 = vec2(SUN.x, SUN.z).mul(0.16)
+        const lumps = cells.r.sub(texture(lace, drift.add(step1).div(3.4)).r).mul(1.5).add(froth.g.sub(texture(lace, drift.add(step1.mul(0.35)).div(1.15)).g).mul(0.9))
+        const relit = lumps.mul(smoothstep(60, 12, distance)).add(1).clamp(0.45, 1.5)
+        const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, medium.sun), 0).mul(0.92).add(0.08)).mul(relit).add(shade)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75))
         const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))))
         const above = mix(water.mul(float(1).sub(fresnel)).add(medium.seen(shine, positionWorld, positionWorld.y, seabed)), medium.seen(lit, positionWorld, positionWorld.y, seabed), foam)
         // The last film of water thins out to nothing.
@@ -260,7 +280,13 @@ export class WaterView {
         const mirror = mix(deep, mix(deep, bottom.rgb, passed), seen.shown.mul(step(bottom.a, 0.02)).mul(step(bounced.y, -0.02)))
         const veil = vec3(0.75, 0.88, 0.9).mul(white.add(shade)).mul(0.55)
         const below = mix(mix(window, mirror, fresnel), veil, foam.mul(0.75).add(marks.r.mul(0.12).min(0.12)))
-        out.assign(vec4(medium.seen(below, positionWorld, positionWorld.y, seabed), 1))
+        const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed)
+        // With the eye at the water line, whoever stands up through the surface stays in one piece.
+        const whole = look(screenUV).toVar()
+        const standing = step(-0.5, whole.a).mul(smoothstep(2.6, 2.2, whole.a)).mul(smoothstep(0.55, 0.2, medium.eyeLevel.sub(cameraPosition.y)))
+          // Height over angle is distance: the far beach is not someone standing here.
+          .mul(step(whole.a.add(medium.eyeLevel).sub(cameraPosition.y), ray.y.mul(14).add(0.04)))
+        out.assign(vec4(mix(seenBelow, whole.rgb, standing), 1))
       })
       return out
     })() as unknown as Node<'vec4'>

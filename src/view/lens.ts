@@ -15,6 +15,11 @@ import {
 } from 'three/webgpu'
 import {
   abs,
+  select,
+  normalize,
+  If,
+  cross,
+  cos,
   agxToneMapping,
   dot,
   exp,
@@ -45,12 +50,16 @@ import type { Ripples } from './water/ripples'
 import { SUN_BELOW } from './water/sun'
 
 const SHAFT_STEPS = 12
+const SHADE_TAPS = 8
+/** Metres over which things darken the corners between them. */
+const SHADE_REACH = 0.8
 
 /** The camera: it gathers the picture, adds sun shafts and glare, and develops it for the screen. */
 export class Lens {
   private readonly target: RenderTarget
-  private readonly shafts = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
-  private readonly shaftQuad: QuadMesh
+  /** Half size. R: sun shafts, G: open to the sky (1) or tucked in a corner (0), B: distance. */
+  private readonly half = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
+  private readonly halfQuad: QuadMesh
   private readonly screen: QuadMesh
   private readonly plain: QuadMesh
   private readonly exposure = uniform(1)
@@ -70,40 +79,73 @@ export class Lens {
   constructor(medium: Medium, ripples: Ripples, samples: number) {
     this.target = new RenderTarget(1, 1, { type: HalfFloatType, samples })
     this.target.depthTexture = new DepthTexture(1, 1, FloatType)
-    this.shafts.texture.minFilter = this.shafts.texture.magFilter = LinearFilter
+    this.half.texture.minFilter = this.half.texture.magFilter = LinearFilter
     this.camera = { matrix: uniform('mat4') as unknown as Node<'mat4'>, position: uniform('vec3') as unknown as Node<'vec3'> }
 
     const ray = (uv: Node<'vec2'>) => {
       const across = uv.sub(0.5).mul(vec2(2, -2)).mul(this.tan)
       return this.camera.matrix.mul(vec4(across, -1, 0)).xyz
     }
-    const shaft = Fn(() => {
+    const metres = (uv: Node<'vec2'>) => {
+      const depth = (texture(this.target.depthTexture!, uv).level(float(0)) as unknown as Node<'vec4'>).r
+      return abs(this.unproject.y.div(depth.add(this.unproject.x))).min(9000)
+    }
+    /** Where the picture's surface lies, from the eye. */
+    const place = (uv: Node<'vec2'>) => ray(uv).mul(metres(uv))
+    /** How much of the sky the surroundings leave open. */
+    const openness = (jitter: Node<'float'>, far: Node<'float'>) =>
+      Fn(() => {
+        const open = float(1).toVar()
+        If(far.lessThan(900), () => {
+          const here = place(screenUV).toVar()
+          const step1 = this.texel.toVar()
+          const nearer = (a: Node<'vec3'>, b: Node<'vec3'>) => select(dot(a, a).lessThan(dot(b, b)), a, b)
+          const along = (d: Node<'vec2'>) => nearer(place(screenUV.add(d)).sub(here).toVar(), here.sub(place(screenUV.sub(d))).toVar())
+          const normal = normalize(cross(along(vec2(0, step1.y)), along(vec2(step1.x, 0)))).toVar()
+          // Far off it widens, so that a tree line still has some depth to it.
+          const reach = max(float(SHADE_REACH), far.mul(0.014)).toVar()
+          const spread = reach.div(far.mul(2)).div(this.tan).min(0.16).toVar()
+          const sum = float(0).toVar()
+          Loop(SHADE_TAPS, ({ i }) => {
+            const t = float(i).add(jitter).div(SHADE_TAPS).toVar()
+            const turn = float(i).mul(2.4).add(jitter.mul(6.283)).toVar()
+            const to = place(screenUV.add(vec2(cos(turn), sin(turn)).mul(t).mul(spread))).sub(here).toVar()
+            const gap = length(to).toVar()
+            sum.addAssign(dot(normal, to).div(max(gap, 1e-4)).sub(0.12).max(0).mul(smoothstep(reach.mul(1.3), reach.mul(0.3), gap)))
+          })
+          open.assign(float(1).sub(sum.mul(2.1 / SHADE_TAPS)).clamp(0, 1))
+        })
+        return open
+      })() as unknown as Node<'float'>
+    const halves = Fn(() => {
       const way = ray(screenUV).toVar()
       const stretch = length(way).toVar()
       const direction = way.div(stretch).toVar()
-      const depth = (texture(this.target.depthTexture!, screenUV) as unknown as Node<'vec4'>).r
-      const z = this.unproject.y.div(depth.add(this.unproject.x))
-      const distance = min(abs(z).mul(stretch), 18).toVar()
+      const far = metres(screenUV).toVar()
+      const distance = min(far.mul(stretch), 18).toVar()
       // Each block of 4 by 4 pixels samples 16 different depths; the lens averages them again.
       const cell = screenCoordinate.xy.floor().mod(4).toVar()
       const half = cell.mod(2).toVar()
       const quarter = cell.div(2).floor().toVar()
       const order = (v: Node<'vec2'>) => v.x.add(v.y.mul(2)).sub(v.x.mul(v.y).mul(4)).add(v.y).abs()
-      const jitter = order(half).mul(4).add(order(quarter)).add(0.5).div(16)
-      const sum = float(0).toVar()
-      Loop(SHAFT_STEPS, ({ i }) => {
-        const t = float(i).add(jitter).div(SHAFT_STEPS).pow(1.4).mul(distance).toVar()
-        const p = this.camera.position.add(direction.mul(t)).toVar()
-        const down = this.level.sub(p.y).max(0).toVar()
-        const entry = p.xz.sub(vec2(SUN_BELOW.x, SUN_BELOW.z).mul(down.div(-SUN_BELOW.y)))
-        const light = ripples.light(entry, down, float(2.2)).sub(1)
-        sum.addAssign(light.mul(exp(t.mul(-0.1).sub(down.mul(0.06)))).mul(smoothstep(0, 1, t)))
+      const jitter = order(half).mul(4).add(order(quarter)).add(0.5).div(16).toVar()
+      const beam = float(0).toVar()
+      If(this.drowned.greaterThan(0), () => {
+        Loop(SHAFT_STEPS, ({ i }) => {
+          const t = float(i).add(jitter).div(SHAFT_STEPS).pow(1.4).mul(distance).toVar()
+          const p = this.camera.position.add(direction.mul(t)).toVar()
+          const down = this.level.sub(p.y).max(0).toVar()
+          const entry = p.xz.sub(vec2(SUN_BELOW.x, SUN_BELOW.z).mul(down.div(-SUN_BELOW.y)))
+          const light = ripples.light(entry, down, float(2.2)).sub(1)
+          beam.addAssign(light.mul(exp(t.mul(-0.1).sub(down.mul(0.06)))).mul(smoothstep(0, 1, t)))
+        })
+        const towards = max(dot(direction, medium.sun), 0)
+        const phase = pow(towards, 5).mul(1.6).add(0.3)
+        beam.mulAssign(phase.mul(distance.div(18).mul(0.7).add(0.3)).div(SHAFT_STEPS))
       })
-      const towards = max(dot(direction, medium.sun), 0)
-      const phase = pow(towards, 5).mul(1.6).add(0.3)
-      return vec4(sum.div(SHAFT_STEPS).mul(phase).mul(distance.div(18).mul(0.7).add(0.3)), 0, 0, 1)
+      return vec4(beam, openness(jitter, far), far, 1)
     })() as unknown as Node<'vec4'>
-    this.shaftQuad = quad(shaft)
+    this.halfQuad = quad(halves)
 
     const develop = (fancy: boolean) => {
       const source = texture(this.target.texture)
@@ -118,8 +160,21 @@ export class Lens {
         const colour = (source.sample(shifted) as unknown as Node<'vec4'>).rgb.toVar()
         const water = smoothstep(0.0005, -0.0005, h).toVar()
         if (fancy) {
-          const soft = (x: number, y: number) => (texture(this.shafts.texture, shifted.add(vec2(x, y).mul(this.texel))) as unknown as Node<'vec4'>).r
-          const beam = soft(-1, -1).add(soft(1, -1)).add(soft(-1, 1)).add(soft(1, 1)).div(4).mul(this.drowned).mul(water)
+          const far = metres(shifted).toVar()
+          const beam = float(0).toVar()
+          const open = vec2(1e-3).toVar()
+          for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+            const near = (texture(this.half.texture, shifted.add(vec2(x, y).mul(this.texel))) as unknown as Node<'vec4'>).toVar()
+            beam.addAssign(near.r.mul(0.25))
+            // Only what is as far away counts, or dark rims would bleed past every outline.
+            const weight = exp(abs(near.b.sub(far)).div(far).mul(-14))
+            open.addAssign(vec2(near.g.mul(weight), weight))
+          }
+          beam.mulAssign(this.drowned.mul(water))
+          // Corners lose skylight, not sunlight, and the water between hides them.
+          const bright = smoothstep(0.25, 1.1, luminance(colour)).mul(0.55)
+          const clear = mix(float(1), exp(far.mul(-0.14)), water)
+          colour.mulAssign(mix(float(1), open.x.div(open.y), clear.mul(float(1).sub(bright))))
           colour.addAssign(vec3(0.14, 0.5, 0.6).mul(beam))
           colour.assign(max(colour, vec3(0)))
           colour.addAssign((glare as unknown as Node<'vec4'>).rgb)
@@ -153,7 +208,7 @@ export class Lens {
     const depth = level - camera.position.y
     const t = Math.min(1, Math.max(0, depth / 0.4))
     // Partly makes up for the light lost on the way down, as a camera on automatic would.
-    const goal = 1.02 + t * (0.5 + 0.055 * Math.min(25, Math.max(0, depth)))
+    const goal = 1.3 + t * (0.3 + 0.055 * Math.min(25, Math.max(0, depth)))
     const rate = this.settled ? 1 - Math.exp(-dt * 2.2) : 1
     this.exposure.value += (goal - this.exposure.value) * rate
     this.settled = true
@@ -172,14 +227,14 @@ export class Lens {
     const { x, y } = this.size
     if (this.target.width !== x || this.target.height !== y) {
       this.target.setSize(x, y)
-      this.shafts.setSize(Math.ceil(x / 2), Math.ceil(y / 2))
+      this.half.setSize(Math.ceil(x / 2), Math.ceil(y / 2))
       this.texel.value.set(2 / x, 2 / y)
     }
     renderer.setRenderTarget(this.target)
     renderer.render(scene, camera)
-    if (this.fancy && this.drowned.value) {
-      renderer.setRenderTarget(this.shafts)
-      this.shaftQuad.render(renderer)
+    if (this.fancy) {
+      renderer.setRenderTarget(this.half)
+      this.halfQuad.render(renderer)
     }
     renderer.setRenderTarget(null)
     ;(this.fancy ? this.screen : this.plain).render(renderer)
