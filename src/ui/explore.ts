@@ -71,6 +71,10 @@ export class ExploreScreen implements Screen {
   open(): void {
     this.place = PLACES.find((p) => p.id === this.home.info.id)!
     this.plan = this.current()
+    if (this.others) for (const [id, b] of this.places) {
+      if (id === this.place.id) b.dataset.first = ''
+      else delete b.dataset.first
+    }
     void this.show(this.home)
   }
 

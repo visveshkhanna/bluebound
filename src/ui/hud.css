@@ -131,6 +131,13 @@
   }
 }
 
+.contrast .notice.on,
+.contrast .goal,
+.contrast .kit {
+  padding: 0.35rem 0.8rem 0.5rem;
+  background: var(--plate);
+}
+
 .contrast .meters:has(.fading.on) {
   background: var(--plate);
 }
@@ -339,13 +346,14 @@
   display: grid;
   gap: 0.35rem;
   width: 19rem;
+  max-width: calc(26vw - 1.8rem);
   font-size: 1.05rem;
   font-weight: 500;
   background: var(--plate);
 }
 
 .goal .scale {
-  width: 15rem;
+  width: min(15rem, 100%);
   background-color: rgb(6 32 43 / 0.6);
 }
 
@@ -980,4 +988,8 @@ button.quiet {
   .compass {
     max-width: 38vw;
   }
+}
+
+.hud:has(.guide:not([hidden])) .kit {
+  bottom: 6.5rem;
 }

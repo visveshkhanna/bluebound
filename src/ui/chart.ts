@@ -42,7 +42,7 @@ const random = (i: number, j: number) => {
 }
 
 /** A depth chart drawn from the survey: tinted water, contours, and depths written where there is room. */
-export function drawChart({ terrain }: Survey, area: Area, across: number, options: { soundings?: Units; waters?: readonly Region[] } = {}): HTMLCanvasElement {
+export function drawChart({ terrain }: Survey, area: Area, across: number, options: { soundings?: Units; waters?: readonly Region[]; letter?: number } = {}): HTMLCanvasElement {
   const { west, east, north, south } = area
   const step = (east - west) / across
   const width = across
@@ -75,7 +75,8 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
   }
   context.putImageData(image, 0, 0)
 
-  const u = across / 1000
+  // `letter` is the size of ordinary text in pixels of the chart.
+  const u = (options.letter ?? across * 0.017) / 17
   const label = (text: string, x: number, y: number, colour: string, halo: string) => {
     context.lineWidth = 4 * u
     context.lineJoin = 'round'

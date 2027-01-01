@@ -72,26 +72,30 @@ export class MapScreen implements Screen {
     const { info } = site
     const area = near ? this.area.near : this.area.whole
     const units = source.units()
-    const key = `${near}${units}`
+    const shape = (area.east - area.west) / (area.south - area.north)
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const wide = Math.min(this.holder.clientWidth || innerWidth * 0.7, (innerHeight - 7.6 * rem) * shape)
+    const key = [near, units, Math.round(wide), rem].join()
     if (this.drawn !== key) {
-      const shape = (area.east - area.west) / (area.south - area.north)
-      const sheet_ = sheet(drawChart(site, area, Math.round(Math.min(1700, 1150 * shape)), { soundings: units, waters: info.regions.filter((r) => near ? !r.offshore : r.offshore || r.radius > 60) }))
+      const across = Math.round(Math.min(1700, 1150 * shape))
+      const sheet_ = sheet(drawChart(site, area, across, { letter: (rem * across) / wide,  soundings: units, waters: info.regions.filter((r) => near ? !r.offshore : r.offshore || r.radius > 60) }))
       this.holder.replaceChildren(sheet_)
       this.face = sheet_.firstElementChild as HTMLElement
       this.drawn = key
     }
     const face = this.face!
     face.querySelectorAll('.pin').forEach((p) => p.remove())
+    const aside = (area.east - area.west) * 0.08
+    const close = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z) < aside * 0.5
     const pin = (kind: string, x: number, z: number, text = '') => {
       if (x < area.west || x > area.east || z < area.north || z > area.south) return
-      const node = el('span', { className: `pin ${kind}` }, el('i'), ...(text ? [el('b', {}, text)] : []))
+      const node = el('span', { className: `pin ${kind}${close({ x, z }, source.me().position) ? ' by-me' : ''}` }, el('i'), ...(text ? [el('b', {}, text)] : []))
       put(node, area, x, z)
       face.append(node)
       return node
     }
     for (const region of info.regions) if (source.visited(region)) pin('visited', region.x, region.z)
     // Names go over the land, where they hide nothing.
-    const aside = (area.east - area.west) * 0.08
     for (const e of info.entries) {
       const left = e.x - aside * 1.9 > area.west && site.terrain.heightAt(e.x - aside, e.z) > site.terrain.heightAt(e.x + aside, e.z)
       pin(left ? 'way left' : 'way above', e.x, e.z, e.name)
@@ -99,8 +103,14 @@ export class MapScreen implements Screen {
     const boats = source.boats()
     for (const b of boats) pin('boat', b.x, b.z)
     const found = source.found()
-    for (const f of found) pin('animal', f.x, f.z, f.name)
     const { position, yaw } = source.me()
+    const groups: { x: number; z: number; names: string[] }[] = []
+    for (const f of found) {
+      const group = groups.find((g) => close(g, f))
+      if (group) group.names.push(f.name)
+      else groups.push({ x: f.x, z: f.z, names: [f.name] })
+    }
+    for (const { x, z, names } of groups) pin('animal', x, z, names.length > 1 ? `${names[0]} and ${names.length - 1} more` : names[0])
     const me = pin('me', position.x, position.z)
     me?.style.setProperty('--turn', `${-yaw}rad`)
     const seen = info.regions.filter((r) => source.visited(r)).length

@@ -65,7 +65,7 @@ h2 {
 }
 
 h1 {
-  font-size: 4.6rem;
+  font-size: min(4.6rem, 11vh);
   line-height: 1;
   letter-spacing: -0.025em;
 }
@@ -307,7 +307,7 @@ kbd + kbd {
   display: flex;
   align-items: center;
   gap: 1.5rem;
-  font-size: 0.86rem;
+  font-size: min(0.86rem, 2.2vh);
   color: var(--dim);
 }
 
@@ -373,10 +373,10 @@ h1 + .where {
   display: flex;
   align-items: baseline;
   gap: 0.9rem;
-  padding: 0.24rem 1rem 0.24rem 0;
+  padding: 0.14em 0.6em 0.14em 0;
   border: 0;
   font-family: var(--water-type);
-  font-size: 1.72rem;
+  font-size: min(1.72rem, 4.1vh);
   line-height: 1.25;
   text-align: left;
   color: var(--foam);
@@ -546,6 +546,14 @@ h1 + .where {
   overflow-y: auto;
 }
 
+.options .line {
+  font-size: min(1rem, 1.45vw);
+}
+
+.swimmer .line {
+  font-size: min(1rem, 1.35vw);
+}
+
 .swimmer .lines {
   width: 44vw;
   max-height: calc(100% - 7rem);
@@ -553,10 +561,10 @@ h1 + .where {
 
 .line {
   display: grid;
-  grid-template-columns: minmax(8rem, 1fr) minmax(11.5rem, 0.95fr) minmax(7rem, 0.9fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.98fr) minmax(0, 0.86fr);
   align-items: center;
-  gap: 1.1rem;
-  min-height: 2.75rem;
+  gap: min(1.1rem, 1.4vw);
+  min-height: min(2.75rem, 5.8vh);
   padding: 0.35rem 1rem;
   border: 0;
   border-left: 3px solid transparent;
@@ -578,7 +586,7 @@ h1 + .where {
 
 .line-value {
   display: grid;
-  grid-template-columns: 1.4rem 1fr 1.4rem;
+  grid-template-columns: 1.2em 1fr 1.2em;
   align-items: center;
   text-align: center;
 }
@@ -915,7 +923,7 @@ h1 + .where {
   padding: 0.1rem 0.6rem 0.1rem 0.3rem;
   border: 0;
   background: var(--ink);
-  font-size: 0.95rem;
+  font-size: min(0.95rem, 1.25vw);
   white-space: nowrap;
   transform: translate(-0.75rem, -50%);
 }
@@ -1026,6 +1034,11 @@ h1 + .where {
   background: var(--ink);
   color: var(--foam);
   font-weight: 500;
+}
+
+/* Clear of the ring round the swimmer. */
+.pin.by-me {
+  gap: 1.6rem;
 }
 
 .pin.left {
@@ -1383,6 +1396,7 @@ h1 + .where {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
+  align-items: start;
   gap: 0.7rem;
   min-height: 0;
   overflow-y: auto;
