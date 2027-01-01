@@ -1,5 +1,8 @@
 import {
   Box3,
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
   BufferAttribute,
   DynamicDrawUsage,
   Frustum,
@@ -25,6 +28,8 @@ import {
   positionWorld,
   smoothstep,
   sqrt,
+  sin,
+  cos,
   texture,
   transformNormalToView,
   vec2,
@@ -33,8 +38,8 @@ import {
 import type { Ground } from './ground'
 
 const QUADS = 32
-const LEAF = 16
-const LEVELS = 9
+const LEAF = 4
+const LEVELS = 11
 const MAX_PATCHES = 1500
 
 interface Level {
@@ -91,7 +96,7 @@ export class TerrainView {
   }
 
   setDetail(reach: number): void {
-    this.reach = Math.max(1.7, reach)
+    this.reach = Math.max(1.7, reach * 0.84)
   }
 
   update(camera: Camera): void {
@@ -112,8 +117,8 @@ export class TerrainView {
     const z = this.originZ + j * size
     const across = 2 ** (LEVELS - 1 - level)
     const { min, max } = this.levels[level]!
-    this.box.min.set(x, min[j * across + i]!, z)
-    this.box.max.set(x + size, max[j * across + i]!, z + size)
+    this.box.min.set(x, min[j * across + i]! - 0.15, z)
+    this.box.max.set(x + size, max[j * across + i]! + 0.15, z + size)
     if (!this.frustum.intersectsBox(this.box)) return
     // The shader morphs by the same measure: distance to the point at sea level.
     const dx = Math.max(x - ex, 0, ex - x - size)
@@ -127,6 +132,8 @@ export class TerrainView {
 
   /** Lowest and highest ground in every node, for culling. */
   private bound(): void {
+    let highest = 0
+    for (const h of this.ground.site.heights) highest = Math.max(highest, h)
     for (let level = 0; level < LEVELS; level++) {
       const across = 2 ** (LEVELS - 1 - level)
       const min = new Float32Array(across * across).fill(Infinity)
@@ -147,17 +154,17 @@ export class TerrainView {
           const z = this.originZ + j * LEAF
           const g = this.ground.site.grid
           const inside = x >= g.x && z >= g.z && x + LEAF < g.x + g.width && z + LEAF < g.z + g.height
-          const stride = inside ? 1 : LEAF
-          for (let v = 0; v <= LEAF; v += stride) {
-            for (let u = 0; u <= LEAF; u += stride) {
+          if (!inside) {
+            min[a] = Math.min(g.base, -60)
+            max[a] = highest
+            continue
+          }
+          for (let v = 0; v <= LEAF; v++) {
+            for (let u = 0; u <= LEAF; u++) {
               const h = this.ground.heightAt(x + u, z + v)
               min[a] = Math.min(min[a]!, h)
               max[a] = Math.max(max[a]!, h)
             }
-          }
-          if (!inside) {
-            min[a]! -= 8
-            max[a]! += 8
           }
         }
       }
@@ -176,43 +183,99 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  material.positionNode = vec3(xz.x, ground.height(xz), xz.y)
+  const h = ground.height(xz).toVar()
+  const broken = ground.sampleDetail(xz).b
+  const relief = texture(noise, xz.div(5)).b.sub(0.5)
+  const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
+  material.positionNode = vec3(xz.x, h.add(relief.mul(amplitude)), xz.y)
 
-  const baked = ground.sampleDetail(positionWorld.xz).toVar()
+  const p = positionWorld.xz
+  const y = positionWorld.y
+  const baked = ground.sampleDetail(p).toVar()
   const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
-  const upward = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
-
-  const close = texture(noise, positionWorld.xz.div(0.9)).b.sub(0.5)
-  const fine = texture(noise, positionWorld.xz.div(7))
-  const broad = texture(noise, positionWorld.xz.div(83))
-  // A second, skewed scale keeps the tile from repeating across the hills.
-  const wide = texture(noise, vec2(positionWorld.x.add(positionWorld.z.mul(0.6)), positionWorld.z.sub(positionWorld.x.mul(0.6))).div(347))
-  const grain = fine.b.sub(0.5).add(broad.a.sub(0.5)).toVar()
-  const y = positionWorld.y.toVar()
-  const edge = y.add(grain.mul(0.5))
-
-  const bump = fine.rg.sub(0.5).mul(mix(float(0.12), float(0.5), smoothstep(0.1, 0.5, baked.b)))
-  material.normalNode = transformNormalToView(normalize(vec3(tilt.x.add(bump.x), upward, tilt.y.add(bump.y))))
-
-  const rough = smoothstep(0.16, 0.42, baked.b.add(grain.mul(0.25)))
-  const steep = float(1).sub(smoothstep(0.66, 0.86, upward.add(grain.mul(0.15))))
-  const shade = mix(float(0.72), float(1.15), baked.a)
-
-  const sand = mix(vec3(0.5, 0.4, 0.27), vec3(0.64, 0.54, 0.38), fine.b)
-  const wet = vec3(0.3, 0.225, 0.14)
-  const beach = mix(wet, sand, smoothstep(0.15, 0.55, edge)).mul(close.mul(0.3).add(1))
-  const pale = mix(vec3(0.55, 0.5, 0.37), vec3(0.68, 0.64, 0.5), fine.b)
-  const growth = fine.b.mul(0.55).add(broad.b.mul(0.35)).add(baked.a.mul(0.35))
-  const reef = mix(vec3(0.035, 0.036, 0.022), vec3(0.44, 0.37, 0.22), smoothstep(0.42, 0.85, growth))
-  const bottom = mix(pale, reef, rough).mul(shade).mul(close.mul(mix(float(0.2), float(1.1), rough)).add(1))
-
-  const rock = mix(vec3(0.12, 0.09, 0.065), vec3(0.3, 0.235, 0.17), fine.b.mul(0.5).add(broad.b.mul(0.5)))
-  const scrub = mix(vec3(0.085, 0.1, 0.035), vec3(0.29, 0.25, 0.12), smoothstep(0.4, 0.62, broad.a.mul(0.45).add(wide.a.mul(0.55)).add(grain.mul(0.25)).add(baked.a.sub(0.5).mul(0.3))))
-  const upland = mix(scrub.mul(shade), rock.mul(shade), steep)
-  // Low, smooth, gentle ground is beach. Broken low ground is the lava ledge.
-  const low = float(1).sub(smoothstep(3.2, 5.5, y.add(grain.mul(2.5))))
-  const shore = mix(beach, rock.mul(shade), smoothstep(0.7, 1.15, rough.mul(0.8).add(steep).add(smoothstep(0.3, 0.6, baked.b).mul(0.3))))
-  const land = mix(upland, shore, low)
-  material.colorNode = mix(bottom, land, smoothstep(-0.15, 0.1, edge))
+  const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
+  const fine = texture(noise, p.div(5)).toVar()
+  const broad = texture(noise, p.div(77)).toVar()
+  const grain = fine.b.add(broad.a).sub(1).toVar()
+  const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2))))
+  const wet = float(1).sub(smoothstep(0.05, 0.58, y.add(grain.mul(0.32))))
+  const submerged = smoothstep(0.04, 0.7, y.negate())
+  const rough = smoothstep(
+    0.28,
+    0.68,
+    baked.b
+      .add(grain.mul(0.46))
+      .add(baked.a.sub(0.5).mul(0.4))
+      .sub(smoothstep(7, 16, y.negate()).mul(0.17)),
+  ).toVar()
+  const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))), 0, 1)
+  const grass = smoothstep(2.9, 5.2, y.add(grain.mul(2))).mul(float(1).sub(steep))
+  const warp = broad.ba.sub(0.5).mul(0.52)
+  const uv = p.add(warp)
+  const sand = surface('sand_01', uv.div(2.6), 113)
+  const damp = surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128)
+  const reef = surface('coral_ground_02', uv.div(2.9), 122)
+  const rubble = surface('coral_gravel', uv.div(1.34), 115)
+  const cliff = surface('coast_land_rocks_01', uv.div(4.8), 128)
+  const wall = mix(
+    cliff.albedo.sample(vec2(p.x, y).add(warp).div(5.8)).rgb,
+    cliff.albedo.sample(vec2(p.y, y).add(warp).div(6.7)).rgb,
+    smoothstep(0.2, 0.75, tilt.x.abs()),
+  )
+  const meadow = surface('sparse_grass', uv.div(3.3), 128)
+  const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12)
+  const phase = p.x.mul(14).add(p.y.mul(21)).add(fine.a.mul(3)).add(broad.b.mul(17))
+  const ripples = submerged
+    .mul(float(1).sub(smoothstep(4, 17, length(positionWorld.sub(cameraPosition)))))
+    .mul(broad.a)
+  const sandColour = mix(sand.rgb.mul(vec3(1.53, 1.65, 2.15)), damp.rgb.mul(1.32), swash).mul(
+    float(1).add(submerged.mul(0.22)).add(sin(phase).mul(ripples).mul(0.14)),
+  )
+  const sandNormal = mix(sand.xy, damp.xy, swash)
+    .mul(0.48)
+    .add(vec2(0.12, 0.19).mul(cos(phase)).mul(ripples))
+  const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26)))
+  const turf = mix(
+    vec3(0.26, 0.49, 0.34),
+    vec3(1.1, 1.04, 0.91),
+    smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
+  )
+  const bottom = mix(sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(1.39), gravel), rough)
+  const bedNormal = mix(sandNormal, mix(reef.xy, rubble.xy, gravel), rough)
+  const strata = y.mul(4.2).add(p.x.mul(0.29)).add(broad.b.mul(7)).add(fine.b.mul(2))
+  const bands = sin(strata)
+    .mul(sin(strata.mul(0.37)).add(1))
+    .mul(0.5)
+  const lava = mix(cliff.rgb, wall, steep)
+    .mul(mix(float(1.78), float(0.51), wet))
+    .mul(bands.mul(0.19).add(1))
+  const scrub = meadow.rgb.mul(
+    mix(vec3(0.65, 1.44, 1.3), vec3(3.6, 3.95, 4.4), smoothstep(0.35, 0.7, broad.a.add(grain.mul(0.31)))),
+  )
+  const land = mix(mix(sandColour, lava, rock), scrub, grass)
+  const landNormal = mix(mix(sandNormal, cliff.xy, rock), meadow.xy, grass)
+  const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21)))
+  const bump = mix(landNormal, bedNormal, sea)
+  material.normalNode = transformNormalToView(normalize(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y))))
+  material.colorNode = mix(land, bottom, sea).mul(baked.a.mul(0.76).add(0.59)).mul(grain.mul(0.36).add(1))
   return material
+}
+
+const loader = new TextureLoader()
+function surface(name: string, uv: Node<'vec2'>, neutral: number) {
+  const map = (suffix: string) => {
+    const t = loader.load(import.meta.env.BASE_URL + 'ground/' + name + suffix + '.webp')
+    if (!suffix) t.colorSpace = SRGBColorSpace
+    t.wrapS = t.wrapT = RepeatWrapping
+    t.anisotropy = !suffix && (name === 'sand_01' || name === 'coral_ground_02') ? 2 : 1
+    return texture(t, uv)
+  }
+  const albedo = map('')
+  return {
+    albedo,
+    rgb: albedo.rgb,
+    xy: map('_n')
+      .rg.sub(neutral / 255)
+      .mul(1.7),
+  }
 }

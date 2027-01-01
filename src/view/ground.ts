@@ -41,13 +41,15 @@ export class Ground {
   height(xz: Node<'vec2'>): Node<'float'> {
     const { width, height, cell, x, z } = this.site.grid
     const p = xz.sub(vec2(x, z)).div(cell).toVar()
-    const q = clamp(p, vec2(0), vec2(width - 1.001, height - 1.001)).toVar()
+    const end = vec2(width - 1.001, height - 1.001)
+    const edge = clamp(p, vec2(0), end).toVar()
+    const q = clamp(edge.mul(2).sub(p), vec2(0), end).toVar()
     const i = floor(q).toVar()
     const f = fract(q).toVar()
     const at = (dx: number, dz: number) => textureLoad(this.heights, ivec2(i.add(vec2(dx, dz)))).r
     const north = mix(at(0, 0), at(1, 0), f.x)
     const south = mix(at(0, 1), at(1, 1), f.x)
-    const beyond = length(p.sub(q)).mul(cell)
+    const beyond = length(p.sub(edge)).mul(cell)
     return mix(mix(north, south, f.y), float(SKIRT_FLOOR), smoothstep(1, SKIRT, beyond))
   }
 
@@ -57,13 +59,15 @@ export class Ground {
     const dx = Math.max(g.x - x, x - g.x - (g.width - 1) * g.cell, 0)
     const dz = Math.max(g.z - z, z - g.z - (g.height - 1) * g.cell, 0)
     const t = Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 1) / (SKIRT - 1)))
-    const h = this.site.heightAt(x, z)
+    const h = this.site.heightAt(x + (x < g.x ? 2 : -2) * dx, z + (z < g.z ? 2 : -2) * dz)
     return h + (SKIRT_FLOOR - h) * t * t * (3 - 2 * t)
   }
 
   sampleDetail(xz: Node<'vec2'>): Node<'vec4'> {
     const { width, height, cell, x, z } = this.site.grid
-    return texture(this.detail, xz.sub(vec2(x, z)).div(cell).add(0.5).div(vec2(width, height)))
+    const p = xz.sub(vec2(x, z)).div(cell)
+    const edge = clamp(p, vec2(0), vec2(width - 1, height - 1))
+    return texture(this.detail, edge.mul(2).sub(p).add(0.5).div(vec2(width, height)))
   }
 }
 

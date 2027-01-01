@@ -15,6 +15,8 @@ import { Ground } from './ground'
 import { Medium, SUN } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
+import { Reef } from './reef/reef'
+import { Shore } from './shore/shore'
 import { createSky } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
@@ -50,6 +52,7 @@ export class Stage {
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
   readonly ground: Ground
+  readonly reef: Reef
   private readonly medium: Medium
   private readonly terrain: TerrainView
   private readonly water: WaterView
@@ -68,6 +71,9 @@ export class Stage {
     this.renderer.shadowMap.enabled = true
 
     this.ground = new Ground(site.terrain)
+    this.reef = new Reef(this.ground)
+    this.add(this.reef)
+    this.add(new Shore(this.ground))
     this.medium = new Medium(this.ground)
     const noise = noiseTexture()
     this.terrain = new TerrainView(this.ground, noise)
