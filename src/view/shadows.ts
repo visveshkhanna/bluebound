@@ -37,7 +37,10 @@ const STRIDE = 18
 class Map {
   private readonly across = uniform(new Vector3())
   private readonly upward = uniform(new Vector3())
+  private readonly sunward = uniform(new Vector3())
   readonly centre = uniform(new Vector2())
+  /** Where along the sunlight the map stops. */
+  private readonly floor = uniform(0)
   readonly lamp: DirectionalLight
   private readonly at = new Vector3()
 
@@ -63,17 +66,20 @@ class Map {
     const y = snap(upward)
     this.centre.value.set(x, y)
     this.at.copy(direction).multiplyScalar(at.dot(direction)).addScaledVector(across, x).addScaledVector(upward, y)
+    this.sunward.value.copy(direction)
+    this.floor.value = at.dot(direction) + back - lamp.shadow.camera.far
     lamp.target.position.copy(this.at)
     lamp.position.copy(this.at).addScaledVector(direction, back)
     lamp.target.updateMatrixWorld()
     lamp.updateMatrixWorld()
   }
 
-  /** 0 inside, rising to 1 at the rim. */
+  /** 0 inside, rising to 1 at the rim. Ground too far below, as from a high drone, is outside too. */
   rim(): Node<'float'> {
     const p = vec2(dot(positionWorld, this.across), dot(positionWorld, this.upward))
     const d = abs(p.sub(this.centre)).div(this.half).toVar()
-    return smoothstep(0.86, 0.97, max(d.x, d.y))
+    const below = smoothstep(1, 9, dot(positionWorld, this.sunward).sub(this.floor)).oneMinus()
+    return max(smoothstep(0.86, 0.97, max(d.x, d.y)), below)
   }
 }
 
@@ -109,7 +115,7 @@ export class Shadows {
     set(near, 120, 0.025, -0.0002, 1.6, 0, CLOSE)
     sun.shadow.filterNode = soften
     set(crowd, 320, 0.03, -0.0002, 1.2, 0, UNUSED)
-    set(middle, 500, 0.05, -0.0003, 2.2, STILL, LAND)
+    set(middle, 1900, 0.05, -0.00008, 2.2, STILL, LAND)
     set(whole, 1900, 0.3, -0.0003, 1.2, STILL, LAND)
 
     // Made once out here: the body below runs again for every material, and each needs the same maps.
@@ -121,18 +127,20 @@ export class Shadows {
         light.assign(mix(nearby, float(1), beside))
       })
       // The land, its plants and far off people shade nothing worth seeing deep down.
-      If(positionWorld.y.greaterThan(-1.5), () => {
+      If(positionWorld.y.greaterThan(-5), () => {
+        const cast = float(1).toVar()
         const out = crowd.rim().toVar()
         If(beside.greaterThan(0).and(out.lessThan(1)), () => {
-          light.mulAssign(mix(float(1), people, beside.mul(float(1).sub(out))))
+          cast.mulAssign(mix(float(1), people, beside.mul(float(1).sub(out))))
         })
         const beyond = middle.rim().toVar()
         If(beyond.lessThan(1), () => {
-          light.mulAssign(mix(around, float(1), beyond))
+          cast.mulAssign(mix(around, float(1), beyond))
         })
         If(beyond.greaterThan(0), () => {
-          light.mulAssign(mix(float(1), afar, beyond))
+          cast.mulAssign(mix(float(1), afar, beyond))
         })
+        light.mulAssign(mix(float(1), cast, smoothstep(-5, -1, positionWorld.y)))
       })
       return light
     })() as unknown as typeof sun.shadow.shadowNode
@@ -174,7 +182,7 @@ export class Shadows {
     if (first || turn === 1 || (slow && turn === 3)) draw(this.crowd, focus, 160)
     if (this.drawn.distanceTo(focus) < STRIDE) return
     this.drawn.copy(focus)
-    draw(this.middle, focus, 250)
+    draw(this.middle, focus, 950)
     if (first) draw(this.whole, centre, 950)
   }
 }
