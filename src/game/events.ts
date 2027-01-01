@@ -13,6 +13,7 @@ export interface Happenings {
   blackout: { by: string }
   rescued: { by: 'lifeguard' | 'friend' | 'boat' }
   regulator: { at: Vec3; phase: 'in' | 'out' | 'clear'; swimmer: string }
+  /** A sound that someone nearby makes, for others to hear. */
   cry: { kind: 'whistle' | 'shout' | 'laugh'; at: Vec3 }
   submerged: Record<string, never>
   /** Back at the surface after a dive. */

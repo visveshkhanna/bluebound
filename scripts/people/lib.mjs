@@ -145,7 +145,7 @@ export function pick(mesh, test) {
   }
   const from = [...map.keys()]
   const out = { at: mesh.at, index }
-  for (const k of ['position', 'normal', 'uv', 'part', 'bones', 'weights', 'ao', 'tint', 'kind']) if (mesh[k]) out[k] = from.map((i) => { const x = mesh[k][i]; return x?.clone ? x.clone() : Array.isArray(x) ? [...x] : x })
+  for (const k of ['position', 'normal', 'uv', 'part', 'bones', 'weights', 'ao', 'tint', 'kind', 'morph', 'turn']) if (mesh[k]) out[k] = from.map((i) => { const x = mesh[k][i]; return x?.clone ? x.clone() : Array.isArray(x) ? [...x] : x })
   return out
 }
 
