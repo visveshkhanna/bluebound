@@ -87,6 +87,8 @@ export function liveWhale(a: Animal, s: Scene): void {
   // Trouble cuts short its time at the surface.
   const before = rounds(a)
   a.clock += TICK * (1 + (before > -28 && before < 70 ? 0.8 * a.nerve : 0))
+  // It climbs and dives on a slant, never straight up or down.
+  a.aim.speed = max(a.aim.speed, min(2.2, 1.7 * abs(a.rise)))
   row(a, s, 1 + a.nerve)
 
   const t = rounds(a)

@@ -72,7 +72,7 @@ export function row(a: Animal, s: Scene, haste = 1): void {
   const most = build.turn * haste * clamp(0.3 + 0.7 * pace, 0.3, 1.15)
   a.turning += (clamp(turnTo(a.yaw, aim.yaw) * 2, -most, most) - a.turning) * ease(3.4 * haste)
   a.yaw = turnTo(0, a.yaw + a.turning * TICK)
-  const along = Math.sqrt(max(0, a.speed * a.speed - a.rise * a.rise))
+  const along = max(0.55 * a.speed, Math.sqrt(max(0, a.speed * a.speed - a.rise * a.rise)))
   travel(a, s, sin(a.yaw) * along * TICK, cos(a.yaw) * along * TICK)
 
   const gliding = pace < 1.5 ? build.glide * smooth(0.1, 0.8, sin(a.beat * 0.21 + a.rank * 2)) : 0
@@ -82,12 +82,12 @@ export function row(a: Animal, s: Scene, haste = 1): void {
 }
 
 /** One tick of swimming towards the aim, up and down as well. `tilt` raises the head without climbing. */
-export function swim(a: Animal, s: Scene, haste = 1, tilt = 0): void {
+export function swim(a: Animal, s: Scene, haste = 1, tilt = 0, lid = 0): void {
   const { build, position: p, aim } = a
   row(a, s, haste)
   const climb = sin(build.climb) * max(0.16 * build.cruise, a.speed)
   a.rise += (clamp((aim.y - p.y) * 1.1, -climb, climb) - a.rise) * ease(2.4 * haste)
-  settle(a, s)
+  settle(a, s, lid)
   const lean = clamp(asin(clamp(a.rise / max(a.speed, 0.35 * build.cruise, 1e-3), -0.95, 0.95)), -build.climb, build.climb)
   a.pitch += (lean + tilt - a.pitch) * ease(3.5)
   const pace = min(2, a.speed / build.cruise)

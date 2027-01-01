@@ -65,6 +65,12 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     object,
     update(frame) {
       swimmers.update!(frame)
+      for (const a of herd.drawn) {
+        if (a.kind !== 'hunter') continue
+        const { x, y, z } = a.position
+        // The fin draws a line on the water.
+        if (stage.waterAt(x, z) - y < a.length * 0.12) stage.wakes.touch(x, z, 0.16, frame.dt * 0.5, frame.dt * 0.4)
+      }
       for (const [id, body] of bodies) {
         if (herd.find(id)) continue
         body.object.removeFromParent()

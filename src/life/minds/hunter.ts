@@ -146,15 +146,17 @@ export function thinkHunter(a: Animal, s: Scene): void {
     a.side = turnTo(a.yaw, atan2(it.x - p.x, it.z - p.z)) > 0 ? -1 : 1
   }
   a.nerve = clamp(a.nerve + tempt(a, s, it) * 0.1, 0, it.hunted ? at(MOST, s.demand) : 0.5)
-  const edge = clamp(visibility(s, it.x, it.z) * 0.72, 4.5, 15)
+  const edge = clamp(visibility(s, it.x, it.z) * 0.62, 4.5, 14)
   const out = atan2(p.x - it.x, p.z - it.z)
+  // Shows its fin to somebody at the surface, who would not see it coming otherwise.
+  const shallow = it.y > -0.8 && (0.03 - a.build.deep) * a.length - 0.06
 
   if (a.plan === 'circle' || a.plan === 'close') {
     const wide = a.plan === 'close' ? mix(edge * 0.6, 3.6, smooth(0.5, 0.85, a.nerve)) : edge
     const round = out + a.side * clamp(3.4 / max(2, gap), 0.3, 0.9)
     head(a, it.x + sin(round) * wide, it.z + cos(round) * wide)
     a.aim.speed = a.build.cruise * (a.plan === 'close' ? 1.5 : 1.15) + smooth(wide, wide * 2.2, gap) * 1.2
-    a.aim.y = cruiseAt(a, s, max(0.9, -it.y + (a.plan === 'close' ? 0.4 : 1.6)), a.length * 0.24)
+    a.aim.y = ((a.plan === 'close' || sin(s.time * 0.3 + a.rank) > 0.1) && shallow) || cruiseAt(a, s, max(0.9, -it.y + (a.plan === 'close' ? 0.4 : 1.6)), a.length * 0.24)
     if (a.plan === 'circle' && a.nerve > 0.45) become(a, s, 'close', 'stalk', 40)
     else if (a.plan === 'close' && a.nerve < 0.33) become(a, s, 'circle', 'curious', among(a, 14, 24))
     else if (a.plan === 'close' && a.nerve > BLUFF && s.time - a.began > 5) become(a, s, 'pass', 'warn', 9)
@@ -171,7 +173,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
     const room = s.demand > 2 && a.nerve > 0.72 ? 0.55 : 1.5
     head(a, it.x + sin(beside) * (room + a.length * a.build.wide), it.z + cos(beside) * (room + a.length * a.build.wide))
     a.aim.speed = a.build.cruise * 1.9
-    a.aim.y = cruiseAt(a, s, max(0.6, -it.y), a.length * 0.2)
+    a.aim.y = shallow || cruiseAt(a, s, max(0.6, -it.y), a.length * 0.2)
     if (gap < a.length * 0.5 + 0.9 && a.goal.x >= 0) {
       a.goal.x = -1
       a.until = min(a.until, s.time + 1.8)
@@ -189,7 +191,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
     const far = clamp(edge * 1.05, 8, 13)
     a.aim.yaw = gap < far ? out + clamp(turnTo(out, a.yaw), -0.7, 0.7) : atan2(it.x - p.x, it.z - p.z)
     a.aim.speed = a.build.cruise * (gap < far ? 2.1 : 1.2)
-    a.aim.y = cruiseAt(a, s, max(1, -it.y + 1.4), a.length * 0.24)
+    a.aim.y = shallow || cruiseAt(a, s, max(1, -it.y + 1.4), a.length * 0.24)
     const facing = cos(turnTo(a.yaw, atan2(it.x - p.x, it.z - p.z)))
     const warned = s.time - a.goal.y > WARNING
     if (gap > far * 0.92 && facing > 0.8) {
@@ -240,7 +242,7 @@ export function liveHunter(a: Animal, s: Scene): void {
   const { pose } = a
   const charging = a.plan === 'charge'
   const warning = a.mood === 'warn'
-  swim(a, s, charging ? 2.6 : a.plan === 'retreat' ? 2.2 : warning || a.plan === 'turn' ? 1.5 : 1)
+  swim(a, s, charging ? 2.6 : a.plan === 'retreat' ? 2.2 : warning || a.plan === 'turn' ? 1.5 : 1, 0, 0.03 * a.length)
   const since = s.time - a.began
   if (charging) {
     const it = s.people.find((q) => q.id === a.target)
