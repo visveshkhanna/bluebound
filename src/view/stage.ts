@@ -71,12 +71,13 @@ export class Stage {
     this.renderer.shadowMap.enabled = true
 
     this.ground = new Ground(site.terrain)
-    this.reef = new Reef(this.ground)
+    const fallback = forceWebGL || !('gpu' in navigator)
+    this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
-    this.add(new Shore(this.ground))
+    this.add(new Shore(this.ground, fallback))
     this.medium = new Medium(this.ground)
     const noise = noiseTexture()
-    this.terrain = new TerrainView(this.ground, noise)
+    this.terrain = new TerrainView(this.ground, noise, fallback)
     this.water = new WaterView(this.ground, this.medium, noise)
     this.scene.fogNode = this.medium.fog()
 

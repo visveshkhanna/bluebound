@@ -68,6 +68,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
+    private readonly fallback = false,
   ) {
     const { x, z, width, height, cell } = ground.site.grid
     const half = (LEAF * 2 ** (LEVELS - 1)) / 2
@@ -90,13 +91,13 @@ export class TerrainView {
     this.geometry.setAttribute('patch_', this.patches)
     this.geometry.setIndex(index)
 
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise))
+    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, fallback))
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
   }
 
   setDetail(reach: number): void {
-    this.reach = Math.max(1.7, reach * 0.84)
+    this.reach = Math.max(1.7, reach * (this.fallback ? 0.67 : 0.84))
   }
 
   update(camera: Camera): void {
@@ -117,8 +118,8 @@ export class TerrainView {
     const z = this.originZ + j * size
     const across = 2 ** (LEVELS - 1 - level)
     const { min, max } = this.levels[level]!
-    this.box.min.set(x, min[j * across + i]! - 0.15, z)
-    this.box.max.set(x + size, max[j * across + i]! + 0.15, z + size)
+    this.box.min.set(x, min[j * across + i]! - 0.9, z)
+    this.box.max.set(x + size, max[j * across + i]! + 0.9, z + size)
     if (!this.frustum.intersectsBox(this.box)) return
     // The shader morphs by the same measure: distance to the point at sea level.
     const dx = Math.max(x - ex, 0, ex - x - size)
@@ -173,8 +174,9 @@ export class TerrainView {
   }
 }
 
-function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial {
+function createMaterial(ground: Ground, noise: Texture, fallback: boolean): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
+  if (fallback) ground.detail.anisotropy = 1
   const node = attribute('patch_', 'vec4') as unknown as Node<'vec4'>
   const grid = positionGeometry.xz
   const flat = node.xy.add(grid.mul(node.z.div(QUADS)))
@@ -187,7 +189,11 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
-  material.positionNode = vec3(xz.x, h.add(relief.mul(amplitude)), xz.y)
+  const upland = smoothstep(4.1, 9, h)
+  const beds = sin(h.mul(5).add(xz.x.mul(0.36))).mul(0.095)
+  const gully = texture(noise, xz.div(49)).b.sub(0.5).mul(0.76)
+  const surfaceHeight = h.add(relief.mul(amplitude)).add(upland.mul(beds.add(gully)))
+  material.positionNode = vec3(xz.x, surfaceHeight, xz.y)
 
   const p = positionWorld.xz
   const y = positionWorld.y
@@ -213,16 +219,19 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
   const warp = broad.ba.sub(0.5).mul(0.52)
   const uv = p.add(warp)
   const sand = surface('sand_01', uv.div(2.6), 113)
-  const damp = surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128)
+  const damp = surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
+  const dry = surface('dense_sand', uv.div(1.85), 128, !fallback)
+  const prints = texture(loadMap('tracks', false), p.add(warp.mul(0.38)).div(9.65))
   const reef = surface('coral_ground_02', uv.div(2.9), 122)
-  const rubble = surface('coral_gravel', uv.div(1.34), 115)
-  const cliff = surface('coast_land_rocks_01', uv.div(4.8), 128)
+  const rubble = surface('coral_gravel', uv.div(1.34), 115, !fallback)
+  const cliff = surface('rock_face_03', uv.div(4.8), 128, !fallback)
+  const fractures = warp.mul(2.5).add(fine.ba.mul(0.085))
   const wall = mix(
-    cliff.albedo.sample(vec2(p.x, y).add(warp).div(5.8)).rgb,
-    cliff.albedo.sample(vec2(p.y, y).add(warp).div(6.7)).rgb,
+    cliff.albedo.sample(vec2(p.x, y).add(fractures).div(6.7)).rgb,
+    cliff.albedo.sample(vec2(p.y, y).add(fractures).div(8.1)).rgb,
     smoothstep(0.2, 0.75, tilt.x.abs()),
   )
-  const meadow = surface('sparse_grass', uv.div(3.3), 128)
+  const meadow = surface('withered_grass', uv.div(3.3), 128, false)
   const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12)
   const phase = p.x.mul(14).add(p.y.mul(21)).add(fine.a.mul(3)).add(broad.b.mul(17))
   const ripples = submerged
@@ -231,7 +240,8 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
   const sandColour = mix(sand.rgb.mul(vec3(1.53, 1.65, 2.15)), damp.rgb.mul(1.32), swash).mul(
     float(1).add(submerged.mul(0.22)).add(sin(phase).mul(ripples).mul(0.14)),
   )
-  const sandNormal = mix(sand.xy, damp.xy, swash)
+  const sandNormal = sand.xy
+    .mul(float(1).sub(swash.mul(0.77)))
     .mul(0.48)
     .add(vec2(0.12, 0.19).mul(cos(phase)).mul(ripples))
   const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26)))
@@ -242,18 +252,34 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
   )
   const bottom = mix(sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(1.39), gravel), rough)
   const bedNormal = mix(sandNormal, mix(reef.xy, rubble.xy, gravel), rough)
-  const strata = y.mul(4.2).add(p.x.mul(0.29)).add(broad.b.mul(7)).add(fine.b.mul(2))
-  const bands = sin(strata)
-    .mul(sin(strata.mul(0.37)).add(1))
-    .mul(0.5)
-  const lava = mix(cliff.rgb, wall, steep)
-    .mul(mix(float(1.78), float(0.51), wet))
-    .mul(bands.mul(0.19).add(1))
+  const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a)
+  const bedsLight = sin(strata)
+    .mul(0.12)
+    .add(sin(strata.mul(0.39)).mul(0.09))
+  const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
+  const tuff = mix(cliff.rgb, wall, steep)
+    .mul(vec3(1.27, 1.63, 2.03))
+    .mul(bedsLight.add(1))
+    .mul(erosion.mul(0.48).add(0.78))
+  const lava = tuff.mul(mix(vec3(1), vec3(0.12, 0.15, 0.2), wet))
   const scrub = meadow.rgb.mul(
-    mix(vec3(0.65, 1.44, 1.3), vec3(3.6, 3.95, 4.4), smoothstep(0.35, 0.7, broad.a.add(grain.mul(0.31)))),
+    mix(vec3(0.26, 0.47, 0.18), vec3(0.96, 1.03, 0.83), smoothstep(0.28, 0.68, broad.a.add(grain.mul(0.31)))),
   )
-  const land = mix(mix(sandColour, lava, rock), scrub, grass)
-  const landNormal = mix(mix(sandNormal, cliff.xy, rock), meadow.xy, grass)
+  const trail = smoothstep(0.32, 0.91, y).mul(
+    float(1).sub(smoothstep(7, 16, length(positionWorld.sub(cameraPosition)))),
+  )
+  const cream = dry.rgb.mul(vec3(1.98, 2.12, 2.28)).mul(mix(float(1), prints.b, trail))
+  const beach = mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), wet)
+  const beachNormal = dry.xy
+    .mul(0.36)
+    .add(prints.rg.sub(0.5).mul(trail))
+    .mul(float(1).sub(wet.mul(0.78)))
+  const land = mix(mix(beach, lava, rock), scrub, grass)
+  const landNormal = mix(
+    mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
+    fine.rg.sub(0.5).mul(0.58),
+    grass,
+  )
   const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21)))
   const bump = mix(landNormal, bedNormal, sea)
   material.normalNode = transformNormalToView(normalize(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y))))
@@ -262,20 +288,22 @@ function createMaterial(ground: Ground, noise: Texture): MeshLambertNodeMaterial
 }
 
 const loader = new TextureLoader()
-function surface(name: string, uv: Node<'vec2'>, neutral: number) {
-  const map = (suffix: string) => {
-    const t = loader.load(import.meta.env.BASE_URL + 'ground/' + name + suffix + '.webp')
-    if (!suffix) t.colorSpace = SRGBColorSpace
-    t.wrapS = t.wrapT = RepeatWrapping
-    t.anisotropy = !suffix && (name === 'sand_01' || name === 'coral_ground_02') ? 2 : 1
-    return texture(t, uv)
-  }
-  const albedo = map('')
+function loadMap(name: string, colour: boolean) {
+  const t = loader.load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
+  if (colour) t.colorSpace = SRGBColorSpace
+  t.wrapS = t.wrapT = RepeatWrapping
+  t.anisotropy = name === 'sand_01' || name === 'coral_ground_02' ? 2 : 1
+  return t
+}
+function surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {
+  const albedo = texture(loadMap(name, true), uv)
   return {
     albedo,
     rgb: albedo.rgb,
-    xy: map('_n')
-      .rg.sub(neutral / 255)
-      .mul(1.7),
+    xy: normal
+      ? texture(loadMap(name + '_n', false), uv)
+          .rg.sub(neutral / 255)
+          .mul(1.7)
+      : vec2(0),
   }
 }
