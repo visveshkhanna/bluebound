@@ -34,7 +34,7 @@ export class Beach {
   ) {
     this.x0 = home.x - REACH
     this.z0 = home.z - REACH
-    const { terrain, bounds } = env
+    const { terrain, bounds, quiet = [] } = env
     const n = { x: 0, y: 1, z: 0 }
     const fit = new Uint8Array(SIDE * SIDE)
     for (let i = 0; i < fit.length; i++) {
@@ -44,6 +44,7 @@ export class Beach {
       const slope = hypot(n.x, n.z) / n.y
       if (h > DRY) fit[i] = Number(h < bounds.maxLandHeight - 0.6 && slope < STEEP)
       else fit[i] = Number(h > -4 && edgeDistance(x, z, bounds.water) > bounds.soften)
+      if (quiet.some((q) => hypot(x - q.x, z - q.z) < q.r)) fit[i] = 0
     }
     // Only what can be reached from the entry counts.
     const queue = [this.cell(home.x, home.z)]

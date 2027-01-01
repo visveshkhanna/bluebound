@@ -4,7 +4,7 @@ import type { Mooring } from '../sim/boat'
 import type { KelpInfo } from '../life/kelp'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
-import type { Bounds, Terrain, Vec3 } from '../sim/types'
+import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -69,6 +69,8 @@ export interface ReefLook {
   corals: string[]
   /** What grows between: coral rubble and grassy turf if not given, or the weeds and animals of a cold rocky shore. */
   growth?: 'cold'
+  /** What the colour of loose rocks along the water is multiplied by. Dark lava if not given. */
+  stones?: Rgb
 }
 
 type Rgb = [number, number, number]
@@ -227,6 +229,11 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
   const terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
   return { info, terrain, sea: new Sea(swellOf(info, terrain)) }
+}
+
+/** Where animals rest ashore, with room around them. */
+export function quietOf(info: SiteInfo): Environment['quiet'] {
+  return info.seaLions?.filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 }))
 }
 
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */

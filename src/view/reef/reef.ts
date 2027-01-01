@@ -215,6 +215,7 @@ export class Reef implements Layer {
     basalt.colorNode = basalt.colorNode
       .mul(mix(vec3(1), vec3(0.65, 1.18, 0.47), algae))
       .mul(rind.x.mul(0.65).add(1))
+      .mul(vec3(...(ground.reef.stones ?? [1, 1, 1])))
     const bumps = project(normal).rg.sub(0.5).mul(1.8).add(rind.mul(0.75))
     basalt.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bumps.x, bumps.y, bumps.x.mul(0.4)))))
     const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {

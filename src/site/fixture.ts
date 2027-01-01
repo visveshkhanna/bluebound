@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Sea } from '../sim/waves'
 import { PLACES } from './places'
-import { buildSite, swellOf, type SiteInfo } from './site'
+import { buildSite, quietOf, swellOf, type SiteInfo } from './site'
 
 function unpacked(path: string): ArrayBuffer {
   const raw = gunzipSync(readFileSync(path))
@@ -21,7 +21,7 @@ export function readSite(id: string, root = 'public/sites') {
 
 /** Everything a swimmer needs to know about a place on one of its days. */
 export function envOf({ info, terrain }: ReturnType<typeof readSite>, day = info.sea, size = 1) {
-  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds }
+  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info) }
 }
 
 /** Every place on each of its days. */

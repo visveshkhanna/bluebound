@@ -21,9 +21,9 @@
   "bounds": {"water": [[-2000, -1300], [300, -1300], [1000, -1150], [1020, -800], [900, -300], [480, 220], [50, 560], [-450, 420], [-1200, 740], [-2000, 900]], "soften": 30, "maxLandHeight": 4},
   "chart": {"west": -1050, "east": 930, "north": -690, "south": 490},
   "surf": {"x": -60, "z": -90, "size": 1900},
-  "sands": [{"west": -632, "east": -578, "north": 262, "south": 300}, {"west": 300, "east": 1100, "north": -900, "south": 170}],
-  "reef": {"cover": 0, "corals": ["#8f7d55"], "growth": "cold"},
-  "water": {"clear": [8, 13], "look": [0.15, 0.062, 0.1], "down": [0.075, 0.048, 0.06], "glow": [[0.068, 0.122, 0.102], [0.03, 0.062, 0.063]], "beam": [0.34, 0.5, 0.42]},
+  "sands": [{"west": -632, "east": -578, "north": 262, "south": 300}, {"west": 300, "east": 1100, "north": -900, "south": 170}, {"west": -581, "east": -569.5, "north": 261, "south": 269}],
+  "reef": {"cover": 0, "corals": ["#8f7d55"], "growth": "cold", "stones": [1.7, 1.52, 1.3]},
+  "water": {"clear": [10, 14], "look": [0.15, 0.062, 0.1], "down": [0.075, 0.048, 0.06], "glow": [[0.068, 0.122, 0.102], [0.03, 0.062, 0.063]], "beam": [0.34, 0.5, 0.42]},
   "kelp": {
     "forests": [[[-1020, 40], [-1015, -170], [-880, -190], [-740, -185], [-610, -155], [-530, -100], [-500, 60], [-490, 165], [-560, 175], [-640, 120], [-760, 95], [-880, 60]]],
     "depth": [5.2, 20],
@@ -43,6 +43,23 @@
     {"kind": "gull", "count": 11, "x": -630, "z": 215, "radius": 60, "height": 15},
     {"kind": "gull", "count": 8, "x": 690, "z": -440, "radius": 75, "height": 13}
   ],
+  "fishPack": "california.bin",
+  "seaLions": [
+    {"x": -574.2, "z": 265.5, "heading": -2.01, "length": 2.15, "offset": 4, "pose": "sit"},
+    {"x": -575.8, "z": 265.8, "heading": 2.88, "length": 1.71, "offset": 16, "pose": "lie"},
+    {"x": -572.85, "z": 265.7, "heading": -2.86, "length": 1.82, "offset": 26, "pose": "sit"},
+    {"x": -649.5, "z": 246.1, "heading": 1.38, "length": 1.95, "offset": 31, "pose": "sit"},
+    {"x": -648.6, "z": 248.2, "heading": 0.94, "length": 1.75, "offset": 2, "pose": "lie"},
+    {"x": -650.1, "z": 248.4, "heading": 2.72, "length": 2.12, "offset": 9, "pose": "lie"},
+    {"x": -647.7, "z": 250.5, "heading": 1.96, "length": 1.74, "offset": 21, "pose": "sit"},
+    {"x": -592, "z": 229, "heading": 0.18, "length": 1.85, "offset": 3, "pose": "swim", "radius": 11},
+    {"x": -577, "z": 202, "heading": -1.13, "length": 1.68, "offset": 18, "pose": "swim", "radius": 15},
+    {"x": -605, "z": 184, "heading": 0.56, "length": 2.06, "offset": 12, "pose": "swim", "radius": 16}
+  ],
+  "leopardSharks": [
+    {"x": 529, "z": -245, "heading": -0.43, "radius": 14, "count": 10},
+    {"x": 652, "z": -480, "heading": -0.3, "radius": 10, "count": 5}
+  ],
   "regions": [
     {
       "name": "The Cove",
@@ -55,7 +72,7 @@
     {
       "name": "Kelp forest",
       "about": "Giant kelp rises from rock 6 to 20 metres down and spreads over the surface. Dive under the canopy and follow the light.",
-      "life": ["Blacksmith", "Kelp bass", "Señorita", "White seabass"],
+      "life": ["Blacksmith", "Kelp bass", "Señorita"],
       "x": -760,
       "z": -45,
       "radius": 125
@@ -65,7 +82,7 @@
       "name": "Rock shelf",
       "about": "Ledges and sandy gullies east of the Cove, full of small territories.",
       "life": ["Garibaldi", "Señorita", "California sea lion"],
-      "x": -470,
+      "x": -540,
       "z": 205,
       "radius": 46
     },
@@ -73,13 +90,13 @@
     {
       "name": "Shores sand",
       "about": "Warm, shallow water over a wide and gentle sand flat. Look for sharks resting in summer.",
-      "life": ["Leopard shark", "Round stingray", "California halibut"],
+      "life": ["Leopard shark"],
       "x": 560,
       "z": -290,
       "radius": 105
     },
-    {"name": "Canyon lip", "about": "The sand ends, and the bottom falls away into the dark.", "life": ["White seabass"], "x": 20, "z": -225, "radius": 85},
-    {"name": "La Jolla Canyon", "about": "More than a hundred metres of water under you. Take the boat.", "life": ["White seabass"], "x": -350, "z": -900, "radius": 230, "offshore": true},
+    {"name": "Canyon lip", "about": "The sand ends, and the bottom falls away into the dark.", "life": [], "x": 20, "z": -225, "radius": 85},
+    {"name": "La Jolla Canyon", "about": "More than a hundred metres of water under you. Take the boat.", "life": [], "x": -350, "z": -900, "radius": 230, "offshore": true},
     {"name": "Blue water", "about": "Two kilometres out, past the kelp, over the outer shelf.", "life": [], "x": -1550, "z": -800, "radius": 260, "offshore": true}
   ],
   "sea": {
@@ -97,6 +114,9 @@
     "Elevation: OCM Partners, USGS Southern California CoNED Topobathymetric Model, 1930–2014, compiled 2016 (https://www.fisheries.noaa.gov/inport/item/55359). Cropped, resampled and moved to approximate local mean sea level. Rock ledges finer than the survey were added by hand.",
     "Waves follow summer 2024 records of the Scripps Nearshore and Torrey Pines Outer buoys, NOAA NDBC and CDIP.",
     "Giant kelp, surfgrass, algae and seabed animals and the sea birds were modelled for Bluebound. The extent of the kelp forest is a design estimate.",
-    "Species from California Department of Fish and Wildlife and Hastings and others, 2014. Not for navigation, and no guide to real conditions. No endorsement by NOAA, USGS or the City of San Diego is implied."
+    "Species from California Department of Fish and Wildlife and Hastings and others, 2014. Not for navigation, and no guide to real conditions. No endorsement by NOAA, USGS or the City of San Diego is implied.",
+    "California sea lions, leopard sharks and Southern California fish created for Bluebound. Sea lion calls synthesised for the game.",
+    "Cove fish abundance order from Hastings et al., Fishes of Marine Protected Areas Near La Jolla, California, Table 4 (https://cmbc.ucsd.edu/wp-content/uploads/sites/399/2015/07/Hastings-et-al-2014-Fishes-of-La-Jolla-MPAs-.pdf#page=28). Counts, sizes, locations and groupings are estimates.",
+    "Summer leopard shark gatherings at La Jolla Shores (https://scripps.ucsd.edu/news/meet-andy-nosal-scripps-researcher-passion-science-communication-sharks)."
   ]
 }

@@ -99,6 +99,8 @@ export interface Environment {
   terrain: Terrain
   sea: Sea
   bounds: Bounds
+  /** Places that the people on the beach leave to the animals. */
+  quiet?: { x: number; z: number; r: number }[]
 }
 
 export const TICK = 1 / 60
