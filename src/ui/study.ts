@@ -1,0 +1,45 @@
+import type { Creature, Mood } from '../sim/types'
+
+/** Seconds of watching after which each thing about an animal is known. */
+export const LEARNED = {
+  size: 1.5, speed: 1.5, health: 3, stamina: 3, temperament: 4, tolerance: 6, danger: 6, weight: 9, topSpeed: 9, diet: 12, status: 15, facts: 18,
+} as const
+export type Line = keyof typeof LEARNED
+export const ALL = Math.max(...Object.values(LEARNED))
+
+export const known = (line: Line, seconds: number) => seconds >= LEARNED[line]
+
+const MOODS: Record<Mood, readonly [alone: string, withMe: string]> = {
+  rest: ['Resting', 'Resting'],
+  cruise: ['Going its own way', 'Going its own way'],
+  feed: ['Feeding', 'Feeding'],
+  play: ['Playing', 'Playing with you'],
+  curious: ['Curious', 'Curious about you'],
+  wary: ['Wary', 'Wary of you'],
+  flee: ['Getting away', 'Getting away from you'],
+  warn: ['Warning another off', 'Warning you to back off'],
+  stalk: ['Hunting', 'Following you'],
+  charge: ['Charging', 'Coming straight at you'],
+  bite: ['Attacking', 'Attacking you'],
+}
+
+/** What an animal with a mind of its own is up to, in words. */
+export function moodOf({ mood, target }: Pick<Creature, 'mood' | 'target'>, me: string): string {
+  return MOODS[mood][Number(target === me)]!
+}
+
+/** The same guessed from how it moves, for animals that only have a path. */
+export function seemsTo(speed: number, length: number, away: number, tolerance: number): string {
+  const lengths = speed / Math.max(0.05, length)
+  if (away < tolerance && lengths > 1.6) return 'Keeping its distance from you'
+  if (lengths < 0.08) return 'Resting'
+  if (lengths > 2.5) return 'In a hurry'
+  return 'Going its own way'
+}
+
+/** How calmly the swimmer should behave, or nothing while far enough off. */
+export function advice(away: number, tolerance: number): string {
+  if (away < tolerance * 0.7) return 'Too close. Drift back slowly.'
+  if (away < tolerance) return 'Close enough. Keep still.'
+  return ''
+}

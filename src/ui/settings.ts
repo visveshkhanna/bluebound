@@ -2,59 +2,119 @@ import { assign, bindings, defaults, type Keys } from '../input/keys'
 import type { Sex } from '../people/manner'
 import type { Quality } from '../view/stage'
 
-export interface Settings {
+export type Demand = 1 | 2 | 3 | 4 | 5
+
+/** What the picture is made of, each part on its own. */
+export interface Graphics {
+  /** Share of the sharpness this display can show. */
+  resolution: number
+  shadows: 'off' | Quality
+  /** How much life the reef holds. */
+  density: Quality
+  /** How far things are drawn. */
+  distance: Quality
+  water: Quality
+}
+
+export interface Settings extends Graphics {
   keys: Keys
   volume: number
   nature: number
   music: number
+  voices: number
+  interface: number
   textSize: number
   hints: boolean
   guided: boolean
+  units: 'metric' | 'imperial'
   sensitivity: number
   invert: boolean
+  sprint: 'hold' | 'toggle'
+  /** The preset last chosen. */
   quality: Quality
+  /** Parts of the picture were changed since. */
+  custom: boolean
+  /** Degrees from the bottom of the picture to its top. */
+  fov: number
+  /** Most frames a second. 0 follows the display. */
+  frameLimit: number
+  showFps: boolean
   reducedMotion: boolean
+  highContrast: boolean
+  safeColours: boolean
+  captions: boolean
+  hudOpacity: number
   /** The body last played as. */
   character: Sex
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
 }
 
-export type Demand = 1 | 2 | 3 | 4 | 5
-
 const KEY = 'bluebound.settings'
-const QUALITIES: readonly Quality[] = ['low', 'medium', 'high']
+const QUALITIES = ['low', 'medium', 'high'] as const
+export const FRAME_LIMITS = [0, 30, 60, 90, 120] as const
 
-export function loadSettings(): Settings {
-  const settings: Settings = {
+/** Pixels drawn for each pixel of the page, at most. Dense displays have two or more. */
+const SHARPNESS: Record<Quality, number> = { low: 0.75, medium: 1, high: Infinity }
+
+/** `full` is how many pixels for each pixel of the page the display could show. */
+export function presetOf(quality: Quality, full = Math.max(1, globalThis.devicePixelRatio ?? 1)): Graphics {
+  const resolution = Math.min(1, Math.max(0.35, Math.round((SHARPNESS[quality] / full) * 20) / 20))
+  return { resolution, shadows: quality, density: quality, distance: quality, water: quality }
+}
+
+export function createSettings(): Settings {
+  return {
     keys: { ...defaults },
-    volume: 0.8, nature: 1, music: 0.45, textSize: 1, hints: true, guided: false,
-    sensitivity: 1,
-    invert: false,
-    quality: 'high',
+    volume: 0.8, nature: 1, music: 0.45, voices: 1, interface: 1,
+    textSize: 1, hints: true, guided: false, units: 'metric',
+    sensitivity: 1, invert: false, sprint: 'hold',
+    quality: 'high', custom: false, ...presetOf('high'),
+    fov: 58, frameLimit: 0, showFps: false,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
     character: 'man',
     demand: 3,
   }
+}
+
+const RANGES = {
+  volume: [0, 1], nature: [0, 1], music: [0, 1], voices: [0, 1], interface: [0, 1],
+  textSize: [0.8, 1.5], sensitivity: [0.2, 3], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
+} as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
+
+const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'highContrast', 'safeColours', 'captions'] as const
+
+const CHOICES = {
+  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'],
+  shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
+  frameLimit: FRAME_LIMITS,
+} as const satisfies Partial<Record<keyof Settings, readonly (string | number)[]>>
+
+export function loadSettings(): Settings {
+  const settings = createSettings()
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>
-    for (const key of ['volume', 'nature', 'music', 'textSize'] as const) {
+    const quality = QUALITIES.find((q) => q === saved.quality)
+    // The parts follow the preset in settings saved before there were any.
+    if (quality) Object.assign(settings, { quality }, presetOf(quality))
+    for (const [key, [from, to]] of Object.entries(RANGES) as [keyof typeof RANGES, readonly [number, number]][]) {
       const n = saved[key]
-      if (typeof n === 'number') settings[key] = key === 'textSize' ? Math.min(1.5, Math.max(0.8, n)) : Math.min(1, Math.max(0, n))
+      if (typeof n === 'number' && Number.isFinite(n)) settings[key] = Math.min(to, Math.max(from, n))
+    }
+    for (const key of FLAGS) {
+      const on = saved[key]
+      if (typeof on === 'boolean') settings[key] = on
+    }
+    for (const [key, options] of Object.entries(CHOICES) as [keyof typeof CHOICES, readonly (string | number)[]][]) {
+      const choice = options.find((o) => o === saved[key])
+      if (choice !== undefined) Object.assign(settings, { [key]: choice })
     }
     const keys = saved.keys as Keys | undefined
     if (keys) {
       for (const k of bindings) if (typeof keys[k] === 'string') assign(settings.keys, k, keys[k])
     }
-    if (typeof saved.hints === 'boolean') settings.hints = saved.hints
-    if (typeof saved.guided === 'boolean') settings.guided = saved.guided
-    if (typeof saved.sensitivity === 'number') settings.sensitivity = Math.min(3, Math.max(0.2, saved.sensitivity))
-    if (typeof saved.invert === 'boolean') settings.invert = saved.invert
-    if (typeof saved.reducedMotion === 'boolean') settings.reducedMotion = saved.reducedMotion
-    if (saved.character === 'woman') settings.character = saved.character
     if (Number.isInteger(saved.demand)) settings.demand = Math.min(5, Math.max(1, saved.demand as number)) as Demand
-    const quality = QUALITIES.find((q) => q === saved.quality)
-    if (quality) settings.quality = quality
   } catch {
     // Storage can be blocked or damaged. Defaults are fine.
   }

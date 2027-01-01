@@ -9,6 +9,7 @@ export interface Look {
   hairColour?: string
   swimwear?: string
   swimwearColour?: string
+  swimwearPattern?: string
 }
 
 /** Everything that is kept between visits. Plain data. */

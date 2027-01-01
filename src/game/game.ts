@@ -1,7 +1,7 @@
 import type { Action, Controls } from '../input/controls'
 import type { Company } from '../people/company'
 import type { Site } from '../site/site'
-import type { Environment, Intent, Swimmer, World } from '../sim/types'
+import type { Environment, Intent, Swimmer, Vec3, World } from '../sim/types'
 import type { BaySound } from '../sound/bay'
 import type { Sight } from '../ui/atlas'
 import type { Hud } from '../ui/hud'
@@ -44,6 +44,10 @@ export interface Game {
   readonly mode: 'menu' | 'play' | 'pause' | 'photo'
   readonly flying: boolean
   readonly choices: Choices
+  /** Metres at which something small disappears in this water. */
+  readonly murk: number
+  /** Whether nothing solid lies between the eye and a place. */
+  sees(at: Vec3): boolean
   attach(...roots: HTMLElement[]): void
   /** Moves the player. Without `y`, onto the ground or the surface. */
   drop(x: number, z: number, y?: number): void
@@ -61,6 +65,8 @@ export interface Feature {
   intent?(mine: Intent): Intent
   /** Once per drawn frame. `dt` is 0 while the world is held still. */
   frame?(dt: number, time: number): void
+  /** Right after the picture is drawn, while it can still be copied from the canvas. */
+  drawn?(): void
   /** A key was pressed during play. Return true to keep it from everything else. */
   action?(action: Action): boolean
   /** The world was made anew. */

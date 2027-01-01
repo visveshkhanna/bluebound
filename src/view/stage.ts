@@ -10,6 +10,7 @@ import {
   type PerspectiveCamera,
 } from 'three/webgpu'
 import type { Site } from '../site/site'
+import type { Graphics } from '../ui/settings'
 import type { Sea } from '../sim/waves'
 import { Rain } from './rain'
 import { Weather } from './weather'
@@ -55,7 +56,8 @@ export interface Frame {
 export interface Layer {
   readonly object: Object3D
   update?(frame: Frame): void
-  setQuality?(quality: Quality): void
+  /** How much there is of it, and how far off it is drawn. */
+  setQuality?(density: Quality, distance: Quality): void
 }
 
 export type Quality = 'low' | 'medium' | 'high'
@@ -63,10 +65,10 @@ export type Quality = 'low' | 'medium' | 'high'
 /** Sharp displays stop here. Past this many pixels the eye gains little and the frame rate suffers. */
 const MOST_PIXELS = 4.6e6
 
-const QUALITY: Record<Quality, { pixels: number; reach: number; shadow: number; foam: number }> = {
-  low: { pixels: 0.75, reach: 1.8, shadow: 1536, foam: 512 },
-  medium: { pixels: 1, reach: 2.4, shadow: 2048, foam: 768 },
-  high: { pixels: 2, reach: 3.2, shadow: 3072, foam: 1024 },
+const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> = {
+  low: { reach: 1.8, shadow: 1536, foam: 512 },
+  medium: { reach: 2.4, shadow: 2048, foam: 768 },
+  high: { reach: 3.2, shadow: 3072, foam: 1024 },
 }
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
@@ -117,7 +119,7 @@ export class Stage {
   figure: (id: string) => Figure | undefined = () => undefined
   private readonly shadows: Shadows
   private readonly layers: Layer[] = []
-  private quality: Quality = 'high'
+  private graphics: Graphics = { resolution: 1, shadows: 'high', density: 'high', distance: 'high', water: 'high' }
   private time = 0
 
   constructor(site: Site, canvas: HTMLCanvasElement, forceWebGL: boolean) {
@@ -179,8 +181,6 @@ export class Stage {
     )
   }
 
-  private pixels = 1
-
   async start(camera: PerspectiveCamera): Promise<void> {
     await Promise.all([this.renderer.init(), this.sky.load(), this.terrain.ready])
     this.scene.environment = this.sky.surroundings
@@ -218,31 +218,41 @@ export class Stage {
   /** `still`: nothing in it ever moves, so its shadows are drawn once and reach across the bay. */
   add(layer: Layer, still = false): void {
     this.layers.push(layer)
-    layer.setQuality?.(this.quality)
+    layer.setQuality?.(this.graphics.density, this.graphics.distance)
     if (still) Shadows.keepStill(layer.object)
     this.scene.add(layer.object)
   }
 
-  setQuality(quality: Quality): void {
-    this.quality = quality
-    for (const layer of this.layers) layer.setQuality?.(quality)
-    const { pixels, reach, shadow, foam } = QUALITY[quality]
-    this.pixels = pixels
-    this.setDensity()
-    this.terrain.setDetail(reach)
-    this.shore.setPixels(foam)
-    this.water.setDetail(quality !== 'low')
-    this.wakes.enabled = this.bubbles.enabled = quality !== 'low'
-    this.limbs.range = quality === 'low' ? 8 : 45
-    this.lens.fancy = quality !== 'low'
-    this.shadows.setPixels(shadow)
+  /** Only what differs from before is set up again. */
+  setGraphics({ resolution, shadows, density, distance, water }: Graphics, all = false): void {
+    const was = this.graphics
+    this.graphics = { resolution, shadows, density, distance, water }
+    if (all || was.resolution !== resolution) this.setDensity()
+    if (all || was.density !== density || was.distance !== distance) for (const layer of this.layers) layer.setQuality?.(density, distance)
+    if (all || was.distance !== distance) this.terrain.setDetail(QUALITY[distance].reach)
+    if (all || was.water !== water) {
+      const fine = water !== 'low'
+      this.shore.setPixels(QUALITY[water].foam)
+      this.water.setDetail(fine)
+      this.wakes.enabled = this.bubbles.enabled = fine
+      this.limbs.range = fine ? 45 : 8
+      this.lens.fancy = fine
+    }
+    if (all || was.shadows !== shadows) {
+      this.shadows.on = shadows !== 'off'
+      if (shadows !== 'off') this.shadows.setPixels(QUALITY[shadows].shadow)
+    }
+  }
+
+  /** The sharpest this display can show, or is worth drawing, in pixels for each pixel of the page. */
+  get sharpest(): number {
+    const most = Math.sqrt(MOST_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))
+    return Math.min(window.devicePixelRatio, Math.max(1, most))
   }
 
   /** Called again whenever the window moves to a display with another pixel density. */
   setDensity(): void {
-    const { pixels } = this
-    const most = Math.sqrt(MOST_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))
-    this.renderer.setPixelRatio(pixels < 1 ? pixels : Math.min(pixels, window.devicePixelRatio, Math.max(1, most)))
+    this.renderer.setPixelRatio(this.sharpest * this.graphics.resolution)
   }
 
   resize(width: number, height: number): void {

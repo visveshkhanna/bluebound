@@ -7,43 +7,47 @@ export interface DronePlace {
 }
 
 interface DroneActions {
-  daylight: HTMLElement
+  /** Time of day and weather, once for each tab. */
+  daylight: readonly [HTMLElement, HTMLElement]
   places: readonly DronePlace[]
   /** How fast the world runs: 0 holds it still. */
   time(rate: number): void
   waves(size: number): void
+  /** Names of the days whose sea can be chosen. */
+  seas: readonly string[]
+  sea(day: number): void
   /** Puts the swimmer under the drone. */
   land(): void
   leave(): void
 }
 
+/** What the tab for trying things out can do. Anything missing is left out. */
+export interface Workbench {
+  /** Kinds of animals here, by the name to show. */
+  animals: readonly { id: string; name: string }[]
+  /** Puts one into the water by the swimmer, if the game can. */
+  summon?(): ((species: string) => void) | undefined
+  /** Takes the swimmer to the nearest one. */
+  join(species: string): void
+  /** Spots to be put at straight away. */
+  spots: readonly DronePlace[]
+  switches: readonly { name: string; read(): boolean; write(on: boolean): void }[]
+}
+
 const KEYS = [
   ['Drag', 'look'], ['W A S D', 'fly'], ['Space', 'up'], ['C', 'down'],
-  ['J L', 'earlier / later'], ['Shift', 'four times faster'], ['Wheel', 'speed'], ['F', 'back to swimmer'], ['Esc', 'pause'],
+  ['J L', 'earlier, later'], ['Shift', 'four times faster'], ['Wheel', 'speed'], ['F', 'back to swimmer'], ['Esc', 'pause'],
 ] as const
 
-/** Tools for looking the whole place over. */
+/** Tools for looking the whole place over, and for trying things out. */
 export class DronePanel {
-  readonly root = el('aside', { className: 'drone', hidden: true })
+  readonly root = el('aside', { className: 'plate drone', hidden: true })
   private readonly speed = el('p', { className: 'drone-speed' })
-
   private readonly keys = el('p', { className: 'drone-keys' })
-
-  showKeys(mapping: Keys, visible: boolean): void {
-    this.keys.hidden = !visible
-    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
-  }
+  private readonly bench = el('div', { className: 'drone-tab', hidden: true })
+  private refresh = () => {}
 
   constructor(actions: DroneActions) {
-    const button = (label: string, act: () => void) => {
-      const b = el('button', { type: 'button' }, label)
-      b.addEventListener('click', () => {
-        // Keeps Space and Enter for flying.
-        b.blur()
-        act()
-      })
-      return b
-    }
     const size = el('input', { type: 'range', min: '0.2', max: '2.5', step: '0.1', value: '1' })
     const shown = el('output', {}, '1.0×')
     size.addEventListener('input', () => (shown.textContent = `${size.valueAsNumber.toFixed(1)}×`))
@@ -51,27 +55,90 @@ export class DronePanel {
       if (!size.matches(':focus-visible')) size.blur()
       actions.waves(size.valueAsNumber)
     })
-    this.root.setAttribute('aria-label', 'Drone view')
-    this.root.append(
-      el('h2', {}, 'Drone view'),
-      this.speed,
-      el('div', { className: 'actions' }, ...actions.places.map(({ name, go }) => button(name, go))),
-      choice(
-        'Simulation',
-        'drone-time',
-        [
-          { value: '0', label: 'Hold' },
-          { value: '1', label: '1×' },
-          { value: '4', label: '4×' },
-        ],
-        '1',
-        (rate) => actions.time(Number(rate)),
-      ),
-      actions.daylight,
+    const fly = el(
+      'div',
+      { className: 'drone-tab' },
+      el('div', { className: 'actions' }, ...actions.places.map(({ name, go }) => this.button(name, go))),
+      choice('Simulation', 'drone-time', [{ value: '0', label: 'Hold' }, { value: '1', label: '1×' }, { value: '4', label: '4×' }], '1', (rate) => actions.time(Number(rate))),
+      actions.daylight[0],
       el('label', { className: 'row' }, el('span', {}, 'Waves'), size, shown),
-      el('div', { className: 'actions' }, button('Swim from here', actions.land), button('Back to swimmer', actions.leave)),
       this.keys,
     )
+    const tabs = [['Look around', fly], ['Try things out', this.bench]] as const
+    const bar = el('div', { className: 'tabs' })
+    bar.setAttribute('role', 'tablist')
+    bar.append(...tabs.map(([name, tab], i) => {
+      const b = this.button(name, () => {
+        for (const [, t] of tabs) t.hidden = t !== tab
+        for (const other of bar.children) other.setAttribute('aria-selected', String(other === b))
+        this.refresh()
+      }, 'tab')
+      b.setAttribute('role', 'tab')
+      b.setAttribute('aria-selected', String(!i))
+      return b
+    }))
+    this.seas = actions.seas
+    this.daylight = actions.daylight[1]
+    this.sea = actions.sea
+    this.root.setAttribute('aria-label', 'Dev mode')
+    this.root.append(
+      el('header', {}, el('h2', {}, 'Drone'), this.speed), bar, fly, this.bench,
+      el('div', { className: 'actions drone-foot' }, this.button('Swim from here', actions.land, 'primary'), this.button('Back to swimmer', actions.leave)),
+    )
+  }
+
+  private readonly seas: readonly string[]
+  private readonly daylight: HTMLElement
+  private readonly sea: (day: number) => void
+
+  private button(label: string, act: () => void, className = ''): HTMLButtonElement {
+    const b = el('button', { type: 'button', className }, label)
+    b.addEventListener('click', () => {
+      // Keeps Space and Enter for flying.
+      b.blur()
+      act()
+    })
+    return b
+  }
+
+  /** Fills the second tab, once the animals of the place are known. */
+  equip({ animals, summon, join, spots, switches }: Workbench): void {
+    const select = <T,>(options: readonly T[], name: (o: T) => string, change?: (o: T) => void) => {
+      const s = el('select', {}, ...options.map((o, i) => el('option', { value: String(i) }, name(o))))
+      s.onchange = () => {
+        s.blur()
+        change?.(options[s.selectedIndex]!)
+      }
+      return s
+    }
+    const animal = select(animals, (a) => a.name)
+    const call = this.button('Summon here', () => summon?.()?.(animals[animal.selectedIndex]!.id))
+    const spot = select(spots, (s) => s.name)
+    const boxes = switches.map(({ name, read, write }) => {
+      const input = el('input', { type: 'checkbox' })
+      input.onchange = () => {
+        write(input.checked)
+        input.blur()
+      }
+      return { root: el('label', { className: 'row' }, el('span', {}, name), input), input, read }
+    })
+    this.refresh = () => {
+      for (const { input, read } of boxes) input.checked = read()
+      call.hidden = !summon?.()
+    }
+    this.refresh()
+    this.bench.replaceChildren(
+      ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
+      el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
+      ...(this.seas.length > 1 ? [el('label', { className: 'row' }, el('span', {}, 'Sea'), select(this.seas, (s) => s, (s) => this.sea(this.seas.indexOf(s))))] : []),
+      this.daylight,
+      el('fieldset', {}, el('legend', {}, 'Rules'), ...boxes.map((b) => b.root)),
+    )
+  }
+
+  showKeys(mapping: Keys, visible: boolean): void {
+    this.keys.hidden = !visible
+    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
   }
 
   setSpeed(speed: number): void {

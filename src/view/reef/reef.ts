@@ -176,6 +176,8 @@ const RUBBLE = 0,
   PLATE = 4,
   SCAN = 5
 export const TURF = 7
+/** How much of the living reef each density keeps. */
+export const SHARE: Record<Quality, number> = { low: 0.4, medium: 0.7, high: 1 }
 const LEDGE = 8,
   BASALT = 9,
   FAR = 10,
@@ -188,6 +190,7 @@ const CORAL = 110 / 170
 export class Reef implements Layer {
   readonly object = new Group()
   private cells = new Map<string, Head[]>()
+  private share = 1
   private batches: Batch[][] = Array.from({ length: MOUND + 1 }, () => [])
   private distance = 18
   /** How many times its own radius away a thing can be seen. */
@@ -205,7 +208,7 @@ export class Reef implements Layer {
     /** Metres at which things disappear in the clearest water. */
     private clear = 20,
   ) {
-    this.afar = new Afar(CELL, (i, j) => Reef.populate(ground, i, j), (hex) => tint.setHex(hex))
+    this.afar = new Afar(CELL, (i, j) => this.grow(i, j), (hex) => tint.setHex(hex))
     const map = new TextureLoader().load(root + 'coral_ground_02.webp')
     map.wrapS = map.wrapT = RepeatWrapping
     map.colorSpace = SRGBColorSpace
@@ -321,7 +324,20 @@ export class Reef implements Layer {
       })
     }
   }
-  setQuality(q: Quality) {
+  /** What grows in a cell, or as much of it as the settings ask for. Bare rock always stays. */
+  private grow(i: number, j: number): Head[] {
+    const heads = Reef.populate(this.ground, i, j)
+    if (this.share === 1) return heads
+    return heads.filter((h) => h.kind === LEDGE || h.kind === BASALT || (Math.abs(h.x * 73.7 + h.z * 41.3) % 1) < this.share)
+  }
+
+  setQuality(density: Quality, q: Quality) {
+    const share = SHARE[density]
+    if (share !== this.share) {
+      this.share = share
+      this.cells.clear()
+      this.afar.clear()
+    }
     this.distance = q === 'high' ? (this.fallback ? 13 : 18) : q === 'medium' ? 13 : 9
     this.sight = (q === 'high' ? 170 : q === 'medium' ? 115 : 70) * (this.fallback ? 0.8 : 1)
     this.previous.x = Infinity
@@ -479,7 +495,7 @@ export class Reef implements Layer {
     for (let i = Math.floor(p.x / CELL) - range; i <= Math.floor(p.x / CELL) + range; i++) {
       for (let j = Math.floor(p.z / CELL) - range; j <= Math.floor(p.z / CELL) + range; j++) {
         const key = i + ',' + j
-        const cell = this.cells.get(key) ?? Reef.populate(this.ground, i, j)
+        const cell = this.cells.get(key) ?? this.grow(i, j)
         next.set(key, cell)
         for (const head of cell) {
           const kind = head.kind
