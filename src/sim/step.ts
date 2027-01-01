@@ -1,5 +1,6 @@
 import { shift } from './day'
 import { aboard, boatsStep } from './boat'
+import { pressure } from './vitals'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
 import { TICK as dt } from './types'
@@ -177,7 +178,7 @@ function move(s: Swimmer, env: Environment, floor: number) {
   p.z = z
   skirt(s, terrain, bounds.maxLandHeight, fromX, fromZ)
   if (p.x !== x || p.z !== z) next = terrain.heightAt(p.x, p.z)
-  const bottom = Math.max(next + clearance, -s.abilities.maxDepth)
+  const bottom = next + clearance
   p.y += v.y * dt
   // Feet follow the ground downhill instead of hopping off it each tick.
   const onFoot = s.grounded && s.prone === 0 && p.y - bottom < 0.06
@@ -314,7 +315,8 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
 
   const thickness = (1 - blend) * s.height + blend * 0.36
   s.immersion = clamp((surface - p.y + blend * 0.18) / thickness)
-  const lift = free ? 0.015 : 0.24
+  const lift = a.lift ?? (free ? 0.015 : 0.24)
+  if (dy < 0) dy *= 1 - 0.82 * pressure(surface - p.y, a.maxDepth)
   const buoyancy = (9.81 + lift) * s.immersion - 9.81
   // Surface strokes hold the face above the moving waterline.
   const trim = afloat ? 32 * Math.max(0, level - p.y - 0.17) + 9 * (waveRate - v.y) : 0

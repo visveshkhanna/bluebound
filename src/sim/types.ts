@@ -42,6 +42,8 @@ export interface Abilities {
   breath: number
   /** Metres. Infinity while depth is unlimited. */
   maxDepth: number
+  /** Net upward acceleration when fully submerged, in m/s². */
+  lift?: number
 }
 
 /** How a body is holding up. Plain numbers, so that any screen can show them. */
@@ -62,7 +64,7 @@ export interface Vitals {
 }
 
 /** What is worn or carried. Ids come from the gear list. */
-export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist', string>>
+export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt', string>>
 
 /** Someone on a surfboard. */
 export interface Ride {
