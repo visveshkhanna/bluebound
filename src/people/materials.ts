@@ -42,7 +42,7 @@ interface Extra {
   /** 1 where light enters and spreads under the surface. */
   flesh?: Float
   soft?: Vec3
-  strand?: { along: Vec3; shift: Float; tint: Vec3; wet: Float }
+  strand?: { along: Vec3; shift: Float; tint: Vec3; wet: Float; shine: number }
 }
 
 interface Direct {
@@ -61,7 +61,7 @@ class PeopleLighting extends PhysicalLightingModel {
     const { lightDirection, lightColor, reflectedLight } = input as unknown as Direct
     const { flesh, soft, strand } = this.extra
     if (strand) {
-      const { along, shift, tint, wet } = strand
+      const { along, shift, tint, wet, shine } = strand
       const view = positionViewDirection
       const half = normalize(lightDirection.add(view))
       const streak = (offset: Float, sharp: Float) => {
@@ -76,15 +76,15 @@ class PeopleLighting extends PhysicalLightingModel {
       const specular = reflectedLight.directSpecular as unknown as { addAssign(v: Vec3): void }
       const lit = lightColor.mul(0.318)
       diffuse.addAssign(lit.mul(tint).mul(around.mul(around).mul(0.9).add(through)))
-      const gloss = mix(float(0.07), float(0.4), wet)
+      const gloss = mix(float(0.07 * shine), float(0.4 * shine), wet)
       const first = streak(shift.sub(0.12), mix(float(70), float(160), wet)).mul(gloss)
-      const second = streak(shift.add(0.14), float(14)).mul(0.75)
+      const second = streak(shift.add(0.14), float(14)).mul(0.75 * shine)
       specular.addAssign(lit.mul(vec3(1).mul(first).add(tint.mul(second).mul(1.6))).mul(smoothstep(-0.2, 0.4, facing)))
       return
     }
     if (flesh && soft) {
       const diffuse = reflectedLight.directDiffuse as unknown as { addAssign(v: Vec3): void }
-      const spread = vec3(0.26, 0.13, 0.08).mul(flesh)
+      const spread = vec3(0.17, 0.11, 0.08).mul(flesh)
       const bend = mix(normalView, soft, vec3(0.75, 0.45, 0.25).mul(flesh).x)
       const facing = vec3(dot(bend, lightDirection), dot(mix(normalView, soft, flesh.mul(0.4)), lightDirection), dot(normalView, lightDirection))
       const wrapped = clamp(facing.add(spread).div(spread.add(1)))
@@ -208,14 +208,14 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     const grain = texture(pics.noise, at.mul(vec2(3, 0.7))).b
     const damp = stuff === 'hair' ? bodyWet.mul(field('hat').w) : bodyWet.mul(smoothstep(1.5, 1.6, cover.w))
     const painted = stuff === 'cards' ? s.rgb : vec3(1)
-    const shadeOf = stuff === 'hair' ? mix(float(0.42), float(1.15), s.r).mul(mix(float(0.55), float(1.12), smoothstep(0, 0.9, at.y))) : mix(float(0.8), float(1.1), grain)
+    const shadeOf = stuff === 'hair' ? mix(float(0.3), float(1.3), s.r).mul(rim.mul(0.6).add(0.72)).mul(mix(float(0.55), float(1.12), smoothstep(0, 0.9, at.y))) : mix(float(0.8), float(1.1), grain)
     const base = (stuff === 'hair' ? hair.rgb : mix(painted, hair.rgb.mul(dot(painted, LUMA)).mul(4), hair.w)) as Vec3
     // Sun-lightened ends.
     const ends = stuff === 'hair' ? mix(vec3(1), vec3(1.5, 1.3, 1.1), smoothstep(0.35, 1, at.y).mul(s.g)) : vec3(1)
-    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.45), damp)).mul(shade.mul(0.75).add(0.25)) as Vec3
+    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.45), damp)).mul(stuff === 'hair' ? shade.mul(0.75).add(0.25) : shade.mul(0.4).add(0.6)) as Vec3
     material.colorNode = vec4(colour, s.a)
     material.roughnessNode = mix(float(0.62), float(0.3), damp)
-    material.specularIntensityNode = float(0.1)
+    material.specularIntensityNode = float(stuff === 'hair' ? 0.1 : 0.03)
     material.aoNode = shade
     material.alphaTest = 0.42
     material.alphaToCoverage = true
@@ -230,7 +230,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     material.side = DoubleSide
     const px = dFdx(positionView), py = dFdy(positionView), ux = dFdx(at), uy = dFdy(at)
     const along = stuff === 'hair' ? normalize(strand) : normalize(py.mul(ux.x).sub(px.mul(uy.x)).mul(select(ux.x.mul(uy.y).sub(ux.y.mul(uy.x)).greaterThan(0), float(1), float(-1))).add(vec3(0, 1e-6, 0)))
-    material.extra = { strand: { along, shift: (stuff === 'hair' ? s.g : grain).sub(0.5).mul(0.22), tint: colour, wet: damp } }
+    material.extra = { strand: { along, shift: stuff === 'hair' ? s.g.sub(0.5).mul(0.22) : dot(painted, LUMA).sqrt().add(grain.mul(0.5)).sub(0.55).mul(0.7), tint: colour, wet: damp, shine: stuff === 'hair' ? 1 : 0.4 } }
     return material
   }
 
@@ -239,14 +239,14 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const fuzz = texture(pics.noise, at.mul(23)).toVar()
 
   if (stuff === 'shorts') {
-    const weave = texture(pics.noise, vec2(at.x.mul(5), at.y.mul(0.8))).toVar()
+    const weave = texture(pics.noise, vec2(at.x.mul(31), at.y.mul(9))).toVar()
     const print = cloth(bottom.rgb, bottom.w, model, field('hat').rgb)
     const band = smoothstep(0.075, 0.065, at.y)
     const hem = smoothstep(0.004, 0.0, abs(at.y.sub(0.955)).sub(0.002))
-    const colour = mix(print, bottom.rgb.mul(0.55), band).mul(float(1).sub(hem.mul(0.35))).mul(weave.b.mul(0.35).add(0.82)).mul(mix(float(1), float(0.5), wet))
+    const colour = mix(print, bottom.rgb.mul(0.55), band).mul(float(1).sub(hem.mul(0.35))).mul(weave.b.mul(0.16).add(0.92)).mul(mix(float(1), float(0.5), wet))
     material.colorNode = vec4(colour, 1)
     material.roughnessNode = mix(float(0.82), float(0.35), wet)
-    material.normalNode = normalize(normalView.add(transformNormalToView(vec3(weave.rg.sub(0.5).mul(0.55), 0))))
+    material.normalNode = normalize(normalView.add(transformNormalToView(vec3(weave.rg.sub(0.5).mul(0.3), 0))))
     material.aoNode = shade
     material.side = DoubleSide
     return material
@@ -273,7 +273,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const hair = field('hair')
   const bare = raw.mul(select(onHead, headTint, bodyTint))
   const luma = dot(raw, LUMA)
-  const dyed = mix(raw, hair.rgb.mul(luma).mul(4), hair.w)
+  const dyed = mix(raw, hair.rgb.mul(clamp(luma, 0, 0.2)).mul(4), hair.w)
   // Uneven blood and sun under the surface keeps large areas from looking like plastic.
   const blotch = texture(pics.noise, model.xy.add(model.zz).mul(2.3).add(seed)).a.sub(0.5)
   const flushed = bare.mul(vec3(1).add(vec3(0.03, -0.01, -0.02).mul(blotch).mul(2)))
@@ -304,7 +304,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   }
   const isSkin = clamp(float(1).sub(fabric).sub(hairy).sub(eye)).toVar()
   const darker = mix(mix(float(0.55), float(0.5), fabric), float(0.86), isSkin)
-  const final = max(colour.mul(mix(float(1), darker, wet)).mul(mix(vec3(0.7, 0.62, 0.58), vec3(1), smoothstep(0, 0.75, shade))), 0.001).toVar() as Vec3
+  const final = max(colour.mul(mix(float(1), darker, wet)).mul(mix(vec3(0.68, 0.63, 0.6), vec3(1), smoothstep(0, 0.75, shade))), 0.001).toVar() as Vec3
   material.colorNode = vec4(final, 1)
   material.albedoNode = final
 
@@ -320,7 +320,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const oily = smoothstep(0.35, 0.7, fuzz.a).mul(0.08)
   const skinRough = mix(float(0.5).sub(oily), float(0.24), wet)
   material.roughnessNode = mix(mix(mix(skinRough, float(0.8).sub(wet.mul(0.45)), fabric), mix(float(0.62), float(0.3), wet), hairy), float(0.06), eye)
-  material.specularIntensityNode = mix(float(0.75), float(1), max(wet, eye)).mul(smoothstep(0.1, 0.7, shade))
+  material.specularIntensityNode = mix(float(0.75), float(1), max(wet, eye)).mul(smoothstep(0.1, 0.7, shade)).mul(float(1).sub(hairy.mul(0.92)))
   material.aoNode = shade
   material.side = FrontSide
   material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3 }

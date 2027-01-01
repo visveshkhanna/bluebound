@@ -117,6 +117,7 @@ function head(file, body, sex, drop) {
       const pull = smooth(0, 0.75, out.tint[i])
       p.lerp(c.point.addScaledVector(c.normal, 0.0012), pull)
       out.normal[i].lerp(c.normal, pull * 0.8).normalize()
+      if (out.normal[i].lengthSq() < 0.5) out.normal[i].copy(c.normal)
     })
   }
   return out
@@ -260,7 +261,7 @@ function dressedMask(img, map, tone, waist) {
 }
 
 /** Packs a normal map with a picture of where hair grows, which shines differently from skin. */
-function detail(normal, colour, isHead, dark) {
+function detail(normal, colour, isHead, dark, scalp) {
   const { width, height } = normal, d = Buffer.from(normal.data)
   for (let i = 0; i < width * height; i++) {
     const u = (i % width) / width, v = Math.floor(i / width) / height
@@ -271,6 +272,8 @@ function detail(normal, colour, isHead, dark) {
       const l = linear(lum(colour.data, i * 4))
       const warm = (colour.data[i * 4] - colour.data[i * 4 + 2]) / (colour.data[i * 4] + 1)
       hair = up * Math.max(smooth(dark * 0.75, dark * 0.5, l), smooth(0.44, 0.52, warm) * 0.9)
+      // Under long hair the parting must not show as bare skin.
+      if (scalp) hair = Math.max(hair, smooth(1.676, 1.69, scalp.pos[(Math.floor((v * scalp.size)) * scalp.size + Math.floor(u * scalp.size)) * 3 + 1] || 0))
     }
     d[i * 4 + 2] = 255 * hair
     d[i * 4 + 3] = 255
@@ -295,6 +298,28 @@ const pad = (img, map) => {
         break
       }
     }
+  }
+  return { ...img, data: d }
+}
+
+/** Spreads the colour of each lock into the clear part round it, which is black in the source. */
+function spill(img) {
+  const { width: w, height: h } = img, d = Buffer.from(img.data)
+  let edge = []
+  const done = new Uint8Array(w * h)
+  for (let i = 0; i < w * h; i++) if (d[i * 4 + 3] > 200) { done[i] = 1; edge.push(i) }
+  while (edge.length) {
+    const next = []
+    for (const i of edge) {
+      const x = i % w
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= w * h || done[j]) continue
+        done[j] = 1
+        for (let k = 0; k < 3; k++) d[j * 4 + k] = d[i * 4 + k]
+        next.push(j)
+      }
+    }
+    edge = next
   }
   return { ...img, data: d }
 }
@@ -388,7 +413,7 @@ if (!only || only === 'players') for (const [sex, [, tex]] of Object.entries(SWI
     textures: {
       body: await img(pad(bodyColour, map), { quality: 86 }), head: await img(pad(headColour, headMap), { quality: 88 }),
       bodyDetail: await img(await resized(detail(readTga(tga(`${tex}_body_normal`)), bodyColour, false), 1024), { quality: 86 }),
-      headDetail: await img(await resized(detail(readTga(tga(`${tex}_head_normal`)), headColour, true, linear(190)), 1024), { quality: 86 }),
+      headDetail: await img(await resized(detail(readTga(tga(`${tex}_head_normal`)), headColour, true, linear(190), sex === 'woman' ? headMap : undefined), 1024), { quality: 86 }),
       mask: await img(mask, { quality: 90 }),
     },
   }
@@ -430,7 +455,7 @@ async function headLayers(tex, map) {
   const tone = KNOWN[tex] ?? neckTone(colour)
   const l = await layer('head', colour, detail(readTga(tga(`${tex}_head_normal`)), colour, true, 0.3 * tone[0] + 0.59 * tone[1] + 0.11 * tone[2]))
   const cards = tga(`${tex}_opacity_color`)
-  return { tone, layer: l, cards: fs.existsSync(cards) ? await layer('head', readTga(cards)) : -1 }
+  return { tone, layer: l, cards: fs.existsSync(cards) ? await layer('head', spill(readTga(cards))) : -1 }
 }
 if (!only || only === 'crowd') {
   for (const [sex, [, tex]] of Object.entries(SWIM)) {

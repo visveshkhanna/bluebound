@@ -134,7 +134,7 @@ export class Crowd {
       return out
     }
     this.gates = spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
-    this.waist = spaced(beach.find(entry, (h, d) => h < -0.72 && h > -0.95 && d > -34), 4, 24)
+    this.waist = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -0.8 && d > -34), 4, 24)
     this.calm = spaced(beach.find(entry, (h, d) => h < -0.85 && h > -1.8 && d < -12 && d > -45), 9, 10)
     this.reef = spaced(beach.find(entry, (h, d) => h < -0.6 && h > -2.5 && d < -18 && d > -70), 12, 14)
     this.findLanes()
@@ -254,7 +254,7 @@ export class Crowd {
         place.bag = this.put('bag', b.x, b.z, yaw + chance.between(-0.6, 0.6))
       }
       if (member.snorkel) {
-        const g = beside(-0.66, -0.35)
+        const g = beside(-0.86, -0.3)
         place.gear = this.put('gear', g.x, g.z, yaw + chance.between(-0.4, 0.4))
       }
       this.person(member, party, place)
@@ -627,6 +627,8 @@ export class Crowd {
       }
     }
     if (!group) intent.yaw = t.yaw + (p.act === 'prone' || p.after === 'prone' ? PI : 0)
+    // A wave can lift a wader off their feet.
+    if (body.prone > 0) intent.vertical = 1
     const d = hypot(t.x - x, t.z - z)
     if (d > 0.12 && d < 2 && body.prone === 0) {
       const pace = min(0.5, d) / body.abilities.walkSpeed

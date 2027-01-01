@@ -54,9 +54,9 @@ interface CrowdPack {
 
 /** How each picture quality spends its time: when detail drops, in metres, and how often people far away move. */
 const LEVELS: Record<Quality, { detail: readonly [number, number, number]; calm: number; gear: number }> = {
-  low: { detail: [1.5, 6, 20], calm: 3, gear: 35 },
-  medium: { detail: [4, 12, 32], calm: 1.5, gear: 60 },
-  high: { detail: [6.5, 18, 44], calm: 1, gear: 120 },
+  low: { detail: [3, 9, 24], calm: 2, gear: 35 },
+  medium: { detail: [8, 22, 55], calm: 1, gear: 70 },
+  high: { detail: [15, 38, 90], calm: 0.5, gear: 160 },
 }
 const KINDS: readonly Kind[] = ['straw', 'cap', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower']
 const BAGS = [[0.55, 0.45, 0.28], [0.08, 0.14, 0.24], [0.6, 0.55, 0.46], [0.5, 0.14, 0.1], [0.1, 0.25, 0.22]] as const
@@ -365,7 +365,7 @@ export class Company implements Layer {
       if (bare) {
         m.compose(
           // The brim stays above the brows.
-          v.set(-rest[head]!, Math.max(skull.top - build.pivot, rest[BONE.eyeR * 3 + 1]! + 0.155) - rest[head + 1]!, skull.z - rest[head + 2]! + 0.006),
+          v.set(-rest[head]!, Math.max(skull.top - build.pivot, rest[BONE.eyeR * 3 + 1]! + 0.142) - rest[head + 1]!, skull.z - rest[head + 2]! + 0.006),
           q.setFromAxisAngle(X, 0.13), size.set(skull.wide, 1, skull.deep),
         )
         things[member.hat!].add(m.premultiply(on), member.accent)
@@ -445,7 +445,7 @@ function measure(shape: Shape, hair: Shape | undefined): Skull {
   const locks = hair ? size(hair, top) : undefined
   return {
     top, z: (front + back) / 2, wide: Math.max(wide, Math.min(locks?.wide ?? 0, wide * 1.1)) * 1.05, deep: ((back - front) / 2) * 1.08,
-    fits: !locks || (locks.high < top + 0.022 && locks.wide < wide * 1.25),
+    fits: !locks || (locks.high < top + 0.018 && locks.wide < wide * 1.25),
   }
 }
 

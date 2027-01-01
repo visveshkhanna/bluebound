@@ -351,7 +351,8 @@ export class Animator {
     const cycle = (time * 0.27 + seed * 7) % 1
     const blink = between(0, 0.018, cycle) * (1 - between(0.022, 0.05, cycle))
     const shut = max(blink, this.ease.sand > 0.9 && this.sandWay === 'supine' ? 1 : 0, e.calm * 0.9)
-    set(posture, BONE.lids, 0, -0.62 * shut)
+    // Half closed against the sun when above water.
+    set(posture, BONE.lids, 0, -0.62 * max(shut, 0.17 * (1 - e.under)))
     const speaking = this.act === 'talk' ? max(0, sin(time * 9 + seed * 9) * sin(time * 2.3 + seed * 5) + 0.15) : this.act === 'laugh' ? 0.7 : 0
     set(posture, BONE.jaw, 0, -0.1 * speaking)
   }

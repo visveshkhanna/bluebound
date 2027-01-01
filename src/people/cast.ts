@@ -104,7 +104,7 @@ export function createCast(seed: number, count = 32): Member[] {
       hair: twin ? [...chance.pick(DYES), 0.85] : [...chance.pick(light ? DYES.slice(0, 2) : DYES), chance.next() < 0.3 ? 0.6 : 0],
       trunks: man ? chance.weigh({ loose: 6, long: 2, short: 1.5 }) : 'short',
       onePiece: !man && chance.next() < 0.5,
-      shirt: chance.next() < 0.2,
+      shirt: man && chance.next() < 0.28,
       top,
       topPattern: Number(chance.weigh({ 0: 5, 1: 1, 2: 1, 3: 1, 4: 1 })),
       bottom: man || !matching ? cloth() : top,

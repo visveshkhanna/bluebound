@@ -53,7 +53,7 @@ export function longHair(skin, at) {
   const solid = surface(skin)
   const centre = at[BONE.head].clone().add(new T.Vector3(0, 0.115, -0.022))
   const strands = []
-  const count = 320
+  const count = 420
   for (let n = 0, tries = 0; n < count && tries < 9000; tries++) {
     // Even directions over the upper half of the head, limited to where hair grows.
     const y = 1 - 1.45 * ((tries * 0.7548777) % 1), angle = 2 * Math.PI * ((tries * 0.5698403) % 1)
@@ -86,6 +86,9 @@ export function longHair(skin, at) {
       fall.set(-Math.sign(p.x) * tuck * low, -1, back * low).normalize()
       dir.lerp(fall, 0.1 + 0.25 * low).normalize()
       p.addScaledVector(dir, step)
+      // Falls in front of the shoulder or behind it, never over the top.
+      const widest = 0.088 + 0.02 * layer
+      if (low > 0.3 && Math.abs(p.x) > widest) p.x += (Math.sign(p.x) * widest - p.x) * 0.6 * low
       const gap = lift + 0.006 * low + 0.012 * layer * low
       for (let k = 0; k < 2; k++) {
         const c = solid.near(p)
@@ -116,7 +119,7 @@ export function longHair(skin, at) {
   const node = (i) => 5 + ((STEPS - 5) * i) / (LINKS - 1)
   const chains = guides.map((g) => Array.from({ length: LINKS }, (_, i) => strands[g].path[Math.round(node(i))].toArray()))
 
-  const mesh = { at, position: [], normal: [], uv: [], part: [], bones: [], weights: [], index: [], ao: [], kind: [] }
+  const mesh = { at, position: [], normal: [], uv: [], part: [], bones: [], weights: [], index: [], ao: [], kind: [], tint: [] }
   const order = strands.map((_, i) => i).sort((a, b) => strands[a].layer - strands[b].layer)
   for (const s of order) {
     const { path, out, layer, seed, length } = strands[s]
@@ -149,7 +152,7 @@ export function longHair(skin, at) {
         mesh.normal.push(n.clone().addScaledVector(edge, e * 0.45).normalize())
         mesh.uv.push([(column + 0.5 + e * 0.48) / 4, t])
         const [ox, oy] = octahedral(along)
-        mesh.part.push(ox); mesh.ao.push(depth); mesh.kind.push(oy / 255)
+        mesh.part.push(ox); mesh.tint.push((seed * 7.3) % 1); mesh.ao.push(depth); mesh.kind.push(oy / 255)
         const id = (chain, link) => BONE_COUNT + chain * LINKS + link
         if (held > 0.5) { mesh.bones.push([BONE.head, 0, 0, 0]); mesh.weights.push([1, 0, 0, 0]) }
         else {
@@ -186,19 +189,21 @@ export function longHair(skin, at) {
 }
 
 /** Strand picture: shade, strand number, root-to-tip, coverage. */
-export function strandTexture(width = 512, height = 1024) {
+export function strandTexture(width = 1024, height = 1024) {
   const rnd = random(5)
   const colour = new Float32Array(width * height * 4)
   const w = width / 4
   for (let c = 0; c < 4; c++) {
-    const strands = 190
+    const strands = 165
     for (let s = 0; s < strands; s++) {
-      const u = (s * 0.618 + rnd() * 0.2) % 1
+      // Thinner towards both edges, so that a lock has no hard side.
+      const even = ((s * 0.618 + rnd() * 0.2) % 1) * 2 - 1
+      const u = 0.5 + 0.5 * Math.sign(even) * Math.abs(even) ** 1.25
       const x0 = 5 + (w - 10) * u
-      const lean = (rnd() - 0.5) * 9, bow = (rnd() - 0.5) * 10, f = 1 + rnd() * 2, ph = rnd() * 6
+      const lean = (rnd() - 0.5) * 26, bow = (rnd() - 0.5) * 26, f = 1 + rnd() * 2, ph = rnd() * 6
       const edge = Math.min(u, 1 - u) * 2
-      const end = Math.min(1, 0.66 + 0.28 * rnd() + 0.2 * edge)
-      const shade = 0.42 + 0.58 * rnd(), id = rnd(), thick = 1.1 + rnd() * 1.3
+      const end = Math.min(1, 0.55 + 0.4 * rnd() + 0.12 * edge)
+      const shade = 0.25 + 0.75 * rnd(), id = rnd(), thick = 0.7 + rnd() * 1.1
       for (let y = 0; y < height * end; y++) {
         const t = y / height
         const pinch = 1 - 0.28 * t

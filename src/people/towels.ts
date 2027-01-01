@@ -57,9 +57,9 @@ export class Towels {
     const border = smoothstep(0.34, 0.345, abs(at.y.sub(0.5))).mul(smoothstep(0.45, 0.445, abs(at.y.sub(0.5))))
     const frame = smoothstep(0.4, 0.405, abs(at.x.sub(0.5)))
     const mark = is(0).mul(wide).add(is(1).mul(fine)).add(is(2).mul(border)).add(is(3).mul(frame))
-    const pile = texture(noise, at.mul(vec2(9, 19)))
+    const pile = texture(noise, at.mul(vec2(13, 27)))
     const crease = texture(noise, at.mul(vec2(1.1, 2.1)).add(attribute<'vec4'>('one', 'vec4').x.mul(7)))
-    material.colorNode = vec4(mix(attribute<'vec4'>('one', 'vec4').rgb, attribute<'vec3'>('two', 'vec3'), mark).mul(pile.b.mul(0.45).add(0.75)), 1)
+    material.colorNode = vec4(mix(attribute<'vec4'>('one', 'vec4').rgb, attribute<'vec3'>('two', 'vec3'), mark).mul(pile.b.mul(0.22).add(0.86)), 1)
     material.normalNode = normalize(normalView.add(transformNormalToView(vec3(pile.r.sub(0.5).mul(0.4).add(crease.r.sub(0.5).mul(0.3)), 0, pile.g.sub(0.5).mul(0.4).add(crease.g.sub(0.5).mul(0.3))))))
     material.roughnessNode = float(0.95)
     material.side = DoubleSide
