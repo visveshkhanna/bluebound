@@ -328,12 +328,12 @@ export class Store {
 
   private async refresh() {
     if (!this.db) return
+    const writes = this.writes
     await replay(this.db)
     const tx = this.db.transaction(['profile', 'photos'])
     const p = tx.objectStore('profile').get('player')
     const generation = tx.objectStore('profile').get('generation')
     const photos = tx.objectStore('photos').getAll()
-    const writes = this.writes
     await done(tx)
     if (writes !== this.writes) return
     const stamp = generation.result ?? ''

@@ -85,3 +85,12 @@ test('an open outfit editor still saves changes after a tab refresh', async () =
   await a.flush()
   expect((await tab()).profile.look.skin).toBe('tan')
 })
+
+test('a visibility refresh cannot roll back a save while replaying queued edits', async () => {
+  const a = await tab()
+  document.dispatchEvent(new Event('visibilitychange'))
+  a.profile.totals.metres = 125
+  await a.flush()
+  expect(a.profile.totals.metres).toBe(125)
+  expect((await unpack(await a.export())).profile.totals.metres).toBe(125)
+})
