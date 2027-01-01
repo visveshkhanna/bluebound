@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest'
+import { DAYS } from '../../site/fixture'
 import { humpback, podSize, spinner, whales, type Offshore } from './cetaceans'
 
 const water = { terrain: { heightAt: () => -40 }, sea: { height: () => 0.4 } }
@@ -96,4 +97,16 @@ test('the pod surfaces in a group with isolated aerial spins', () => {
   expect(airborne).toHaveLength(1)
   expect(airborne[0]!.bank).toBeGreaterThan(2 * Math.PI)
   expect(pod(9.4).every(p => p.length >= 1.7 && p.length <= 2.1)).toBe(true)
+})
+
+const homes = DAYS.filter(({ info }) => info.offshore)
+test.each(homes)('whales and dolphins keep clear of the seabed: $label', ({ info, env }) => {
+  const place = info.offshore!
+  let clearance = Infinity
+  for (let t = 0; t < 3600; t += 2) {
+    const all = [...whales.map((role) => humpback(place, role, env, t)), ...Array.from({ length: podSize }, (_, i) => spinner(place.spinners, i, env, t))]
+    for (const p of all) clearance = Math.min(clearance, (p.y - env.terrain.heightAt(p.x, p.z)) / p.length)
+  }
+  expect(homes.length).toBeGreaterThan(0)
+  expect(clearance).toBeGreaterThan(0.5)
 })

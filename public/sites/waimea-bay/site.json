@@ -42,6 +42,7 @@
     {"name": "Three Tables", "about": "Flat reef tops just offshore, with a small beach behind them.", "life": ["Convict tang", "Brown surgeonfish", "Green turtle"], "x": 85, "z": -235, "radius": 52},
     {"name": "South rocks", "about": "Black outcrops in white water. Look, and keep your distance.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -430, "z": 520, "radius": 70},
     {"name": "Outside", "about": "Open water beyond the break, over sand and ledges 15 to 20 metres down.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -480, "z": 80, "radius": 110},
+    {"name": "Whale waters", "about": "Humpbacks rest and pass through here in winter, 25 to 45 metres deep. Take the boat.", "life": ["Humpback whale", "Spinner dolphin"], "x": -700, "z": -650, "radius": 230, "offshore": true},
     {"name": "Blue water", "about": "Two kilometres out and up to 65 metres deep. Take the boat.", "life": ["Trevally"], "x": -1750, "z": -1150, "radius": 300, "offshore": true}
   ],
   "sea": {
@@ -67,7 +68,16 @@
     {"id": "jump-rock", "name": "Jump Rock", "x": 78, "z": 574, "facing": [30, 500]},
     {"id": "three-tables", "name": "Three Tables", "x": 150, "z": -195, "facing": [80, -262]}
   ],
+  "offshore": {
+    "nursery": {"x": -550, "z": -500, "heading": 2.3562, "depth": 9},
+    "singer": {"x": -1275, "z": -1225, "heading": 2.3562, "depth": 24},
+    "traveller": {"x": -860, "z": -810, "heading": 2.3562, "depth": 17, "run": 380, "radius": 95},
+    "spinners": {"x": -335, "z": -285, "heading": 2.3562, "depth": 4.5, "run": 360, "radius": 62}
+  },
   "credits": [
+    "High-Poly Humbpack Whale by K9239 — https://sketchfab.com/3d-models/5a6a09f1c27e4d0f890f2a30c10d7a81 (https://creativecommons.org/licenses/by/4.0/). Straightened, remeshed, repainted, rigged and animated.",
+    "Humpbackwhale2 by Spyrogumas — https://commons.wikimedia.org/wiki/File:Humpbackwhale2.ogg (CC0).",
+    "Spinner dolphin model and animation created for Bluebound.",
     "Elevation: NOAA Office for Coastal Management, 2013 USACE NCMP Topobathy Lidar DEM, Oʻahu, LMSL (https://www.fisheries.noaa.gov/inport/item/65476). Cropped, resampled, and changed by hand at the river, its mouth and the back of Jump Rock.",
     "Gap fill: NOAA NCEI CUDEM Ninth Arc-Second Topobathy, Hawaiʻi, 2021.",
     "Wave sizes, periods and directions fitted to the PacIOOS Oʻahu SWAN wave model, 2020 to 2025.",
