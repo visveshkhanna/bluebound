@@ -54,6 +54,7 @@ export class BaySound {
   private bird = 0
   private insect = 0
   private music = 0
+  private shower = 0
   private engine?: { gain: GainNode; motor: OscillatorNode; filter: BiquadFilterNode; hull: number }
   private playing = false
   private lastBoat = -1
@@ -124,12 +125,16 @@ export class BaySound {
     if (this.playing) this.mix?.splash(size)
   }
 
-  update(s: Swimmer, world: World, time: number, ear: Vec3, gait: number, drone: boolean, night = 0): void {
+  update(s: Swimmer, world: World, time: number, ear: Vec3, gait: number, drone: boolean, night = 0, rain = 0): void {
     const m = this.mix
     if (!m || !this.playing) return
-    if (time === this.last) {
-      if (this.engine) m.target(this.engine.gain.gain, 0)
-      return
+    if (rain > 0 && m.context.currentTime >= this.shower) {
+      this.shower = m.context.currentTime + 0.28
+      m.rush(m.nature, 3200, rain * 0.038, 1.4, 0, 0.28, 0.55)
+      m.rush(m.nature, 390, rain * 0.09, 1.6, 0, 0.32, 0.6)
+      for (let i = 0; i < 6; i++) {
+        m.rush(m.nature, between(900, 5200), rain * between(0.016, 0.064), between(0.024, 0.08), Math.random() * 0.28, 0.04, 2)
+      }
     }
     const { x, y, z } = ear
     const floor = this.ground.heightAt(x, z)
@@ -143,6 +148,20 @@ export class BaySound {
       this.music = time + 2
       this.breath = time + 1
       this.submerged = -1
+    }
+    if (reset || below !== (this.submerged >= 0)) {
+      m.target(m.air.frequency, below ? 370 : 18000, below ? 0.009 : 0.022)
+      m.target(m.reef.gain, below ? this.settings.nature : 0, 0.022)
+      if (!drone && !below && this.submerged >= 0 && time - this.submerged > 7) {
+        m.rush(m.air, 920, 0.34, 1.05, 0, 0.15, 2)
+        m.rush(m.air, 2250, 0.11, 0.7)
+        this.breath = time + 1.5
+      }
+      this.submerged = below ? time : -1
+    }
+    if (time === this.last) {
+      if (this.engine) m.target(this.engine.gain.gain, 0)
+      return
     }
     this.whales?.update(time, before, ear, below)
     if (!reset && !below && this.lions) {
@@ -170,16 +189,6 @@ export class BaySound {
     if (this.engine && (reset || time - this.lastBoat > 0.25) && this.lastBoat >= 0) {
       m.target(this.engine.gain.gain, 0)
       this.lastBoat = -1
-    }
-    if (reset || below !== (this.submerged >= 0)) {
-      m.target(m.air.frequency, below ? 370 : 18000, below ? 0.009 : 0.022)
-      m.target(m.reef.gain, below ? this.settings.nature : 0, 0.022)
-      if (!drone && !below && this.submerged >= 0 && time - this.submerged > 7) {
-        m.rush(m.air, 920, 0.34, 1.05, 0, 0.15, 2)
-        m.rush(m.air, 2250, 0.11, 0.7)
-        this.breath = time + 1.5
-      }
-      this.submerged = below ? time : -1
     }
     if (time >= this.music) {
       m.pad()

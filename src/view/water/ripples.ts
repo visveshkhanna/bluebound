@@ -188,7 +188,7 @@ export class Ripples {
   private readonly caustics: Caustics
   private last = -1
 
-  constructor(sky: Daylight) {
+  constructor(private readonly sky: Daylight) {
     this.tiles = TILES.map((t, i) => new Tile(t, 256, 11 + i * 7))
     this.caustics = new Caustics(this.tiles[1]!.target.texture, TILES[1].size, 512, 420, sky)
   }
@@ -198,7 +198,7 @@ export class Ripples {
     this.last = time
     renderer.setClearColor(black, 0)
     for (const tile of this.tiles) tile.render(renderer, dt)
-    this.caustics.render(renderer)
+    if (this.sky.cloud.value < 1) this.caustics.render(renderer)
     renderer.setRenderTarget(null)
   }
 

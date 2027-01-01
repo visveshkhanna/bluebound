@@ -799,6 +799,6 @@ summary { cursor: pointer; color: var(--sand); }
 }
 
 /* The world is held still, so its clock has no use here. */
-.photo .daylight > label:last-child {
+.photo .daylight > label:nth-last-child(2) {
   display: none;
 }

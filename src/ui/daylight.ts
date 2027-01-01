@@ -1,4 +1,5 @@
 import type { Day } from '../sim/day'
+import { skies, type Weather } from '../view/weather'
 import { el } from './dom'
 
 const presets = [['Morning', 6.5], ['Midday', 12], ['Evening', 16.25], ['Night', 19.5]] as const
@@ -16,9 +17,10 @@ export class DaylightControls {
   private readonly slider = el('input', { type: 'range', min: '0', max: '1439', step: '1' })
   private readonly time = el('output')
   private readonly speed = el('select')
+  private readonly sky = el('select')
   private shown = -1
 
-  constructor(private readonly read: () => Day) {
+  constructor(private readonly read: () => Day, private readonly weather: Weather) {
     const { slider, time, speed } = this
     const set = (hour: number) => {
       read().hour = hour
@@ -40,15 +42,22 @@ export class DaylightControls {
       read().speed = Number(speed.value)
       speed.blur()
     }
+    for (const sky of skies) this.sky.append(el('option', { value: sky }, sky))
+    this.sky.onchange = () => {
+      weather.choice = skies[this.sky.selectedIndex]!
+      this.sky.blur()
+    }
     this.root.append(
       el('label', { className: 'row' }, el('span', {}, 'Time of day'), slider, time),
       el('div', { className: 'presets' }, ...buttons),
       el('label', { className: 'row' }, el('span', {}, 'Clock'), speed),
+      el('label', { className: 'row' }, el('span', {}, 'Weather'), this.sky),
     )
     this.refresh()
   }
 
   refresh(): void {
+    if (this.sky.value !== this.weather.choice) this.sky.value = this.weather.choice
     const { hour, speed } = this.read()
     const minutes = minuteOfDay(hour)
     if (this.shown !== minutes) {

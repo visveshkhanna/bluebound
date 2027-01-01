@@ -142,7 +142,7 @@ export class Lens {
       const jitter = order(half).mul(4).add(order(quarter)).add(0.5).div(16).toVar()
       const beam = float(0).toVar()
       const scatter = float(0).toVar()
-      If(this.drowned.greaterThan(0), () => {
+      If(this.drowned.greaterThan(0).and(medium.sky.light.cloud.lessThan(1).or(this.torch.greaterThan(0))), () => {
         Loop(SHAFT_STEPS, ({ i }) => {
           const t = float(i).add(jitter).div(SHAFT_STEPS).pow(1.4).mul(distance).toVar()
           const p = this.camera.position.add(direction.mul(t)).toVar()

@@ -11,6 +11,8 @@ import {
 } from 'three/webgpu'
 import type { Site } from '../site/site'
 import type { Sea } from '../sim/waves'
+import { Rain } from './rain'
+import { Weather } from './weather'
 import { Ground } from './ground'
 import { Forest } from './kelp/forest'
 import { Garden } from './reef/garden'
@@ -68,6 +70,7 @@ const BOUNCE = [0.34, 0.27, 0.19] as const
 
 /** Owns the renderer and everything in the picture that is not a person. */
 export class Stage {
+  readonly weather = new Weather()
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
   readonly ground: Ground
@@ -78,6 +81,7 @@ export class Stage {
   private readonly terrain: TerrainView
   boats: Boat[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
+  private rain?: Rain
   private readonly water: WaterView
   readonly light: Daylight
   private readonly motes: Motes
@@ -135,7 +139,7 @@ export class Stage {
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback)
+    this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback, light.rain)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
     if (site.info.kelp) {
       this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
@@ -283,7 +287,7 @@ export class Stage {
 
   setTime(time: number, hour: number): void {
     this.time = time
-    if (this.light.update(hour)) this.illuminate()
+    if (this.light.update(hour, this.weather.cloud, this.weather.rain)) this.illuminate()
   }
 
   diveLight(eye: Vector3, camera: PerspectiveCamera, on: boolean): void {
@@ -306,6 +310,12 @@ export class Stage {
     const ground = this.groundAt(x, z)
     const d = 0.1
     const slope = { x: (this.waterAt(x + d, z) - level) / d, z: (this.waterAt(x, z + d) - level) / d }
+    if (this.weather.rain > 0 && !this.rain) {
+      this.rain = new Rain(this.ground, this.medium)
+      const { object } = this.rain
+      void this.prepare(object, camera).then(() => this.scene.add(object))
+    }
+    if (this.rain) this.rain.object.visible = this.weather.rain > 0 && y > level - 0.2
     this.medium.update(this.time, camera, level, ground, slope)
     this.sea.flow(x, Math.min(y, level), z, this.time, ground, drift)
     this.motes.update(this.time, dt, level, y, drift)
@@ -323,7 +333,7 @@ export class Stage {
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
-    this.shadows.update(focus, dt, this.light.direction.value)
+    if (this.weather.cloud < 1) this.shadows.update(focus, dt, this.light.direction.value)
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)

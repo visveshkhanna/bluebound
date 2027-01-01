@@ -23,6 +23,9 @@ export class Daylight {
   readonly horizon = uniform(new Vector3())
   readonly zenith = uniform(new Vector3())
   readonly blaze = uniform(new Vector3())
+  readonly cloud = uniform(0)
+  readonly rain = uniform(0)
+  readonly visibility = uniform(5200)
   readonly daylight = uniform(1)
   readonly night = uniform(0)
   readonly exposure = uniform(1)
@@ -33,8 +36,11 @@ export class Daylight {
     this.update(12)
   }
 
-  update(hour: number): boolean {
-    if (this.hour === hour) return false
+  update(hour: number, cloud = 0, rain = 0): boolean {
+    if (this.hour === hour && this.cloud.value === cloud && this.rain.value === rain) return false
+    this.cloud.value = cloud
+    this.rain.value = rain
+    this.visibility.value = 5200 / (1 + 3 * cloud + 10 * rain)
     this.hour = hour
     const { latitude, longitude } = this.site
     const lat = latitude * rad
@@ -72,6 +78,12 @@ export class Daylight {
     this.zenith.value.set(0.052, 0.135, 0.29).multiplyScalar(1 - 0.7 * dusk).lerp(nightSky, night)
     this.horizon.value.set(0.91, 0.39, 0.23).multiplyScalar(1 - 0.71 * dusk).lerp(nightHaze, night)
     this.blaze.value.set(2.9, 0.92 - 0.47 * dusk, 0.16).multiplyScalar(1 - night)
+    if (cloud > 0) {
+      this.direct.value.multiplyScalar((1 - cloud) ** 2)
+      const diffuse = 1 + 0.62 * cloud - 0.41 * rain
+      this.ambient.value.multiplyScalar(diffuse)
+      this.water.value.multiplyScalar(1 - 0.25 * cloud - 0.2 * rain)
+    }
     return true
   }
 }
