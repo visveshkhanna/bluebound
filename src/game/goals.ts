@@ -89,7 +89,7 @@ export const goals: Goal[] = [
     story: 'Offshore, a male humpback sings below the surface. His song travels much farther than you can see.',
     steps: [
       region('Swim into the Channel', 'The Channel'),
-      region('Take the boat out to Whale waters', 'Whale waters', () => true),
+      region('Take the boat out to Whale waters', 'Whale waters', o => o.swimmer.passage?.phase === 'helm'),
       region('Slip underwater here to listen for humpbacks', 'Whale waters', under),
     ],
   },
