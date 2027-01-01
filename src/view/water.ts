@@ -97,7 +97,7 @@ function disc(spokes: number, rings: number): BufferGeometry {
 
 export class WaterView {
   readonly mesh: Mesh
-  private readonly fine = disc(448, 380)
+  private readonly fine = disc(384, 320)
   private readonly plain = disc(192, 190)
 
   private readonly footprints
@@ -131,19 +131,20 @@ export class WaterView {
     const bed = ground.height(xz).toVar()
     const fade = float(1).sub(smoothstep(600, 1400, length(positionLocal.xz)))
     const train = swell.sample(xz).toVar()
-    const curl = swell.curl(xz, train, bed)
+    const broken = swell.peel(xz)
+    const face = broken && swell.surf(train, xz, broken)
+    const curl = swell.curl(xz, train, bed, broken)
     // Heaped foam is for distant breakers. Close by, the surface is the one people swim in.
     const clump = texture(lace, xz.div(13)).level(float(0)).a
     const heap = curl.heap.mul(clump.mul(1.5).add(0.25)).mul(smoothstep(12, 40, length(positionLocal.xz)))
-    const level = swell.height(xz, bed, train).add(heap).mul(fade).toVar()
+    const level = swell.height(xz, bed, train, broken, face).add(heap).mul(fade).toVar()
     const thrown = xz.add(curl.push.mul(smoothstep(160, 60, length(positionLocal.xz)))).toVar()
     material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)
     const rest = varying(xz)
     // One more texture would be one too many for the surface itself.
-    const broken = swell.peel(xz)
     const peel = broken && varying(broken)
-    const hollow = broken && varying(swell.hollow(xz, train, broken))
+    const hollow = face && varying(swell.hollow(face))
 
     const behind = new FramebufferTexture(1, 1)
     behind.type = HalfFloatType

@@ -29,7 +29,7 @@ export interface Swell {
 }
 
 /** A surfed wave, as `Face` in sim/waves.ts. */
-interface Surfed {
+export interface Surfed {
   weight: Node<'float'>
   ahead: Node<'float'>
   tall: Node<'float'>
@@ -220,7 +220,7 @@ export class SwellNodes {
   }
 
   /** The same as `measure` and `faceShape` in sim/waves.ts. */
-  private surf(s: Node<'vec4'>, xz: Node<'vec2'>, peel: Node<'vec2'>): Surfed {
+  surf(s: Node<'vec4'>, xz: Node<'vec2'>, peel: Node<'vec2'>): Surfed {
     const g = this.gentle(xz).xy.toVar()
     const slow = length(g).max(1e-4).toVar()
     const angle = this.angle(0, s).toVar()
@@ -280,11 +280,10 @@ export class SwellNodes {
     return t.mul(float(2).sub(t))
   }
 
-  /** Same as Sea.height. */
-  height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>): Node<'float'> {
+  /** Same as Sea.height. Pass what is known already about the place, and it is not worked out again. */
+  height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>, peel = this.peel(xz), surfed?: Surfed): Node<'float'> {
     const s = sample ?? this.sample(xz).toVar()
-    const peel = this.peel(xz)
-    const face = peel && this.surf(s, xz, peel)
+    const face = surfed ?? (peel && this.surf(s, xz, peel))
     let first = this.train(0, s, xz, peel?.y).mul(this.tall.x).mul(s.z)
     let second = this.train(1, s, xz, peel?.y).mul(this.tall.y).mul(s.z)
     if (face) {
@@ -362,8 +361,7 @@ export class SwellNodes {
   }
 
   /** How dark it is under the lip that is being thrown, and in the tube behind it. From 0 to 1. */
-  hollow(xz: Node<'vec2'>, s: Node<'vec4'>, peel: Node<'vec2'>): Node<'float'> {
-    const { ahead, tall, since, weight } = this.surf(s, xz, peel)
+  hollow({ ahead, tall, since, weight }: Surfed): Node<'float'> {
     const u = ahead.div(tall).toVar()
     return smoothstep(0, 0.3, u).mul(smoothstep(1.7, 0.5, u)).mul(smoothstep(0.1, 1.5, since)).mul(smoothstep(9, 6, since)).mul(smoothstep(0.1, 0.45, this.spot.y)).mul(weight)
   }
@@ -372,10 +370,9 @@ export class SwellNodes {
    * How the picture's surface departs from `height` where a wave breaks: the crest is thrown
    * forward in `push`, and the tumbling water in front stands up by `heap`. For vertices only.
    */
-  curl(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>): { push: Node<'vec2'>; heap: Node<'float'> } {
+  curl(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>, peel = this.peel(xz)): { push: Node<'vec2'>; heap: Node<'float'> } {
     const g = this.gentle(xz).toVar()
     const angle = this.angle(0, s).toVar()
-    const peel = this.peel(xz)
     const set = this.set(angle, xz, peel?.y).toVar()
     const ridge = this.ridge(angle)
     const { rise } = ridge
