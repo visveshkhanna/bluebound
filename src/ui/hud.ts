@@ -259,15 +259,16 @@ export class Hud {
     this.goaling.show(this.last, 9)
   }
 
-  /** Where something comes from that should be kept in mind: radians clockwise from straight ahead, and how pressing it is, 0 to 1. */
-  warn(from: readonly { angle: number; press: number }[]): void {
+  /** Where something comes from that should be kept in mind: radians clockwise from straight ahead, how pressing it is, 0 to 1, and whether it is out of sight. */
+  warn(from: readonly { angle: number; press: number; unseen?: boolean }[]): void {
     this.root.classList.toggle('alarmed', from.length > 0)
     this.arcs.forEach((arc, i) => {
       const threat = from[i]
-      arc.style.opacity = threat ? String(0.25 + 0.75 * threat.press) : '0'
+      arc.classList.toggle('unseen', !!threat?.unseen)
+      arc.style.opacity = threat?.unseen ? '1' : threat ? String(0.25 + 0.75 * threat.press) : '0'
       if (!threat) return
       arc.style.transform = `rotate(${threat.angle}rad)`
-      arc.style.strokeWidth = String(1.5 + 1.5 * threat.press)
+      arc.style.strokeWidth = String((1.5 + 1.5 * threat.press) * (threat.unseen ? 2.4 : 1))
     })
   }
 

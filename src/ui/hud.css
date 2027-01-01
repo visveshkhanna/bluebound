@@ -548,6 +548,17 @@
   filter: drop-shadow(0 0 1px var(--ink));
 }
 
+/* Coming from where the swimmer is not looking */
+.danger path.unseen {
+  filter: drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 4px var(--ink));
+  animation: alarm 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes alarm {
+  from { stroke: var(--mark); }
+  to { stroke: var(--foam); }
+}
+
 /* Studying an animal */
 
 .study {

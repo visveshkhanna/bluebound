@@ -3,7 +3,7 @@ import { boatPose } from './boat'
 import type { Carried } from '../boards'
 import { Surfer } from './surf'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
-import type { Swimmer } from '../../sim/types'
+import type { Swimmer, Vec3 } from '../../sim/types'
 import { ON_SAND, type Act, type Gesture, type Ground, type Manner, type Sex } from '../../people/manner'
 import type { Surroundings } from './character'
 import * as clips from './clips'
@@ -156,6 +156,9 @@ export class Animator {
   get stepPhase(): number {
     return this.gait
   }
+
+  /** Something to turn the head to, even while swimming. */
+  glance: Vec3 | undefined
 
   pose(s: Readonly<Swimmer>, around: Surroundings, manner?: Manner): void {
     const { dt } = around
@@ -563,14 +566,14 @@ export class Animator {
     let goal = 0
     let yaw = 0
     let pitch = 0
-    const gaze = manner?.gaze
+    const gaze = this.glance ?? manner?.gaze
     // Someone treading water has their head up and free.
     const busy = manner ? swim * (1 - e.upright) : swim
-    if (gaze && busy < 0.3) {
+    if (gaze && (busy < 0.3 || this.glance)) {
       const x = gaze.x - s.position.x
       const z = gaze.z - s.position.z
       const a = wrap(Math.atan2(-x, -z) - s.yaw)
-      if (abs(a) < 1.9) {
+      if (abs(a) < 1.9 || this.glance) {
         goal = low > 0.5 && (this.sandWay === 'supine' || this.sandWay === 'prone') ? 0.3 : 1
         yaw = max(-1.25, min(1.25, a))
         const eye = s.position.y + s.height * (swim > 0.5 ? 0.08 : low > 0.5 ? 0.45 : 0.93)

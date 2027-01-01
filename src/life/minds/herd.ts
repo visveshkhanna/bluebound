@@ -89,7 +89,8 @@ export class Herd {
   readonly news: News[] = []
   private readonly byId = new Map<string, Animal>()
   private readonly trails = new Map<string, Trail>()
-  private readonly people = new Map<string, Person>()
+  /** The swimmers as the animals perceive them. */
+  readonly people = new Map<string, Person>()
   private readonly scene: Scene
   /** World times of bites, for swimmers that keep no record of their own. */
   private readonly wounds = new Map<string, number>()
@@ -245,7 +246,7 @@ export class Herd {
       goal: { x: 0, y: 0, z: 0 }, aim: { yaw: start.yaw ?? 0, speed: 0, y: start.y ?? -2 },
       speed: 0, turning: 0, rise: 0, side: luck.dice & 1 ? 1 : -1,
       hunger: among(luck, 0.2, 0.7), air: kind === 'turtle' || kind === 'lion' ? among(luck, 15, 45) : Infinity,
-      memory: {}, dice: luck.dice, calm: world.time + among(luck, 4, 14), clock: 0, nerve: 0, pushed: 0,
+      memory: {}, dice: luck.dice, calm: world.time + among(luck, 4, 14), clock: 0, nerve: 0, pushed: 0, shown: 0, sight: 0, looked: -Infinity, blind: false,
       sex: among(luck, 0, 1) < 0.5 ? 'female' : 'male',
       age: Math.round(traits.lifespan * mix(0.25, 0.7, among(luck, 0, 1))),
       effort: 0, tone: 1,
@@ -366,7 +367,7 @@ export class Herd {
     for (const id in world.swimmers) {
       const s = world.swimmers[id]!
       let p = people.get(id)
-      if (!p) people.set(id, (p = { id, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0, lookX: 0, lookY: 0, lookZ: 0, height: 1.8, wet: false, noise: 0, blood: 0, company: 0, hunted: false, health: 1 }))
+      if (!p) people.set(id, (p = { id, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0, lookX: 0, lookY: 0, lookZ: 0, over: false, height: 1.8, wet: false, noise: 0, blood: 0, company: 0, hunted: false, health: 1 }))
       const mine = player?.id === id ? player : undefined
       p.x = s.position.x
       p.y = s.position.y + (1 - s.prone) * s.height * 0.5
@@ -380,6 +381,7 @@ export class Herd {
       p.lookX = -sin(yaw) * cos(pitch)
       p.lookY = sin(pitch)
       p.lookZ = -cos(yaw) * cos(pitch)
+      p.over = s.mode === 'surface' && s.activity !== 'snorkel'
       p.height = s.height
       const aboard = s.passage && s.passage.phase !== 'flight' && s.passage.phase !== 'glide'
       p.wet = s.immersion > 0.25 && !aboard
@@ -665,6 +667,16 @@ export class Herd {
       t.y = a.position.y
       t.z = a.position.z
       t.r = (a.kind === 'hunter' ? 2.6 : 1.8) + a.length * 0.5 + a.speed * 0.5
+      const prey = a.plan === 'charge' && a.blind && this.people.get(a.target ?? '')
+      if (!prey) continue
+      // Fish see it coming before the swimmer does, and stream past them out of its way.
+      const gap = max(1, hypot(t.x - prey.x, t.z - prey.z))
+      const near = (out[n++] ??= { x: 0, y: 0, z: 0, r: 0 })
+      const back = min(gap, 3.5) / gap
+      near.x = prey.x + (t.x - prey.x) * back
+      near.y = prey.y
+      near.z = prey.z + (t.z - prey.z) * back
+      near.r = 9
     }
     out.length = n
   }

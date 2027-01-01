@@ -41,6 +41,8 @@ export interface Settings extends Graphics {
   frameLimit: number
   showFps: boolean
   reducedMotion: boolean
+  /** In first person, the view turns a little towards large animals that come near out of sight. */
+  lookRound: boolean
   highContrast: boolean
   safeColours: boolean
   captions: boolean
@@ -75,6 +77,7 @@ export function createSettings(): Settings {
     quality: 'high', custom: false, ...presetOf('high'),
     fov: 58, frameLimit: 0, showFps: false,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    lookRound: true,
     highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
     character: 'man',
     stance: 'regular',
@@ -87,7 +90,7 @@ const RANGES = {
   textSize: [0.8, 1.5], sensitivity: [0.2, 3], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'highContrast', 'safeColours', 'captions'] as const
+const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions'] as const
 
 const CHOICES = {
   units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'], stance: ['regular', 'goofy'],

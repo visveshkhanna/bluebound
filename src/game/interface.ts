@@ -10,6 +10,7 @@ import { entryOf, pageOf } from '../ui/traits'
 import { warmthAt } from '../ui/vitals'
 import { nameOf, physical } from '../input/keys'
 import { activities } from './activities'
+import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
@@ -41,7 +42,7 @@ export class Interface implements Feature {
   private readonly spot = new Vector3()
   private readonly before = new Vector3()
   private readonly points: Point[] = []
-  private readonly threats: { angle: number; press: number }[] = []
+  private readonly threats: { angle: number; press: number; unseen: boolean }[] = []
   /** Animals the swimmer has been warned about. */
   private readonly alarms = new Set<string>()
   private studying = false
@@ -67,6 +68,11 @@ export class Interface implements Feature {
       const points = Math.round(level * 100)
       if (points % 5 === 0) hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice, now ${points} of 100` })
     })
+    const from = (id: string) => {
+      const at = game.herd.find(id)?.position
+      const left = at ? aside(game.swimmer.position, game.controls.yaw, at) : 0
+      return Math.abs(left) < ASIDE ? '' : Math.abs(left) > 2.3 ? ' from behind' : left > 0 ? ' from the left' : ' from the right'
+    }
     events.on('seen', ({ species }) => this.met(species))
     events.on('noticed', ({ creature, species, mood }) => {
       const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
@@ -77,7 +83,7 @@ export class Interface implements Feature {
         return this.alarms.delete(creature) && !(hurt && game.world.time - hurt.at < 8) && hud.say(`The ${name} has turned away.`, 4, true)
       }
       this.alarms.add(creature)
-      const does = { warn: 'wants you to leave.', stalk: 'is following you.', charge: 'is coming straight at you!' }[mood]
+      const does = { warn: 'wants you to leave.', stalk: 'is following you.', charge: `is coming straight at you${from(creature)}!` }[mood]
       hud.say(`${one} ${does} ${defence(mood, nameOf(game.settings.keys.defend))}`, mood === 'charge' ? 4 : 6, true)
     })
     window.addEventListener('keyup', (e) => {
@@ -186,7 +192,8 @@ export class Interface implements Feature {
       const press = c.target === game.me ? THREATS[c.mood] : undefined
       if (press === undefined) continue
       const bearing = Math.atan2(c.position.x - me.x, me.z - c.position.z)
-      threats.push({ angle: bearing + game.cameras.camera.rotation.y, press })
+      const angle = bearing + game.cameras.camera.rotation.y
+      threats.push({ angle, press, unseen: c.mood === 'charge' && Math.cos(angle) < Math.cos(ASIDE) })
     }
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
