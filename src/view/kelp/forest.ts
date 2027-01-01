@@ -3,7 +3,6 @@ import {
   CanvasTexture,
   DataTexture,
   DoubleSide,
-  DynamicDrawUsage,
   Frustum,
   Group,
   InstancedBufferAttribute,
@@ -53,8 +52,8 @@ class Stand {
     const geometry = new InstancedBufferGeometry()
     geometry.setIndex(shape.index)
     for (const [name, values] of Object.entries(shape.attributes)) geometry.setAttribute(name, values)
-    geometry.setAttribute('root', this.roots.setUsage(DynamicDrawUsage) as InstancedBufferAttribute)
-    geometry.setAttribute('grow', this.grows.setUsage(DynamicDrawUsage) as InstancedBufferAttribute)
+    geometry.setAttribute('root', this.roots)
+    geometry.setAttribute('grow', this.grows)
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true

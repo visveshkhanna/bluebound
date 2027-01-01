@@ -2,7 +2,6 @@ import {
   Box3,
   DoubleSide,
   BufferAttribute,
-  DynamicDrawUsage,
   Frustum,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -97,7 +96,6 @@ export class TerrainView {
         if (i < QUADS && j < QUADS) index.push(a, a + side, a + 1, a + 1, a + side, a + side + 1)
       }
     }
-    this.patches.setUsage(DynamicDrawUsage)
     this.geometry.setAttribute('position', new BufferAttribute(position, 3))
     this.geometry.setAttribute('patch_', this.patches)
     this.geometry.setIndex(index)

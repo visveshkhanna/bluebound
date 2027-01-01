@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferAttribute, CatmullRomCurve3, CylinderGeometry, DoubleSide, DynamicDrawUsage, Euler, InstancedBufferAttribute, InstancedMesh, LatheGeometry,
+  BoxGeometry, BufferAttribute, CatmullRomCurve3, CylinderGeometry, DoubleSide, Euler, InstancedBufferAttribute, InstancedMesh, LatheGeometry,
   MeshStandardNodeMaterial, Quaternion, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3, type BufferGeometry, type Matrix4, type Texture,
 } from 'three/webgpu'
 import { attribute, float, mix, texture, uv, vec2 } from 'three/tsl'
@@ -208,7 +208,6 @@ export class Things {
   constructor(kind: Kind, room: number, noise: Texture) {
     const shape = THINGS[kind]()
     this.paint = new InstancedBufferAttribute(new Float32Array(room * 3), 3)
-    this.paint.setUsage(DynamicDrawUsage)
     shape.setAttribute('paint', this.paint)
     const look = attribute<'vec4'>('look', 'vec4')
     const grain = texture(noise, uv().mul(vec2(5, 5))).b
@@ -217,7 +216,6 @@ export class Things {
     material.roughnessNode = look.a
     material.side = DoubleSide
     this.mesh = new InstancedMesh(shape, material, room)
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     this.mesh.castShadow = this.mesh.receiveShadow = true
     this.mesh.frustumCulled = false
     this.mesh.visible = false

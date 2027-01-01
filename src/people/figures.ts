@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DataArrayTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
+  BufferAttribute, BufferGeometry, DataArrayTexture, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
   NoColorSpace, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, type Material,
 } from 'three/webgpu'
 import { picture, pixels, unzip, type Pack, type Slice } from './pack'
@@ -111,7 +111,6 @@ export class Patchwork {
     })
     geometry.setAttribute('person', new BufferAttribute(person, 1))
     this.index = new BufferAttribute(new Uint32Array(this.lods.reduce((n, l) => n + l[0]!.length, 0)), 1)
-    this.index.setUsage(DynamicDrawUsage)
     geometry.setIndex(this.index)
     this.shown = new Int8Array(parts.length).fill(-1)
     this.wanted = new Int8Array(parts.length).fill(-1)

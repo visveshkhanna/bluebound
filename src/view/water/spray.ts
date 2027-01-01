@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
@@ -46,7 +45,6 @@ export class Spray {
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     for (let i = 0; i < count; i++) this.start.setW(i, -100)
-    for (const a of [this.start, this.launch]) a.setUsage(DynamicDrawUsage)
     geometry.setAttribute('start', this.start)
     geometry.setAttribute('launch', this.launch)
 

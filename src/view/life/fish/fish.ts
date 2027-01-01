@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, DataArrayTexture, DynamicDrawUsage, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearFilter,
+  BufferAttribute, DataArrayTexture, Frustum, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearFilter,
   LinearMipmapLinearFilter, Matrix4, Mesh, RGBAFormat, Sphere, SRGBColorSpace, UnsignedByteType, type Material, type Vector3,
 } from 'three/webgpu'
 import { PITCH, ROOM, ROW, Shoals, type Watcher, X, Y, YAW, Z } from '../../../life/fish/shoals'
@@ -42,7 +42,6 @@ class Swarm {
 
   constructor(index: Uint16Array, material: Material) {
     const geometry = new InstancedBufferGeometry()
-    this.buffer.setUsage(DynamicDrawUsage)
     for (const [n, name] of ['place', 'lie', 'stroke', 'look'].entries()) geometry.setAttribute(name, new InterleavedBufferAttribute(this.buffer, 4, n * 4))
     // Never read, but the renderer looks for it.
     geometry.setAttribute('position', nowhere)

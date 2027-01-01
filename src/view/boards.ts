@@ -4,7 +4,6 @@ import {
   CanvasTexture,
   CylinderGeometry,
   DoubleSide,
-  DynamicDrawUsage,
   Group,
   Matrix4,
   Mesh,
@@ -343,7 +342,6 @@ export class Boards implements Layer {
     g.setIndex(index)
     for (const name of ['position', 'normal']) {
       const a = new BufferAttribute(new Float32Array((CORD + 1) * AROUND * 3), 3)
-      a.setUsage(DynamicDrawUsage)
       g.setAttribute(name, a)
     }
     const m = new Mesh(g, this.cordLook)

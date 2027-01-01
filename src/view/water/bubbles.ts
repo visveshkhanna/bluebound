@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
+  BufferAttribute, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
   MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Node,
 } from 'three/webgpu'
 import {
@@ -38,7 +38,6 @@ export class Bubbles {
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
     for (const [name, a] of [['start', this.start], ['launch', this.launch], ['kind', this.kind]] as const) {
-      a.setUsage(DynamicDrawUsage)
       geometry.setAttribute(name, a)
     }
 
@@ -169,6 +168,7 @@ export class Bubbles {
     if (time < this.time.value) {
       this.popAt.fill(0)
       for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
+      this.start.needsUpdate = true
       this.until = -1
     }
     this.time.value = time
