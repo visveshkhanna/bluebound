@@ -374,10 +374,18 @@ const { units } = settings
       film(dt)
       churn(game.drawn, dt)
       splash(game.drawn, dt)
+      const riders = stage.breaker?.riders
+      if (riders) riders.length = 0
+      const part = ({ position, ride }: Readonly<Swimmer>) => {
+        if (ride && (ride.phase === 'stand' || ride.phase === 'popup' || ride.caught)) riders?.push(position)
+      }
+      part(game.drawn)
       const eye = cameras.camera.position
       for (const id in game.world.swimmers) {
         const s = game.world.swimmers[id]!
-        if (id !== game.me && s.ride && hypot(s.position.x - eye.x, s.position.z - eye.z) < SEEN) splash(s, dt)
+        if (id === game.me || !s.ride || hypot(s.position.x - eye.x, s.position.z - eye.z) >= SEEN) continue
+        splash(s, dt)
+        part(s)
       }
     },
     action(action) {

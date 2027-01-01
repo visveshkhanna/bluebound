@@ -18,6 +18,8 @@ const AFTER = 40
 /** Further away than this the foam alone shows where a wave breaks. */
 const FAR = 420
 const MISTY = 190
+/** Metres from someone riding at which white water begins to stand up, and stands up in full. */
+const CLEAR = [0.9, 3] as const
 /** Heights that a wave travels before its white water is flat, and has gone. */
 const TIRES = [13, 25] as const
 /** Seconds before anything in the foam repeats itself. */
@@ -40,6 +42,8 @@ const uneven = (at: number, wave: number) => 0.45 * sin(at * 0.61 + wave * 2.1) 
 /** What a breaking wave throws up, where the sea itself is only one height for each place: the lip that falls over the face, the white water that rolls in front, and the spray. */
 export class Breaker implements Layer {
   readonly object = new Group()
+  /** Boards being ridden. White water parts round them. */
+  readonly riders: { x: number; z: number }[] = []
   private readonly spray: Spray
   private readonly lips: Ribbon
   private readonly foam: Ribbon
@@ -189,6 +193,8 @@ export class Breaker implements Layer {
     const tile = this.tile.value = 2.3 * spot.height + 1.4
     const rolled = (time % LONG) * 1.9 * sqrt(spot.height)
     const deep = 0.36 * tall * (0.4 + 0.6 * left) * grown
+    let met = false
+    for (const r of this.riders) met ||= abs((r.x - x) * nz - (r.z - z) * nx) < CLEAR[1]
     for (let j = 0; j < FOAM_ROWS; j++) {
       const t = j / (FOAM_ROWS - 1)
       const turn = PI * 1.06 * (1 - t) - 0.06 * PI
@@ -200,15 +206,17 @@ export class Breaker implements Layer {
       const lumps = mounds.height(q / tile, (arc - rolled) / tile) * 0.8 + 0.3 * mounds.height(q / (tile * 0.43) + 0.37, (arc - rolled) / (tile * 0.43))
       const out = deep * (lumps - 0.34) * min(1, 0.25 + 2.2 * abs(s))
       const ahead = along + out * c * 0.8
+      let clear = 1
+      if (met) for (const r of this.riders) clear = min(clear, ramp(CLEAR[0], CLEAR[1], hypot(x + nx * ahead - r.x, z + nz * ahead - r.z)))
       const a = (o + j) * 3
       at[a] = x + nx * ahead
-      at[a + 1] = top - faceDrop(face, ahead) + most(-0.06, high * most(0, s) ** 0.75 + out * most(0.2, s))
+      at[a + 1] = top - faceDrop(face, ahead) + most(-0.06, clear * (high * most(0, s) ** 0.75 + out * most(0.2, s)) - 0.14 * (1 - clear))
       at[a + 2] = z + nz * ahead
       const b = (o + j) * 4
       more[b] = t
       more[b + 1] = arc - rolled
       more[b + 2] = lumps
-      more[b + 3] = size
+      more[b + 3] = size * clear
     }
   }
 
@@ -288,7 +296,7 @@ export class Breaker implements Layer {
       const white = vec3(0.68, 0.74, 0.78).mul(direct.div(Math.PI).mul(max(dot(normal, direction), 0).mul(0.85).add(0.15)).mul(relit).add(ambient.mul(0.9))).mul(inside).mul(torn.mul(0.5).add(0.68))
       const colour = mix(clear, white, froth)
       // The tip hangs in rags, with holes above it.
-      const edge = smoothstep(1, 0.9, t.add(float(0.56).sub(torn).mul(0.95)))
+      const edge = smoothstep(1, 0.9, t.add(max(float(0.56).sub(torn).mul(0.95), fine.r.mul(0.3))))
       const holes = mix(float(1), smoothstep(0.34, 0.46, torn), smoothstep(0.45, 0.95, t).mul(0.9))
       const cover = edge.mul(holes).mul(smoothstep(0, 0.05, t)).mul(mix(float(0.88), float(1), froth)).mul(along.w.oneMinus().clamp(0, 1)).mul(smoothstep(-0.02, 0, along.w)).mul(smoothstep(0, 0.12, age))
       const seen = medium.seen(colour, positionWorld, positionWorld.y.sub(1), float(-10).toVar())
