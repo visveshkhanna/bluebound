@@ -65,3 +65,33 @@ test.each(cyclic)('%s moves smoothly, including where its cycle repeats', (_, cl
     mixPose(last, pose, 1)
   }
 })
+
+/** Hand speed towards the feet, averaged over the part of the cycle in which the body speeds up. */
+function press(clip: (pose: Pose, phase: number) => void, from: number, to: number, side: 'right' | 'left'): number {
+  const a = createPose()
+  const b = createPose()
+  clip(a, from)
+  clip(b, to)
+  return a[side].handY - b[side].handY
+}
+
+test('hands press backwards while the body speeds up', () => {
+  const crawl = (p: Pose, t: number) => clips.freestyle(p, t, 1)
+  const pulls = [0, 0.5].map((t) => Math.max(press(crawl, t, t + 0.25, 'right'), press(crawl, t, t + 0.25, 'left')))
+  for (const pull of pulls) expect(pull).toBeGreaterThan(0.3)
+  expect(press(clips.underwaterBreaststroke, 0.15, 0.42, 'right')).toBeGreaterThan(0.5)
+})
+
+test('no two cycles are quite alike, yet one runs into the next', () => {
+  const feel = (cycle: number): clips.Feel => ({ hard: 0.3, cycle, seed: 0.4 })
+  const pose = (cycle: number, phase: number) => {
+    const p = createPose()
+    clips.freestyle(p, phase, 1, feel(cycle))
+    return p
+  }
+  const apart = (a: Pose, b: Pose) => Math.hypot(a.right.handX - b.right.handX, a.right.handY - b.right.handY, a.right.handZ - b.right.handZ)
+  const differ = Array.from({ length: 20 }, (_, i) => apart(pose(3, i / 20), pose(4, i / 20)))
+  expect(Math.max(...differ)).toBeGreaterThan(0.004)
+  expect(Math.max(...differ)).toBeLessThan(0.15)
+  expect(apart(pose(3, 0.9999), pose(4, 0))).toBeLessThan(0.01)
+})

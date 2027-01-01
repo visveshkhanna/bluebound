@@ -5,9 +5,6 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
   Color,
-  InstancedMesh,
-  Matrix4,
-  SphereGeometry,
   CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -226,15 +223,6 @@ export function skiff(ground: (x: number, z: number) => number) {
   root.traverse((o) => {
     o.castShadow = o.receiveShadow = true
   })
-  const bubbles = new InstancedMesh(
-    new SphereGeometry(1, 6, 4),
-    new MeshStandardNodeMaterial({ color: 0xa5d5e0, roughness: 0.09, metalness: 0.48 }),
-    96,
-  )
-  bubbles.frustumCulled = false
-  bubbles.count = 0
-  const matrix = new Matrix4()
-  root.add(bubbles)
   return {
     root,
     update(b: Boat, time: number) {
@@ -242,23 +230,6 @@ export function skiff(ground: (x: number, z: number) => number) {
       root.position.set(b.x, b.y, b.z)
       root.rotation.set(b.pitch, b.yaw, b.roll, 'YXZ')
       wheel.rotation.z = -b.steer * 0.85
-      bubbles.count = 0
-      const hit = b.splash
-      if (!hit || time - hit.time > 2.5) return
-      root.updateMatrixWorld()
-      const local = root.worldToLocal(new Vector3(hit.x, hit.y, hit.z))
-      for (let i = 0; i < 96; i++) {
-        const age = time - hit.time - (i % 13) * 0.023
-        if (age <= 0) continue
-        const spread = 0.09 + (i % 9) * 0.042 + age * 0.12
-        const depth = Math.min(1, age * 4) * (0.25 + (i % 17) * 0.058) - age * 0.48
-        if (depth < 0.05) continue
-        const radius = 0.004 + 0.012 * Math.sin(i * 3.42) ** 4
-        matrix.makeScale(radius, radius * 0.87, radius)
-        matrix.setPosition(local.x + Math.sin(i * 2.4) * spread, local.y - depth, local.z + Math.cos(i * 2.4) * spread)
-        bubbles.setMatrixAt(bubbles.count++, matrix)
-      }
-      bubbles.instanceMatrix.needsUpdate = true
     },
   }
 }

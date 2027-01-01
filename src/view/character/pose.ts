@@ -3,10 +3,11 @@
  * rig reaches with inverse kinematics, which keeps every mixture anatomically valid.
  *
  * Distances are metres on a 1.8 m body. X points to that limb's own side, Y towards the head,
- * Z towards the back. Hands are measured from the shoulder, feet from the hip.
+ * Z towards the back. Hands are measured from the shoulder, feet from the hip. `curl` closes the
+ * fingers, from 0 for a flat hand.
  */
 const LIMB = [
-  'handX', 'handY', 'handZ', 'elbowX', 'elbowY', 'elbowZ', 'wrist', 'palm',
+  'handX', 'handY', 'handZ', 'elbowX', 'elbowY', 'elbowZ', 'wrist', 'palm', 'curl',
   'footX', 'footY', 'footZ', 'kneeX', 'kneeY', 'toe', 'level',
 ] as const
 const TRUNK = ['rise', 'lean', 'roll', 'pike', 'flex', 'twist', 'bend', 'nod', 'turn'] as const
@@ -35,6 +36,7 @@ const REST: Limb = {
   handZ: -0.05,
   elbowX: 0.25,
   elbowZ: 1,
+  curl: 0.35,
   footY: -0.838,
   level: 1,
 }

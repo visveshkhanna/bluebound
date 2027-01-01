@@ -19,15 +19,19 @@ import {
   sin,
   smoothstep,
   uniform,
+  uniformArray,
   varying,
   vec3,
   vec4,
 } from 'three/tsl'
-import { Vector3 } from 'three/webgpu'
+import { Vector3, Vector4 } from 'three/webgpu'
 
 const COUNT = 1400
 /** Side of the cube of water around the eye that holds the motes. */
 const BOX = 9
+/** Places where a hand or foot is moving the water. */
+const STIRS = 4
+const wanted = new Vector4()
 
 /** Specks adrift in the water. In open blue they are the only thing that shows the swimmer moving. */
 export class Motes {
@@ -36,6 +40,8 @@ export class Motes {
   private readonly drift = uniform(new Vector3())
   private readonly time = uniform(0)
   private readonly surface = uniform(0)
+  private readonly spots = Array.from({ length: STIRS }, () => new Vector4(0, -999, 0, 1))
+  private readonly pushes = Array.from({ length: STIRS }, () => new Vector4())
 
   constructor() {
     const geometry = new InstancedBufferGeometry()
@@ -48,7 +54,16 @@ export class Motes {
     const seed = attribute('seed', 'vec4') as unknown as Node<'vec4'>
     const sway = sin(vec3(0.31, 0.23, 0.27).mul(this.time).add(seed.zxy.mul(40))).mul(0.09)
     const corner = cameraPosition.sub(BOX / 2)
-    const centre = fract(seed.xyz.add(this.drift.add(sway).sub(corner).div(BOX))).mul(BOX).add(corner).toVar()
+    const adrift = fract(seed.xyz.add(this.drift.add(sway).sub(corner).div(BOX))).mul(BOX).add(corner).toVar()
+    const spots = uniformArray(this.spots, 'vec4')
+    const pushes = uniformArray(this.pushes, 'vec4')
+    const swept = this.spots.reduce<Node<'vec3'>>((at, _, i) => {
+      const spot = spots.element(i) as unknown as Node<'vec4'>
+      const off = adrift.sub(spot.xyz)
+      const push = (pushes.element(i) as unknown as Node<'vec4'>).xyz.add(off.mul(0.5))
+      return at.add(push.mul(exp(off.dot(off).mul(-26))).mul(spot.w))
+    }, adrift)
+    const centre = swept.toVar()
     const away = length(centre.sub(cameraPosition)).toVar()
     // Mostly dust, with a few larger flakes. Close ones blur as they would in a camera.
     const flake = seed.w.pow(9)
@@ -69,6 +84,27 @@ export class Motes {
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 3
+  }
+
+  /** Sweeps the motes aside around moving hands and feet, and lets them drift back. */
+  stir(moving: readonly { x: number; y: number; z: number; vx: number; vy: number; vz: number }[], dt: number): void {
+    const near = 1 - Math.exp(-dt * 12)
+    const slow = 1 - Math.exp(-dt * 4)
+    for (let i = 0; i < STIRS; i++) {
+      const m = moving[i]
+      const spot = this.spots[i]!
+      if (!m) {
+        spot.w *= 1 - slow
+        continue
+      }
+      // The water keeps moving for a moment after the hand has passed.
+      const fresh = spot.w < 0.02
+      spot.x += (m.x - spot.x) * (fresh ? 1 : near)
+      spot.y += (m.y - spot.y) * (fresh ? 1 : near)
+      spot.z += (m.z - spot.z) * (fresh ? 1 : near)
+      spot.w += (1 - spot.w) * slow
+      this.pushes[i]!.lerp(wanted.set(m.vx * 0.06, m.vy * 0.06, m.vz * 0.06, 0), slow)
+    }
   }
 
   update(time: number, dt: number, surface: number, eye: number, flow: { x: number; z: number }): void {

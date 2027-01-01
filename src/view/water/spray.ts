@@ -11,9 +11,13 @@ import {
   attribute,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  cameraWorldMatrix,
   exp,
   float,
   length,
+  max,
+  min,
+  mix,
   normalize,
   positionGeometry,
   select,
@@ -25,7 +29,7 @@ import {
   vec4,
 } from 'three/tsl'
 
-const COUNT = 1600
+const COUNT = 2000
 
 /** Drops and mist thrown up from the water. Each flies on its own once launched. */
 export class Spray {
@@ -62,14 +66,26 @@ export class Spray {
     const streak = cameraViewMatrix.mul(vec4(motion, 0)).xy
     const along = normalize(streak.add(vec2(1e-4, 1e-4))).toVar()
     const across = vec2(along.y, along.x.negate())
-    const size = launch.w.mul(age.mul(mist).mul(2.2).add(1))
-    const long = length(streak).mul(0.004).mul(float(1).sub(mist)).add(size)
+    const real = launch.w.mul(age.mul(mist).mul(2.2).add(1))
+    // Never thinner than a pixel, only fainter.
+    const size = max(real, view.z.negate().mul(0.0007)).toVar()
+    const long = length(streak).mul(0.0045).mul(float(1).sub(mist)).add(size)
     const corner = along.mul(positionGeometry.y.mul(long)).add(across.mul(positionGeometry.x.mul(size)))
+    // Mist thins out just above the water, which would otherwise cut it off in a straight line.
+    const lift = centre.y.sub(start.y).add(cameraWorldMatrix.mul(vec4(corner, 0, 0)).y)
+    const clearOfWater = mix(float(1), smoothstep(0, 0.3, varying(lift)), varying(mist))
     const shown = alive.greaterThan(0.001).and(age.greaterThanEqual(0))
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false })
     material.vertexNode = select(shown, cameraProjectionMatrix.mul(view.add(vec4(corner, 0, 0))), vec4(0, 0, -10, 1))
+    const at = varying(vec2(along.x.mul(positionGeometry.y).add(across.x.mul(positionGeometry.x)), along.y.mul(positionGeometry.y).add(across.y.mul(positionGeometry.x))))
     const spot = smoothstep(1, softness(mist), length(varying(positionGeometry.xy)))
-    material.outputNode = vec4(vec3(1.25, 1.3, 1.32), varying(alive.mul(float(0.7).sub(mist.mul(0.61)))).mul(spot))
+    // Up close a drop is clear: dark above, the sky upside down below, and one sharp glint of the sun.
+    const near = varying(smoothstep(0.0035, 0.007, size.div(view.z.negate())).mul(float(1).sub(mist)))
+    const glint = smoothstep(0.4, 0.15, length(at.sub(vec2(-0.2, 0.35))))
+    const clear = mix(vec3(0.12, 0.3, 0.36), vec3(0.75, 0.95, 1.05), smoothstep(0.35, -0.6, at.y))
+    const colour = mix(vec3(1.25, 1.3, 1.32), mix(clear, vec3(2.6), glint), near)
+    const solid = mix(float(1), max(glint, float(0.62)), near)
+    material.outputNode = vec4(colour, varying(alive.mul(float(0.8).sub(mist.mul(0.71))).mul(min(real.div(size), 1))).mul(spot).mul(solid).mul(clearOfWater))
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 4
@@ -80,7 +96,8 @@ export class Spray {
     return this.state / 2 ** 32
   }
 
-  private add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number): void {
+  /** One drop, or a puff of mist if `size` is above 5 cm. */
+  drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number): void {
     const i = this.next
     this.next = (i + 1) % COUNT
     this.start.setXYZW(i, x, y, z, this.time.value)
@@ -94,7 +111,7 @@ export class Spray {
       const a = this.random() * 2 * Math.PI
       const out = this.random() * 0.55 * power
       const r = this.random() * 0.12
-      this.add(
+      this.drop(
         x + Math.cos(a) * r,
         y,
         z + Math.sin(a) * r,
