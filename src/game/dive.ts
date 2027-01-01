@@ -30,10 +30,6 @@ export function equipped(gear: Gear, activity: Activity): Gear {
 export const dive: CreateFeature = (game) => {
   const breath = new Breath(game.stage, game.events)
   game.stage.add(breath)
-  game.events.on('regulator', ({ phase, at }) => {
-    const distance = game.cameras.camera.position.distanceTo(at)
-    game.sound.regulator(phase, 1 / (1 + 0.5 * distance ** 2))
-  })
   const { style } = game.stage.renderer.domElement
   if (!style.filter) style.filter = 'var(--dive-filter, none)'
   let blurred = false
