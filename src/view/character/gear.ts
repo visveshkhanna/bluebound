@@ -5,6 +5,7 @@ import * as shapes from './gearShapes'
 import type { Posture } from './posture'
 import { BONE } from './skeleton'
 
+const across = new Vector3(1, 0, 0)
 const y = new Vector3(0, 1, 0)
 
 /** End of the hose follows the mouth while the first stage stays on the tank. */
@@ -39,6 +40,7 @@ export class Equipment {
   private readonly head = new Group()
   private readonly chest = new Group()
   private readonly waist = new Group()
+  private readonly scooter = shapes.scooter()
   private readonly wrist = new Group()
   private readonly computer = shapes.computer()
   private surfaced = 0
@@ -61,7 +63,7 @@ export class Equipment {
     this.waist.add(shapes.belt(woman))
     this.wrist.add(this.computer.watch)
     this.feet.forEach((foot, i) => foot.add(this.short[i]!.sole, this.long[i]!.sole))
-    this.object.add(this.head, this.chest, this.waist, this.wrist, ...this.feet)
+    this.object.add(this.scooter, this.head, this.chest, this.waist, this.wrist, ...this.feet)
     this.object.matrixAutoUpdate = false
     this.object.visible = false
   }
@@ -93,6 +95,16 @@ export class Equipment {
     this.waist.visible = gear.belt === 'belt'
     this.waist.position.fromArray(at, BONE.hips * 3)
     this.waist.quaternion.fromArray(turn, BONE.hips * 4)
+    const scooter = this.scooter
+    scooter.visible = !!gear.scooter && !s.passage && !s.ride && s.prone > 0.9
+    if (scooter.visible) {
+      this.hand.fromArray(at, BONE.handL * 3).lerp(this.along.fromArray(at, BONE.fingersL * 3), 0.72)
+      scooter.position.fromArray(at, BONE.handR * 3).lerp(this.along.fromArray(at, BONE.fingersR * 3), 0.72)
+      this.along.subVectors(scooter.position, this.hand)
+      scooter.scale.x = this.along.length() / 0.348
+      scooter.quaternion.setFromUnitVectors(across, this.along.normalize())
+      scooter.position.lerp(this.hand, 0.5)
+    }
     this.wrist.visible = gear.wrist === 'computer'
     if (this.wrist.visible) {
       this.computer.display(s.mode === 'underwater' ? Math.max(0, -s.position.y) : 0, time - this.surfaced, 60 * s.velocity.y)

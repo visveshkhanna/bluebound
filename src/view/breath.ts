@@ -5,7 +5,7 @@ import { BONE } from './character/skeleton'
 import type { Frame, Layer, Stage } from './stage'
 import type { Bather, Figure } from './water/limbs'
 
-type Person = Readonly<Bather & Partial<Pick<Swimmer, 'activity' | 'gear' | 'vitals' | 'effort'>>>
+type Person = Readonly<Bather & Partial<Pick<Swimmer, 'activity' | 'gear' | 'vitals' | 'effort' | 'powered'>>>
 interface Water extends Pick<Stage, 'bathers' | 'figure' | 'waterAt'> {
   bubbles: Pick<Stage['bubbles'], 'exhale' | 'pop' | 'focus'>
   wakes: Pick<Stage['wakes'], 'touch'>
@@ -83,6 +83,17 @@ export class Breath implements Layer {
       this.people.set(s.id, a)
     }
     a.seen = this.frame
+    if (s.powered) {
+      for (let n = dt * 64 * detail; n > this.random(); n--) {
+        const side = this.random() > 0.5 ? 1 : -1
+        point.fromArray(at, (side === 1 ? BONE.handR : BONE.handL) * 3)
+        point.x += side * (0.1 + 0.085 * this.random())
+        point.z += (this.random() - 0.5) * 0.12
+        point.applyMatrix4(root)
+        jet.set(side * 0.16, -1, 0).transformDirection(root).multiplyScalar(1.6)
+        stage.bubbles.exhale(point.x, point.y, point.z, jet.x, jet.y, jet.z, 0.003 + this.random() * 0.008, surface)
+      }
+    }
     const tube = s.activity === 'snorkel' || s.gear?.mask === 'snorkel'
     const scuba = s.activity === 'scuba' && s.vitals?.tank !== 0
     if (a.scuba !== scuba) {
