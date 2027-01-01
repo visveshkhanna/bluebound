@@ -44,6 +44,9 @@ export interface Layer {
 
 export type Quality = 'low' | 'medium' | 'high'
 
+/** Sharp displays stop here. Past this many pixels the eye gains little and the frame rate suffers. */
+const MOST_PIXELS = 4.6e6
+
 const QUALITY: Record<Quality, { pixels: number; reach: number; shadow: number; foam: number }> = {
   low: { pixels: 0.75, reach: 1.8, shadow: 1024, foam: 512 },
   medium: { pixels: 1, reach: 2.4, shadow: 2048, foam: 768 },
@@ -167,10 +170,12 @@ export class Stage {
   /** Called again whenever the window moves to a display with another pixel density. */
   setDensity(): void {
     const { pixels } = this
-    this.renderer.setPixelRatio(pixels < 1 ? pixels : Math.min(pixels, window.devicePixelRatio))
+    const most = Math.sqrt(MOST_PIXELS / Math.max(1, window.innerWidth * window.innerHeight))
+    this.renderer.setPixelRatio(pixels < 1 ? pixels : Math.min(pixels, window.devicePixelRatio, Math.max(1, most)))
   }
 
   resize(width: number, height: number): void {
+    this.setDensity()
     this.renderer.setSize(width, height, false)
   }
 

@@ -29,6 +29,8 @@ const SUN_HEADING = Math.atan2(SUN.x, -SUN.z)
 /** A photographed sky, its sun lined up with the game's. */
 export class SkyLight {
   private readonly photo = new Texture()
+  /** Pixels of the photo in one radian. */
+  readonly texels = 4096 / (2 * Math.PI)
   /** The sky as surroundings for shiny materials. The sun is left out: the lamp adds it. */
   readonly surroundings = new DataTexture(new Float32Array(128 * 64 * 4), 128, 64, RGBAFormat, FloatType)
   /** Average light falling on level ground from the whole sky. */

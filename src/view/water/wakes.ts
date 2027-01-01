@@ -170,7 +170,14 @@ export class Wakes {
     const under = t.mode === 'underwater'
     if (under !== submerged) {
       const hard = Math.min(1, Math.abs(s.velocity.y) / 1.5 + speed / 4)
-      this.pending.push({ x, z, radius: 0.42, push: submerged ? 1.2 : -1, foam: 20 + 20 * hard })
+      this.pending.push({ x, z, radius: 0.42, push: submerged ? 1.2 : -1, foam: 9 })
+      // Patches of different sizes, or the foam would be a neat round plate.
+      for (let n = 0; n < 6; n++) {
+        const turn = n * 2.4 + s.phase * 7
+        const out = 0.16 + 0.075 * n
+        const patch = { x: x + Math.cos(turn) * out, z: z + Math.sin(turn) * out }
+        this.pending.push({ ...patch, radius: 0.1 + 0.05 * ((n * 5) % 4), push: 0, foam: (8 + 14 * hard) * (1 - n * 0.1) })
+      }
       burst({ x, z }, Math.round(35 + 60 * hard), 1.3 + hard)
     } else if (submerged && level - y < 0.9) {
       // Just below, a body or a fin still lifts the surface.
@@ -180,7 +187,10 @@ export class Wakes {
   }
 
   render(renderer: WebGPURenderer, dt: number, x: number, z: number): void {
-    if (!this.enabled) return
+    if (!this.enabled) {
+      this.count.value = 0
+      return
+    }
     this.owed = Math.min(0.05, this.owed + dt)
     while (this.owed >= STEP - 1e-4) {
       this.owed -= STEP

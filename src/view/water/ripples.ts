@@ -211,7 +211,7 @@ export class Ripples {
       const angle = [0.5, 0, -0.35][i]!
       const [u, v] = turn(Math.cos(angle), Math.sin(angle))
       const at = vec2(xz.dot(u), xz.dot(v)).div(TILES[i]!.size)
-      const t = texture(tile.target.texture, at).toVar()
+      const t = texture(tile.target.texture, at).bias(float(0.6)).toVar()
       slope = slope.add(u.mul(t.r)).add(v.mul(t.g))
       rough = rough.add(t.b.sub(t.rg.dot(t.rg)).max(0))
     })

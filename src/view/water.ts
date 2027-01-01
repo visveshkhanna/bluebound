@@ -22,6 +22,8 @@ import {
   cameraPosition,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  dFdx,
+  dFdy,
   dot,
   exp,
   float,
@@ -168,6 +170,8 @@ export class WaterView {
       const slope = swell.slope(at, seabed, distance, s).add(fine.xy.mul(float(1).sub(marks.b.mul(0.5)))).add(wakes.slope(at)).toVar()
       const rough = fine.z.add(0.0006).toVar()
       const up = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar()
+      // A mirrored ray turns twice as far as the surface does. In texels of sky, across one pixel.
+      const swing = max(length(dFdx(up)), length(dFdy(up))).mul(2 * sky.texels).toVar()
 
       const drift = at.sub(sway).sub(shore.drift).toVar()
       const cells = texture(lace, drift.div(3.4)).toVar()
@@ -191,7 +195,7 @@ export class WaterView {
         const straight = look(screenUV).toVar()
         const under = straight.a.negate().toVar()
         const reach = mix(depth, min(under, depth), step(0.001, under)).clamp(0, 14).toVar()
-        const bent = refract(view.negate(), up, 1 / 1.333).toVar()
+        const bent = refract(view.negate(), normalize(mix(vec3(0, 1, 0), up, 0.75)), 1 / 1.333).toVar()
         const hit = onScreen(positionWorld.add(bent.mul(reach.div(max(bent.y.negate(), 0.2)))))
         const found = look(mix(screenUV, hit.uv, hit.shown)).toVar()
         const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed)
@@ -208,8 +212,10 @@ export class WaterView {
 
         // Sky and shore, mirrored.
         const mirrored = reflect(view.negate(), up).toVar()
-        const lifted = normalize(vec3(mirrored.x, abs(mirrored.y).add(spread.mul(0.45).mul(float(1).sub(facing))), mirrored.z)).toVar()
-        const blur = log2(spread.mul(300).add(1)).mul(0.8).toVar()
+        // A ray that dips would meet another wave. Easing it up instead leaves no crease at the horizon.
+        const rise = sqrt(mirrored.y.mul(mirrored.y).add(0.016))
+        const lifted = normalize(vec3(mirrored.x, rise.add(spread.mul(0.45).mul(float(1).sub(facing))), mirrored.z)).toVar()
+        const blur = max(log2(spread.mul(300).add(1)).mul(0.8), log2(swing.add(1))).toVar()
         const mirror = sky.radiance(lifted, blur).toVar()
         const shoreHit = this.reflected(relief, lifted, onScreen, look).toVar()
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
