@@ -1,5 +1,5 @@
 import {
-  CustomBlending, DoubleSide, FrontSide, MeshPhysicalNodeMaterial, OneFactor, PhysicalLightingModel, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
+  CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, PhysicalLightingModel, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
 } from 'three/webgpu'
 import {
   abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract, int, ivec2, length, max, mix,
@@ -219,12 +219,14 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     material.aoNode = shade
     material.alphaTest = 0.42
     material.alphaToCoverage = true
-    // Coverage is carried by alpha, which must not reach the page behind the canvas.
+    // Alpha is how much of each pixel a lock covers. In the picture it must read as height above
+    // the water instead, so the larger of the two is kept, which is above it.
     material.blending = CustomBlending
     material.blendSrc = OneFactor
     material.blendDst = ZeroFactor
-    material.blendSrcAlpha = ZeroFactor
+    material.blendSrcAlpha = OneFactor
     material.blendDstAlpha = OneFactor
+    material.blendEquationAlpha = MaxEquation
     material.side = DoubleSide
     const px = dFdx(positionView), py = dFdy(positionView), ux = dFdx(at), uy = dFdy(at)
     const along = stuff === 'hair' ? normalize(strand) : normalize(py.mul(ux.x).sub(px.mul(uy.x)).mul(select(ux.x.mul(uy.y).sub(ux.y.mul(uy.x)).greaterThan(0), float(1), float(-1))).add(vec3(0, 1e-6, 0)))

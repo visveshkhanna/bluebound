@@ -42,7 +42,7 @@ export class Beach {
       const h = (this.ground[i] = terrain.heightAt(x, z))
       terrain.normalAt(x, z, n)
       const slope = hypot(n.x, n.z) / n.y
-      if (h > DRY) fit[i] = Number(h < bounds.maxLandHeight - 0.3 && slope < STEEP)
+      if (h > DRY) fit[i] = Number(h < bounds.maxLandHeight - 0.6 && slope < STEEP)
       else fit[i] = Number(h > -4 && edgeDistance(x, z, bounds.water) > bounds.soften)
     }
     // Only what can be reached from the entry counts.

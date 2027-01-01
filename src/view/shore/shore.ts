@@ -1,0 +1,195 @@
+import {
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Group,
+  InstancedMesh,
+  MeshLambertNodeMaterial,
+  Object3D,
+  PlaneGeometry,
+  RepeatWrapping,
+  Vector3,
+  SRGBColorSpace,
+  TextureLoader,
+  type BufferGeometry,
+} from 'three/webgpu'
+import type { Ground } from '../ground'
+import type { Layer, Quality } from '../stage'
+import { randomAt } from '../reef/reef'
+
+const transform = new Object3D()
+const tint = new Color()
+function foliage(name: string) {
+  const map = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
+  map.colorSpace = SRGBColorSpace
+  return new MeshLambertNodeMaterial({ map, side: DoubleSide, alphaTest: 0.44, alphaToCoverage: false })
+}
+
+function stand(group: Group, g: BufferGeometry, m: MeshLambertNodeMaterial, capacity: number, castShadow = true) {
+  const mesh = new InstancedMesh(g, m, capacity)
+  mesh.count = 0
+  mesh.castShadow = castShadow
+  mesh.receiveShadow = true
+  group.add(mesh)
+  return (x: number, y: number, z: number, w: number, h: number, yaw: number, lean: number, c: number) => {
+    if (mesh.count >= capacity) return
+    transform.position.set(x, y, z)
+    transform.rotation.set(0, yaw, lean, 'YXZ')
+    transform.scale.set(w, h, w)
+    transform.updateMatrix()
+    mesh.setMatrixAt(mesh.count, transform.matrix)
+    mesh.setColorAt(mesh.count++, tint.setHex(c))
+  }
+}
+
+function crown(fallback: boolean) {
+  const g = new PlaneGeometry(1, 1, fallback ? 2 : 4, fallback ? 1 : 3)
+  const p = g.getAttribute('position')
+  const normal = g.getAttribute('normal')
+  const n = new Vector3()
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i)
+    p.setXYZ(i, x, y + 0.5, 0.26 - 0.62 * x * x - 0.48 * y * y)
+    n.set(x * 1.4, y + 0.62, 0.48).normalize()
+    normal.setXYZ(i, n.x, n.y, n.z)
+  }
+  return g
+}
+
+function trunk() {
+  const g = new CylinderGeometry(0.67, 1, 1, 9, 6)
+  const p = g.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) + 0.5
+    p.setXYZ(i, p.getX(i) + Math.sin(t * Math.PI) * 2.3, t, p.getZ(i))
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+function leaf() {
+  const g = new PlaneGeometry(1, 1, 2, 9)
+  const pos = g.getAttribute('position')
+  for (let i = 0; i < pos.count; i++) {
+    const t = pos.getY(i) + 0.5,
+      s = pos.getX(i)
+    pos.setXYZ(i, t, 0.5 * t - 1.13 * t * t + 0.16 * Math.sin(t * 3.14) - 0.22 * Math.abs(s), s * 0.28)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+export class Shore implements Layer {
+  readonly object = new Group()
+  private detail = new Group()
+  constructor(ground: Ground, fallback = false) {
+    this.object.add(this.detail)
+    const rand = randomAt(943, 81)
+    const stem = stand(
+      this.object,
+      new CylinderGeometry(0.72, 1, 1, 8).translate(0, 0.5, 0),
+      new MeshLambertNodeMaterial(),
+      4400,
+    )
+    const bark = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/palm_tree_bark.webp')
+    bark.colorSpace = SRGBColorSpace
+    bark.wrapT = RepeatWrapping
+    bark.repeat.y = 5
+    const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
+    const palm = stand(this.object, leaf(), foliage('frond'), 7200)
+    const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka'), 18000, !fallback)
+    const kiawe = stand(this.object, crown(fallback), foliage('kiawe'), 14000)
+    const grass = stand(this.detail, plane, foliage('grass'), 24000, false)
+    const site = ground.site
+    const shade = (x: number, z: number, r: number) => {
+      const { width, x: ox, z: oz } = site.grid
+      const data = ground.detail.image.data!
+      for (let j = Math.floor(z - oz - r); j <= z - oz + r; j++) {
+        for (let i = Math.floor(x - ox - r); i <= x - ox + r; i++) {
+          const d = ((i + ox - x) ** 2 + (j + oz - z) ** 2) / (r * r)
+          if (d >= 1) continue
+          const a = (j * width + i) * 4 + 3
+          data[a] = data[a]! * (0.25 + 0.75 * d)
+        }
+      }
+    }
+    const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {
+      const h = tree ? r * 0.81 : 0
+      shade(x, z, r * 1.18)
+      if (tree) {
+        stem(x, y - 0.51, z, r * 0.064, h * 0.83 + 0.57, x, 0.14, 0x675641)
+        for (let k = 0; k < 3; k++) stem(x, y + h * 0.39, z, r * 0.037, r * 0.87, k * 2.1 + x, 0.75, 0x75604b)
+      }
+      const leaf = tree ? kiawe : shrub
+      const colour = tree ? (rand() < 0.42 ? 0x93a168 : 0x66794e) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
+      const count = tree ? 7 : 4
+      for (let k = 0; k < count; k++) {
+        const a = (k * 6.28) / count + rand() * 0.37
+        const d = tree ? r * (0.22 + rand() * 0.73) : 0
+        leaf(
+          x + d * Math.sin(a),
+          y + h - r * (tree ? 0.25 * rand() : 0.17),
+          z + d * Math.cos(a),
+          r * (tree ? 1.91 : 1.52),
+          r * (0.59 + rand() * 0.63),
+          a,
+          rand() * 0.37 - 0.19,
+          colour,
+        )
+      }
+    }
+    for (let i = 0; i < 46000; i++) {
+      const x = rand() * 930 - 565,
+        z = rand() * 760 - 498
+      const y = site.heightAt(x, z)
+      if (y < 4.25 || y > 138) continue
+      const slope = Math.hypot(site.heightAt(x + 1, z) - y, site.heightAt(x, z + 1) - y)
+      if (slope > 0.59) continue
+      const low = y < 20
+      if (low && y < 10 && rand() < 0.14 && x < 50 && z < 0) {
+        const h = 7 + rand() * 8,
+          yaw = rand() * 6.28,
+          lean = rand() * 0.52 - 0.26
+        shade(x, z, 1.8)
+        coconut(x, y - 0.6, z, 0.18 + rand() * 0.065, h + 0.6, yaw, lean, 0xd4c6ac)
+        const bend = -(h + 0.6) * Math.sin(lean)
+        for (let k = 0; k < 20; k++) {
+          const size = 3.2 + rand() * 1.75
+          palm(
+            x + Math.cos(yaw) * bend,
+            y - 0.6 + (h + 0.6) * Math.cos(lean),
+            z - Math.sin(yaw) * bend,
+            size,
+            size,
+            k * 2.4 + rand() * 0.33,
+            k / 13 - 0.29,
+            k < 3 ? 0xb3924d : rand() < 0.54 ? 0xb7ce5c : 0x769444,
+          )
+        }
+      }
+      if (low && slope < 0.39) plant(x, y, z, 1.56 + rand() * 2.28, rand() < 0.44)
+      else if (rand() < 0.34) grass(x, y - 0.4, z, 3 + rand() * 2, 1.33 + rand(), rand() * 6.28, 0, 0xecc785)
+    }
+    for (let i = 0; i < 56000; i++) {
+      const x = rand() * 720 - 526,
+        z = rand() * 540 - 448,
+        y = site.heightAt(x, z)
+      if (y < 4.1 || y > 22) continue
+      if (Math.abs(site.heightAt(x + 1, z) - y) + Math.abs(site.heightAt(x, z + 1) - y) > 0.93) continue
+      const r = 0.45 + rand() * 1.3
+      plant(x, y, z, r, false)
+      for (let k = 0; k < 6; k++) {
+        const a = k * 2.4,
+          X = x + Math.cos(a) * 1.4,
+          Z = z + Math.sin(a) * 1.4,
+          Y = site.heightAt(X, Z)
+        if (Y > 4) grass(X, Y - 0.23, Z, r, r * 0.72, a, 0, rand() < 0.5 ? 0xffdb94 : 0xc4cc77)
+      }
+    }
+  }
+  setQuality(q: Quality) {
+    this.detail.visible = q !== 'low'
+  }
+}

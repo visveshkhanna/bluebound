@@ -1,3 +1,5 @@
+import type { Sea } from './waves'
+
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
 export interface Vec3 {
   x: number
@@ -84,6 +86,7 @@ export interface Bounds {
 
 export interface Environment {
   terrain: Terrain
+  sea: Sea
   bounds: Bounds
 }
 

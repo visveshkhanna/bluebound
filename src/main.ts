@@ -34,7 +34,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, bounds: site.info.bounds }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   let human = first
@@ -89,6 +89,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const place = () => {
     drawn = new Interpolated(world, ME)
+    company?.join(drawn.now)
+    stage.bathers = company?.bathers ?? [drawn.now]
     human.reset()
     cameras.reset()
   }
@@ -242,6 +244,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         },
         become,
         stats: debug.stats,
+        stage,
+        waterAt: stage.waterAt,
         /** Overrides parts of the player's intent until called with nothing. */
         setIntent(intent?: Partial<Intent>) {
           forced = intent

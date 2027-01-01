@@ -1,6 +1,5 @@
 import { createSwimmer } from '../sim/step'
 import { TICK, type Environment, type Intent, type Swimmer, type World } from '../sim/types'
-import { surfaceHeight } from '../sim/waves'
 import { Beach, DRY, type Spot } from './beach'
 import type { Member } from './cast'
 import { Chance } from './chance'
@@ -381,7 +380,7 @@ export class Crowd {
 
   private depthAt(x: number, z: number): number {
     const floor = this.env.terrain.heightAt(x, z)
-    return surfaceHeight(x, z, this.time, floor) - floor
+    return this.env.sea.height(x, z, this.time, floor) - floor
   }
 
   private decide(p: Person): void {

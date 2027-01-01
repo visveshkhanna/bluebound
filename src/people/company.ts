@@ -8,9 +8,11 @@ import { Build } from '../view/character/posture'
 import { Rig } from '../view/character/rig'
 import { BONE } from '../view/character/skeleton'
 import { Interpolated } from '../view/loop'
-import { SUN } from '../view/medium'
+import { SUN } from '../view/water/sun'
+import type { Bather } from '../view/water/wakes'
 import type { Frame, Layer, Quality } from '../view/stage'
 import { createCast, type Member } from './cast'
+import { DRY } from './beach'
 import { Crowd, type Person } from './crowd'
 import { Damp } from './damp'
 import { loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } from './figures'
@@ -95,6 +97,8 @@ interface Actor {
 /** How far a shadow falls for each metre of height, and which way. */
 const FALL = { x: -SUN.x / SUN.y, z: -SUN.z / SUN.y }
 const AWAY = Math.atan2(FALL.x, FALL.z)
+/** Metres from the player over which real shadows give way to painted ones. */
+const LIT = [20, 25] as const
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
 const Z = new Vector3(0, 0, 1)
@@ -115,7 +119,7 @@ export class Company implements Layer {
   private readonly r = new Quaternion()
   private readonly v = new Vector3()
   private readonly size = new Vector3()
-  private ticks = 0
+  private me: Readonly<Bather> | undefined
 
   private constructor(
     private readonly env: Environment,
@@ -233,6 +237,21 @@ export class Company implements Layer {
     crowd.settle()
   }
 
+  /** The player's body, as drawn. */
+  join(me: Readonly<Bather>): void {
+    this.me = me
+  }
+
+  /** Everyone who can disturb the water. */
+  readonly bathers: Iterable<Readonly<Bather>> = {
+    [Symbol.iterator]: () => this.swimming(),
+  }
+
+  private *swimming(): Generator<Readonly<Bather>> {
+    if (this.me) yield this.me
+    for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.position.y < DRY + 0.2) yield drawn.now
+  }
+
   /** Places everyone between two ticks. */
   blend(t: number): void {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
@@ -241,8 +260,7 @@ export class Company implements Layer {
   update({ time, dt, camera, focus }: Frame): void {
     const { crowd, level, table, sphere } = this
     if (!crowd) return
-    this.ticks++
-    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.clear()
     for (const troop of this.shorts) troop.clear()
     for (const kind of KINDS) this.things[kind].clear()
@@ -305,7 +323,7 @@ export class Company implements Layer {
       }
       if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
       const away = Math.hypot(x - focus.x, z - focus.z)
-      if (y > 0 && !person.lifted) this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(10, 13.5, away), this.around.groundAt)
+      if (y > 0 && !person.lifted) this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
     for (const troop of this.shorts) troop.commit()
@@ -378,7 +396,7 @@ export class Company implements Layer {
       const d = Math.hypot(p.x - eye.x, p.z - eye.z)
       q.setFromAxisAngle(Y, p.yaw)
       size.setScalar(1)
-      const away = smooth(10, 13.5, Math.hypot(p.x - focus.x, p.z - focus.z))
+      const away = smooth(...LIT, Math.hypot(p.x - focus.x, p.z - focus.z))
       if (p.kind === 'gear') {
         if (d > this.level.gear) continue
         const paint = GEAR[Math.floor(crowd.people.find((o) => o.place?.gear === p)!.seed * GEAR.length)]!
