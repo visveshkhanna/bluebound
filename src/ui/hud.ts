@@ -27,6 +27,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
         ['W', 'swim where you look'],
         ['Space', 'rise'],
         ['C', 'deeper'],
+        ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'flutter kick'],
         ['E', s.activity === 'swim' ? 'freediving' : 'swimming'],
         PAUSE,
       ]
