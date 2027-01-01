@@ -1,5 +1,6 @@
 import { Chance } from '../../people/chance'
 import { TICK, type Terrain } from '../../sim/types'
+import type { Candidate } from '../notice'
 import type { Sea } from '../../sim/waves'
 import { KINDS, type FishInfo, type Kind, type KindId, type Resident } from './species'
 
@@ -139,7 +140,7 @@ export class Shoals {
   constructor(
     private readonly seed: number,
     private readonly info: FishInfo,
-    private readonly bed: Bed,
+    readonly bed: Bed,
     private readonly terrain: Pick<Terrain, 'heightAt'>,
     private readonly sea: Pick<Sea, 'height' | 'flow'>,
   ) {
@@ -191,6 +192,17 @@ export class Shoals {
       found[id] = (found[id] ?? 0) + 1
     }
     return found
+  }
+
+  /** Every fish no more than `far` metres from a point. */
+  *around(x: number, y: number, z: number, far: number): Iterable<Candidate> {
+    const { now } = this
+    for (let i = 0; i < this.top; i++) {
+      if (!this.alive[i]) continue
+      const at = i * ROW
+      const fish = { x: now[at + X]!, y: now[at + Y]!, z: now[at + Z]! }
+      if (hypot(fish.x - x, fish.y - y, fish.z - z) < far) yield { ...fish, id: this.info.species[this.who[i]!]!.id, size: this.length[i]! }
+    }
   }
 
   private near(x: number, z: number, watchers: readonly Watcher[]): number {

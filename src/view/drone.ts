@@ -10,6 +10,8 @@ const CEILING = 1500
 export class Drone {
   /** Metres per second. */
   speed = 12
+  /** Height of the picture in degrees. */
+  fov = 60
   private readonly velocity = new Vector3()
   private readonly wish = new Vector3()
   private yaw = 0
@@ -46,7 +48,7 @@ export class Drone {
     p.z = MathUtils.clamp(p.z, -CEILING, CEILING)
     p.y = min(CEILING, max(p.y, this.groundAt(p.x, p.z) + 0.3))
     camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
-    camera.fov = 60
+    camera.fov = this.fov
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
   }

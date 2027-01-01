@@ -3,7 +3,7 @@ import {
   LinearMipmapLinearFilter, Matrix4, Mesh, RGBAFormat, Sphere, SRGBColorSpace, UnsignedByteType, type Material, type Vector3,
 } from 'three/webgpu'
 import { PITCH, ROOM, ROW, Shoals, type Watcher, X, Y, YAW, Z } from '../../../life/fish/shoals'
-import { KINDS, type FishInfo, type Kind } from '../../../life/fish/species'
+import { KINDS, type FishInfo, type Kind, type Resident } from '../../../life/fish/species'
 import { openPack, picture, type Pack, type Slice } from '../../../people/pack'
 import type { Site } from '../../../site/site'
 import { CLOSE } from '../../shadows'
@@ -77,6 +77,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t
 export class Fish implements Layer {
   readonly object = new Group()
   readonly shoals: Shoals
+  readonly residents: readonly Resident[]
   private readonly swarms: readonly [Swarm, Swarm, Swarm]
   private readonly thin: Mesh
   private readonly kinds: { kind: Kind; looks: number[] }[]
@@ -102,6 +103,7 @@ export class Fish implements Layer {
   }
 
   private constructor(seed: number, site: Site, info: FishInfo, traces: readonly Trace[], pictures: DataArrayTexture, stage: Stage) {
+    this.residents = info.species
     this.shoals = new Shoals(seed, info, new ReefBed(stage.ground, stage.noise), site.terrain, site.sea)
     const table = shapes(traces)
     const [fine, plain, coarse] = triangles() as [Uint16Array, Uint16Array, Uint16Array]

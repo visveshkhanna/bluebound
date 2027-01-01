@@ -1,7 +1,7 @@
 import { bindings, defaults, physical, type Keys } from './keys'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
-export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip' | 'earlier' | 'later' | 'torch'
+export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip' | 'earlier' | 'later' | 'torch' | 'photo' | 'notebook'
 
 export interface LookSettings {
   sensitivity: number
@@ -130,7 +130,8 @@ export class Controls {
     }
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'camera' || action === 'debug' || action === 'stroke' || action === 'activity' ||
-        action === 'drone' || action === 'skip' || action === 'earlier' || action === 'later' || action === 'torch') {
+        action === 'drone' || action === 'skip' || action === 'earlier' || action === 'later' || action === 'torch' ||
+        action === 'photo' || action === 'notebook') {
       e.preventDefault()
       if (!e.repeat) this.onAction(action)
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {

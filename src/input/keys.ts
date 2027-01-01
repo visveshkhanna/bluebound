@@ -2,6 +2,7 @@ export const defaults = {
   forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', fast: 'ShiftLeft',
   rise: 'Space', dive: 'KeyC', stroke: 'KeyQ', activity: 'KeyE', camera: 'KeyV',
   drone: 'KeyF', boat: 'KeyG', skip: 'KeyK', earlier: 'KeyJ', later: 'KeyL', torch: 'KeyT',
+  photo: 'KeyP', notebook: 'KeyN',
 }
 export type Binding = keyof typeof defaults
 export const bindings = Object.keys(defaults) as Binding[]

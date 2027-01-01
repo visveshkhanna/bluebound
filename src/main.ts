@@ -3,7 +3,7 @@ import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
-import { Vector3 } from 'three/webgpu'
+import { Line3, Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
@@ -13,6 +13,8 @@ import { clearSeaLions } from './life/large/cove'
 import { forage } from './life/large/stingray'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
+import { FISH, LARGE, placeOf } from './life/catalogue'
+import { Attention, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
 import { Atlas, type Sight } from './ui/atlas'
@@ -21,6 +23,8 @@ import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
 import { Hud } from './ui/hud'
 import { createCredits, PauseMenu, StartScreen, type Choices } from './ui/menus'
+import { Notebook } from './ui/notebook'
+import { PhotoPanel } from './ui/photo'
 import { createPlaces } from './ui/places'
 import { loadSettings, saveSettings } from './ui/settings'
 import './ui/style.css'
@@ -33,6 +37,7 @@ import { FixedClock, Interpolated, Fleet } from './view/loop'
 import { coveSights } from './view/life/large/cove'
 import { offshoreSights } from './view/life/large/cetaceans'
 import { largeAnimals } from './view/life/large/animals'
+import { TROPICAL } from './view/medium'
 import { Stage } from './view/stage'
 
 const ME = 'me'
@@ -79,10 +84,11 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   let world: World = createWorld()
   const droneLight = new DaylightControls(() => world.day)
   const pauseLight = new DaylightControls(() => world.day)
+  const photoLight = new DaylightControls(() => world.day)
   let torch = false
   let fleet: Fleet
   let drawn: Interpolated
-  let mode: 'menu' | 'play' | 'pause' = 'menu'
+  let mode: 'menu' | 'play' | 'pause' | 'photo' = 'menu'
   let forced: Partial<Intent> | undefined
   let fixed: Parameters<CameraRig['place']> | undefined
   let last = performance.now()
@@ -94,6 +100,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const applySettings = () => {
     document.documentElement.style.fontSize = settings.textSize * 100 + '%'
     panel.showKeys(settings.keys, settings.hints)
+    photo.showKeys(settings.keys)
+    notebook.key = settings.keys.notebook
     sound.volume()
     controls.look = settings
     cameras.reducedMotion = settings.reducedMotion
@@ -115,6 +123,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     hud.root.hidden = mode !== 'play' || flying
     panel.root.hidden = mode !== 'play' || !flying
     atlas.show(mode === 'play' && flying)
+    photo.root.hidden = mode !== 'photo'
   }
   const fly = (on: boolean) => {
     if (flying === on) return
@@ -238,6 +247,114 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
     }),
   )
+  const notebook = new Notebook(site.info.id, site.info.name)
+  const met = new Set(animalSights.map((s) => s.species ?? s.name))
+  notebook.include([...met].flatMap((id) => (LARGE[id] ? [{ id, ...LARGE[id] }] : [])))
+  notebook.onClose = () => setPlaying(true)
+  const read = () => {
+    setPlaying(false)
+    notebook.show()
+  }
+
+  /** The camera in the player's hands while the world is held still. */
+  const tripod = new Drone(cameras.camera, stage.groundAt)
+  tripod.speed = 1.6
+  const pose = { yaw: 0, pitch: 0, at: new Vector3() }
+  let shutter = false
+  const photo = new PhotoPanel({ daylight: photoLight.root, take: () => (shutter = true), leave: () => frameUp(false) })
+  const frameUp = (on: boolean) => {
+    if (on === (mode === 'photo')) return
+    const { camera } = cameras
+    if (on) {
+      Object.assign(pose, { yaw: controls.yaw, pitch: controls.pitch })
+      pose.at.copy(camera.position)
+      controls.yaw = camera.rotation.y
+      controls.pitch = camera.rotation.x
+      tripod.fov = camera.fov
+      tripod.stop()
+      photoLight.refresh()
+    } else {
+      controls.yaw = pose.yaw
+      controls.pitch = pose.pitch
+      if (flying) camera.position.copy(pose.at)
+      cameras.reset()
+      human.object.visible = true
+    }
+    mode = on ? 'photo' : 'play'
+    clock.reset()
+    controls.setFree(on || flying)
+    show()
+  }
+  const develop = () => {
+    shutter = false
+    canvas.toBlob((blob) => {
+      if (!blob) return photo.say('That photo could not be saved. Please try again.')
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `Bluebound ${site.info.name} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      photo.say('Saved to your downloads.')
+    }, 'image/jpeg', 0.94)
+  }
+
+  const attention = new Attention(0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!)
+  const sketch = document.createElement('canvas')
+  sketch.width = 224
+  sketch.height = 168
+  const spot = new Vector3()
+  let sinceLook = 0
+  const sight = new Line3()
+  const nearest = new Vector3()
+  const part = new Vector3()
+  /** Whether the player's own body, from head to heels, hides a point from the eye. */
+  const behindMe = (c: Candidate, eye: Vector3) => {
+    sight.set(eye, spot.set(c.x, c.y, c.z))
+    const { yaw, prone, pitch, height } = drawn.now
+    const long = Math.cos(pitch) * prone
+    for (const k of [-0.45, -0.22, 0, 0.22, 0.45]) {
+      part.copy(human.centre)
+      part.x -= Math.sin(yaw) * long * k * height
+      part.y += (Math.sin(pitch) * prone + 1 - prone) * k * height
+      part.z -= Math.cos(yaw) * long * k * height
+      if (sight.closestPointToPoint(part, true, nearest).distanceTo(part) < 0.3) return true
+    }
+    return false
+  }
+  /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
+  const notice = (seconds: number) => {
+    sinceLook += seconds
+    if (sinceLook < 0.2) return
+    const { camera } = cameras
+    const eye = camera.position
+    const candidates: Candidate[] = animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
+    if (fish) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
+    const glimpses = attention.look(candidates, sinceLook, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
+      const away = spot.set(c.x, c.y, c.z).distanceTo(eye)
+      if (spot.applyMatrix4(camera.matrixWorldInverse).z > -0.2) return
+      spot.applyMatrix4(camera.projectionMatrix)
+      return { u: spot.x, v: spot.y, away }
+    }, (c) => {
+      if (!cameras.insideHead && behindMe(c, eye)) return false
+      const solid = fish?.shoals.bed
+      for (let t = 0.1; t < 0.9; t += 0.11) {
+        const x = eye.x + (c.x - eye.x) * t, z = eye.z + (c.z - eye.z) * t
+        if ((solid?.topAt(x, z) ?? stage.groundAt(x, z)) > eye.y + (c.y - eye.y) * t) return false
+      }
+      return true
+    })
+    sinceLook = 0
+    const best = glimpses.find((g) => notebook.wants(g.id, g.width))
+    if (!best) return
+    const { width, height } = canvas
+    const tall = Math.min(height, Math.max(height * 0.14, (best.width / (camera.fov * Math.PI / 180)) * height * 1.25))
+    const wide = Math.min(width, tall * (sketch.width / sketch.height))
+    const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
+    sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)
+    const page = notebook.add(best.id, sketch.toDataURL('image/jpeg', 0.82), best.width)
+    if (page) hud.say(`${page.name} · added to your notebook`, 4)
+  }
+
   let quality = settings.quality
   const pause = new PauseMenu(settings, {
     daylight: pauseLight.root,
@@ -263,6 +380,10 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       arrive()
       start.show(true)
     },
+    notebook: () => {
+      pause.show(false)
+      read()
+    },
     elsewhere: () => location.assign(addressOf(undefined, location.search)),
     credits: () => credits?.showModal(),
     changed: () => {
@@ -276,9 +397,10 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   applySettings()
   watchLayout(() => {
     panel.showKeys(settings.keys, settings.hints)
+    photo.showKeys(settings.keys)
     pause.refresh()
   })
-  app.append(hud.root, atlas.root, panel.root, debug.root, pause.root)
+  app.append(hud.root, atlas.root, panel.root, photo.root, debug.root, pause.root, notebook.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
@@ -336,17 +458,24 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
 
   controls.onRelease = () => {
+    if (mode === 'photo') {
+      frameUp(false)
+      if (!document.hidden) return controls.start()
+    }
     setPlaying(false)
     pauseLight.refresh()
     pause.show(true)
   }
-  controls.onZoom = (steps) => (flying ? drone.zoom(steps) : cameras.zoom(steps))
+  controls.onZoom = (steps) => mode === 'photo' ? (tripod.fov = Math.min(75, Math.max(12, tripod.fov * 1.08 ** steps))) : (flying ? drone.zoom(steps) : cameras.zoom(steps))
   controls.onAction = (action) => {
+    if (action === 'photo') return frameUp(mode !== 'photo')
+    if (mode === 'photo' && action !== 'earlier' && action !== 'later') return
+    if (action === 'notebook') return read()
     if (action === 'drone') return fly(!flying)
     if (action === 'debug') debug.toggle()
     if (action === 'earlier' || action === 'later') {
       shift(world.day, action === 'later' ? 0.5 : -0.5)
-      if (!flying) hud.say(clockFace(world.day.hour))
+      if (!flying && mode === 'play') hud.say(clockFace(world.day.hour))
     }
     if (flying) return
     if (action === 'torch') {
@@ -401,7 +530,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       density = window.devicePixelRatio
       stage.setDensity()
     }
-    if (mode !== 'pause') {
+    if (mode !== 'pause' && mode !== 'photo') {
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       fleet.blend(t)
@@ -412,7 +541,15 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     stage.setTime(drawn.time, world.day.hour)
     human.pose(drawn.now, around)
     if (mode === 'menu') cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around)
-    else if (flying) {
+    else if (mode === 'photo') {
+      tripod.update(Math.min(seconds, 0.1), controls.read())
+      const { position } = tripod.camera
+      position.sub(pose.at).clampLength(0, 25).add(pose.at)
+      // From inside the head, the body would fill the picture.
+      human.object.visible = position.distanceTo(human.eye) > 0.4
+      photoLight.refresh()
+      photo.setLens(tripod.fov)
+    } else if (flying) {
       if (mode === 'play') drone.update(Math.min(seconds, 0.1), controls.read())
       droneLight.refresh()
       panel.setSpeed(drone.speed)
@@ -422,12 +559,14 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
     }
     if (fixed) cameras.place(...fixed)
-    human.setFirstPerson(!fixed && mode !== 'menu' && !flying && cameras.insideHead)
+    human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && cameras.insideHead)
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
     if (flying) focus.y = Math.min(focus.y, Math.max(0, stage.groundAt(focus.x, focus.z)) + 20)
     stage.diveLight(human.eye, cameras.camera, torch && !flying && drawn.now.mode === 'underwater')
     stage.draw(cameras.camera, focus, around.dt)
+    if (shutter) develop()
+    if (mode === 'play' && !flying) notice(around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
     const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
@@ -464,6 +603,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
     fish = loaded
+    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
     stage.add(loaded)
   }
   const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)
@@ -532,6 +672,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
         },
         fly,
         visit,
+        notebook,
         teleport(x: number, z: number, y = site.terrain.heightAt(x, z)) {
           const s = world.swimmers[ME]
           if (!s) return

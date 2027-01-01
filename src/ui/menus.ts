@@ -32,6 +32,7 @@ const labels: Record<Binding, string> = {
   forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
   rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
+  photo: 'Take photos', notebook: 'Notebook',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', skip: 'Skip guide',
 }
 
@@ -181,6 +182,7 @@ interface PauseActions {
   leave(): void
   elsewhere(): void
   drone(): void
+  notebook(): void
   credits(): void
   changed(): void
 }
@@ -199,6 +201,8 @@ export class PauseMenu {
     elsewhere.addEventListener('click', actions.elsewhere)
     const drone = el('button', { type: 'button' }, 'Drone view')
     drone.addEventListener('click', actions.drone)
+    const notebook = el('button', { type: 'button' }, 'Notebook')
+    notebook.addEventListener('click', actions.notebook)
     const credits = el('button', { type: 'button' }, 'Credits')
     credits.addEventListener('click', actions.credits)
 
@@ -286,7 +290,7 @@ export class PauseMenu {
     this.root.setAttribute('aria-label', 'Paused')
     this.root.append(
       el('h2', {}, 'Paused'),
-      el('div', { className: 'actions' }, resume, drone, replay, leave, elsewhere, credits),
+      el('div', { className: 'actions' }, resume, notebook, drone, replay, leave, elsewhere, credits),
       actions.daylight,
       remap,
       slider('All sound', 'volume'),

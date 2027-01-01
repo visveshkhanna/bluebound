@@ -17,6 +17,7 @@ export function offshoreSights(range: Offshore, site: Site, time: () => number):
   function sight(name: string, size: number, where: () => CetaceanPose): Sight {
     return {
       name, size, where,
+      species: name === 'Spinner dolphins' ? 'Spinner dolphin' : 'Humpback whale',
       land() {
         const { x, y, z } = where()
         return { x: x + 6.4, y: min(-1.5, y), z: z - 1.8 }

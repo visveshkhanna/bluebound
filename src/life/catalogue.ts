@@ -1,0 +1,57 @@
+import type { KindId, Resident } from './fish/species'
+
+/** What the notebook says about a kind of animal. */
+export interface Entry {
+  name: string
+  latin: string
+  note: string
+  /** Where to look, for animals that no fish survey places. */
+  where?: string
+}
+
+export const FISH: Readonly<Record<KindId, Entry>> = {
+  convict: { name: 'Convict tang', latin: 'Acanthurus triostegus', note: 'Grazes in crowds, which lets it feed on patches that other fish defend. Called manini in Hawaiʻi.' },
+  brown: { name: 'Brown surgeonfish', latin: 'Acanthurus nigrofuscus', note: 'Nibbles fine algae off the rock for most of the day.' },
+  palenose: { name: 'Palenose parrotfish', latin: 'Scarus psittacus', note: 'Scrapes algae from rock with teeth fused into a beak.' },
+  saddle: { name: 'Saddle wrasse', latin: 'Thalassoma duperrey', note: 'One of the commonest reef fish in Hawaiʻi, and hardly found anywhere else.' },
+  belted: { name: 'Belted wrasse', latin: 'Stethojulis balteata', note: 'Rows itself along with its side fins, seldom still for long.' },
+  orangespine: { name: 'Orangespine unicornfish', latin: 'Naso lituratus', note: 'The orange patches by its tail each hold a fixed, sharp spine.' },
+  sergeant: { name: 'Blackspot sergeant', latin: 'Abudefduf sordidus', note: 'Likes the shallow, splashy edge of the rocks. Look for the dark spot before the tail.' },
+  yellowfin: { name: 'Yellowfin surgeonfish', latin: 'Acanthurus xanthopterus', note: 'One of the largest surgeonfish, often seen feeding over sand.' },
+  toby: { name: 'Hawaiian whitespotted toby', latin: 'Canthigaster jactator', note: 'A tiny pufferfish found only around Hawaiʻi. It can swell up when frightened.' },
+  bird: { name: 'Bird wrasse', latin: 'Gomphosus varius', note: 'Its long snout reaches small prey hidden between coral branches.' },
+  trevally: { name: 'Bluefin trevally', latin: 'Caranx melampygus', note: 'A quick hunter that sweeps along the reef edge. Called ʻōmilu in Hawaiʻi.' },
+  trigger: { name: 'Reef triggerfish', latin: 'Rhinecanthus rectangulus', note: 'The state fish of Hawaiʻi, humuhumunukunukuāpuaʻa. It can lock itself into a crevice with a spine.' },
+  ringtail: { name: 'Ringtail surgeonfish', latin: 'Acanthurus blochii', note: 'Named for the pale ring where its body meets its tail.' },
+  goat: { name: 'Manybar goatfish', latin: 'Parupeneus multifasciatus', note: 'Feels for food in the sand with two whiskers under its chin.' },
+  redlip: { name: 'Redlip parrotfish', latin: 'Scarus rubroviolaceus', note: 'A large parrotfish. The sand it passes after grazing helps to make beaches.' },
+  blueTang: { name: 'Blue tang', latin: 'Acanthurus coeruleus', note: 'Starts life bright yellow and turns blue as it grows.' },
+  atlanticSergeant: { name: 'Sergeant major', latin: 'Abudefduf saxatilis', note: 'Named for its five dark stripes. Males guard the eggs.' },
+  stoplight: { name: 'Stoplight parrotfish', latin: 'Sparisoma viride', note: 'Begins red and white, and may later turn green with a yellow spot by the tail.' },
+  bluehead: { name: 'Bluehead wrasse', latin: 'Thalassoma bifasciatum', note: 'Most are small and yellow. Only the largest males have the blue head.' },
+  frenchGrunt: { name: 'French grunt', latin: 'Haemulon flavolineatum', note: 'Rests in schools by day and feeds over grass and sand at night. It grunts by grinding its teeth.' },
+  yellowtailSnapper: { name: 'Yellowtail snapper', latin: 'Ocyurus chrysurus', note: 'Keeps well off the bottom, often in loose schools.' },
+  barracuda: { name: 'Great barracuda', latin: 'Sphyraena barracuda', note: 'Hangs almost still, then strikes in a burst. It is curious, and often just watches swimmers.' },
+  blacksmith: { name: 'Blacksmith', latin: 'Chromis punctipinnis', note: 'Feeds on plankton in open water by day and shelters in the rocks at night.' },
+  senorita: { name: 'Señorita', latin: 'Oxyjulis californica', note: 'A slim wrasse that picks parasites off other fish and buries itself in sand to sleep.' },
+  garibaldi: { name: 'Garibaldi', latin: 'Hypsypops rubicundus', note: 'The state marine fish of California. Males tend a nest of red algae and guard it boldly.' },
+  'kelp-bass': { name: 'Kelp bass', latin: 'Paralabrax clathratus', note: 'Waits among the kelp, where its pale blotches hide it well.' },
+  opaleye: { name: 'Opaleye', latin: 'Girella nigricans', note: 'Named for its blue-green eyes. Look for a pale spot on its back.' },
+  sheephead: { name: 'California sheephead', latin: 'Bodianus pulcher', note: 'Crushes urchins and shellfish with strong teeth. All begin life female, and some later become male.' },
+}
+
+/** Animals placed one by one, under the names they carry in the drone's view. */
+export const LARGE: Readonly<Record<string, Entry>> = {
+  'Green turtle': { name: 'Green turtle', latin: 'Chelonia mydas', note: 'Adults feed mostly on seagrass and algae. Keep a few metres away and let it pass.', where: 'Near its feeding ground in shallow water.' },
+  'Hawksbill turtle': { name: 'Hawksbill turtle', latin: 'Eretmochelys imbricata', note: 'Uses its narrow beak to pull sponges out of the reef. It is critically endangered.', where: 'Along the coral, close to the bottom.' },
+  'Eagle ray': { name: 'Spotted eagle ray', latin: 'Aetobatus', note: 'Flies through the water on wide wings and digs for shellfish in the sand.', where: 'Cruising over sand in deeper water.' },
+  'Southern stingray': { name: 'Southern stingray', latin: 'Hypanus americanus', note: 'Settles on the sand and digs out prey. It is calm if you leave it room.', where: 'On open sand.' },
+  'California sea lion': { name: 'California sea lion', latin: 'Zalophus californianus', note: 'Unlike true seals, it has small outer ears and can walk on its flippers.', where: 'On the ledges by the cove, and in the water below them.' },
+  'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },
+  'Humpback whale': { name: 'Humpback whale', latin: 'Megaptera novaeangliae', note: 'Spends the winter in Hawaiʻi to breed. Only males sing.', where: 'Far out in deep water. Take the boat.' },
+  'Spinner dolphin': { name: 'Spinner dolphin', latin: 'Stenella longirostris', note: 'Leaps and spins on its long axis. It rests by day, so it is best watched from a distance.', where: 'Out in deep water.' },
+}
+
+const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef meets sand', any: 'Almost anywhere' } as const
+
+export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>) => `${GROUND[ground]}, ${from} to ${to} m down.`

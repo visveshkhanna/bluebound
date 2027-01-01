@@ -11,6 +11,8 @@ export interface Spot {
 /** Something that moves about and is worth finding. */
 export interface Sight {
   name: string
+  /** Its page in the notebook, when that has another name. */
+  species?: string
   about?: string
   /** Metres away from which it fills the view. */
   size?: number

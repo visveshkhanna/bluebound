@@ -8,6 +8,7 @@ import { el } from './dom'
 type Hint = [key: string, does: string]
 
 const PAUSE: Hint = ['Esc', 'pause']
+const KEEP: readonly Hint[] = [['P', 'photo'], ['N', 'notebook']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
@@ -17,17 +18,18 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
   if (s.nearBoat) return [['G', 'board at the ladder'], ['Shift', 'faster'], ['V', 'view']]
   switch (s.mode) {
     case 'walk':
-      return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], PAUSE]
+      return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
     case 'wade':
       return depth > LIE_DOWN * s.height
-        ? [['C', 'lean in and swim'], ['W', 'wade deeper'], ['V', 'view'], PAUSE]
-        : [['W', 'wade deeper to swim'], ['V', 'view'], PAUSE]
+        ? [['C', 'lean in and swim'], ['W', 'wade deeper'], ['V', 'view'], ...KEEP, PAUSE]
+        : [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
     case 'surface':
       return [
         ['C', 'dive'],
         depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', 'faster'],
         ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'freestyle'],
         ['V', 'view'],
+        ...KEEP,
         PAUSE,
       ]
     case 'underwater':
@@ -38,6 +40,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
         ['T', 'torch'],
         ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'flutter kick'],
         ['E', s.activity === 'swim' ? 'freediving' : 'swimming'],
+        ...KEEP,
         PAUSE,
       ]
   }
@@ -68,11 +71,11 @@ export class Hud {
     const hints = hintsFor(s, depth)
     this.hints.hidden = !hints.length || !this.settings.hints || !this.guide.root.hidden
     if (this.hints.hidden) return
-    for (const hint of hints) hint[0] = describe(this.settings.keys, hint[0])
-    const key = hints.join()
+    const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
+    const key = named.join()
     if (key === this.shown) return
     this.shown = key
-    this.hints.replaceChildren(...hints.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
+    this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
   }
 
   clear(): void {
@@ -81,10 +84,10 @@ export class Hud {
     this.notice.textContent = ''
   }
 
-  say(text: string): void {
+  say(text: string, seconds = 1.8): void {
     this.notice.textContent = text
     this.notice.classList.add('on')
     clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.notice.classList.remove('on'), 1800)
+    this.timer = window.setTimeout(() => this.notice.classList.remove('on'), seconds * 1000)
   }
 }
