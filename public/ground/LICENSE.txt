@@ -30,3 +30,6 @@ https://polyhaven.com/a/withered_grass — Charlotte Baglioni (CC0).
 
 palm_tree_bark.webp
 https://polyhaven.com/a/palm_tree_bark — Dimitrios Savva, Rico Cilliers (CC0).
+
+frond.webp, grass.webp, kiawe.webp, tracks.webp, wrack.webp
+Drawn by script for Bluebound.
