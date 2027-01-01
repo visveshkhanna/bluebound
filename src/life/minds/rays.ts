@@ -1,6 +1,6 @@
 import { TICK } from '../../sim/types'
 import { TRAITS } from '../traits'
-import { among, clamp, feel, luck, max, min, plan, sin, cos, smooth, turnTo, type Animal, type Scene } from './animal'
+import { abs, among, clamp, feel, luck, max, min, plan, sin, cos, smooth, turnTo, type Animal, type Scene } from './animal'
 import { clearWay, cruiseAt, ease, head, lie, row, settle, swim } from './move'
 import { menace, notice } from './senses'
 
@@ -47,7 +47,7 @@ export function thinkStingray(a: Animal, s: Scene): void {
   a.hunger = clamp(a.hunger + (a.plan === 'dig' ? -0.01 : 0.0006))
   if (from && (hunter || press > 1) && a.plan !== 'away') {
     const off = Math.atan2(a.position.x - from.x, a.position.z - from.z)
-    a.goal.x = off + clamp(turnTo(off, a.yaw), -0.8, 0.8)
+    a.goal.x = off + clamp(turnTo(off, a.yaw), -0.6, 0.6)
     a.side = luck(a) < 0.5 ? 1 : -1
     plan(a, 'away', s, among(a, 3.5, 5.5))
     feel(a, 'flee', s.time, hunter?.id ?? person?.id)
@@ -58,7 +58,8 @@ export function thinkStingray(a: Animal, s: Scene): void {
     // The flight bends round, so that it ends up facing what disturbed it.
     a.goal.x += a.side * 0.035
     a.aim.yaw = a.goal.x
-    a.aim.speed = 2.6 * smooth(-1, 2.5, a.until - s.time) + 0.4
+    // Wheels round first if that is the way it lay, rather than shoot out under whoever came.
+    a.aim.speed = (2.6 * smooth(-1, 2.5, a.until - s.time) + 0.4) * (0.35 + 0.65 * smooth(1.5, 0.4, abs(turnTo(a.yaw, a.aim.yaw))))
     if (s.time > a.until) plan(a, 'forage', s, among(a, 20, 40))
   } else if (still || a.plan === 'dig') {
     feel(a, press > 0.55 ? 'wary' : still ? 'rest' : 'feed', s.time, press > 0.55 ? person?.id : undefined)
@@ -89,7 +90,7 @@ export function liveStingray(a: Animal, s: Scene): void {
     if (a.plan === 'dig') pose.lift = max(pose.lift, 0.09)
     return
   }
-  row(a, s, a.plan === 'away' ? 2.2 : 1)
+  row(a, s, a.plan === 'away' ? 2.8 : 1)
   const { position: p } = a
   const before = p.y
   a.rise = 0
