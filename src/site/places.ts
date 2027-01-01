@@ -27,6 +27,12 @@ export const PLACES: readonly Place[] = [
     region: 'San Diego, California',
     line: 'A cove under sandstone cliffs, a tall kelp forest to swim through, and a sand flat that ends at a dark canyon.',
   },
+  {
+    id: 'trunk-bay',
+    name: 'Trunk Bay',
+    region: 'St John, U.S. Virgin Islands',
+    line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',
+  },
 ]
 
 /** The place an address asks for, if there is one by that name. */

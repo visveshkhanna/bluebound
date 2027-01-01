@@ -47,6 +47,10 @@ export function createChart(site: Site, selected: string, onChange: (id: string)
     const label = el('label', { className: 'mark' }, input, el('span', {}, entry.name))
     label.style.left = `${((entry.x - west) / (east - west)) * 100}%`
     label.style.top = `${((entry.z - north) / (south - north)) * 100}%`
+    if (entry.labelLeft) {
+      label.style.flexDirection = 'row-reverse'
+      label.style.transform = 'translateX(calc(1.5rem - 100%))'
+    }
     return label
   }
   return el(

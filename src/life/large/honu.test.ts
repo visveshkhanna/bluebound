@@ -44,7 +44,7 @@ describe.each(DAYS.filter((day) => day.info.honu))('$label', ({ info, env: { ter
     expect(breaths).toBeGreaterThanOrEqual(8)
   })
 
-  test('the eagle ray has room for a full downstroke around the circuit', () => {
+  test.runIf(info.eagleRay)('the eagle ray has room for a full downstroke around the circuit', () => {
     let clearance = Infinity
     for (let t = 0; t < 130; t += 0.1) {
       const p = glide(info.eagleRay!, t, 7)

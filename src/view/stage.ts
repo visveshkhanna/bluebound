@@ -126,13 +126,14 @@ export class Stage {
     this.ripples = new Ripples(light)
     this.spray = new Spray(light.ambient)
     this.bubbles = new Bubbles(light.water)
-    this.motes = new Motes(light.water, light.night, (site.info.water ?? TROPICAL).down)
+    const water = { ...TROPICAL, ...site.info.water }
+    this.motes = new Motes(light.water, light.night, water.down)
     this.ground = new Ground(site.terrain, site.info)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
     this.sea = site.sea
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
-    this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, site.info.water)
+    this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
     this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
@@ -141,7 +142,7 @@ export class Stage {
       this.add(this.forest)
     }
     this.lens = new Lens(this.medium, this.ripples, 4)
-    this.reef = new Reef(this.ground, fallback)
+    this.reef = new Reef(this.ground, this.medium.swell, fallback)
     this.add(this.reef)
     if (site.info.birds) this.add(new Birds(site.info.birds))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))

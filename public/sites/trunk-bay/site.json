@@ -1,0 +1,97 @@
+{
+  "id": "trunk-bay",
+  "name": "Trunk Bay",
+  "region": "St John, U.S. Virgin Islands",
+  "latitude": 18.355,
+  "longitude": -64.768,
+  "grid": {"width": 1600, "height": 1600, "cell": 1, "x": -799.5, "z": -799.5, "base": -24},
+  "fishPack": "caribbean.bin",
+  "bounds": {
+    "water": [[-645, -405], [-270, -560], [160, -480], [270, 70], [75, 300], [-230, 405], [-600, 210]],
+    "soften": 30,
+    "maxLandHeight": 4
+  },
+  "chart": {"west": -450, "east": 221, "north": -234, "south": 392},
+  "surf": {"x": -150, "z": 0, "size": 1350},
+  "sands": [{"west": -348, "east": 88, "north": 80, "south": 360}],
+  "land": {"grass": [1.55, 2.8], "lush": 0.86, "sand": [1.22, 1.39, 1.52]},
+  "plants": {
+    "from": 1.75, "to": 275, "steep": 1.22,
+    "wood": {"west": -590, "east": 510, "north": -265, "south": 510, "tries": 33600, "trees": 270, "size": 1.87},
+    "hedge": {"west": -400, "east": 155, "north": 95, "south": 370, "tries": 5400},
+    "palms": {"west": -355, "east": 108, "north": 100, "south": 353},
+    "shrub": "sea-grape",
+    "thickets": [{"west": -50, "east": 78, "north": -157, "south": 17, "tries": 4100}]
+  },
+  "water": {"clear": [20, 25], "glow": [[0.028, 0.31, 0.33], [0.008, 0.13, 0.24]]},
+  "reef": {
+    "cover": 0.66,
+    "corals": ["#d5aa60", "#d0954d", "#dbb987", "#a8ad63", "#b59c62"],
+    "garden": "caribbean",
+    "outcrops": [[29, 41, 5], [25, 33, 4], [28, 24, 6], [27, 14, 4], [26, -10, 5], [18, -19, 4], [10, -31, 5], [-3, -42, 4], [-18, -54, 4], [-37, -65, 4], [-45, -78, 5], [-46, -103, 6]],
+    "meadows": [{"x": -104, "z": 209, "radius": 23}, {"x": -78, "z": 181, "radius": 19}, {"x": -195, "z": 241, "radius": 34}],
+    "trail": [
+      {"x": 23, "z": 44, "title": "Reef trail", "lines": ["Follow the signs along", "the west side of the cay."]},
+      {"x": 19, "z": 31, "title": "Green turtles", "lines": ["Look for grazing turtles", "in the seagrass beds."]},
+      {"x": 21, "z": 17, "title": "Coral cities", "lines": ["Tiny animals called polyps", "build the reef together."]},
+      {"x": 18, "z": 2, "title": "Elkhorn coral", "lines": ["Small fish shelter under", "its broad, flat branches."]},
+      {"x": 20, "z": -11, "title": "Sunlit gardens", "lines": ["Algae inside coral use", "sunlight to make food."]},
+      {"x": 13, "z": -23, "title": "Brain coral", "lines": ["Trace the winding grooves", "between its ridges."]},
+      {"x": 3, "z": -32, "title": "Living filters", "lines": ["Sponges strain bacteria", "from the water for food."]},
+      {"x": -9, "z": -41, "title": "Parrotfish", "lines": ["Their beaks scrape algae", "off the reef."]},
+      {"x": -21, "z": -49, "title": "Sea fans", "lines": ["These flexible corals bend", "as waves pass overhead."]},
+      {"x": -34, "z": -56, "title": "New colonies", "lines": ["A broken elkhorn branch", "can start a new colony."]},
+      {"x": -40, "z": -70, "title": "Yellowtail snapper", "lines": ["Follow the yellow stripe", "from the eye to the tail."]},
+      {"x": -49, "z": -83, "title": "Hawksbills", "lines": ["A narrow beak helps reach", "sponges in reef cracks."]},
+      {"x": -52, "z": -97, "title": "Trail end", "lines": ["Look back for the signs", "leading to the beach."]}
+    ]
+  },
+  "entries": [
+    {"id": "trail", "name": "Trail approach", "x": -60, "z": 268, "facing": [23, 44]},
+    {"id": "strand", "name": "White sand", "x": -100, "z": 294, "labelLeft": true, "facing": [-104, 209]}
+  ],
+  "regions": [
+    {"name": "Snorkel trail", "about": "Look down for the first sign on the sand. Follow the line of signs north along the cay.", "life": ["Sergeant major", "Stoplight parrotfish"], "x": 23, "z": 44, "radius": 15},
+    {"name": "Trunk Cay", "about": "Sea fans sway among the brain corals on the west face of the cay.", "life": ["Blue tang", "Bluehead wrasse", "French grunt"], "x": -15, "z": -45, "radius": 24},
+    {"name": "Outer shoulder", "about": "Beyond the last plaque the reef drops into the channel.", "life": ["Hawksbill turtle", "Yellowtail snapper", "Great barracuda"], "x": -48, "z": -105, "radius": 26},
+    {"name": "Turtle grass", "about": "Patches of seagrass break up the white sand. Watch for turtles coming up for air.", "life": ["Green turtle"], "x": -104, "z": 209, "radius": 24},
+    {"name": "Sand flats", "about": "Watch the sand for the eyes and long tails of resting rays.", "life": ["Southern stingray"], "x": -52, "z": 200, "radius": 22},
+    {"name": "Western fringe", "about": "A second garden of corals and sponges at the far end of the beach.", "life": ["Blue tang", "Stoplight parrotfish"], "x": -400, "z": 226, "radius": 52},
+    {"name": "West channel", "about": "Deep, open blue water beyond the boat.", "life": ["Yellowtail snapper"], "x": -250, "z": -130, "radius": 52}
+  ],
+  "sea": {
+    "name": "North swell",
+    "note": "Gentle waves and clear water",
+    "swells": [{"period": 4.1, "heading": 188, "amplitude": 0.094, "phase": 0}, {"period": 8.7, "heading": 175, "amplitude": 0.05, "phase": 2}],
+    "lap": 0.052,
+    "chop": [{"heading": 213, "length": 7, "amplitude": 0.014, "phase": 0.4}, {"heading": 190, "length": 5, "amplitude": 0.01, "phase": 2}, {"heading": 242, "length": 4, "amplitude": 0.008, "phase": 4}, {"heading": 204, "length": 2.6, "amplitude": 0.005, "phase": 1}]
+  },
+  "moorings": [{"x": -250, "z": -130, "yaw": -0.4}],
+  "honu": [
+    {"x": -99, "z": 209, "heading": 0, "ledge": 0.055, "radius": 6, "length": 1.04, "tone": 1.08, "offset": 98, "depth": 2.4, "rest": 0.06},
+    {"x": -74, "z": 180, "heading": 0, "ledge": 0.06, "radius": 5, "length": 0.93, "tone": 0.9, "offset": 37, "depth": 2.6, "rest": 0.065},
+    {"x": -189, "z": 236, "heading": 0, "ledge": 0.07, "radius": 6, "length": 1.1, "tone": 1.15, "offset": 18, "depth": 2.1, "rest": 0.08},
+    {"x": -50, "z": -104, "heading": 0, "ledge": 0.18, "radius": 5, "length": 0.86, "tone": 1, "offset": 51, "depth": 2.7, "rest": 0.16, "species": "hawksbill"}
+  ],
+  "stingrays": [
+    {"x": -52, "z": 200, "radius": 7, "width": 0.97, "offset": 0},
+    {"x": -36, "z": 178, "radius": 8, "width": 0.78, "offset": 57},
+    {"x": -136, "z": 242, "radius": 8, "width": 1.06, "offset": 29},
+    {"x": -12, "z": 63, "radius": 10, "width": 0.86, "offset": 82}
+  ],
+  "credits": [
+    "Elevation from NOAA NGS 2019 USVI topobathymetric lidar, block A, https://www.fisheries.noaa.gov/inport/item/65632 with gaps filled from CIRES / NOAA NCEI USVI CUDEM n18x50_w065x00_2022v2, https://doi.org/10.25921/ds9v-ky35. Accessed 1 January 2027.",
+    "Cropped to 1600 m square around NAD83 UTM 20N E313100 N2030300. NGS raised 0.2611 m to match CUDEM, both lowered 0.006 m for approximate local mean sea level. No warranty or endorsement. Not for navigation.",
+    "Wave periods informed by NOAA NDBC stations 41058 and 41043. Wildlife, habitat, trail signs and mooring are illustrative. Trail based on Virgin Islands National Park, https://www.nps.gov/articles/getaway-viis.htm.",
+    "Original southern stingray, Caribbean reef models, sea grape foliage and trail panels created for Bluebound.",
+    "Reef fish from iNaturalist photographs, cut out, traced, recoloured and animated. CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ and CC0 https://creativecommons.org/publicdomain/zero/1.0/.",
+    "Blue tang by Don Loarie — https://www.inaturalist.org/photos/58916152 (CC BY 4.0).",
+    "Sergeant major by Jay Brasher — https://www.inaturalist.org/photos/276426487 (CC BY 4.0).",
+    "Stoplight parrotfish — https://www.inaturalist.org/photos/109595534 (CC0 1.0).",
+    "Bluehead wrasse by Pauline Walsh Jacobson — https://www.inaturalist.org/photos/323848392 (CC BY 4.0).",
+    "French grunt by Pauline Walsh Jacobson — https://www.inaturalist.org/photos/168245287 (CC BY 4.0).",
+    "Yellowtail snapper — https://www.inaturalist.org/photos/109596062 (CC0 1.0).",
+    "Great barracuda by Dan Schofield — https://www.inaturalist.org/photos/459229520 (CC BY 4.0).",
+    "Hawksbill Turtle by Bindestrek, https://sketchfab.com/3d-models/bd6c9327fd52469782f055a182659bd2 (https://creativecommons.org/licenses/by/4.0/). Adapted, rigged and animated."
+  ]
+}

@@ -2,6 +2,7 @@ import type { Terrain } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 
 export interface HonuHome {
+  species?: 'hawksbill'
   x: number
   z: number
   heading: number

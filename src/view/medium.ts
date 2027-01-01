@@ -72,7 +72,7 @@ export class Medium {
     readonly sky: SkyLight,
     private readonly ripples: Ripples,
     private readonly shore: Shore,
-    readonly water: WaterLook = TROPICAL,
+    readonly water: WaterLook,
   ) {
     this.swell = new SwellNodes(sea)
   }

@@ -10,6 +10,7 @@ import { Controls } from './input/controls'
 import { addressOf, placeIn, type Place } from './site/places'
 import { loadSite, quietOf, swellOf, type Site } from './site/site'
 import { clearSeaLions } from './life/large/cove'
+import { forage } from './life/large/stingray'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
@@ -203,7 +204,13 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     leave: () => fly(false),
   })
   const { honu: homes = [], eagleRay } = site.info
-  const animalSights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
+  const animalSights: Sight[] = homes.map((home) => ({
+    name: home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle',
+    where: () => honu(home, SEED, site.terrain, site.sea, drawn.time),
+  }))
+  for (const home of site.info.stingrays ?? []) {
+    animalSights.push({ name: 'Southern stingray', where: () => forage(home, site.terrain, drawn.time) })
+  }
   if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
   if (site.info.offshore) animalSights.push(...offshoreSights(site.info.offshore, site, () => drawn.time))
   animalSights.push(...coveSights(site, () => drawn.time))
