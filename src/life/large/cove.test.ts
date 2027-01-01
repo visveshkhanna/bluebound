@@ -34,7 +34,7 @@ test('the jaw opens for each bark and the resting animal stays on its ledge', ()
     expect(bark(sitting, t)).toBeCloseTo(0.1)
     expect(seaLion(sitting, water, t)).toMatchObject({ x: 0, z: 0, y: -3, jaw: 1 })
   }
-  expect(seaLion(sitting, water, 13)).toMatchObject({ jaw: 0, scratch: 1 })
+  expect(seaLion(sitting, water, 13)).toMatchObject({ jaw: 0, stretch: 1 })
   expect(bark({ ...sitting, pose: 'lie' }, 0.1)).toBe(Infinity)
 })
 
