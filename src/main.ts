@@ -9,15 +9,12 @@ import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, type Place } from './site/places'
 import { loadSite, quietOf, swellOf, type Site } from './site/site'
-import { clearSeaLions } from './life/large/cove'
-import { forage } from './life/large/stingray'
-import { glide } from './life/large/ray'
-import { honu } from './life/large/honu'
+import { Herd } from './life/minds/herd'
 import { FISH, LARGE, placeOf } from './life/catalogue'
 import { Attention, LINGER, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
-import { Atlas, type Sight } from './ui/atlas'
+import { Atlas } from './ui/atlas'
 import { SHARED } from './ui/credits'
 import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
@@ -34,12 +31,12 @@ import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
 import { FixedClock, Interpolated, Fleet } from './view/loop'
-import { coveSights } from './view/life/large/cove'
-import { offshoreSights } from './view/life/large/cetaceans'
+import { herdSights } from './view/life/large/sights'
 import { largeAnimals } from './view/life/large/animals'
 import { TROPICAL } from './view/medium'
 import { Stage } from './view/stage'
 import { features } from './game/features'
+import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
 import { createProfile } from './game/profile'
@@ -76,7 +73,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   let company: Company | undefined
   let fish: Fish | undefined
   const hud = new Hud(settings, !!site.info.moorings?.length)
-  const sound = new BaySound(settings, stage.ground, site.sea, site.info.offshore, site.info.seaLions)
+  const sound = new BaySound(settings, stage.ground, site.sea, !!site.info.offshore)
   controls.keys = settings.keys
   controls.onLook = () => { if (!flying) hud.guide.look() }
   canvas.addEventListener('click', () => {
@@ -87,6 +84,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const clock = new FixedClock()
   const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
+  const herd = new Herd(site, SEED)
+  herd.enter(world)
   const droneLight = new DaylightControls(() => world.day, stage.weather)
   const pauseLight = new DaylightControls(() => world.day, stage.weather)
   const photoLight = new DaylightControls(() => world.day, stage.weather)
@@ -218,17 +217,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     },
     leave: () => fly(false),
   })
-  const { honu: homes = [], eagleRay } = site.info
-  const animalSights: Sight[] = homes.map((home) => ({
-    name: home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle',
-    where: () => honu(home, SEED, site.terrain, site.sea, drawn.time),
-  }))
-  for (const home of site.info.stingrays ?? []) {
-    animalSights.push({ name: 'Southern stingray', where: () => forage(home, site.terrain, drawn.time) })
-  }
-  if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
-  if (site.info.offshore) animalSights.push(...offshoreSights(site.info.offshore, site, () => drawn.time))
-  animalSights.push(...coveSights(site, () => drawn.time))
+  const animalSights = herdSights(site, herd)
   const atlas = new Atlas(canvas, site.info.regions, {
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
@@ -446,6 +435,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
     company?.enter(SEED, entry())
+    herd.enter(world)
     for (const f of added) f.arrive?.()
     place()
   }
@@ -525,7 +515,6 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
-    if (site.info.seaLions) clearSeaLions(site.info.seaLions, site, world)
     for (const f of added) f.tick?.()
     fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, stage.light.night.value)
     if (!flying && pilot.passage) {
@@ -553,6 +542,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       fleet.blend(t)
+      herd.blend(t)
       company?.blend(t)
       fish?.blend(t)
     } else around.dt = 0
@@ -598,6 +588,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
 
   const game: Game = {
     site, stage, environment, settings, controls, cameras, hud, sound, notebook,
+    herd,
     me: ME,
     seed: SEED,
     events: new Events(),
@@ -638,7 +629,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     gather()
   }
   const animals = async () => {
-    const layer = await largeAnimals(site, SEED, stage)
+    const layer = await largeAnimals(site, stage, herd)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
     for (const sight of animalSights) atlas.add(sight)
@@ -647,6 +638,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
     fish = loaded
+    herd.bed = loaded.shoals.bed
     notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
     stage.add(loaded)
   }
@@ -710,6 +702,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
         get fish() {
           return fish
         },
+        herd,
+        summon,
         become,
         stats: debug.stats,
         sound,

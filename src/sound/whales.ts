@@ -1,6 +1,4 @@
-import { humpback, whales, type Offshore } from '../life/large/cetaceans'
-import type { Terrain, Vec3 } from '../sim/types'
-import type { Sea } from '../sim/waves'
+import type { Vec3, World } from '../sim/types'
 import type { Mixer } from './mixer'
 
 export function transmission(distance: number) {
@@ -15,7 +13,7 @@ export class WhaleSound {
   private readonly gain
   private readonly filter
 
-  constructor(private mix: Mixer, private range: Offshore, private terrain: Terrain, private sea: Sea) {
+  constructor(private mix: Mixer) {
     this.side = mix.stereo(mix.reef, 0)
     this.filter = mix.filter(this.side, 'lowpass', 800)
     this.gain = mix.bus(this.filter, 0)
@@ -26,14 +24,19 @@ export class WhaleSound {
       .catch(() => {})
   }
 
-  update(time: number, previous: number, ear: Vec3, below: boolean) {
-    const { mix, terrain, sea } = this
+  update(world: World, time: number, previous: number, ear: Vec3, below: boolean) {
+    const { mix } = this
     const dt = time - previous
     const now = mix.context.currentTime
-    for (const role of whales) {
-      const p = humpback(this.range, role, { terrain, sea }, time)
+    let singing = false
+    for (const id in world.creatures) {
+      const c = world.creatures[id]!
+      if (c.species !== 'Humpback whale') continue
+      const p = c.position
       const distance = Math.hypot(ear.x - p.x, ear.y - p.y, ear.z - p.z)
-      if (role === 'singer') {
+      // Only males sing, and only while they hang in one place.
+      if (c.sex === 'male' && c.mood === 'rest') {
+        singing = true
         mix.target(this.side.pan, mix.pan(p.x, p.z), 0.25)
         const { gain, cutoff } = transmission(distance)
         mix.target(this.gain.gain, gain * Math.min(1, Math.max(0, (-p.y - 4) / 4)), 0.45)
@@ -52,14 +55,14 @@ export class WhaleSound {
         }
       }
       if (dt <= 0 || dt >= 0.5 || distance > 240) continue
-      const power = (p.length / 14) / (1 + distance / 26)
-      if (p.age >= 0 && p.age < dt) {
+      const power = (c.length / 14) / (1 + distance / 26)
+      if (c.breathed !== undefined && c.breathed > previous && c.breathed <= time) {
         mix.caption('Whale blowing')
         const to = mix.stereo(mix.nature, mix.pan(p.x, p.z))
         mix.rush(to, 410, power * 0.74, 1.48, 0, 0.1, 0.65)
         mix.rush(to, 2180, power * 0.38, 1.12, 0.04, 0.16, 0.54)
       }
-      if (p.impact >= 0 && p.impact < dt) {
+      if (c.landed !== undefined && c.landed > previous && c.landed <= time) {
         mix.caption('Whale landing')
         const to = mix.stereo(mix.nature, mix.pan(p.x, p.z))
         mix.rush(to, 115, power * 1.9, 2.4)
@@ -67,5 +70,6 @@ export class WhaleSound {
         mix.rush(mix.reef, 92, power * 1.2, 2.8)
       }
     }
+    if (!singing) mix.target(this.gain.gain, 0, 0.45)
   }
 }

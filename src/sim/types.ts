@@ -107,6 +107,15 @@ export interface Creature {
   jaw: number
   /** Radians, running phase of the tail or flippers. */
   beat: number
+  /** 0 to 1, how hard it works them. */
+  effort?: number
+  sex?: 'female' | 'male'
+  /** Years. */
+  age?: number
+  /** World times at which it last took a breath, called out, and fell back into the water from a leap. */
+  breathed?: number
+  called?: number
+  landed?: number
 }
 
 export interface Swimmer {
