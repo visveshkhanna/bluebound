@@ -217,8 +217,8 @@ export class Forest implements Layer {
     return mesh
   }
 
-  setQuality(quality: Quality): void {
-    this.reach = REACH[quality]
+  setQuality(_density: Quality, distance: Quality): void {
+    this.reach = REACH[distance]
   }
 
   private around(x: number, z: number, far: number, each: (plant: Kelp, away: number) => void): void {

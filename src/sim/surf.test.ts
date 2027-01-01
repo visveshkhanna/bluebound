@@ -1,8 +1,11 @@
 import { describe, expect, test } from 'vitest'
+import { gearEffects } from '../game/gear'
+import { createProfile } from '../game/profile'
 import { envOf, readSite } from '../site/fixture'
 import { createSwimmer, createWorld, step } from './step'
 import { betweenRides, BOARDS, coming, copyRide, LEASH, lineup as waiting, surferIntent, takeBoard, type Surfing } from './surf'
 import type { Intent, Swimmer, World } from './types'
+import { abilities, breathe, fresh } from './vitals'
 import { bearings, createFace } from './waves'
 
 const places = new Map<string, ReturnType<typeof place>>()
@@ -195,6 +198,24 @@ describe('what goes wrong', () => {
     })
     expect(holds[0]).toBeGreaterThan(1)
     expect(holds[1]!).toBeGreaterThan(1.4 * holds[0]!)
+  })
+
+  test.each([3, 5] as const)('a big hold-down costs a beginner breath, and not all of it, at demand %i', (demand) => {
+    const { world, s, r, env } = ride(at('waimea-bay', 1), { board: 'gun', demand, late: 99 })
+    expect(r.phase).toBe('wipeout')
+    const { skills } = createProfile()
+    const v = (s.vitals = fresh())
+    let least = 1
+    run(world, env, r.hold + 4, {}, () => {
+      const { x, y, z } = s.position
+      const depth = Math.max(0, env.sea.height(x, z, world.time, env.terrain.heightAt(x, z)) - y)
+      abilities(s, v, skills, gearEffects({}), demand, depth)
+      breathe(s, v, skills, gearEffects({}), demand, world.time, { depth, fast: false, against: 0, treading: false })
+      least = Math.min(least, v.air / v.airFull)
+    })
+    expect(v.out).toBeUndefined()
+    expect(least).toBeLessThan(0.85)
+    expect(least).toBeGreaterThan(0.3)
   })
 
   test('practice and an easier sea both forgive more', () => {

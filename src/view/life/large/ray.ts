@@ -21,8 +21,7 @@ import {
   vec3,
 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { glide, type RayRange } from '../../../life/large/ray'
-import type { Layer } from '../../stage'
+import type { Kin } from './kin'
 
 function wings(geometry: BufferGeometry) {
   const p = geometry.getAttribute('position')
@@ -66,8 +65,7 @@ function wings(geometry: BufferGeometry) {
   geometry.morphAttributes = { position: positions, normal: normals }
 }
 
-export async function ray(range: RayRange, seed: number): Promise<Layer> {
-  const object = new Group()
+export async function eagleRays(): Promise<Kin> {
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/ray_eagle.glb')
   const scan = scene.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>
   wings(scan.geometry)
@@ -90,31 +88,43 @@ export async function ray(range: RayRange, seed: number): Promise<Layer> {
     mix(base.mul(vec3(0.38, 0.52, 0.6)), vec3(0.49), spot.mul(mask)),
     smoothstep(-0.25, 0.5, normalGeometry.y),
   )
-  const disc = new Mesh(scan.geometry, material)
-  const tail = new Mesh(new CylinderGeometry(0.0008, 0.009, 0.93, 8, 20), new MeshStandardMaterial({ color: 0x292929 }))
-  const points = tail.geometry.getAttribute('position')
+  const whip = new CylinderGeometry(0.0008, 0.009, 0.93, 8, 20)
+  const dark = new MeshStandardMaterial({ color: 0x292929 })
+  const points = whip.getAttribute('position')
   for (let i = 0; i < points.count; i++) {
     const t = (points.getY(i) + 0.465) / 0.93
     points.setZ(i, points.getZ(i) + 0.062 * t * t)
     points.setX(i, points.getX(i) - 0.045 * t * t)
   }
-  tail.geometry.computeVertexNormals()
-  tail.rotation.z = -Math.PI / 2
-  tail.position.set(0.68, 0.023, -0.026)
-  disc.castShadow = disc.receiveShadow = tail.castShadow = true
-  object.add(disc, tail)
-  object.scale.setScalar(2.15)
+  whip.computeVertexNormals()
   return {
-    object,
-    update({ time, camera }) {
-      const p = glide(range, time, seed)
-      object.position.set(p.x, p.y, p.z)
-      object.visible = camera.position.distanceTo(object.position) < 90
-      object.rotation.set(0.09, p.yaw, 0.02 * Math.sin(p.beat), 'YXZ')
-      // Periodic interpolation keeps the wings moving through mid-stroke.
-      for (let i = 0; i < 4; i++) {
-        const phase = p.beat - (i * Math.PI) / 2
-        disc.morphTargetInfluences![i] = (1 + 2 * Math.cos(phase) + Math.cos(2 * phase)) / 4
+    body(a) {
+      const object = new Group()
+      const turn = new Group()
+      const disc = new Mesh(scan.geometry, material)
+      const tail = new Mesh(whip, dark)
+      tail.rotation.z = -Math.PI / 2
+      tail.position.set(0.68, 0.023, -0.026)
+      disc.castShadow = disc.receiveShadow = tail.castShadow = true
+      turn.add(disc, tail)
+      // The scan swims towards -x.
+      turn.rotation.y = Math.PI / 2
+      object.add(turn)
+      object.scale.setScalar(a.length)
+      return {
+        object,
+        update(p, { camera }) {
+          object.position.set(p.position.x, p.position.y, p.position.z)
+          object.visible = camera.position.distanceTo(object.position) < 90
+          if (!object.visible) return
+          object.rotation.set(-p.pitch - 0.02 * Math.sin(p.beat), p.yaw, p.roll, 'YXZ')
+          const strength = 0.45 + 0.55 * p.pose.effort
+          // Periodic interpolation keeps the wings moving through mid-stroke.
+          for (let i = 0; i < 4; i++) {
+            const phase = p.beat - (i * Math.PI) / 2
+            disc.morphTargetInfluences![i] = ((1 + 2 * Math.cos(phase) + Math.cos(2 * phase)) / 4) * strength
+          }
+        },
       }
     },
   }

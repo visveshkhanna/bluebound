@@ -10,7 +10,7 @@ export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mod
 
 /** A body as it was last drawn: joints in its own space, and where that is. */
 export interface Figure {
-  readonly posture: { readonly at: Float32Array }
+  readonly posture: { readonly at: Float32Array; readonly turn?: Float32Array }
   readonly root: Matrix4
 }
 
@@ -82,9 +82,6 @@ interface Track {
   age: number
   owed: number
   seen: number
-  held: number
-  breath: number
-  puff: number
   quiet: number
   /** In the air on the way from a boat, until the first limb meets the water. */
   falling: boolean
@@ -180,7 +177,7 @@ export class Limbs {
     const m = root.elements
     let t = this.tracks.get(s.id)
     if (!t) {
-      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, held: 0, breath: 0, puff: this.random() * 3, quiet: 0, falling: false, ride: undefined }
+      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, quiet: 0, falling: false, ride: undefined }
       this.tracks.set(s.id, t)
     }
     const { joints } = t
@@ -244,7 +241,6 @@ export class Limbs {
     })
     if (fresh) return
     PARTS.forEach((p, i) => this.cross(joints, p, i, dt))
-    this.breathe(t, s, dt, away)
     if (away < 1.5 && s.mode !== 'walk') for (const i of [5, 11, 8, 14]) if (joints[i]!.depth > 0) this.stirring.push(joints[i]!)
   }
 
@@ -310,7 +306,7 @@ export class Limbs {
       for (let n = this.some(j.air * (track * 190 + dt * 25) * p.size); n > 0; n--) {
         const u = random()
         const r = () => (random() - 0.5) * p.radius * 1.3
-        water.bubble(was.x + (x - was.x) * u + r(), was.y + (y - was.y) * u + r() * 0.6, was.z + (z - was.z) * u + r(), vx * 0.3 + r() * 3, min(0, vy * 0.35), vz * 0.3 + r() * 3, 0.0013 + 0.0052 * random() ** 2.6, surface)
+        water.bubble(was.x + (x - was.x) * u + r(), was.y + (y - was.y) * u + r() * 0.6, was.z + (z - was.z) * u + r(), vx * 0.3 + r() * 3, min(0, vy * 0.35), vz * 0.3 + r() * 3, 0.0013 + (p.hand ? 0.012 : 0.0052) * random() ** 2.6, surface)
       }
       j.air *= exp(-dt * 3.4)
     }
@@ -362,30 +358,6 @@ export class Limbs {
     for (let n = this.some(max(0, along - 0.9) * 70 * dt); n > 0; n--) {
       const side = random() < 0.5 ? -1 : 1
       this.fling(x + (vx / along) * radius, water.levelAt(x, z), z + (vz / along) * radius, vx * 0.7 + vz * 0.45 * side * random(), vz * 0.7 - vx * 0.45 * side * random(), 0.25 + 0.45 * along, 0.002)
-    }
-  }
-
-  /** Air let go below: a thin stream between strokes, and now and then a mouthful from a diver. */
-  private breathe(t: Track, s: Readonly<Bather>, dt: number, away: number): void {
-    const head = t.joints[HEAD]!
-    const sunk = head.depth
-    if (sunk < 0.04) {
-      t.held = 0
-      return
-    }
-    t.held += dt
-    if (away > 14 || s.prone < 0.5) return
-    const { water, random } = this
-    const surface = head.y + sunk
-    const diver = s.mode === 'underwater'
-    t.puff -= dt
-    if (t.puff < -0.7) t.puff = diver ? 2.6 + 2.6 * random() : 0.5 + 0.5 * random()
-    const rate = t.puff < 0 ? (diver ? 30 : 22) : 0
-    const f = { x: -sin(s.yaw) * 0.09, z: -cos(s.yaw) * 0.09 }
-    for (let n = this.some(rate * dt); n > 0; n--) {
-      const r = () => (random() - 0.5) * 0.05
-      const size = 0.0016 + (diver ? 0.0095 : 0.005) * random() ** 2
-      water.bubble(head.x + f.x + r(), head.y - 0.05 + r(), head.z + f.z + r(), head.vx * 0.55 + r() * 5, r() * 4 - 0.1, head.vz * 0.55 + r() * 5, size, surface)
     }
   }
 

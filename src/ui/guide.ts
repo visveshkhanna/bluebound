@@ -79,7 +79,7 @@ export class Guide {
     this.root.hidden = !text
     if (this.prompt.textContent !== text) this.prompt.textContent = text
     this.skipButton.hidden = this.step === 'done'
-    const skip = `Skip guide · ${key('K')}`
+    const skip = `Skip the guide (${key('K')})`
     if (this.skipButton.textContent !== skip) this.skipButton.textContent = skip
   }
 }

@@ -19,6 +19,8 @@ export class CameraRig {
   readonly camera = new PerspectiveCamera(60, 1, 0.08, 9000)
   view: View = 'third'
   reducedMotion = false
+  /** Degrees from the bottom of the picture to its top in third person. First person shows a little more. */
+  fov = 58
   /** Metres from the swimmer in third person. */
   private reach = 3.4
   boats: readonly Boat[] = []
@@ -123,7 +125,8 @@ export class CameraRig {
     // First person: at the eyes, held off the water line while swimming at the surface.
     first.copy(body.eye)
     const over = around.waterAt(first.x, first.z)
-    if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
+    if (s.mode === 'surface' && s.activity === 'snorkel') first.y += (over - 0.14 - first.y) * smooth(swim)
+    else if (s.mode === 'surface') first.y += (max(first.y, over + 0.14) - first.y) * smooth(min(1, swim * 1.5))
     first.y = max(min(first.y, roofAt(first.x, first.z) - 0.1), around.groundAt(first.x, first.z) + 0.16)
 
     const t = smooth(this.blend)
@@ -147,7 +150,7 @@ export class CameraRig {
     camera.rotation.set(tilt + (pitch - tilt) * t, way, 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
     const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
-    camera.fov = 58 + 14 * t + rush
+    camera.fov = this.fov + 14 * t + rush
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     this.fresh = false
@@ -184,7 +187,7 @@ export class CameraRig {
   }
 
   /** Behind the start screen: the chosen swimmer on the sand, with the bay beyond them. */
-  portrait(time: number, body: Character, seaward: number, around: Surroundings): void {
+  portrait(time: number, body: Character, seaward: number, around: Surroundings, close = false): void {
     const { camera, target, back } = this
     const sway = this.reducedMotion ? 0 : 0.1 * sin(time * 0.13)
     const wide = camera.aspect > 1.1
@@ -196,7 +199,7 @@ export class CameraRig {
     camera.position.copy(target).addScaledVector(back, away)
     camera.position.y = max(camera.position.y, around.groundAt(camera.position.x, camera.position.z) + 1)
     // The panel covers the left of the picture, so the swimmer stands right of the middle.
-    camera.rotation.set(-0.05, yaw + (wide ? 0.3 : 0), 0, 'YXZ')
+    camera.rotation.set(-0.05, yaw + (wide ? (close ? 0.33 : 0.3) * Math.min(1.1, camera.aspect / 1.78) : 0), 0, 'YXZ')
     camera.fov = 40
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()

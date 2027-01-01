@@ -1,3 +1,4 @@
+import { offshore, type Rip } from './currents'
 import type { Grid } from '../site/site'
 
 /**
@@ -714,6 +715,8 @@ const face = createFace()
 
 /** Plain data and lookups for one place. */
 export class Sea {
+  rip?: Rip
+
   constructor(public field: SwellField) {}
 
   /** The finest field that reaches a place. */
@@ -830,6 +833,11 @@ export class Sea {
   flow(x: number, y: number, z: number, time: number, ground: number, out: { x: number; z: number }): void {
     this.sample(x, z)
     out.x = out.z = 0
+    if (this.rip) {
+      const u = offshore(this.rip, x, y, z, time, ground)
+      out.x = this.rip.dx * u
+      out.z = this.rip.dz * u
+    }
     const depth = max(0.4, -ground)
     for (const n of [0, 1] as const) {
       const gx = at[4 + n * 2]!

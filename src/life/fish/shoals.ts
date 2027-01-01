@@ -17,6 +17,14 @@ export interface Watcher {
   z: number
 }
 
+/** Something that fish flee from, and how close it may come. */
+export interface Threat {
+  x: number
+  y: number
+  z: number
+  r: number
+}
+
 /** Places in a row of `now` and `before`. Angles are in radians, as for a swimmer. */
 export const X = 0, Y = 1, Z = 2, YAW = 3, PITCH = 4, ROLL = 5, BEND = 6
 /** Phase and strength of the swimming wave and of the side fins, and how far the fins are raised. */
@@ -137,6 +145,7 @@ export class Shoals {
   private readonly total: number
   private ticks = 0
   night = 0
+  threats: readonly Threat[] = []
   private share = 1
   private radius = 22
 
@@ -580,6 +589,15 @@ export class Shoals {
       wantYaw = atan2(x - g.x, z - g.z)
       if (mode === GO) this.browse(i, g)
       want = max(want, kind.hop * 0.6)
+    }
+    for (const t of this.threats) {
+      const near = hypot(x - t.x, y - t.y, z - t.z) / (t.r * (0.75 + 0.5 * quirk))
+      if (near > 1) continue
+      // Each darts off a little to its own side, which opens a hole in the shoal.
+      wantYaw = atan2(t.x - x, t.z - z) + (quirk - 0.5) * 1.3
+      want = max(want, kind.travel * (1.5 + 1.1 * (1 - near)) + 0.35)
+      pitch = 0
+      if (mode === BITE) this.mode[i] = GO
     }
     this.wantSpeed[i] = want
     this.wantYaw[i] = wantYaw

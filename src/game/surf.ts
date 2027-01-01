@@ -30,10 +30,6 @@ export const boardsOf = ({ profile }: Pick<Game, 'profile'>): string[] =>
 export const surfs = (game: Game): boolean =>
   game.controls.activity === 'surf' && !game.swimmer.passage && (!!game.swimmer.ride || activities.find((a) => a.id === 'surf')!.allowed(game))
 
-/** What a ride adds to the skill. The first ones teach the most. */
-export const practice = (skill: number, ride: { seconds: number; waveHeight: number }): number =>
-  min(1, skill + (1 - skill) * 0.022 * min(1.5, ride.seconds / 8) * (0.7 + 0.3 * min(3, ride.waveHeight)))
-
 export const surf: CreateFeature = async (game) => {
   const { site, stage, cameras, controls, hud, settings, environment, events, profile } = game
   const surfable = [site.info.sea, ...(site.info.otherSeas ?? [])].some((sea) => sea.break)
@@ -154,13 +150,8 @@ export const surf: CreateFeature = async (game) => {
 
   const finish = (done: NonNullable<Surfing['done']>) => {
     const { seconds, metres, topSpeed, waveHeight } = done
-    profile.totals.rides = (profile.totals.rides ?? 0) + 1
-    const before = profile.skills.surfing
-    profile.skills.surfing = practice(before, done)
-    const r = game.swimmer.ride
-    if (r) r.skill = profile.skills.surfing
-    events.send('ride', { seconds, metres, topSpeed, waveHeight })
-    if (Math.floor(before * 10) !== Math.floor(profile.skills.surfing * 10)) events.send('skill', { id: 'surfing', level: profile.skills.surfing })
+    // Getting to one's feet and straight off again is no ride.
+    if (seconds >= 2) events.send('ride', { seconds, metres, topSpeed, waveHeight })
     if (done.how === 'fell') return
     told = 'ride'
     toldAt = game.world.time
@@ -278,6 +269,7 @@ export const surf: CreateFeature = async (game) => {
       }
       if ((r.phase === 'carry' || r.phase === 'paddle') && r.board !== mine() && r.mount === 1) r = give()
       r.demand = settings.demand
+      r.skill = profile.skills.surfing
       if (r.done && r.done !== shown) {
         shown = r.done
         finish(r.done)
@@ -317,17 +309,9 @@ export const surf: CreateFeature = async (game) => {
       splash(dt)
     },
     action(action) {
-      if (action !== 'activity') return false
-      const s = game.swimmer
-      if (s.passage) return false
-      if (s.ride && s.ride.phase !== 'carry' && s.ride.phase !== 'paddle') return true
-      const list = activities.filter((a) => a.allowed(game))
-      const next = list[(list.findIndex((a) => a.id === controls.activity) + 1) % list.length]!
-      controls.activity = next.id
-      hud.say(next.id === 'surf' ? `${next.name} · ${BOARDS[mine()]!.name}` : next.name)
-      told = ''
-      toldAt = game.world.time
-      return true
+      const phase = game.swimmer.ride?.phase
+      // Nobody changes their kit in the middle of a wave.
+      return action === 'activity' && !!phase && phase !== 'carry' && phase !== 'paddle'
     },
     arrive() {
       follow.weight = 0

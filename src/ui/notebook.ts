@@ -1,95 +1,369 @@
-import type { Entry } from '../life/catalogue'
+import { activities } from '../game/activities'
+import type { Game } from '../game/game'
+import { duration } from '../game/records'
+import { portrait, Store, unpack, type Photo } from '../game/store'
+import { FISH, LARGE, placeOf, type Entry } from '../life/catalogue'
+import type { Glimpse } from '../life/notice'
+import type { FishInfo } from '../life/fish/species'
+import { nameOf } from '../input/keys'
+import { PLACES } from '../site/places'
+import type { SiteInfo } from '../site/site'
 import { el } from './dom'
+import { act, explain, pick, type Row } from './rows'
+import { foot, type Screen } from './screens'
+import { factsOf, known, LABELS, type Fact } from './study'
+import { Tabs } from './tabs'
+import { entryOf, pageOf } from './traits'
+import { lengthIn, distanceIn } from './units'
 
 export interface Page extends Entry {
   id: string
 }
 
-interface Sighting {
-  /** A small picture from the moment it was seen. */
-  photo: string
-  /** How large it was in view, so that only a better look replaces the picture. */
-  width: number
+const place = (site: string) => PLACES.find(p => p.id === site)?.name ?? site
+const activity = (id: string) => activities.find(a => a.id === id)?.name ?? id
+const date = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+async function residents(site: string): Promise<Page[]> {
+  const read = async (name: string) => (await fetch(import.meta.env.BASE_URL + 'sites/' + site + '/' + name + '.json')).json()
+  const [info, fish]: [SiteInfo, FishInfo] = await Promise.all([read('site'), read('fish')])
+  const large = new Set<string>()
+  for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
+  if (info.eagleRay) large.add('Eagle ray')
+  if (info.stingrays?.length) large.add('Southern stingray')
+  if (info.seaLions?.length) large.add('California sea lion')
+  if (info.leopardSharks?.length) large.add('Leopard shark')
+  if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
+  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r) }))]
 }
 
-const BETTER = 1.2
+function jpeg(data: string) {
+  if (!data.startsWith('data:image/jpeg;base64,')) throw new Error('Invalid sighting')
+  const bytes = Uint8Array.from(atob(data.slice(23)), c => c.charCodeAt(0))
+  return new Blob([bytes], { type: 'image/jpeg' })
+}
 
-/** The animals of a place, and the ones met so far. It lasts until the browser tab is closed. */
-export class Notebook {
-  readonly root = el('dialog', { className: 'panel notebook' })
-  onClose = () => {}
-  /** The key that opened it also closes it. */
-  key = ''
-  private readonly found: Record<string, Sighting> = {}
-  private readonly store: string
-  private readonly pages: Page[] = []
+function download(blob: Blob, name: string) {
+  const link = el('a', { href: URL.createObjectURL(blob), download: name })
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+}
 
-  constructor(site: string, private readonly place: string) {
-    this.store = `bluebound.notebook.${site}`
-    try {
-      Object.assign(this.found, JSON.parse(sessionStorage.getItem(this.store) ?? '{}'))
-    } catch {
-      // A notebook that cannot be read starts empty.
-    }
+/** What is kept of every visit: the animals, photographs, dives, and the save itself. */
+export class Notebook implements Screen {
+  readonly root = el('section', { className: 'notebook' })
+  readonly reach = 0.78
+  readonly scenery = true
+  readonly binding = 'notebook'
+  back = () => {}
+  private store?: Store
+  private game!: Game
+  private readonly pages = new Map<string, Page[]>()
+  private readonly urls: string[] = []
+  private readonly body = el('div', { className: 'book-body' })
+  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Save'], (to, byHand) => this.turn(to, byHand))
+  private selected: string
+  /** The photograph that is open. */
+  private opened: Photo | undefined
+
+  constructor(private site: string) {
+    this.pages.set(site, [])
+    this.selected = site
+    this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Notebook')
-    this.root.addEventListener('cancel', (e) => {
-      e.preventDefault()
-      this.close()
-    })
-    this.root.addEventListener('keydown', (e) => {
-      if (e.code !== this.key || e.repeat) return
-      e.preventDefault()
-      // Or the same press would open it again.
-      e.stopPropagation()
-      this.close()
-    })
+    this.root.append(
+      el('header', {}, el('h2', {}, 'Notebook'), this.tabs.root),
+      this.body,
+      foot([['↑ ↓ ← →', 'Move'], ['Enter', 'Open'], ['Q E', 'Tab']], { label: 'Back', go: () => this.opened ? this.escape() : this.back() }),
+    )
+  }
+
+  connect(game: Game, store: Store) {
+    this.game = game
+    this.store = store
+    for (const { id: site } of PLACES) {
+      const key = 'bluebound.notebook.' + site
+      try {
+        const data = sessionStorage.getItem(key)
+        if (!data) continue
+        for (const [id, old] of Object.entries<{ width: number; photo: string }>(JSON.parse(data))) {
+          if (!entryOf(id) || !Number.isFinite(old?.width) || store.photos.has(portrait(site, id))) continue
+          const at = Date.now()
+          store.put({ id: portrait(site, id), site, blob: jpeg(old.photo), width: old.width, species: [id], depth: 0, activity: 'swim', at, caption: '' })
+          game.profile.met[id] ??= { first: at, site, times: 1, photo: portrait(site, id) }
+        }
+        void store.flush().then(() => { if (store.persistent) sessionStorage.removeItem(key) }).catch(() => {})
+      } catch {
+        // A damaged old tab must not prevent a new visit.
+      }
+    }
   }
 
   include(pages: Iterable<Page>): void {
-    this.pages.push(...pages)
+    this.pages.get(this.site)!.push(...pages)
   }
 
-  /** Whether a picture of this animal, so wide in view, is worth taking. */
-  wants(id: string, width: number): boolean {
-    const had = this.found[id]
-    return this.pages.some((p) => p.id === id) && (!had || width > had.width * BETTER)
-  }
-
-  /** Returns the page if this is the first time the animal has been seen. */
-  add(id: string, photo: string, width: number): Page | undefined {
-    const first = !this.found[id]
-    this.found[id] = { photo, width }
-    try {
-      sessionStorage.setItem(this.store, JSON.stringify(this.found))
-    } catch {
-      // It then lasts only until the page is left.
+  private visible = new Set<string>()
+  observe(glimpses: Glimpse[]) {
+    const visible = new Set<string>()
+    for (const { id, away } of glimpses) {
+      if (!this.visible.has(id)) this.game.events.send('seen', { species: id, first: !this.game.profile.met[id], away })
+      visible.add(id)
     }
-    return first ? this.pages.find((p) => p.id === id) : undefined
+    this.visible = visible
   }
 
-  show(): void {
-    const close = el('button', { type: 'button', className: 'primary' }, 'Close')
-    close.onclick = () => this.close()
-    const met = this.pages.filter((p) => this.found[p.id])
-    const unmet = this.pages.filter((p) => !this.found[p.id])
-    const list = (pages: Page[]) =>
-      el('ul', {}, ...pages.map((page) => {
-        const sighting = this.found[page.id]
-        const text = el('div', {}, el('h3', {}, page.name), el('p', { className: 'latin' }, page.latin), el('p', {}, sighting ? page.note : page.where ?? ''))
-        return el('li', { className: sighting ? '' : 'unmet' }, sighting ? el('img', { src: sighting.photo, alt: '' }) : el('span', { className: 'blank' }), text)
-      }))
-    this.root.replaceChildren(
-      el('header', {}, el('h2', {}, 'Notebook'), close),
-      el('p', {}, met.length === this.pages.length ? `You have met every animal listed at ${this.place}.` : `${met.length} of ${this.pages.length} animals met at ${this.place}. Swim close and look at one for a moment to add it.`),
-      ...(met.length ? [list(met)] : []),
-      ...(unmet.length ? [el('h2', { className: 'later' }, met.length ? 'Still to find' : 'Who lives here'), list(unmet)] : []),
+  wants(id: string, width: number): boolean {
+    if (!this.store) return false
+    const had = this.store.photos.get(portrait(this.site, id))
+    return this.pages.get(this.site)!.some(p => p.id === id) && (!had || width > (had.width ?? 0) * 1.2)
+  }
+
+  add(id: string, photo: string, width: number): Page | undefined {
+    const { profile, swimmer, stage } = this.game
+    const key = portrait(this.site, id)
+    const store = this.store!
+    const first = !store.photos.has(key)
+    const { x, y, z } = swimmer.position
+    const at = Date.now()
+    store.put({ id: key, blob: jpeg(photo), site: this.site, at, species: [id], width, caption: '',
+      activity: swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) })
+    const met = profile.met[id] ??= { first: at, site: this.site, times: 0 }
+    met.photo = key
+    met.times++
+    return first ? this.pages.get(this.site)!.find(p => p.id === id) : undefined
+  }
+
+  open(): void {
+    this.opened = undefined
+    this.tabs.go(this.tabs.at, false)
+  }
+
+  close(): void {
+    this.clear()
+  }
+
+  escape(): false | void {
+    if (!this.opened) return false
+    const { id } = this.opened
+    this.opened = undefined
+    this.photographs(id)
+  }
+
+  key(e: KeyboardEvent): boolean {
+    return this.tabs.key(e)
+  }
+
+  private turn(to: number, focus: boolean): void {
+    this.opened = undefined
+    this.clear()
+    if (!this.store) this.write(el('p', {}, 'Your notebook could not be opened. Reload the page to try again.'))
+    else if (to === 0) void this.animals()
+    else if (to === 1) this.photographs()
+    else if (to === 2) this.dives()
+    else this.saves()
+    if (focus) this.first()
+  }
+
+  private first(): void {
+    this.body.querySelector<HTMLElement>('[data-first], [data-item]')?.focus({ preventScroll: true })
+  }
+
+  private write(...nodes: HTMLElement[]): void {
+    this.body.replaceChildren(...nodes)
+  }
+
+  private clear(): void {
+    this.body.replaceChildren()
+    for (const url of this.urls) URL.revokeObjectURL(url)
+    this.urls.length = 0
+  }
+
+  private image(p: Photo, alt: string): HTMLImageElement {
+    const src = URL.createObjectURL(p.blob)
+    this.urls.push(src)
+    return el('img', { src, alt, decoding: 'async' })
+  }
+
+  private async animals(): Promise<void> {
+    const { store } = this
+    const site = this.selected
+    const where = pick({
+      name: 'Place', help: '', options: PLACES.map((p) => ({ value: p.id, label: p.name })), read: () => this.selected,
+      write: (id) => {
+        this.selected = id
+        void this.fillAnimals(grid, page, count)
+      },
+    })
+    const grid = el('div', { className: 'species' }), page = el('article', { className: 'page' }), count = el('p', { className: 'small' })
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, el('div', { className: 'lines' }, where.root), count, grid), page))
+    if (store) await this.fillAnimals(grid, page, count, site)
+  }
+
+  private async fillAnimals(grid: HTMLElement, page: HTMLElement, count: HTMLElement, site = this.selected): Promise<void> {
+    let pages = this.pages.get(site)
+    grid.replaceChildren()
+    page.replaceChildren()
+    if (!pages) {
+      count.textContent = 'Reading the list of animals…'
+      try {
+        pages = await residents(site)
+        this.pages.set(site, pages)
+      } catch {
+        count.textContent = 'This list could not be loaded. Check your connection, then choose the place again.'
+        return
+      }
+      if (this.selected !== site || !grid.isConnected) return
+    }
+    const photos = this.store!.photos
+    const met = (p: Page) => photos.get(portrait(site, p.id))
+    const order = [...pages.filter(met), ...pages.filter((p) => !met(p))]
+    count.textContent = `${pages.filter(met).length} of ${pages.length} met here. Look at an animal for a moment to add it, and press ${nameOf(this.game.settings.keys.inspect)} to study it.`
+    grid.replaceChildren(...order.map((p) => {
+      const photo = met(p)
+      const tile = el('button', { type: 'button', className: photo ? 'tile' : 'tile unmet' }, ...(photo ? [this.image(photo, '')] : []), el('span', {}, p.name))
+      tile.dataset.item = ''
+      tile.onfocus = () => this.about(page, p, photo)
+      return tile
+    }))
+    if (order[0]) this.about(page, order[0], met(order[0]))
+  }
+
+  /** The page of one animal, as full as it has been watched. */
+  private about(page: HTMLElement, { id, name, latin, note, where }: Page, photo: Photo | undefined): void {
+    const { settings, profile } = this.game
+    const seconds = profile.totals[`watched:${id}`] ?? 0
+    const animal = pageOf(id)
+    const facts = factsOf(animal, animal.length ?? 1, settings.units)
+    const open = (line: Fact) => !!photo && known(line, seconds)
+    const sizes = animal.length === undefined ? ['size', 'weight'] : []
+    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && !sizes.includes(line))
+    page.replaceChildren(
+      ...(photo ? [this.image(photo, name)] : []),
+      el('div', {}, el('h3', {}, name), el('p', { className: 'latin' }, latin)),
+      el('p', { className: 'story' }, photo ? note : `Not met yet. ${where ?? ''}`),
+      ...(photo ? [
+        el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, LABELS[line]), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
+        ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
+      ] : []),
     )
-    this.root.showModal()
-    this.root.scrollTop = 0
   }
 
-  private close(): void {
-    this.root.close()
-    this.onClose()
+  private photographs(at?: string): void {
+    this.clear()
+    const photos = [...this.store!.photos.values()].filter((p) => p.width === undefined).sort((a, b) => b.at - a.at)
+    if (!photos.length) return this.write(el('p', { className: 'empty' }, `No photographs yet. Press ${nameOf(this.game.settings.keys.photo)} while you swim to hold the world still and take one.`))
+    const grid = el('div', { className: 'prints' }, ...photos.map((p) => {
+      const tile = el('button', { type: 'button', className: 'tile' }, this.image(p, ''), el('span', {}, p.caption || place(p.site)))
+      tile.dataset.item = ''
+      if (p.id === at) tile.dataset.first = ''
+      tile.onclick = () => this.photograph(p)
+      return tile
+    }))
+    this.write(grid)
+    if (at !== undefined) this.first()
+  }
+
+  private photograph(p: Photo): void {
+    const store = this.store!
+    this.opened = p
+    this.clear()
+    const caption = el('input', { type: 'text', maxLength: 240, value: p.caption, placeholder: 'Write a caption', ariaLabel: 'Caption' })
+    caption.dataset.item = ''
+    caption.oninput = () => {
+      p = { ...store.photos.get(p.id)!, caption: caption.value }
+      store.put(p)
+    }
+    const animals = p.species.map((id) => entryOf(id)?.name ?? id)
+    const facts: [string, string][] = [['Place', place(p.site)], ['Taken', date(p.at)], ['Depth', lengthIn(p.depth, this.game.settings.units, 1)], ['While', activity(p.activity)], ...(animals.length ? [['In view', animals.join(', ')] as [string, string]] : [])]
+    const back = act('Back to all photographs', '', () => this.escape())
+    back.root.dataset.first = ''
+    this.write(el('div', { className: 'print' },
+      this.image(p, p.caption || `${place(p.site)}, ${date(p.at)}`),
+      el('div', { className: 'page' }, caption, el('dl', {}, ...facts.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
+        el('div', { className: 'lines' }, back.root,
+          act('Save to this computer', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
+          act('Delete', '', () => {
+            store.delete(p.id)
+            this.escape()
+            this.first()
+          }, '', 'Delete for good? Press again').root)),
+    ))
+    this.first()
+  }
+
+  private dives(): void {
+    const { records, totals, dives = [] } = this.store!.profile
+    const { units } = this.game.settings
+    const best = (key: string) => records[key]?.value ?? 0
+    const long = (key: string) => lengthIn(best(key), units, 1)
+    const stats: [string, string][] = [
+      ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
+      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest on one breath', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
+      ['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet'],
+    ]
+    const recent = dives.slice(0, 40)
+    const deepest = Math.max(3, ...recent.map((d) => d.depth))
+    const longest = Math.max(10, ...recent.map((d) => d.seconds))
+    const drawn = recent.map((d) => {
+      const line = el('i')
+      line.style.height = `${(d.depth / deepest) * 100}%`
+      line.style.flexGrow = String(0.35 + d.seconds / longest)
+      return line
+    }).reverse()
+    const log = el('table', {}, el('thead', {}, el('tr', {}, ...['When', 'Where', 'Activity', 'Depth', 'Time'].map((t) => el('th', {}, t)))),
+      el('tbody', {}, ...recent.map((d) => el('tr', {}, ...[date(d.at), place(d.site), activity(d.activity), lengthIn(d.depth, units, 1), duration(d.seconds)].map((t) => el('td', {}, t))))))
+    const scroll = el('div', { className: 'log', tabIndex: 0 }, ...(recent.length ? [log] : [el('p', {}, 'Dive down and come up again. Each dive is written here.')]))
+    scroll.dataset.item = ''
+    this.write(el('div', { className: 'book' },
+      el('dl', { className: 'sums' }, ...stats.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
+      el('div', { className: 'page dives' }, ...(recent.length > 1 ? [el('div', { className: 'soundings', title: '' }, ...drawn), el('p', { className: 'small' }, `Your last ${recent.length} dives, latest on the right. Longer lines went deeper, down to ${lengthIn(deepest, units, 1)}, and wider ones lasted longer.`)] : []), scroll),
+    ))
+  }
+
+  private saves(): void {
+    const store = this.store!
+    const note = el('p', { className: 'swimmer-status' })
+    note.setAttribute('role', 'status')
+    const file = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
+    let chosen: Awaited<ReturnType<typeof unpack>> | undefined
+    const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
+      if (!chosen) return
+      void store.replace(chosen).then(() => (note.textContent = 'Your copy is back in place.'), () => (note.textContent = 'The copy could not be written. Nothing was lost. Try again.'))
+      replace.root.hidden = true
+    }, 'primary')
+    replace.root.hidden = true
+    file.onchange = async () => {
+      const from = file.files?.[0]
+      file.value = ''
+      if (!from) return
+      try {
+        chosen = await unpack(from)
+        replace.root.hidden = false
+        replace.root.focus()
+        note.textContent = `${from.name} is ready.`
+      } catch {
+        note.textContent = 'That file is not a Bluebound copy. Nothing was changed.'
+      }
+    }
+    const rows: Row[] = [
+      act('Keep a copy', 'Downloads one file with your progress and photographs. Do this before you clear the data of this site or change computers.', async () => {
+        download(await store.export(), 'Bluebound.bluebound')
+        note.textContent = 'The copy is in your downloads.'
+      }),
+      act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
+      replace,
+      act('Erase everything', 'Progress, records and photographs of every place, on this computer.', () => {
+        void store.replace().then(() => (note.textContent = 'Everything was erased.'), () => (note.textContent = 'It could not be erased. Try again.'))
+      }, '', 'Erase for good? Press again'),
+    ]
+    const name = el('h3'), text = el('p')
+    const list = el('div', { className: 'lines' }, ...rows.map((r) => r.root))
+    explain(list, (help) => {
+      name.textContent = help.name
+      text.textContent = help.text
+    })
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file), el('div', { className: 'page' }, name, text, note,
+      el('p', { className: 'small' }, store.persistent ? 'Your progress is kept in this browser.' : 'This browser does not let the game keep anything. Your progress ends with this tab, so keep a copy.'))))
   }
 }

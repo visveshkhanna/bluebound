@@ -43,6 +43,10 @@ export class Afar {
     this.size = cell * SIDE
   }
 
+  clear(): void {
+    this.chunks.clear()
+  }
+
   /** Makes the nearest missing chunks within `reach`, for about `budget` ms. True if there is something new to draw. */
   build(eye: Vector3, reach: number, dt: number, budget: number, settled: boolean): boolean {
     const { chunks, size } = this

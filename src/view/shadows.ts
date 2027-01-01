@@ -97,6 +97,9 @@ export class Shadows {
   private readonly middle = new Map(MIDDLE)
   private readonly whole = new Map(WHOLE)
   private readonly maps: readonly Map[]
+  /** Without shadows nothing is drawn into the maps, and everything lies in the sun. */
+  on = true
+  private readonly shown = uniform(1)
   private frame = 0
   private readonly lastLight = new Vector3()
   private readonly drawn = new Vector3(Infinity, 0, 0)
@@ -125,11 +128,11 @@ export class Shadows {
     sun.shadow.shadowNode = Fn(() => {
       const light = float(1).toVar()
       const beside = near.rim().toVar()
-      If(beside.lessThan(1), () => {
+      If(beside.lessThan(1).and(this.shown.greaterThan(0)), () => {
         light.assign(mix(nearby, float(1), beside))
       })
       // The land, its plants and far off people shade nothing worth seeing deep down.
-      If(positionWorld.y.greaterThan(-5), () => {
+      If(positionWorld.y.greaterThan(-5).and(this.shown.greaterThan(0)), () => {
         const cast = float(1).toVar()
         const out = crowd.rim().toVar()
         If(beside.greaterThan(0).and(out.lessThan(1)), () => {
@@ -166,6 +169,11 @@ export class Shadows {
   }
 
   update(focus: Vector3, dt: number, direction: Vector3): void {
+    if (this.on !== this.shown.value > 0) {
+      this.shown.value = Number(this.on)
+      this.redraw()
+    }
+    if (!this.on) return
     // Reuse the large maps until the light moves a fraction of a degree.
     if (direction.distanceToSquared(this.lastLight) > 0.000025) {
       this.lastLight.copy(direction)

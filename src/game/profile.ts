@@ -1,4 +1,4 @@
-import type { Gear } from '../sim/types'
+import type { Activity, Gear } from '../sim/types'
 
 /** What practice improves. Each runs from 0, a beginner, to 1, the best a human can be. */
 export type Skill = 'breath' | 'depth' | 'stamina' | 'swimming' | 'surfing' | 'calm'
@@ -9,11 +9,33 @@ export interface Look {
   hairColour?: string
   swimwear?: string
   swimwearColour?: string
+  swimwearPattern?: string
+}
+
+export interface Visit {
+  site: string
+  entry: string
+  activity: Activity
+  /** Which of the days of the place, the time of day, and the weather. */
+  sea?: number
+  hour?: number
+  sky?: number
+}
+
+export interface Dive {
+  site: string
+  activity: Activity
+  at: number
+  seconds: number
+  depth: number
 }
 
 /** Everything that is kept between visits. Plain data. */
 export interface Profile {
   version: 1
+  visit?: Visit
+  tracked?: string
+  dives?: Dive[]
   skills: Record<Skill, number>
   look: Look
   gear: Gear

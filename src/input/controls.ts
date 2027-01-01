@@ -6,6 +6,8 @@ export type Action = Press | 'debug'
 export interface LookSettings {
   sensitivity: number
   invert: boolean
+  /** Whether one press keeps running or swimming fast, until the next one or until stopping. */
+  sprint?: 'hold' | 'toggle'
 }
 
 const MAX_PITCH = 1.5
@@ -31,6 +33,7 @@ export class Controls {
   private active = false
   private locked = false
   private free = false
+  private rushing = false
 
   constructor(private readonly surface: HTMLElement) {
     const { document, window } = globalThis
@@ -68,6 +71,11 @@ export class Controls {
     if (!on && this.active) this.lock()
   }
 
+  /** Whether the mouse turns the view without being held down. */
+  get captured(): boolean {
+    return this.locked || this.free
+  }
+
   read(): Intent {
     const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
       (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
@@ -79,11 +87,12 @@ export class Controls {
       vertical: on('rise') - Number(on('dive') || this.held.has('ControlLeft') || this.held.has('ControlRight')),
       yaw: this.yaw,
       pitch: this.pitch,
-      fast: !!on('fast'),
+      fast: this.look.sprint === 'toggle' ? this.rushing : !!on('fast'),
       stroke: this.stroke,
       activity: this.activity,
     }
     this.tapped.clear()
+    if (!intent.forward && !intent.strafe && !intent.vertical) this.rushing = false
     return intent
   }
 
@@ -103,11 +112,14 @@ export class Controls {
   private clear = (): void => {
     this.tapped.clear()
     this.held.clear()
+    this.rushing = false
   }
 
   private lockChanged = (): void => {
     const was = this.locked
     this.locked = document.pointerLockElement === this.surface
+    // A dialog can open while a request for the pointer is still pending.
+    if (this.locked && (!this.active || this.free)) document.exitPointerLock()
     if (was && !this.locked && !this.free) this.release()
   }
 
@@ -135,6 +147,7 @@ export class Controls {
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
       e.preventDefault()
       if (!e.repeat) this.tapped.add(code)
+      if (!e.repeat && action === 'fast') this.rushing = !this.rushing
       this.held.add(e.code)
       this.held.add(code)
     }

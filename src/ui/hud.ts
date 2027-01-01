@@ -5,19 +5,23 @@ import type { Swimmer } from '../sim/types'
 import { LIE_DOWN, REACH } from '../sim/step'
 import { el } from './dom'
 import { surfHints } from '../game/surfHints'
+import type { RaceReading } from '../game/races'
+import { Compass, type Point } from './compass'
+import { RaceDisplay } from './race'
+import { DepthGauge, Fading, Meters } from './vitals'
 
 type Hint = [key: string, does: string]
 
 const PAUSE: Hint = ['Esc', 'pause']
-const KEEP: readonly Hint[] = [['P', 'photo'], ['N', 'notebook']]
+const KEEP: readonly Hint[] = [['P', 'photo'], ['X', 'study'], ['N', 'notebook']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
   if (s.passage?.phase === 'helm') return [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump'], ['C + G', 'dive'], ['V', 'view']]
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
-  if (s.ladder) return [['G', 'climb aboard'], ['V', 'view']]
-  if (s.nearBoat) return [['G', 'board at the ladder'], ['Shift', 'faster'], ['V', 'view']]
+  if (s.ladder) return [['V', 'view']]
+  if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   switch (s.mode) {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
@@ -41,49 +45,130 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
         ['C', 'deeper'],
         ['T', 'torch'],
         ['Q', s.stroke === 'freestyle' ? 'breaststroke' : 'flutter kick'],
-        ['E', s.activity === 'swim' ? 'freediving' : 'swimming'],
+        ['E', 'activity'],
         ...KEEP,
         PAUSE,
       ]
   }
 }
 
-/** The hint line and short notices. */
+/** What can be done with something within reach, if anything. */
+export function promptFor(s: Readonly<Swimmer>): Hint | undefined {
+  if (s.passage) return
+  if (s.ladder) return ['G', 'Climb aboard']
+  if (s.nearBoat) return ['G', 'Board at the ladder']
+  return
+}
+
+export interface Toast {
+  title: string
+  text: string
+  /** Address of a picture. */
+  picture?: string | undefined
+}
+
+const SVG = 'http://www.w3.org/2000/svg'
+/** Seconds that hints stay after something changes. */
+const HINTS = 9
+
+/** Everything shown over the swim. Each part comes up when it matters and fades when it does not. */
 export class Hud {
   readonly root = el('div', { className: 'hud', hidden: true })
-  private readonly hints = el('p', { className: 'hints', hidden: true })
+  readonly compass = new Compass()
+  readonly gauge = new DepthGauge()
+  private readonly meters = new Meters()
+  private readonly racing = new RaceDisplay()
+  private readonly hints = el('p', { className: 'hints' })
+  private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
+  private readonly action = el('p', { className: 'prompt', hidden: true })
+  private readonly toasts = el('div', { className: 'toasts' })
+  private readonly captions = el('div', { className: 'captions' })
+  private readonly kit = el('div', { className: 'kit' })
+  private readonly kitting = new Fading(this.kit)
+  private readonly goal = el('div', { className: 'goal' })
+  private readonly goaling = new Fading(this.goal)
+  private readonly rate = el('output', { className: 'fps', hidden: true })
+  private readonly ring = document.createElementNS(SVG, 'svg')
+  private readonly arcs: SVGPathElement[] = []
+  private readonly waiting: Toast[] = []
   private shown = ''
+  private prompted = ''
+  private mode = ''
+  private last = 0
   private timer = 0
+  private goalText = ''
+  private extra: Hint | undefined
 
   readonly guide: Guide
 
   constructor(private readonly settings: Settings, boat: boolean) {
     this.guide = new Guide(settings, boat)
-    this.root.append(this.guide.root)
     this.notice.setAttribute('role', 'status')
-    this.root.append(this.notice, this.hints)
+    this.toasts.setAttribute('role', 'status')
+    this.captions.setAttribute('role', 'log')
+    this.ring.setAttribute('class', 'danger')
+    this.ring.setAttribute('viewBox', '-100 -100 200 200')
+    this.ring.setAttribute('aria-hidden', 'true')
+    for (let i = 0; i < 3; i++) {
+      const arc = document.createElementNS(SVG, 'path')
+      arc.setAttribute('d', 'M-17,-86 Q0,-94 17,-86')
+      this.ring.append(arc)
+      this.arcs.push(arc)
+    }
+    this.root.append(
+      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.kit, this.rate,
+      el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints, this.meters.root),
+    )
   }
 
-  update(s: Readonly<Swimmer>, depth: number, time: number): void {
+  /** `depth` is the water under the swimmer. */
+  update(s: Readonly<Swimmer>, depth: number, time: number, captured = true): void {
     if (this.root.hidden) return
+    const now = performance.now() / 1000
     // The boat's own hints matter more while on or beside it.
     if (s.passage || s.ladder) this.guide.root.hidden = true
     else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
+
+    this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
+
+    const prompt = !captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra
+    const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
+    if (text !== this.prompted) {
+      this.prompted = text
+      this.action.hidden = !prompt
+      if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
+    }
+
     const hints = hintsFor(s, depth)
-    this.hints.hidden = !hints.length || !this.settings.hints || !this.guide.root.hidden
-    if (this.hints.hidden) return
     const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
     const key = named.join()
-    if (key === this.shown) return
-    this.shown = key
-    this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
+    if (key !== this.shown) {
+      this.shown = key
+      this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
+      // Small changes, such as of stroke, were asked for and need no reminder of everything else.
+      const mode = `${s.mode}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}`
+      if (mode !== this.mode) this.hinting.show(now, HINTS)
+      this.mode = mode
+    }
+    if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
+    this.hinting.update(now)
+    this.kitting.update(now)
+    this.goaling.update(now)
+    this.last = now
+    if (this.waiting.length && this.toasts.childElementCount < 2) this.raise(this.waiting.shift()!)
   }
 
   clear(): void {
     clearTimeout(this.timer)
     this.notice.classList.remove('on')
     this.notice.textContent = ''
+    this.toasts.replaceChildren()
+    this.captions.replaceChildren()
+    this.waiting.length = 0
+    this.mode = this.shown = ''
+    this.extra = undefined
+    this.gauge.reset()
   }
 
   say(text: string, seconds = 1.8): void {
@@ -91,5 +176,76 @@ export class Hud {
     this.notice.classList.add('on')
     clearTimeout(this.timer)
     this.timer = window.setTimeout(() => this.notice.classList.remove('on'), seconds * 1000)
+  }
+
+  /** Offers something to do with the surroundings, until called with nothing. The key is named as it is by default. */
+  prompt(key?: string, does?: string): void {
+    this.extra = key && does ? [key, does] : undefined
+  }
+
+  /** News that can wait its turn: an animal met, a goal reached. */
+  toast(toast: Toast): void {
+    this.waiting.push(toast)
+  }
+
+  private raise({ title, text, picture }: Toast): void {
+    const node = el('div', { className: 'toast' }, ...(picture ? [el('img', { src: picture, alt: '' })] : []), el('div', {}, el('strong', {}, title), el('span', {}, text)))
+    this.toasts.append(node)
+    setTimeout(() => node.classList.add('gone'), 5000)
+    setTimeout(() => node.remove(), 5600)
+  }
+
+  caption(text: string): void {
+    if (!this.settings.captions || this.root.hidden) return
+    const same = [...this.captions.children].find((c) => c.textContent === text)
+    same?.remove()
+    const node = el('p', {}, text)
+    this.captions.append(node)
+    while (this.captions.childElementCount > 3) this.captions.firstElementChild!.remove()
+    setTimeout(() => node.remove(), 3500)
+  }
+
+  /** What the swimmer does and wears, shown for a moment when it changes. */
+  outfit(activity: string, gear: string): void {
+    this.kit.replaceChildren(el('strong', {}, activity), ...(gear ? [el('span', {}, gear)] : []))
+    this.kitting.show(performance.now() / 1000, 6)
+  }
+
+  /** How a race stands, until called with nothing. */
+  race(reading?: RaceReading): void {
+    this.racing.show(reading, this.settings.units)
+    if (reading) this.compass.keep()
+  }
+
+  follow(goal: { name: string; progress: number } | undefined): void {
+    const text = goal ? `${goal.name}${Math.round(goal.progress * 100)}` : ''
+    if (text === this.goalText) return
+    this.goalText = text
+    if (!goal) return this.goaling.hide()
+    const bar = el('span', { className: 'scale' })
+    bar.style.setProperty('--at', `${goal.progress * 100}%`)
+    bar.style.setProperty('--parts', '8')
+    this.goal.replaceChildren(el('span', {}, goal.name), bar)
+    this.goaling.show(this.last, 9)
+  }
+
+  /** Where something comes from that should be kept in mind: radians clockwise from straight ahead, and how pressing it is, 0 to 1. */
+  warn(from: readonly { angle: number; press: number }[]): void {
+    this.root.classList.toggle('alarmed', from.length > 0)
+    this.arcs.forEach((arc, i) => {
+      const threat = from[i]
+      arc.style.opacity = threat ? String(0.25 + 0.75 * threat.press) : '0'
+      if (threat) arc.style.transform = `rotate(${threat.angle}rad)`
+    })
+  }
+
+  point(yaw: number, points: readonly Point[], dt: number): void {
+    this.compass.update(yaw, points, this.settings.units, dt)
+  }
+
+  setRate(fps: number): void {
+    this.rate.hidden = !this.settings.showFps
+    const text = `${Math.round(fps)} fps`
+    if (!this.rate.hidden && this.rate.value !== text) this.rate.value = text
   }
 }

@@ -3,3 +3,26 @@ Unmodified FLAC samples from the OpenGameArt wave sets
 https://opengameart.org/content/beach-ocean-waves
 https://opengameart.org/content/water-waves
 CC0 1.0 Universal, see ../licences/CC0.txt
+
+Freesound recordings, CC0 1.0 Universal, see ../licences/CC0.txt
+Excerpts of the high quality previews, mixed to mono, high-pass filtered,
+faded, levelled and encoded as 24 kHz Vorbis.
+
+bark.ogg — Sea Lion 2.wav
+https://freesound.org/people/nifvimp/sounds/680734/
+bubbles.ogg — Scuba_bubbles.mp3
+https://freesound.org/people/sbvitug/sounds/634225/
+crowd.ogg — Outdoors Walla
+https://freesound.org/people/IENBA/sounds/834339/
+gasp.ogg, inhale.ogg — slow deep breath and sharp intake of breath (breathing).wav
+https://freesound.org/people/Tac_333/sounds/511256/
+plunge.ogg — water splash
+https://freesound.org/people/audiosmedia/sounds/243519/
+splash.ogg — singleSplash.wav
+https://freesound.org/people/Zabuhailo/sounds/143257/
+gull.ogg — Seagulls_short.wav
+https://freesound.org/people/Lydmakeren/sounds/510917/
+laugh.ogg — AF Crowd Small Laugh_2.wav
+https://freesound.org/people/mglennsound/sounds/678669/
+shout.ogg — Hey - Men Shouting together - Jewish Wedding
+https://freesound.org/people/khenshom/sounds/527740/

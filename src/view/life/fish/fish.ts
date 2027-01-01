@@ -124,8 +124,8 @@ export class Fish implements Layer {
     }))
   }
 
-  setQuality(quality: Quality): void {
-    this.level = LEVELS[quality]
+  setQuality(density: Quality, distance: Quality): void {
+    this.level = { ...LEVELS[density], radius: LEVELS[distance].radius }
     this.shoals.setRoom(this.level.share, this.level.radius)
     this.stale = true
   }
