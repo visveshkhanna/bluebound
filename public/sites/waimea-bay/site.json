@@ -50,7 +50,8 @@
     "swells": [{"period": 13.3, "heading": 136, "amplitude": 1, "phase": 0}, {"period": 8.3, "heading": -135, "amplitude": 0.33, "phase": 2}],
     "lap": 0.2,
     "chop": [{"heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4}, {"heading": -88, "length": 5.9, "amplitude": 0.024, "phase": 2.1}, {"heading": -131, "length": 4.1, "amplitude": 0.015, "phase": 4.4}, {"heading": -101, "length": 2.9, "amplitude": 0.009, "phase": 1.2}],
-    "note": "Two to three metre waves, calmer by the point"
+    "note": "Two to three metre waves, calmer by the point",
+    "break": {"from": [150, 285], "to": [167, 400], "heading": 126, "height": 2.3, "hollow": 0.45}
   },
   "otherSeas": [
     {
@@ -58,7 +59,8 @@
       "swells": [{"period": 15.5, "heading": 135, "amplitude": 2.08, "phase": 0}, {"period": 8.3, "heading": -135, "amplitude": 0.46, "phase": 2}],
       "lap": 0.3,
       "chop": [{"heading": -112, "length": 8.7, "amplitude": 0.045, "phase": 0.4}, {"heading": -88, "length": 5.9, "amplitude": 0.032, "phase": 2.1}, {"heading": -131, "length": 4.1, "amplitude": 0.02, "phase": 4.4}, {"heading": -101, "length": 2.9, "amplitude": 0.012, "phase": 1.2}],
-      "note": "Four to six metre waves. The beach empties."
+      "note": "Four to six metre waves. The beach empties.",
+      "break": {"from": [-182, -62], "to": [-138, 74], "heading": 122, "height": 5.4, "hollow": 1}
     }
   ],
   "moorings": [{"x": 100, "z": 205, "yaw": 0.85}],

@@ -24,6 +24,8 @@ export class CameraRig {
   /** Metres from the swimmer in third person. */
   private reach = 3.4
   boats: readonly Boat[] = []
+  /** A better place than behind the swimmer, the point to look at from there, and how much it counts. Third person only. */
+  readonly follow = { at: new Vector3(), look: new Vector3(), weight: 0 }
   private readonly target = new Vector3()
   private readonly third = new Vector3()
   private readonly first = new Vector3()
@@ -128,13 +130,24 @@ export class CameraRig {
     first.y = max(min(first.y, roofAt(first.x, first.z) - 0.1), around.groundAt(first.x, first.z) + 0.16)
 
     const t = smooth(this.blend)
+    const { follow } = this
+    const led = smooth(min(1, follow.weight))
+    if (led > 0) third.lerp(follow.at, led)
     camera.position.lerpVectors(third, first, t)
     // Where the ground or the surface pushed the camera off its line, tilt to keep the swimmer in view.
     const away = Math.hypot(body.centre.x - third.x, body.centre.z - third.z)
     const swimmer = Math.atan2(body.centre.y - third.y, max(0.2, away))
     const frame = FRAME - 0.22 * pushed - 0.2 * min(1, 2 * trail)
     const held = min(swimmer + frame, max(swimmer - frame, pitch))
-    camera.rotation.set(held + (pitch - held) * t, yaw + beside * 0.75 * (1 - t), 0, 'YXZ')
+    let tilt = held
+    let way = yaw + beside * 0.75 * (1 - t)
+    if (led > 0) {
+      const dx = follow.look.x - third.x, dz = follow.look.z - third.z
+      const turn = Math.atan2(-dx, -dz) - way
+      way += Math.atan2(sin(turn), cos(turn)) * led * (1 - t)
+      tilt += (Math.atan2(follow.look.y - third.y, Math.hypot(dx, dz)) - tilt) * led
+    }
+    camera.rotation.set(tilt + (pitch - tilt) * t, way, 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
     const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
     camera.fov = this.fov + 14 * t + rush

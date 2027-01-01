@@ -69,6 +69,19 @@ function wave(heading: number, length: number, amplitude: number, phase: number)
   return { ...towards(heading), amplitude, k, omega: sqrt(G * k), phase }
 }
 
+/** Where a wave breaks for surfers: it peels along a line that lies at a slant to its crest. */
+export interface Break {
+  /** Where the lip first falls, and where the last of the wave runs out into deep water. */
+  from: [number, number]
+  to: [number, number]
+  /** Degrees from north that the waves travel towards here. */
+  heading: number
+  /** Metres from trough to crest of the largest waves of a set. */
+  height: number
+  /** 0 for a crumbling wave on sand, 1 for one that throws its lip clear of the face. */
+  hollow: number
+}
+
 /** What reaches a place from open water. Its own depths do the rest. */
 export interface SeaInfo {
   /** What a day like this is called, and what it means for a swimmer, where there is a choice. */
@@ -80,6 +93,7 @@ export interface SeaInfo {
   lap?: number
   /** Short waves raised by the local wind: heading in degrees, then metres. */
   chop: [Ripple, Ripple, Ripple, Ripple]
+  break?: Break
 }
 interface Ripple {
   heading: number
@@ -119,6 +133,53 @@ export interface SwellField {
   slopes: Float32Array<ArrayBuffer>
   /** Energy lost to breaking, 0 to 1. This is where foam is made. */
   breaking: Float32Array<ArrayBuffer>
+  peel?: Peel
+}
+
+/** The part of a field in which waves can be surfed. */
+export interface Peel {
+  spot: Break
+  /** Two per sample: metres that a wave has come since it broke, negative before, and the mark that `peelAt` gives. */
+  past: Float32Array<ArrayBuffer>
+  /** Added to the phase of a set, which here is the same all along a crest. */
+  set: number
+}
+
+/** Metres that `past` can hold either side of the line where waves break. */
+export const PAST = { from: -128, to: 384 } as const
+
+/** How much of a surfed wave there is, from the mark of a place. */
+const surfShare = (mark: number): number => ramp(0.5, 1, mark)
+
+/** Directions of a break: `n` the way the waves go, `l` along the line on which they break. */
+export function bearings({ from: [x, z], to: [u, v], heading }: Break) {
+  const length = hypot(u - x, v - z)
+  const { dx, dz } = towards(heading)
+  return { nx: dx, nz: dz, lx: (u - x) / length, lz: (v - z) / length, length }
+}
+
+/**
+ * Metres past the line, and a mark of 0 to 1. Up to a half, sets come to agree all along a crest. From there on,
+ * the wave takes on the shape of one to surf.
+ */
+function peelAt(spot: Break): (x: number, z: number) => { past: number; weight: number } {
+  const { nx, nz, lx, lz, length } = bearings(spot)
+  const { from: [x0, z0], height } = spot
+  const turn = nx * lz - nz * lx
+  const out = { past: 0, weight: 0 }
+  return (x, z) => {
+    const px = x - x0
+    const pz = z - z0
+    const along = (nx * pz - nz * px) / turn
+    // Past the end of the line the water is too deep for the wave to break.
+    const past = (px * lz - pz * lx) / turn - 3 * max(0, along - length)
+    out.past = min(PAST.to, max(PAST.from, past))
+    const inside = (room: number, ease: number, long: number) =>
+      ramp(-room - ease, -room, along) * (1 - ramp(length + room, length + room + ease, along)) *
+      ramp(-long - 10 * height, -long, past) * (1 - ramp(24 * height + room, 34 * height + room, past))
+    out.weight = 0.5 * inside(10 * height + 15, 45, 22 * height + length) + 0.5 * inside(0, 9 * height, 12 * height)
+    return out
+  }
 }
 
 /** Waves never slow below the pace of a wash running up sand, or it would break into puddles. */
@@ -312,6 +373,7 @@ const RIM = 12
 
 function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: SeaInfo, size: number, outer?: Solved): Solved {
   const { swells, chop, lap = LAP } = sea
+  const spot = outer ? sea.break : undefined
   const { width, height, cell: step, x: x0, z: z0 } = at
   const cells = width * height
   const raw = new Float32Array(cells)
@@ -320,6 +382,21 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   const passes = (n: number) => max(1, Math.round(n * (CELL / step) ** 2))
   // Waves feel the general depth, not each coral head.
   const ground = smooth(raw, width, height, passes(6), () => true)
+  const past = spot && new Float32Array(cells * 2)
+  if (spot) {
+    const peel = peelAt(spot)
+    // Single boulders do not bend a wave that people line up for.
+    const soft = smooth(ground, width, height, passes(70), () => true)
+    for (let j = 0, a = 0; j < height; j++) {
+      for (let i = 0; i < width; i++, a++) {
+        const { past: p, weight } = peel(x0 + i * step, z0 + j * step)
+        past![a * 2] = p
+        past![a * 2 + 1] = weight * ramp(-0.2, -0.7, ground[a]!)
+        const surfed = surfShare(weight)
+        ground[a]! += (soft[a]! - ground[a]!) * ramp(0, 0.5, surfed) * ramp(-0.8, -2, ground[a]!)
+      }
+    }
+  }
 
   /** Place among the samples of the wider field, and a value there. Infinite where the swell never got to. */
   const wide = outer?.field
@@ -409,8 +486,16 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
     const drag = 0.006 * (1 - min(1, max(0, depth / 2.2)))
     let f = upstream * exp(-path * (0.2 * min(0.02, max(-0.006, spread)) + drag))
     const most = (LIMIT * max(0.34, depth)) / (base * 1.25)
+    const surfed = past ? surfShare(past[a * 2 + 1]!) : 0
+    if (surfed > 0) {
+      // The shelf gathers each wave up to its full height, and it loses more than half of that once broken.
+      const broken = past![a * 2]!
+      const full = spot!.height / (2 * swells[0].amplitude * shoal)
+      const near = (share: number, reach: number) => (share * full - f) * (1 - exp((-path * surfed) / (reach * spot!.height)))
+      f += broken < 2 * spot!.height ? near(1, 5) : min(0, near(0.42, 9))
+    }
     const grown = f * shoal
-    if (grown > most) {
+    if (grown > most && surfed < 0.5) {
       breaking[a] = min(1, (grown - most) * churn)
       f = most / shoal
     }
@@ -422,6 +507,12 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   for (let a = 0; a < cells; a++) {
     const shoal = ramp(-1.9, -0.8, ground[a]!) * (1 - ramp(-0.3, 0.5, ground[a]!))
     amplitude[a] = max(amplitude[a]!, (lap * min(2, size) * (1 + 0.65 * shoal)) / base)
+  }
+  if (spot) {
+    for (let a = 0; a < cells; a++) {
+      const since = past![a * 2]! / spot.height
+      breaking[a] = max(breaking[a]!, 0.5 * surfShare(past![a * 2 + 1]!) * ramp(0.4, 2.5, since) * (1 - ramp(20, 30, since)))
+    }
   }
   const height1 = smooth(amplitude, width, height, passes(10), reached)
   const foam = smooth(breaking, width, height, passes(5), reached)
@@ -447,12 +538,15 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
       }
     }
   }
+  const along = setAlong(swells[0])
+  const line = spot && setAt(spot.from[0], spot.from[1], along)
   const field: SwellField = {
     swells,
     chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
-    along: setAlong(swells[0]),
+    along,
     ridge: ridgeOf(swells[0]),
     width, height, cell: step, x: x0, z: z0, waves, slopes, breaking,
+    ...(spot && { peel: { spot, past: past!, set: line! } }),
   }
   return { field, reached, flux }
 }
@@ -502,13 +596,122 @@ function waveShape(angle: number, steep: number, { front, back, sag }: Ridge): n
   return swell + (2 * exp(-r * r) - sag - swell) * steep
 }
 
-/** Share of its full height that a wave has here, as sets come and go. */
-function setShare(angle: number, x: number, z: number, set: SwellField['along']): number {
+/** How far a set runs ahead at a place, in radians. */
+function setAt(x: number, z: number, set: SwellField['along']): number {
   const along = x * set.x + z * set.z
-  return 1 - SET_DEPTH * (1 - cos(angle / SET + set.start + along + set.wander * sin(along * set.bend)))
+  return set.start + along + set.wander * sin(along * set.bend)
 }
 
-const at: [number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0]
+/** Share of its full height that a wave has here, as sets come and go. */
+function setShare(angle: number, x: number, z: number, set: SwellField['along'], peel?: Peel): number {
+  const share = (phase: number) => 1 - SET_DEPTH * (1 - cos(angle / SET + phase))
+  const open = share(setAt(x, z, set))
+  return peel && at[9] ? open + (share(peel.set) - open) * ramp(0, 0.5, at[9]) : open
+}
+
+/**
+ * How a surfed wave is built, in multiples of its height. `swell` to `bore` are lengths of its face: long while it
+ * comes in, short as the lip goes over, and a tumbling bank in the end. Each pair is for a hollow of 0 and of 1.
+ */
+export const FACE = {
+  swell: 3.2, steep: [1.7, 0.72], tube: [1.5, 0.42], bore: 0.95, back: 2.5,
+  /** The top of the wave is this round, as a share of the length of its face and of its back. */
+  round: [0.22, 0.08],
+  /** Where along its way each of those takes over, before and after it breaks. */
+  rises: [-10, -0.5], curls: [-0.3, 1.2], tumbles: [3.6, 6],
+  /** Waves below this share of the full height, and up to this, stay gentle. */
+  small: [0.35, 0.75],
+  /** A wave without any height breaks this much further in than the largest. */
+  late: 6,
+  /** Of the second swell, which only ruffles the face. */
+  cross: 0.3,
+  lumps: 0.13,
+} as const
+/** The lip leaves the crest level and falls freely, until the tube behind it fills with foam. */
+export const LIP = {
+  /** Metres per second faster than the wave, for a hollow of 0 and 1 and a wave of one metre. */
+  throw: [0.6, 2.15],
+  /** Heights travelled when the tube begins to close, and when it has. */
+  closes: [3.2, 4.4],
+  /** Waves less hollow than this only crumble. */
+  least: 0.2,
+} as const
+
+/** The falling lip at one point of a crest. */
+export interface Lip {
+  /** Metres per second by which it outruns the wave. */
+  throw: number
+  /** Seconds for which its tip has been falling, until it lands. */
+  falling: number
+  /** Whether the tip has reached the water. */
+  landed: boolean
+}
+export const createLip = (): Lip => ({ throw: 0, falling: 0, landed: false })
+
+/** The lip of a wave of `face`, whose crest has come `since` heights past the break. Returns whether there is one. */
+export function lipOf({ tall, speed, share }: Face, since: number, hollow: number, out: Lip): boolean {
+  out.throw = (LIP.throw[0] + (LIP.throw[1] - LIP.throw[0]) * hollow) * sqrt(tall) * ramp(FACE.small[0], FACE.small[1], share)
+  const lands = sqrt((2 * tall) / G)
+  const age = (since * tall) / speed
+  out.falling = max(0, min(lands, age))
+  out.landed = age >= lands
+  return hollow >= LIP.least && age > 0 && since < LIP.closes[1] && out.throw > 0.5
+}
+/** Metres that the lip has dropped after so many seconds. */
+export const dropped = (seconds: number): number => (G / 2) * seconds * seconds
+
+/** White water heaps up in lumps that roll forward with it. Radians per metre and per second. */
+export const LUMPS = [
+  { x: 1.13, z: 0.83, rate: 2.9 },
+  { x: -0.71, z: 1.57, rate: -3.7 },
+] as const
+
+/** Heights that a wave has travelled since it broke. */
+function since(past: number, share: number, tall: number, { height }: Break): number {
+  return (past - FACE.late * height * (1 - share)) / tall
+}
+
+/** Length of the face in metres. */
+function faceLength(u: number, tall: number, share: number, { hollow, height }: Break): number {
+  const between = ([a, b]: readonly [number, number]) => a + (b - a) * hollow
+  const stands = ramp(FACE.small[0], FACE.small[1], share)
+  let k = FACE.swell + (between(FACE.steep) - FACE.swell) * ramp(FACE.rises[0], FACE.rises[1], (u * tall) / height) * stands
+  k += (between(FACE.tube) - k) * ramp(FACE.curls[0], FACE.curls[1], u) * stands
+  k += (FACE.bore - k) * ramp(FACE.tumbles[0], FACE.tumbles[1], u)
+  return k * tall + 0.25
+}
+
+/** From 0 in the trough to 1 at the crest, `ahead` metres in front of it. */
+function faceShape(ahead: number, length: number, tall: number): number {
+  const long = ahead < 0 ? FACE.back * tall + 0.5 : length
+  const e = long * FACE.round[ahead < 0 ? 1 : 0]
+  return exp((e - hypot(ahead, e)) / long)
+}
+
+/** A surfed wave at one place and moment. */
+export interface Face {
+  /** How much of a surfed wave there is here, 0 to 1. Without any, nothing else here means much. */
+  weight: number
+  /** Metres to the crest behind, or negative in front of the next one. */
+  ahead: number
+  /** Trough to crest here and now. */
+  tall: number
+  /** Share of the largest waves, 0.2 to 1. */
+  share: number
+  /** Heights travelled since the lip fell, negative before. */
+  since: number
+  /** Metres per second, and the way it goes. */
+  speed: number
+  nx: number
+  nz: number
+  /** Metres. */
+  length: number
+}
+export const createFace = (): Face => ({ weight: 0, ahead: 0, tall: 0, share: 0, since: 0, speed: 1, nx: 0, nz: 1, length: 1 })
+
+/** Arrivals, amplitude, steepness, four slopes, metres past the break and its weight. */
+const at: [number, number, number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+const face = createFace()
 
 /** Plain data and lookups for one place. */
 export class Sea {
@@ -525,7 +728,7 @@ export class Sea {
     return u >= 0 && v >= 0 && u <= width - 1.001 && v <= height - 1.001 ? this.field : far
   }
 
-  /** Fills `at` with the two arrivals, amplitude, steepness and the four slopes. */
+  /** Fills `at` for a place. */
   private sample(x: number, z: number): void {
     const field = this.fieldAt(x, z)
     const { width, height, cell, waves, slopes } = field
@@ -545,6 +748,17 @@ export class Sea {
       const south = from[c + width * 4]! + (from[c + width * 4 + 4]! - from[c + width * 4]!) * f
       at[n] = north + (south - north) * g
     }
+    at[8] = at[9] = 0
+    if (field.peel) {
+      const { past } = field.peel
+      const b = a / 2
+      for (let n = 0; n < 2; n++) {
+        const c = b + n
+        const north = past[c]! + (past[c + 2]! - past[c]!) * f
+        const south = past[c + width * 2]! + (past[c + width * 2 + 2]! - past[c + width * 2]!) * f
+        at[8 + n] = north + (south - north) * g
+      }
+    }
     if (px !== u || pz !== v) {
       at[0] += ((px - u) * at[4] + (pz - v) * at[5]) * cell
       at[1] += ((px - u) * at[6] + (pz - v) * at[7]) * cell
@@ -553,8 +767,49 @@ export class Sea {
 
   private train(n: 0 | 1, x: number, z: number, time: number, steep = at[3]): number {
     const { period, amplitude, phase } = this.field.swells[n]
+    const { along, ridge, peel } = this.field
     const angle = (TAU / period) * (time - at[n]!) + phase
-    return amplitude * at[2] * setShare(angle, x, z, this.field.along) * waveShape(angle, steep, this.field.ridge)
+    const share = setShare(angle, x, z, along, peel)
+    const plain = amplitude * at[2] * share * waveShape(angle, steep, ridge)
+    const weight = surfShare(at[9])
+    if (!weight) return plain
+    if (n) return plain * (1 - weight * (1 - FACE.cross))
+    this.measure(angle, share)
+    const { ahead, tall, length, since: u } = face
+    let shape = tall * (faceShape(ahead, length, tall) - ridge.sag / 2)
+    const rough = ramp(2.5, 6, u) * exp(-Math.abs(ahead) / (ahead < 0 ? FACE.back * tall + 0.5 : 2 * length))
+    if (rough > 0) shape += rough * FACE.lumps * tall * LUMPS.reduce((m, l) => m * sin(l.x * x + l.z * z - l.rate * time), 1)
+    return plain + (shape - plain) * weight
+  }
+
+  /** Fills `face` from `at`, for the crest nearest to `angle`. */
+  private measure(angle: number, share: number): void {
+    const { swells: [swell], peel } = this.field
+    const slow = max(1e-4, hypot(at[4], at[5]))
+    const a = angle - TAU * Math.round(angle / TAU)
+    const tall = max(0.05, 2 * swell.amplitude * at[2] * share)
+    face.weight = surfShare(at[9])
+    face.ahead = (-a * swell.period) / (TAU * slow)
+    face.tall = tall
+    face.share = share
+    face.since = since(at[8], share, tall, peel!.spot)
+    face.speed = 1 / slow
+    face.nx = at[4] / slow
+    face.nz = at[5] / slow
+    face.length = faceLength(face.since, tall, share, peel!.spot)
+  }
+
+  /** What a surfer needs to know about the wave at a place. Returns whether there is one to surf. */
+  faceAt(x: number, z: number, time: number, out: Face): boolean {
+    const { peel, along, swells: [swell] } = this.field
+    out.weight = 0
+    if (!peel || this.fieldAt(x, z) !== this.field) return false
+    this.sample(x, z)
+    if (at[9] <= 0.5) return false
+    const angle = (TAU / swell.period) * (time - at[0]) + swell.phase
+    this.measure(angle, setShare(angle, x, z, along, peel))
+    Object.assign(out, face)
+    return true
   }
 
   /** Height of the water at a point. Over dry land it is how far the last wave can reach up. */
@@ -617,7 +872,7 @@ export class Sea {
     const broken = (2 * breaking[a]! + breaking[a - 1]! + breaking[a + 1]! + breaking[a - width]! + breaking[a + width]!) / 6
     if (broken < 0.01) return
     const angle = (TAU / swells[0].period) * (time - at[0]) + swells[0].phase
-    const share = setShare(angle, x, z, along)
+    const share = setShare(angle, x, z, along, field.peel)
     const near = angle - TAU * Math.round(angle / TAU)
     const r = near * (0.5 / ridge.front)
     const front = ramp(-0.75, -0.2, r) * (1 - ramp(0.1, 1, r))

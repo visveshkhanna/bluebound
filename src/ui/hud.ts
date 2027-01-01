@@ -4,6 +4,7 @@ import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
 import { LIE_DOWN, REACH } from '../sim/step'
 import { el } from './dom'
+import { surfHints } from '../game/surfHints'
 import type { RaceReading } from '../game/races'
 import { Compass, type Point } from './compass'
 import { RaceDisplay } from './race'
@@ -18,6 +19,7 @@ const KEEP: readonly Hint[] = [['P', 'photo'], ['X', 'study'], ['N', 'notebook']
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
   if (s.passage?.phase === 'helm') return [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump'], ['C + G', 'dive'], ['V', 'view']]
   if (s.passage) return []
+  if (s.ride) return surfHints(s.ride)
   if (s.ladder) return [['V', 'view']]
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   switch (s.mode) {

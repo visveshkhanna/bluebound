@@ -101,7 +101,8 @@ export const progress: CreateFeature = async game => {
     persist()
   })
   events.on('surfaced', d => {
-    if (game.swimmer.vitals?.out || game.mode !== 'play') return
+    // Going under white water on a board is no dive.
+    if (game.swimmer.vitals?.out || game.mode !== 'play' || d.activity === 'surf') return
     const activity = activities.find(a => a.id === d.activity)?.id ?? game.swimmer.activity
     logDive(profile, { ...d, site, at: Date.now(), activity })
     update()

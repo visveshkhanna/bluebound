@@ -185,10 +185,13 @@ export class Medium {
 
   /** Applied to every ordinary material through scene.fogNode. */
   fog(): Node<'vec4'> {
+    // Written inside the function, every step of these would be repeated for each pixel.
+    const at = positionWorld.xz
+    const bed = varying(this.ground.height(at))
+    const surface = varying(this.swell.height(at, this.ground.height(at)))
     return Fn((builder: NodeBuilder) => {
-      const at = positionWorld.xz
-      const ground = varying(this.ground.height(at)).toVar()
-      const level = varying(this.swell.height(at, this.ground.height(at))).toVar()
+      const ground = bed.toVar()
+      const level = surface.toVar()
       const colour = output.rgb.toVar()
       const open = float(1).toVar()
       if (this.ground.site.caves) {
@@ -230,9 +233,9 @@ export class Medium {
 
   /** Makes the sun ripple over everything under water. */
   dapple(lamp: DirectionalLight): void {
+    const at = positionWorld.xz
+    const level = varying(this.swell.height(at, this.ground.height(at)))
     const light = Fn(() => {
-      const at = positionWorld.xz
-      const level = varying(this.swell.height(at, this.ground.height(at)))
       const depth = level.sub(positionWorld.y).max(0).toVar()
       const { below, direct } = this.sky.light
       const entry = at.sub(below.xz.mul(depth.div(below.y.negate())))

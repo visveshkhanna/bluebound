@@ -125,7 +125,8 @@
       {"heading": 88, "length": 5, "amplitude": 0.012, "phase": 2},
       {"heading": 123, "length": 4, "amplitude": 0.009, "phase": 4},
       {"heading": 98, "length": 2.6, "amplitude": 0.006, "phase": 1}
-    ]
+    ],
+    "break": {"from": [712, -640], "to": [765, -572], "heading": 100, "height": 1.0, "hollow": 0}
   },
   "moorings": [{"x": -470, "z": 40, "yaw": 0}],
   "entries": [{"id": "cove", "name": "La Jolla Cove", "x": -600, "z": 286, "facing": [-600, 225]}, {"id": "shores", "name": "La Jolla Shores", "x": 775, "z": -480, "facing": [640, -480]}],

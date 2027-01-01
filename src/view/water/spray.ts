@@ -29,23 +29,23 @@ import {
   vec4,
 } from 'three/tsl'
 
-const COUNT = 2000
-
 /** Drops and mist thrown up from the water. Each flies on its own once launched. */
 export class Spray {
   readonly mesh: Mesh
-  private readonly start = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
-  private readonly launch = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
+  private readonly start: InstancedBufferAttribute
+  private readonly launch: InstancedBufferAttribute
   private readonly time = uniform(0)
   private next = 0
   private state = 5
 
-  constructor(tint: Node<'vec3'>) {
+  constructor(tint: Node<'vec3'>, private readonly count = 2000) {
+    this.start = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
+    this.launch = new InstancedBufferAttribute(new Float32Array(count * 4), 4)
     const geometry = new InstancedBufferGeometry()
-    geometry.instanceCount = COUNT
+    geometry.instanceCount = count
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     geometry.setIndex([0, 1, 2, 0, 2, 3])
-    for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
+    for (let i = 0; i < count; i++) this.start.setW(i, -100)
     for (const a of [this.start, this.launch]) a.setUsage(DynamicDrawUsage)
     geometry.setAttribute('start', this.start)
     geometry.setAttribute('launch', this.launch)
@@ -85,10 +85,16 @@ export class Spray {
     const clear = mix(vec3(0.12, 0.3, 0.36), vec3(0.75, 0.95, 1.05), smoothstep(0.35, -0.6, at.y))
     const colour = mix(vec3(1.25, 1.3, 1.32), mix(clear, vec3(2.6), glint), near)
     const solid = mix(float(1), max(glint, float(0.62)), near)
-    material.outputNode = vec4(colour.mul(tint), varying(alive.mul(float(0.8).sub(mist.mul(0.71))).mul(min(real.div(size), 1))).mul(spot).mul(solid).mul(clearOfWater))
+    // Mist right in front of the camera would hide everything.
+    const veil = mix(float(1), smoothstep(1, 14, view.z.negate()), mist)
+    material.outputNode = vec4(colour.mul(tint), varying(alive.mul(veil).mul(float(0.8).sub(mist.mul(0.71))).mul(min(real.div(size), 1))).mul(spot).mul(solid).mul(clearOfWater))
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 4
+  }
+
+  get now(): number {
+    return this.time.value
   }
 
   private random(): number {
@@ -99,7 +105,7 @@ export class Spray {
   /** One drop, or a puff of mist if `size` is above 5 cm. */
   drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number): void {
     const i = this.next
-    this.next = (i + 1) % COUNT
+    this.next = (i + 1) % this.count
     this.start.setXYZW(i, x, y, z, this.time.value)
     this.launch.setXYZW(i, vx, vy, vz, size)
     this.start.needsUpdate = this.launch.needsUpdate = true

@@ -1,5 +1,7 @@
 import { finKick, giantStride } from './gearPose'
 import { boatPose } from './boat'
+import type { Carried } from '../boards'
+import { Surfer } from './surf'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
 import { ON_SAND, type Act, type Gesture, type Ground, type Manner, type Sex } from '../../people/manner'
@@ -73,6 +75,7 @@ export class Animator {
   /** Extra flesh at the hips, in metres, that hanging arms have to clear. */
   girth = 0
   private life: Expression | undefined
+  private surfer: Surfer | undefined
   /** Strides walked, driven by distance so that planted feet do not slide. */
   private gait = 0
   private act: Act = 'stand'
@@ -141,6 +144,12 @@ export class Animator {
 
   reset(): void {
     this.fresh = true
+    this.surfer = undefined
+  }
+
+  /** The board that this body carries or rides, as last drawn. */
+  get board(): Carried | undefined {
+    return this.surfer?.carried
   }
 
   /** True for a moment when a foot comes down. */
@@ -261,6 +270,12 @@ export class Animator {
       mixPose(p, this.deck, 1)
     }
     this.boarded = aboard > 0
+    const { ride } = s
+    if (!ride) this.surfer = undefined
+    else this.surfer ??= new Surfer(build)
+    const { surfer } = this
+    const rides = surfer && ride && ride.phase !== 'carry' ? surfer.update(s, ride, around.time, dt, size) : 0
+    if (rides > 0) mixPose(p, surfer!.pose, rides)
     const dive = s.passage?.dive && (s.passage.phase === 'flight' || s.passage.phase === 'glide')
     const lean = lay + ((dive ? PI / 2 - s.pitch : 0.12) - lay) * aboard
     const tilt = swim * (lean + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
@@ -269,7 +284,7 @@ export class Animator {
     p.trunk.pike += fold
 
     // Recorded poses give way before the body starts to tilt.
-    const dry = (1 - aboard) * (1 - swim) * (1 - between(0, 0.22, e.sand))
+    const dry = (1 - aboard) * (1 - rides) * (1 - swim) * (1 - between(0, 0.22, e.sand))
     towards('wade', between(0.3, 0.52, s.immersion) * (1 - e.chair), 6)
     const landRise = dry > 0 ? this.land(s, around, dx, dz, aside, act, seed, dry) : 0
 
@@ -283,6 +298,10 @@ export class Animator {
       .setFromAxisAngle(Y, s.yaw)
       .multiply(this.turn.setFromAxisAngle(X, -tilt))
       .multiply(this.turn.setFromAxisAngle(Y, p.trunk.roll * (1 - dry) + bank))
+    if (rides > 0) {
+      this.offset.lerp(surfer!.middle, rides)
+      this.facing.slerp(surfer!.turn, rides)
+    }
     this.root.compose(this.offset, this.facing, this.scale)
 
     const high = s.immersion * build.height - build.at[BONE.armR * 3 + 1]! - build.pivot
@@ -290,6 +309,12 @@ export class Animator {
     const wading = e.wade * dry * max(between(0.05, 0.5, e.speed), between(-0.45, -0.2, high))
     if (dry < 1) {
       this.rig.apply(p, written, this.root, around.groundAt, 0)
+      if (rides > 0 && surfer!.reach(p, written, this.root)) {
+        this.rig.apply(p, written, this.root, around.groundAt, 0)
+        written.solve(BONE.clavR)
+        surfer!.reach(p, written, this.root, true)
+        this.rig.apply(p, written, this.root, around.groundAt, 0)
+      }
       hands(written, p, 0)
       if (dry <= 0) posture.copy(written)
       else posture.mix(written, 1 - dry)
@@ -301,6 +326,7 @@ export class Animator {
       posture.mix(spare, wading * 0.9, ...ARMS)
     }
     this.hands(around, manner, seed, settle)
+    if (ride?.phase === 'carry' && surfer) surfer.carry(ride, this.rig, posture, spare, this.root, s.yaw, size, this.girth, around.groundAt, around.time)
     posture.pace(this.paced, this.fresh ? Infinity : QUICKEST * dt, BONE.clavR, dry < 1 ? BONE.toesL + 1 : ARMS[1])
     this.face(s, around, manner, seed, swim, low)
     posture.solve()
@@ -321,6 +347,14 @@ export class Animator {
       .multiplyScalar(size)
       .add(this.centre)
 
+    if (rides > 0) {
+      surfer!.tie(posture, this.root)
+      this.offset.fromArray(posture.at, BONE.head * 3)
+      this.offset.y += 0.08
+      this.offset.z -= 0.1
+      this.eye.lerp(this.offset.applyMatrix4(this.root), rides)
+      this.centre.lerp(this.offset.setFromMatrixPosition(this.root), rides)
+    }
     Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, phase: s.phase, prone: s.prone })
     this.fresh = false
   }
