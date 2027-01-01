@@ -13,12 +13,13 @@ import {
 } from 'three/webgpu'
 import { mix, texture, vec3, positionGeometry, vertexColor, smoothstep as smooth } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { honu, type HonuHome, type Pose } from '../../../life/large/honu'
-import type { Site } from '../../../site/site'
-import type { Frame, Layer } from '../../stage'
+import type { Animal } from '../../../life/minds/animal'
+import type { Body, Kin, LoadKin } from './kin'
+import { cutMouth } from './mouth'
 
 const { sin, cos, abs } = Math
 const { smoothstep } = MathUtils
+const JAW = 8
 
 function skin(geometry: BufferGeometry, eyes: boolean, hawksbill: boolean) {
   const p = geometry.getAttribute('position')
@@ -46,6 +47,21 @@ function skin(geometry: BufferGeometry, eyes: boolean, hawksbill: boolean) {
   geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4))
 }
 
+function openBeak(geometry: BufferGeometry, hawksbill: boolean) {
+  const white = new Float32Array(geometry.getAttribute('position').count * 4).fill(1)
+  geometry.setAttribute('color', new Float32BufferAttribute(white, 4))
+  const [lip, slope, tip, back] = hawksbill ? [4.47, 0.05, 6.4, 5.55] : [3.92, 0, 6, 5]
+  cutMouth(geometry, {
+    lower: (_, y, z) => Math.min(lip - slope * (tip - z) - y, z - back),
+    held: (z) => smoothstep(z, back - 0.05, back + 0.2),
+    palate: [0, lip + 0.13, back - 0.25],
+    tongue: [0, lip - 0.17, back - 0.2],
+    head: 1,
+    jaw: JAW,
+    lining: [0.3, 0.1, 0.09],
+  })
+}
+
 function joint(parent: Group | Bone, x: number, y: number, z: number) {
   const bone = new Bone()
   bone.position.set(x, y, z)
@@ -53,12 +69,13 @@ function joint(parent: Group | Bone, x: number, y: number, z: number) {
   return bone
 }
 
-function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]) {
-  const hawksbill = home.species === 'hawksbill'
+function rig(a: Animal, hawksbill: boolean, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]): Body {
+  const { tone } = a
   const object = new Group()
   const model = new Group()
   const root = joint(model, 0, 0, 0)
   const head = joint(root, 0, 4, 2.85)
+  const jaw = joint(head, 0, hawksbill ? 0.4 : -0.1, hawksbill ? 2.65 : 1.75)
   const bones = [root, head]
   const limbs = [-1, 1].map((side) => {
     const arm = joint(root, side * 1.82, 3.19, 2.24)
@@ -67,6 +84,7 @@ function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]
     bones.push(arm, wrist, foot)
     return { arm, wrist, foot, side }
   })
+  bones.push(jaw)
   model.updateMatrixWorld()
   const skeleton = new Skeleton(bones)
   for (const part of parts) {
@@ -77,11 +95,11 @@ function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]
       const rgb = texture(source.map).rgb
       material.roughness = 0.59
       material.colorNode =
-        hawksbill ? rgb.mul(home.tone) : part.name === 'body'
+        hawksbill ? rgb.mul(tone).mul(vertexColor().rgb) : part.name === 'body'
           ? mix(rgb, vec3(rgb.r), 0.32)
               .mul(vec3(0.52, 0.81, 0.56))
-              .mul(home.tone)
-          : rgb.mul(smooth(2.86, 4.16, positionGeometry.z).mul(0.62).add(0.38))
+              .mul(tone)
+          : rgb.mul(smooth(2.86, 4.16, positionGeometry.z).mul(0.62).add(0.38)).mul(vertexColor().rgb)
     } else {
       material.vertexColors = true
       material.roughnessNode = smooth(0.025, 0.09, vertexColor().r).mul(0.58).add(0.13)
@@ -94,26 +112,29 @@ function rig(home: HonuHome, parts: Mesh<BufferGeometry, MeshStandardMaterial>[]
   }
   model.position.y = -4.15
   object.add(model)
-  object.scale.setScalar(home.length / 12.85)
+  object.scale.setScalar(a.length / 12.85)
   return {
     object,
-    home,
-    pose(p: Pose) {
-      object.position.set(p.x, p.y, p.z)
-      object.rotation.set(-p.pitch, p.yaw, p.bank, 'YXZ')
-      head.rotation.set(-p.neck, p.look, 0)
+    update(p, { camera }) {
+      object.position.set(p.position.x, p.position.y, p.position.z)
+      object.visible = camera.position.distanceTo(object.position) < 110
+      if (!object.visible) return
+      object.rotation.set(-p.pitch, p.yaw, p.roll, 'YXZ')
+      const { neck, look, effort, moving } = p.pose
+      head.rotation.set(-neck - 0.03 * sin(p.beat * 0.9), look + 0.06 * sin(p.beat * 0.4), 0)
+      jaw.rotation.x = p.jaw * 0.5
       for (const { arm, wrist, foot, side } of limbs) {
-        const t = p.stroke + side * 0.075
-        const beat = p.effort * sin(t)
-        const feather = p.effort * cos(t)
+        const t = p.beat + side * 0.075
+        const beat = effort * sin(t)
+        const feather = effort * cos(t)
         arm.rotation.set(
           -0.19 * feather,
-          side * (0.39 - 0.26 * p.moving + 0.15 * p.effort * sin(2 * t)),
-          side * ((hawksbill ? 0.1 : 0.74) + 0.07 * p.moving + 0.61 * beat),
+          side * (0.39 - 0.26 * moving + 0.15 * effort * sin(2 * t)),
+          side * ((hawksbill ? 0.1 : 0.74) + 0.07 * moving + 0.61 * beat),
           'YZX',
         )
         wrist.rotation.set(-0.32 * feather, side * (0.14 + 0.13 * feather), -side * (0.09 + 0.28 * feather))
-        foot.rotation.set(0.08 + p.moving * (0.11 * sin(t - side) + side * p.bank), side * 0.09 * cos(t * 0.5), 0)
+        foot.rotation.set(0.08 + moving * (0.11 * sin(t - side) + side * p.roll), side * 0.09 * cos(t * 0.5), 0)
       }
     },
   }
@@ -127,28 +148,16 @@ async function loadTurtle(path: string, hawksbill: boolean) {
     // Bring both shells into the rig's coordinate system.
     if (hawksbill) part.geometry.scale(6.425, 6.425, 6.425).translate(0, 4.15, 0)
     skin(part.geometry, !part.material.map, hawksbill)
+    if (part.material.map && part.name !== 'body') openBeak(part.geometry, hawksbill)
     parts.push(part)
   })
   return parts
 }
 
-export async function turtles(site: Site, seed: number): Promise<Layer> {
-  const object = new Group()
-  const homes = site.info.honu ?? []
-  const [green, hawksbill] = await Promise.all([
-    homes.some((h) => !h.species) ? loadTurtle('life/turtle_honu.glb', false) : [],
-    homes.some((h) => h.species === 'hawksbill') ? loadTurtle(`sites/${site.info.id}/hawksbill.glb`, true) : [],
-  ])
-  const animals = homes.map((home) => rig(home, home.species === 'hawksbill' ? hawksbill : green))
-  for (const animal of animals) object.add(animal.object)
-  return {
-    object,
-    update({ time, camera }: Frame) {
-      for (const animal of animals) {
-        const { x, z } = animal.home
-        animal.object.visible = Math.hypot(x - camera.position.x, z - camera.position.z) < 110
-        if (animal.object.visible) animal.pose(honu(animal.home, seed, site.terrain, site.sea, time))
-      }
-    },
-  }
+const kin = (path: string, hawksbill: boolean): LoadKin => async (): Promise<Kin> => {
+  const parts = await loadTurtle(path, hawksbill)
+  return { body: (a) => rig(a, hawksbill, parts) }
 }
+
+export const greenTurtles = kin('life/turtle_honu.glb', false)
+export const hawksbills = kin('sites/trunk-bay/hawksbill.glb', true)

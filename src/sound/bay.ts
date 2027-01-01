@@ -1,6 +1,4 @@
-import { bark, type SeaLion } from '../life/large/cove'
 import { WhaleSound } from './whales'
-import type { Offshore } from '../life/large/cetaceans'
 import type { Swimmer, Vec3, World, Stroke } from '../sim/types'
 import type { Sea } from '../sim/waves'
 import type { Boat } from '../sim/boat'
@@ -59,7 +57,7 @@ export class BaySound {
   private playing = false
   private lastBoat = -1
 
-  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore?: Offshore, private readonly lions?: SeaLion[]) {
+  constructor(private readonly settings: Settings, private readonly ground: Ground, private readonly sea: Sea, private readonly offshore = false) {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.play(false)
     })
@@ -70,7 +68,7 @@ export class BaySound {
     if (this.playing && !this.mix && typeof AudioContext !== 'undefined') {
       try {
         this.mix = new Mixer()
-        if (this.offshore) this.whales = new WhaleSound(this.mix, this.offshore, this.ground.site, this.sea)
+        if (this.offshore) this.whales = new WhaleSound(this.mix)
       } catch {
         return
       }
@@ -163,19 +161,19 @@ export class BaySound {
       if (this.engine) m.target(this.engine.gain.gain, 0)
       return
     }
-    this.whales?.update(time, before, ear, below)
-    if (!reset && !below && this.lions) {
-      for (const h of this.lions) {
-        if (bark(h, time) >= time - before) continue
-        const distance = Math.hypot(x - h.x, z - h.z, y - this.ground.heightAt(h.x, h.z))
-        if (distance > 110) continue
-        const level = 0.19 / (1 + distance / 11)
-        const pitch = 152 / h.length + 5 * Math.sin(time * 8)
-        const throat = m.filter(m.nature, 'bandpass', pitch * 6, 1.6)
-        m.tone(throat, pitch * 1.6, pitch * 0.83, level, 0.41, 0, 0.17, 'sawtooth')
-        m.tone(throat, pitch * 1.47, pitch * 0.86, level * 0.64, 0.36, 0.025, 0.12, 'sawtooth')
-        m.rush(throat, 730, level * 1.5, 0.31, 0, 0.22)
-      }
+    this.whales?.update(world, time, before, ear, below)
+    for (const id in world.creatures) {
+      const c = world.creatures[id]!
+      if (reset || c.called === undefined || c.called <= before || c.called > time || c.species !== 'California sea lion') continue
+      const distance = Math.hypot(x - c.position.x, z - c.position.z, y - c.position.y)
+      const wet = c.position.y < this.sea.height(c.position.x, c.position.z, time, this.ground.heightAt(c.position.x, c.position.z)) - 0.5
+      if (distance > 110 || wet !== below) continue
+      const level = 0.19 / (1 + distance / 11)
+      const pitch = 152 / c.length + 5 * Math.sin(time * 8)
+      const throat = m.filter(m.nature, 'bandpass', pitch * 6, 1.6)
+      m.tone(throat, pitch * 1.6, pitch * 0.83, level, 0.41, 0, 0.17, 'sawtooth')
+      m.tone(throat, pitch * 1.47, pitch * 0.86, level * 0.64, 0.36, 0.025, 0.12, 'sawtooth')
+      m.rush(throat, 730, level * 1.5, 0.31, 0, 0.22)
     }
     this.last = time
     let near = Infinity

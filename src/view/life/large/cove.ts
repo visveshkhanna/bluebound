@@ -1,38 +1,45 @@
-import { CustomBlending, Group, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, SkinnedMesh, SrcAlphaFactor, type Object3D, Vector3, ZeroFactor } from 'three/webgpu'
+import { Bone, CustomBlending, MathUtils, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Skeleton, SkinnedMesh, SrcAlphaFactor, type BufferGeometry, type Color, type Object3D, Vector3, ZeroFactor } from 'three/webgpu'
 import { length, materialColor, mix, normalGeometry, normalView, normalize, positionGeometry, smoothstep, texture, uv, vec2, vec3, vec4, vertexColor } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { leopardShark, seaLion, type Gathering, type SeaLion } from '../../../life/large/cove'
+import type { Animal } from '../../../life/minds/animal'
 import type { Site } from '../../../site/site'
-import type { Sight } from '../../../ui/atlas'
 import { CLOSE } from '../../shadows'
-import type { Frame, Layer, Stage } from '../../stage'
+import type { Stage } from '../../stage'
+import type { Body, Kin } from './kin'
+import { cutMouth } from './mouth'
 
-const { sin, cos, min, PI } = Math
+const { sin, cos, min, max, PI } = Math
 
-export function coveSights(site: Site, time: () => number): Sight[] {
-  const sights: Sight[] = []
-  for (const home of site.info.seaLions ?? []) {
-    sights.push({
-      name: 'California sea lion',
-      where: () => seaLion(home, site, time()),
-      ...(home.pose !== 'swim' && {
-        about: 'Resting on the ledge. Watch from a distance.',
-        land: () => ({ ...site.info.entries[0]!, y: 0 }),
-      }),
+/** Where the leopard shark's mouth begins in front, and where its jaw hangs from, in body lengths. */
+const LIP = 0.372, HINGE = 0.296
+
+/** Gives the closed skin of a shark a lower jaw. */
+function openMouth(parts: SkinnedMesh[]) {
+  const { skeleton, bindMatrix } = parts[0]!
+  const jaw = new Bone()
+  jaw.name = 'jaw'
+  jaw.position.set(0, -0.006, HINGE)
+  skeleton.bones[0]!.add(jaw)
+  jaw.updateWorldMatrix(true, false)
+  skeleton.bones.push(jaw)
+  skeleton.boneInverses.push(jaw.matrixWorld.clone().invert())
+  const grown = new Skeleton(skeleton.bones, skeleton.boneInverses)
+  for (const part of parts) {
+    part.bind(grown, bindMatrix)
+    cutMouth(part.geometry as BufferGeometry, {
+      lower: (x, y, z) => Math.min(-0.004 - 0.05 * (z - HINGE) - y, z - HINGE, LIP - 9 * x * x - z),
+      held: (z) => MathUtils.smoothstep(z, HINGE, HINGE + 0.022),
+      palate: [0, 0.008, HINGE - 0.02], tongue: [0, -0.014, HINGE - 0.012],
+      head: 0, jaw: grown.bones.length - 1, lining: [0.11, 0.028, 0.03],
     })
   }
-  for (const home of site.info.leopardSharks ?? []) {
-    for (let i = 0; i < home.count; i++) {
-      sights.push({ name: 'Leopard shark', where: () => leopardShark(home, i, site.terrain, time()) })
-    }
-  }
-  return sights
 }
 
 async function model(file: string, stage: Stage) {
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/' + file + '.glb')
   const parts = scene.children.filter((o): o is SkinnedMesh => o instanceof SkinnedMesh)
+  if (file === 'leopard-shark') openMouth(parts)
   const near = parts[0]!.geometry
   const far = parts[1]?.geometry
   parts[1]?.removeFromParent()
@@ -83,40 +90,53 @@ async function model(file: string, stage: Stage) {
 
 type Model = Awaited<ReturnType<typeof model>>
 
-function shark(model: Model, home: Gathering, i: number, site: Site) {
-  const { object, bones, mesh, near, far } = model(0.94 + 0.17 * sin(i))
+/** Shape of a shark drawn with the leopard shark's skin, as shares of its own. */
+export interface Cut {
+  stout: number
+  tall: number
+  tint?: readonly [number, number, number]
+  /** Metres out to which it is drawn. */
+  far: number
+}
+
+export function shark(model: Model, a: Animal, { stout, tall, tint, far: reach }: Cut): Body {
+  const { object, bones, mesh, near, far } = model(a.tone)
+  if (tint) (mesh.material as MeshStandardNodeMaterial).color.multiply({ r: tint[0], g: tint[1], b: tint[2] } as Color)
+  object.scale.set(a.length * stout, a.length * tall, a.length)
   return {
     object,
-    update({ time, camera }: Frame) {
-      const p = leopardShark(home, i, site.terrain, time)
-      object.position.set(p.x, p.y, p.z)
-      const distance = camera.position.distanceToSquared(object.position)
-      object.visible = distance < 32 ** 2
-      mesh.geometry = far && distance > 7 ** 2 ? far : near
+    update(p, { camera }) {
+      object.position.set(p.position.x, p.position.y, p.position.z)
+      const distance = camera.position.distanceTo(object.position)
+      object.visible = distance < reach
+      mesh.geometry = far && distance > 7 * max(1, a.length / 1.4) ? far : near
       if (!object.visible) return
-      object.scale.setScalar(p.length)
-      object.rotation.set(-p.pitch, p.yaw + 0.046 * sin(p.beat), p.bank, 'YXZ')
+      const { effort, hunch } = p.pose
+      const reachOfTail = 0.62 + 0.62 * effort
+      const bend = -0.075 * max(-1.4, min(1.4, p.turning))
+      object.rotation.set(-p.pitch, p.yaw + 0.046 * reachOfTail * sin(p.beat), p.roll, 'YXZ')
       for (let k = 1; k <= 8; k++) {
-        bones['tail' + k]!.rotation.y = (0.049 + 0.014 * k) * sin(p.beat - 0.66 * k) + 0.006
+        bones['tail' + k]!.rotation.y = (0.049 + 0.014 * k) * reachOfTail * sin(p.beat - 0.66 * k) + bend
       }
+      bones.tail1!.rotation.x = 0.13 * hunch
+      bones.jaw!.rotation.x = p.jaw * 0.72
     },
   }
 }
 
-function rest(home: SeaLion, site: Site, object: Object3D, mesh: SkinnedMesh) {
+function rest(a: Animal, site: Site, object: Object3D, mesh: SkinnedMesh) {
   const material = new MeshBasicNodeMaterial({
     transparent: true, fog: false, depthWrite: false, blending: CustomBlending,
     blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
   })
-  const flat = home.pose === 'lie'
+  const flat = a.stance === 'lie'
   const d = length(uv().sub(0.5).mul(2).pow2()).sqrt()
   material.outputNode = vec4(0, 0, 0, smoothstep(0.38, 0.86, d).oneMinus().mul(0.89))
   const geometry = new PlaneGeometry(1.21, flat ? 2.56 : 2.14, 10, 18).rotateX(-PI / 2)
   geometry.translate(0, 0, flat ? 0 : -0.18)
   // Settle the belly, toes and shadow against this individual ledge once.
-  const p = seaLion(home, site, 0)
-  object.position.set(p.x, p.y, p.z)
-  object.rotation.set(-p.pitch, p.yaw, p.bank, 'YXZ')
+  object.position.set(a.position.x, a.position.y, a.position.z)
+  object.rotation.set(-a.pitch, a.yaw, a.roll, 'YXZ')
   object.updateMatrix()
   const inverse = object.matrix.clone().invert()
   const v = new Vector3()
@@ -136,78 +156,78 @@ function rest(home: SeaLion, site: Site, object: Object3D, mesh: SkinnedMesh) {
   object.add(new Mesh(geometry, material))
 }
 
-function lion(model: Model, home: SeaLion, site: Site, stage: Stage) {
-  const { object, bones, mesh } = model((home.pose === 'swim' ? 0.82 : 0.89) + 0.35 * sin(home.offset))
+function lion(model: Model, a: Animal, site: Site, stage: Stage): Body {
+  const { object, bones, mesh } = model(a.tone)
   const { neck, head, jaw, spine, hips } = bones
   const flippers = [-1, 1].map((side) => ({ side, arm: bones['arm' + side]!, wrist: bones['wrist' + side]!, foot: bones['foot' + side]! }))
-  object.scale.setScalar(home.length / 1.98)
-  if (home.pose !== 'swim') rest(home, site, object, mesh)
+  object.scale.setScalar(a.length / 1.98)
+  if (a.stance) rest(a, site, object, mesh)
   let last = -1
   return {
     object,
-    update({ time, camera }: Frame) {
-      const p = seaLion(home, site, time)
-      const { t, x, y, z, yaw, pitch, bank } = p
+    update(p, { time, camera }) {
+      const { yaw, pitch, roll, clock: t, pose } = p
+      const { x, y, z } = p.position
       const dt = time - last
       last = time
       object.position.set(x, y, z)
-      const radius = home.pose === 'swim' && y < -0.55 ? 35 : 100
+      const radius = !p.stance && y < -0.55 ? 35 : 100
       object.visible = camera.position.distanceToSquared(object.position) < radius * radius
       if (!object.visible) return
-      object.rotation.set(-pitch, yaw, bank, 'YXZ')
-      if (p.pose !== 'swim') {
-        const awake = p.pose === 'sit' ? 1 : 0.12
-        neck!.rotation.set(-0.022 * sin(t * 1.9) + awake * 0.067 * p.shift - 0.16 * p.stretch,
-          awake * 0.22 * sin(t * 0.52) + p.stretch * 0.43, -0.085 * p.stretch)
-        head!.rotation.set(awake * (0.14 * sin(t * 0.85) - 0.15) - 0.27 * p.jaw - 0.37 * p.stretch,
-          awake * (0.22 * sin(t * 0.82) + 0.4 * p.shift) + 0.39 * p.stretch, 0.14 * p.stretch)
-        jaw!.rotation.x = p.jaw * 0.58
-        hips!.rotation.y = 0.05 * p.shift
-        for (const { foot, side } of flippers) foot.rotation.y = side * 0.08 * p.shift
+      object.rotation.set(-pitch, yaw, roll, 'YXZ')
+      jaw!.rotation.x = p.jaw * 0.58
+      if (p.stance) {
+        const { stretch, shift, look } = pose
+        const awake = p.stance === 'sit' || p.mood === 'warn' ? 1 : 0.12
+        // Turns to face whoever comes too close.
+        const sway = Math.abs(look) > 0.05 ? 0.25 : 1
+        neck!.rotation.set(-0.022 * sin(t * 1.9) + awake * 0.067 * shift - 0.16 * stretch,
+          awake * (0.22 * sway * sin(t * 0.52) + 0.5 * look) + stretch * 0.43, -0.085 * stretch)
+        head!.rotation.set(awake * (0.14 * sin(t * 0.85) - 0.15) - 0.27 * p.jaw - 0.37 * stretch,
+          awake * (sway * (0.22 * sin(t * 0.82) + 0.4 * shift) + 0.4 * look) + 0.39 * stretch, 0.14 * stretch)
+        hips!.rotation.y = 0.05 * shift
+        for (const { foot, side } of flippers) foot.rotation.y = side * 0.08 * shift
         return
       }
-      const { stroke, effort, breath, surface, age } = p
-      const turn = 0.07 + 0.18 * sin(bank) ** 2
-      neck!.rotation.set(-breath * 0.22 - 0.11 * sin(t * 1.8), -turn, 0)
-      head!.rotation.set(-breath * 0.15, 0.09 * sin(t * 1.4), -0.14 * sin(bank))
-      spine!.rotation.set(0.12 * sin(t * 1.8 - 0.68) + 0.12 * breath, turn, -0.09 * sin(t * 2))
-      hips!.rotation.set(0.15 * sin(t * 1.8 - 1.25), turn * 0.82, 0.09 * sin(t * 2.4))
+      const { effort, breath } = pose
+      const steer = max(-1.5, min(1.5, p.turning))
+      const turn = 0.07 * steer + 0.16 * sin(-roll) * Math.abs(sin(roll))
+      neck!.rotation.set(-breath * 0.22 - 0.11 * sin(t * 1.8), turn * 1.6, 0)
+      head!.rotation.set(-breath * 0.15 - 0.1 * p.jaw, 0.09 * sin(t * 1.4) + 0.12 * steer, -0.14 * sin(roll))
+      spine!.rotation.set(0.12 * sin(t * 1.8 - 0.68) + 0.12 * breath, -turn, -0.09 * sin(t * 2))
+      hips!.rotation.set(0.15 * sin(t * 1.8 - 1.25), -turn * 0.82, 0.09 * sin(t * 2.4))
       for (const { side, arm, wrist, foot } of flippers) {
-        const phase = stroke + 0.09 * side
+        const phase = p.beat + 0.09 * side
         const sweep = effort * (0.5 + 0.5 * cos(phase))
         const press = effort * sin(phase)
-        arm.rotation.set(0.5 * press, side * (1.09 - 1.46 * sweep), side * (-0.54 * press + 0.14 * sweep) - 0.19 * sin(bank), 'YZX')
+        arm.rotation.set(0.5 * press, side * (1.09 - 1.46 * sweep), side * (-0.54 * press + 0.14 * sweep) - 0.19 * sin(roll), 'YZX')
         wrist.rotation.set(0.25 * press, side * (0.25 - press * 0.36), side * (0.1 + 0.39 * press))
-        foot.rotation.set(0.11 * sin(t * 1.8 - 1.94), -side * 0.014, 0.23 * sin(bank) + side * 0.08 * sin(t * 2))
+        foot.rotation.set(0.11 * sin(t * 1.8 - 1.94), -side * 0.014, 0.23 * sin(roll) + side * 0.08 * sin(t * 2))
       }
       if (dt <= 0 || dt > 0.3) return
-      if (breath > 0.78) stage.wakes.touch(x, z, 0.21, dt * 0.55, dt * 0.28)
-      if (age < -1.5 && age > -3.4) {
-        const count = Math.floor(time * 36) - Math.floor((time - dt) * 36)
-        const d = 0.43 * p.length
-        for (let i = 0; i < count; i++) {
-          const s = t * 153 + i
-          stage.bubbles.bubble(x + d * sin(yaw), min(surface, y + d * sin(pitch)), z + d * cos(yaw),
-            0.25 * cos(s), 0.27, 0.25 * sin(s), 0.005 + 0.003 * cos(5 * s), surface)
-        }
+      if (breath > 0.5) stage.wakes.touch(x, z, 0.21, dt * 0.55, dt * 0.28)
+      const surface = stage.waterAt(x, z)
+      // Breathes out on the way up, and with every bark.
+      const out = p.plan === 'breathe' && breath < 0.1 && y > surface - 2.4 ? 36 : p.jaw > 0.4 && y < surface - 0.4 ? 48 : 0
+      const count = Math.floor(time * out) - Math.floor((time - dt) * out)
+      const d = 0.43 * p.length
+      for (let i = 0; i < count; i++) {
+        const s = t * 153 + i
+        stage.bubbles.bubble(x + d * sin(yaw), min(surface, y + d * sin(pitch)), z + d * cos(yaw),
+          0.25 * cos(s), 0.27, 0.25 * sin(s), 0.005 + 0.003 * cos(5 * s), surface)
       }
     },
   }
 }
 
-export async function cove(site: Site, stage: Stage): Promise<Layer> {
-  const object = new Group()
-  const homes = site.info.seaLions ?? []
-  const groups = site.info.leopardSharks ?? []
-  const loads = new Map<string, Promise<Model>>()
-  function load(file: string) {
-    if (!loads.has(file)) loads.set(file, model(file, stage))
-    return loads.get(file)!
-  }
-  const animals = await Promise.all([
-    ...homes.map(async (h) => lion(await load('lion-' + h.pose), h, site, stage)),
-    ...groups.flatMap((h) => Array.from({ length: h.count }, async (_, i) => shark(await load('leopard-shark'), h, i, site))),
-  ])
-  for (const animal of animals) object.add(animal.object)
-  return { object, update(frame) { for (const animal of animals) animal.update(frame) } }
+export async function seaLions(site: Site, stage: Stage): Promise<Kin> {
+  const [swim, sit, lie] = await Promise.all(['swim', 'sit', 'lie'].map((pose) => model('lion-' + pose, stage)))
+  return { body: (a) => lion(a.stance === 'sit' ? sit! : a.stance ? lie! : swim!, a, site, stage) }
+}
+
+export const sharkModel = (stage: Stage) => model('leopard-shark', stage)
+
+export async function leopardSharks(_: Site, stage: Stage): Promise<Kin> {
+  const skin = await sharkModel(stage)
+  return { body: (a) => shark(skin, a, { stout: 1, tall: 1, far: 32 }) }
 }

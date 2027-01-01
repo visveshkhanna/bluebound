@@ -1,8 +1,7 @@
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardNodeMaterial, SphereGeometry } from 'three/webgpu'
 import { abs, positionGeometry as p, sin, smoothstep, uniform, vec3 } from 'three/tsl'
-import { forage, type StingrayHome } from '../../../life/large/stingray'
-import type { Terrain } from '../../../sim/types'
-import type { Layer } from '../../stage'
+import type { Stage } from '../../stage'
+import type { Kin } from './kin'
 
 function disc() {
   const positions: number[] = [], colours: number[] = [], indices: number[] = []
@@ -48,10 +47,9 @@ function whip() {
   return g
 }
 
-export function stingrays(homes: StingrayHome[], terrain: Terrain): Layer {
-  const object = new Group()
+export function stingrays(_: unknown, stage: Stage): Kin {
   const skin = disc(), tail = whip(), eye = new SphereGeometry(1, 12, 8)
-  const animals = homes.map((home) => {
+  return { body(a) {
     const ray = new Group()
     const phase = uniform(0), lift = uniform(0)
     const body = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.83 })
@@ -71,18 +69,31 @@ export function stingrays(homes: StingrayHome[], terrain: Terrain): Layer {
       ray.add(brow, pupil)
     }
     ray.traverse((o) => { o.castShadow = o.receiveShadow = true })
-    ray.scale.setScalar(home.width)
-    object.add(ray)
-    return { home, ray, phase, lift }
-  })
-  return { object, update({ camera, time }) {
-    for (const { home, ray, phase, lift } of animals) {
-      const pose = forage(home, terrain, time)
-      ray.position.set(pose.x, pose.y, pose.z)
-      ray.visible = ray.position.distanceToSquared(camera.position) < 55 ** 2
-      ray.rotation.set(-pose.pitch, pose.yaw, pose.roll, 'YXZ')
-      phase.value = pose.phase
-      lift.value = pose.lift
+    ray.scale.setScalar(a.length)
+    let puffs = 0
+    let last = 0
+    return {
+      object: ray,
+      update(p, { camera, time }) {
+        const { x, y, z } = p.position
+        ray.position.set(x, y, z)
+        ray.visible = ray.position.distanceToSquared(camera.position) < 55 ** 2
+        ray.rotation.set(-p.pitch, p.yaw, p.roll, 'YXZ')
+        phase.value = p.beat
+        lift.value = p.pose.lift * (0.75 + 0.45 * p.pose.effort)
+        const dt = time - last
+        last = time
+        // Bursts out of the sand, or stirs it up as it digs.
+        const rate = p.mood === 'flee' && time - p.since < 0.7 ? 110 : p.plan === 'dig' ? 16 : 0
+        if (!rate || !ray.visible || dt <= 0 || dt > 0.3) return
+        puffs += rate * dt
+        for (; puffs > 1; puffs--) {
+          const turn = Math.random() * 2 * Math.PI
+          const out = a.length * (0.2 + 0.3 * Math.random())
+          const u = x + Math.sin(turn) * out, v = z + Math.cos(turn) * out
+          stage.bubbles.sand(u, stage.groundAt(u, v) + 0.03, v, Math.sin(turn) * 0.5, 0.15 + 0.35 * Math.random(), Math.cos(turn) * 0.5, 0.05 + 0.07 * Math.random(), stage.waterAt(u, v))
+        }
+      },
     }
   } }
 }
