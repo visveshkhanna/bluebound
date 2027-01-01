@@ -14,7 +14,7 @@ import {
   type Object3D,
   type ShadowNode,
 } from 'three/webgpu'
-import { abs, dot, float, Fn, If, max, mix, positionWorld, shadow, smoothstep, uniform, vec2, vec3 } from 'three/tsl'
+import { abs, dot, float, Fn, If, max, mix, positionWorld, reference, shadow, smoothstep, texture, uniform, vec2, vec3 } from 'three/tsl'
 import type { Ground } from './ground'
 import { SUN } from './water/sun'
 
@@ -105,7 +105,8 @@ export class Shadows {
       s.camera.layers.disableAll()
       for (const layer of layers) s.camera.layers.enable(layer)
     }
-    set(near, 120, 0.012, -0.0002, 1.6, 0, CLOSE)
+    set(near, 120, 0.025, -0.0002, 1.6, 0, CLOSE)
+    sun.shadow.filterNode = soften
     set(crowd, 320, 0.03, -0.0002, 1.2, 0, UNUSED)
     set(middle, 500, 0.05, -0.0003, 2.2, STILL, LAND)
     set(whole, 1900, 0.3, -0.0003, 1.2, STILL, LAND)
@@ -169,6 +170,19 @@ export class Shadows {
     draw(this.middle, focus, 250)
     if (first) draw(this.whole, centre, 950)
   }
+}
+
+/** The filter that comes with three.js turns with each pixel, which shows on skin as a fine grid. This one never does. */
+const soften: NonNullable<DirectionalLight['shadow']['filterNode']> = ({ depthTexture, shadowCoord, shadow, depthLayer }) => {
+  const texel = vec2(1).div(reference('mapSize', 'vec2', shadow) as unknown as Node<'vec2'>)
+  let light = float(0) as Node<'float'>
+  for (const y of [-1, 0, 1]) {
+    for (const x of [-1, 0, 1]) {
+      const tap = texture(depthTexture, shadowCoord.xy.add(texel.mul(vec2(x, y)))).depth(depthLayer as never).compare(shadowCoord.z)
+      light = light.add((tap as unknown as Node<'float'>).mul(((2 - Math.abs(x)) * (2 - Math.abs(y))) / 16))
+    }
+  }
+  return light
 }
 
 /** Keeps all the maps in the layers of one texture, since a fragment may only read 16 of them. */
