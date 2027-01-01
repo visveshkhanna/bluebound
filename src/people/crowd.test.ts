@@ -51,9 +51,10 @@ describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) =>
       const at = p.body.position
       doing.set(p.id, (doing.get(p.id) ?? new Set()).add(p.doing))
       // Standing on the water instead of in it.
-      if (p.body.prone < 0.1 && terrain.heightAt(at.x, at.z) < -0.1 && at.y > terrain.heightAt(at.x, at.z) + 0.6) afloat++
+      const boarded = !!p.body.ride && p.body.ride.phase !== 'carry'
+      if (!boarded && p.body.prone < 0.1 && terrain.heightAt(at.x, at.z) < -0.1 && at.y > terrain.heightAt(at.x, at.z) + 0.6) afloat++
       if (p.member.dressed && terrain.heightAt(at.x, at.z) < -0.3) soaked++
-      if (p.body.prone > 0.1 && sea.reach(at.x, at.z) > 1) risked++
+      if (!boarded && p.body.prone > 0.1 && sea.reach(at.x, at.z) > 1) risked++
       if (p.lifted || p.body.prone > 0.1) return
       for (const o of here.slice(i + 1)) {
         if (o.lifted || o.body.prone > 0.1) continue
@@ -69,7 +70,7 @@ describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) =>
   test('nobody walks through anybody else', () => expect(closest).toBeGreaterThan(0.3))
   test('nobody walks on the water', () => expect(afloat).toBe(0))
   test('nobody swims in everyday clothes', () => expect(soaked).toBe(0))
-  test('nobody swims where the waves are big', () => expect(risked).toBe(0))
+  test('nobody swims where the waves are big without a board', () => expect(risked).toBe(0))
 })
 
 test('night visitors thin out, stay out of collisions and return the next day', () => {
