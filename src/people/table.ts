@@ -92,8 +92,10 @@ export class Table {
           if (limb) stretchAcross(m, build.at, limb[0], limb[1], girth[limb[2]])
         }
       }
-      if (hidden && b >= BONE.neck && b <= BONE.jaw) m.fill(0)
-      this.write(row, FIRST_BONE + b * 3, m, build.at, at, b, back, build.pivot)
+      const gone = hidden && b >= BONE.neck && b <= BONE.jaw
+      if (gone) m.fill(0)
+      // All of a hidden head shrinks to one point, or slivers of it would span the view.
+      this.write(row, FIRST_BONE + b * 3, m, build.at, at, gone ? BONE.neck : b, back, build.pivot)
     }
   }
 

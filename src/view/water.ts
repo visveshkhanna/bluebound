@@ -41,6 +41,7 @@ import {
   pow,
   reflect,
   refract,
+  screenSize,
   screenUV,
   smoothstep,
   sqrt,
@@ -213,9 +214,24 @@ export class WaterView {
         // Near the rim of the picture there is less and less to bend in from, so the bend eases off.
         const aside = hit.free.sub(screenUV).clamp(-1, 1).toVar()
         const room = mix(screenUV, screenUV.oneMinus(), step(0, aside)).toVar()
-        const found = look(screenUV.add(aside.mul(room).div(room.add(abs(aside)).max(1e-4)))).toVar()
+        const bend = aside.mul(room).div(room.add(abs(aside)).max(1e-4)).toVar()
+        // Seen close and at a slant, an arm is narrower than the bend, which would look right past it.
+        // Something afloat well above the bottom therefore bends only a little, and hides what is deeper.
+        const afloat = step(-0.05, under).mul(smoothstep(0.55, 0.4, under.div(max(depth, 0.01)))).toVar()
+        bend.mulAssign(mix(float(1), min(float(0.012).div(length(bend).max(1e-4)), 1), afloat))
+        const found = look(screenUV.add(bend)).toVar()
+        const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
+        // The rim of something afloat is part its own height and part the bottom's, so the pixels around tell.
+        const highest = found.a.toVar()
+        If(distance.lessThan(5), () => {
+          for (const [x, y] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]] as const) {
+            highest.assign(max(highest, look(screenUV.add(bend).add(vec2(x, y).div(screenSize))).a))
+          }
+        })
         const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed)
-        const floor = mix(mix(body, straight.rgb, step(0.0, under)), found.rgb, step(found.a, min(reach.mul(-0.4), 0.02))).toVar()
+        // What just breaks the surface may still lie behind the flat cells it is drawn with.
+        const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.4), 0.02)).mul(float(1).sub(past))).toVar()
+        floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.3).add(0.12))))
 
         // Light that comes through the back of a wave as it stands up.
         const low = normalize(vec3(view.x, 0, view.z))
