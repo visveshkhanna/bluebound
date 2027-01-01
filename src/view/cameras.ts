@@ -35,6 +35,8 @@ export class CameraRig {
   private fresh = true
   private speed = 0
   private deck = 0
+  /** 1 while swimming along, when the view rises off the line of the legs. */
+  private trail = 0
 
   reset(): void {
     this.fresh = true
@@ -60,19 +62,26 @@ export class CameraRig {
 
     // Third person: behind the look direction, eased vertically so steps and waves do not shake it.
     const swim = s.prone
-    target.x = body.centre.x
-    target.z = body.centre.z
+    const along = s.passage ? 0 : swim * min(1, Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) / 0.5)
+    this.trail += (along * (s.mode === 'underwater' ? 1 : 0.35) - this.trail) * settle(2)
+    const { trail } = this
+    // Someone lying along the water is watched at the shoulders, where the arms work.
+    const lead = 0.45 * min(1, 2.5 * trail) * cos(s.pitch)
+    target.x = body.centre.x - sin(s.yaw) * lead
+    target.z = body.centre.z - cos(s.yaw) * lead
     const height = body.centre.y + 0.42 + (s.mode === 'underwater' ? -0.1 : 0.3) * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
     this.deck += (Number(!!s.passage && s.passage.phase !== 'glide') - this.deck) * settle(3)
     pitch -= this.deck * (1 - this.blend) * 0.2
-    const reach = (this.reach + this.deck * 3.7) * (1 - 0.2 * (1 - this.side))
+    const beside = 0.34 * trail * max(0, 2 * trail - 1)
+    const reach = (trail * 1.3 + this.reach + this.deck * 3.7) * (1 - 0.2 * (1 - this.side))
     // Looking up stops lowering the camera at the ground or the surface, or it would close in on the swimmer.
     const ground = around.groundAt(target.x, target.z) + CLEARANCE
     const surface = around.waterAt(target.x, target.z) + WATERLINE
     const lowest = ground + max(0, surface - ground) * this.side
-    const orbit = min(pitch, asin(max(-1, min(1, (target.y - lowest) / reach))))
-    back.set(sin(yaw) * cos(orbit), -sin(orbit), cos(yaw) * cos(orbit))
+    const orbit = min(max(-1.5, pitch - 0.55 * trail), asin(max(-1, min(1, (target.y - lowest) / reach))))
+    const round = yaw + beside
+    back.set(sin(round) * cos(orbit), -sin(orbit), cos(round) * cos(orbit))
     third.copy(target).addScaledVector(back, reach)
 
     const bed = around.groundAt(third.x, third.z)
@@ -108,9 +117,9 @@ export class CameraRig {
     // Where the ground or the surface pushed the camera off its line, tilt to keep the swimmer in view.
     const away = Math.hypot(body.centre.x - third.x, body.centre.z - third.z)
     const swimmer = Math.atan2(body.centre.y - third.y, max(0.2, away))
-    const frame = FRAME - 0.22 * pushed
+    const frame = FRAME - 0.22 * pushed - 0.2 * min(1, 2 * trail)
     const held = min(swimmer + frame, max(swimmer - frame, pitch))
-    camera.rotation.set(held + (pitch - held) * t, yaw, 0, 'YXZ')
+    camera.rotation.set(held + (pitch - held) * t, yaw + beside * 0.75 * (1 - t), 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
     const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
     camera.fov = 58 + 14 * t + rush

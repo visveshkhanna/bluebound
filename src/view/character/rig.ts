@@ -6,6 +6,10 @@ import { BONE, BONES, type BoneName } from './skeleton'
 /** Limb lengths of the 1.8 m body that poses are written for. */
 const ARM = 0.545
 const LEG = 0.84
+/** A limb at full stretch keeps a little give. */
+const STRAIGHT = 0.996
+/** As far as an elbow or knee closes, in radians from straight. */
+const FOLDED = 2.55
 
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
@@ -35,7 +39,7 @@ export function reach(
   knee: boolean,
   out: Solved,
 ): void {
-  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 0.05, target.length()))
+  const d = Math.min((a + b) * STRAIGHT, Math.max(Math.sqrt(a * a + b * b + 2 * a * b * Math.cos(FOLDED)), target.length()))
   const along = by.copy(target).normalize()
   const side = bz.copy(pole).addScaledVector(along, -pole.dot(along))
   if (side.lengthSq() < 1e-6) side.set(0, 0, knee ? -1 : 1)
@@ -91,6 +95,7 @@ export class Rig {
   private readonly inverse = new Matrix4()
   private readonly sides: readonly [Side, Side]
   private readonly rests: readonly Vector3[]
+  private readonly held = [0, 1].map(() => ({ at: new Vector3(), sole: new Quaternion() }))
 
   constructor(private readonly build: Build) {
     this.rests = BONES.map((_, i) => new Vector3().fromArray(build.at, i * 3))
@@ -161,7 +166,8 @@ export class Rig {
     this.clear(target, BONE.chest, out, floor, 0.035, 0)
     const way = pole.copy(target).sub(rest).normalize()
     const up = Math.max(0, way.y + 0.35) / 1.35
-    const raise = 0.62 * up * up * (3 - 2 * up)
+    // Overhead, the shoulder comes right up beside the ear.
+    const raise = (0.62 + 0.24 * Math.max(0, way.y * 5 - 4)) * up * up * (3 - 2 * up)
     const ahead = -0.34 * way.z * (1 - 0.5 * Math.abs(way.y))
     const clav = a.setFromAxisAngle(Z, raise * sign).multiply(b.setFromAxisAngle(Y, ahead * sign))
     put(side.clav, clav)
@@ -225,38 +231,56 @@ export class Rig {
    * floor. `stride` lengthens or shortens the steps.
    */
   plant(out: Posture, root: Matrix4, floor: Floor, stride = 1): void {
-    const { a, b, c, build, solved } = this
+    const { build } = this
     const e = root.elements
     const base = floor(e[12]!, e[14]!)
     const inverse = this.inverse.copy(root).invert()
-    const { foot, hip, old, bend, line, before, thigh, shin, sole } = scratch
+    const { foot, hip, sole } = scratch
     for (const side of this.sides) {
       hip.fromArray(out.at, side.thigh * 3)
-      old.fromArray(out.at, side.foot * 3)
-      foot.copy(old)
+      foot.fromArray(out.at, side.foot * 3)
       foot.z = hip.z + (foot.z - hip.z) * stride
       foot.applyMatrix4(root)
       const ground = floor(foot.x, foot.z)
       foot.y = Math.max(foot.y + ground - base, ground + build.ankle - 0.02)
-      foot.applyMatrix4(inverse)
-      if (foot.distanceToSquared(old) < 1e-6) continue
-      old.sub(hip)
-      line.copy(old).normalize()
-      bend.fromArray(out.at, side.shin * 3).sub(hip)
-      bend.addScaledVector(line, -bend.dot(line))
-      if (bend.lengthSq() < 1e-4) bend.set(0, 0, -1)
-      thigh.fromArray(out.turn, side.thigh * 4)
-      shin.fromArray(out.turn, side.shin * 4)
-      sole.fromArray(out.turn, side.foot * 4)
-      reach(old, bend, build.leg, true, before)
-      reach(foot.sub(hip), bend, build.leg, true, solved)
-      thigh.premultiply(a.copy(solved.upper).multiply(before.upper.invert()))
-      shin.premultiply(b.copy(solved.lower).multiply(before.lower.invert()))
-      c.fromArray(out.turn, BONE.hips * 4).invert().multiply(thigh).toArray(out.local, side.thigh * 4)
-      thigh.invert().multiply(shin).toArray(out.local, side.shin * 4)
-      shin.invert().multiply(sole).toArray(out.local, side.foot * 4)
-      for (let n = side.thigh; n <= side.toes; n++) out.solveBone(n)
+      this.move(out, side, foot.applyMatrix4(inverse), sole.fromArray(out.turn, side.foot * 4))
     }
+  }
+
+  /** Remembers where the feet of a solved posture are. */
+  hold(from: Posture): void {
+    this.sides.forEach((side, i) => {
+      this.held[i]!.at.fromArray(from.at, side.foot * 3)
+      this.held[i]!.sole.fromArray(from.turn, side.foot * 4)
+    })
+  }
+
+  /** Puts the feet of a solved posture back where they were held, whatever the hips have done since. */
+  release(out: Posture): void {
+    this.sides.forEach((side, i) => this.move(out, side, scratch.foot.copy(this.held[i]!.at), this.held[i]!.sole))
+  }
+
+  private move(out: Posture, side: Side, foot: Vector3, sole: Quaternion): void {
+    const { a, b, c, build, solved } = this
+    const { hip, old, bend, line, before, thigh, shin } = scratch
+    old.fromArray(out.at, side.foot * 3)
+    if (foot.distanceToSquared(old) < 1e-6) return
+    hip.fromArray(out.at, side.thigh * 3)
+    old.sub(hip)
+    line.copy(old).normalize()
+    bend.fromArray(out.at, side.shin * 3).sub(hip)
+    bend.addScaledVector(line, -bend.dot(line))
+    if (bend.lengthSq() < 1e-4) bend.set(0, 0, -1)
+    thigh.fromArray(out.turn, side.thigh * 4)
+    shin.fromArray(out.turn, side.shin * 4)
+    reach(old, bend, build.leg, true, before)
+    reach(foot.sub(hip), bend, build.leg, true, solved)
+    thigh.premultiply(a.copy(solved.upper).multiply(before.upper.invert()))
+    shin.premultiply(b.copy(solved.lower).multiply(before.lower.invert()))
+    c.fromArray(out.turn, BONE.hips * 4).invert().multiply(thigh).toArray(out.local, side.thigh * 4)
+    thigh.invert().multiply(shin).toArray(out.local, side.shin * 4)
+    shin.invert().multiply(sole).toArray(out.local, side.foot * 4)
+    for (let n = side.thigh; n <= side.toes; n++) out.solveBone(n)
   }
 }
 
