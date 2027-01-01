@@ -3,7 +3,7 @@ import {
   MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Node,
 } from 'three/webgpu'
 import {
-  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, length, max, min, mix, positionGeometry,
+  attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, length, max, min, mix, positionGeometry,
   select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
 import type { Wakes } from './wakes'
@@ -16,6 +16,7 @@ const FAR = 24
 /** Bubbles that rise and wobble, and clouds of sand that hang, all below the surface. */
 export class Bubbles {
   readonly mesh: Mesh
+  readonly focus = new Vector3()
   private readonly start = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
   private readonly launch = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
   private readonly kind = new InstancedBufferAttribute(new Float32Array(COUNT * 4), 4)
@@ -61,36 +62,47 @@ export class Bubbles {
     // Never thinner than a pixel, only fainter.
     const size = max(radius, away.mul(0.00075)).toVar()
     const faint = radius.div(size)
-    const small = varying(smoothstep(0.006, 0.001, radius.div(max(0.05, away))).mul(air))
+    const small = varying(smoothstep(0.008, 0.001, radius.div(max(0.05, away))).mul(air))
     const life = smoothstep(kind.y, kind.y.mul(mix(float(0.85), float(0.15), sand)), age).mul(smoothstep(0, mix(float(0.03), float(0.3), sand), age))
-    const near = mix(smoothstep(0.4, 1.3, away), smoothstep(0.085, 0.28, away), air)
-    const murk = exp(away.mul(-0.105)).mul(near).mul(mix(smoothstep(0.0, 0.012, kind.x.sub(centre.y)), float(1), sand))
-    const cap = smoothstep(0.01, 0.031, radius).mul(air).toVar()
+    // Let the plume pass around the line of sight in chase view. At the eyes it can skim the mask.
+    const line = uniform(this.focus).sub(cameraPosition).toVar()
+    const chase = smoothstep(0.75, 1.7, length(line)).mul(air)
+    const t = dot(centre.sub(cameraPosition), line).div(max(0.01, dot(line, line))).toVar()
+    const clear = smoothstep(0.7, 1.04, t)
+    const offAxis = length(centre.sub(cameraPosition).sub(line.mul(t)))
+    const trail = mix(float(1), max(clear, smoothstep(0.08, 0.55, offAxis)), chase)
+    const near = mix(smoothstep(0.4, 1.35, away), smoothstep(0.1, 0.38, away), air.sub(chase))
+    const murk = exp(away.mul(-0.105)).mul(near).mul(trail).mul(mix(smoothstep(0.0, 0.012, kind.x.sub(centre.y)), float(1), sand))
+    const cap = smoothstep(0.006, 0.021, radius).mul(air).toVar()
     const phase = age.mul(10).add(kind.z.mul(89)).toVar()
-    const skew = varying(sin(phase).mul(cap).mul(0.34))
-    const bend = varying(cap.mul(sin(phase.mul(0.74)).mul(0.29).add(0.41)))
+    const skew = varying(sin(phase).mul(cap).mul(0.26))
+    const bend = varying(cap.mul(sin(phase.mul(0.74)).mul(0.3).add(0.18)))
     const ripple = varying(phase)
-    const wobbling = sin(age.mul(17).add(kind.z.mul(60))).mul(0.13).add(0.9)
-    const shape = vec2(1, mix(wobbling.sub(cap.mul(0.34)), float(0.8), sand))
+    const wobbling = sin(age.mul(17).add(kind.z.mul(60))).mul(0.1).add(0.94)
+    const shape = vec2(1, mix(wobbling.sub(cap.mul(kind.z.mul(0.31).add(0.16))), float(0.8), sand))
     const view = cameraViewMatrix.mul(vec4(centre, 1))
     const at = varying(positionGeometry.xy)
-    const jitter = sin(at.x.mul(9).add(at.y.mul(4)).add(ripple)).mul(0.07).mul(bend)
+    const wave = sin(at.x.mul(9).add(at.y.mul(4)).add(ripple)).toVar()
+    const jitter = wave.mul(0.11).mul(bend)
     const arc = at.x.mul(at.x).sub(0.34).mul(bend).add(at.x.mul(skew))
-    const r = length(vec2(at.x.mul(1.04), at.y.mul(1.21).add(arc))).add(jitter).toVar()
-    // A bubble is a mirror at its rim, clear in the middle, with the sky caught near the top.
-    const rim = smoothstep(0.73, 0.93, r)
-    const flicker = sin(at.x.mul(13).add(ripple)).mul(0.18).add(0.8)
-    const reflection = smoothstep(0.52, 0.9, r).mul(smoothstep(0.11, 0.67, at.y.add(jitter.mul(2)))).mul(flicker)
-    const glint = smoothstep(0.26, 0.05, length(at.sub(vec2(skew.sub(0.23), 0.4)).mul(vec2(0.65, 1.7))))
-    const sky = smoothstep(0.3, 0.66, at.y.add(arc)).mul(smoothstep(1, 0.62, r))
-    const shine = max(max(glint, sky), reflection).toVar()
-    const ball = max(small.mul(0.82), max(rim.mul(0.69).add(0.14), shine.mul(0.96))).mul(smoothstep(1, 0.9, r)).mul(this.below.mul(0.55).add(0.45))
+    const lens = vec2(at.x.mul(1.07), at.y.mul(1.22).add(arc)).toVar()
+    const r = length(lens).add(jitter).toVar()
+    // Reflect a warped strip of bright surface over a clear centre and a darker underside.
+    const flicker = sin(lens.x.mul(11).add(ripple).add(lens.y.mul(3))).mul(0.35).add(0.63)
+    const rim = smoothstep(0.91, 0.977, r.add(wave.mul(0.026))).mul(flicker).toVar()
+    const reflection = lens.y.mul(r.oneMinus().max(0).sqrt()).mul(2.6).add(jitter.mul(2.5)).add(skew)
+    const sky = smoothstep(0.58, 0.92, reflection).mul(flicker.mul(0.48).add(0.48))
+    const band = smoothstep(0.37, 0.02, reflection.add(0.74).abs()).mul(0.38)
+    const glint = smoothstep(0.32, 0.025, length(lens.sub(vec2(skew.sub(0.24), 0.52)).mul(vec2(0.6, 1.5))))
+    const shine = max(rim, max(glint, sky)).toVar()
+    const opacity = max(small.mul(0.83), shine.mul(0.81).add(band).add(0.083))
+    const ball = opacity.mul(smoothstep(1, 0.966, r)).mul(this.below.mul(0.55).add(0.45))
     const puff = smoothstep(1, 0, r).pow(1.6)
     const grain = varying(sand)
     const deep = varying(exp(vec3(0.24, 0.042, 0.027).mul(max(kind.x.sub(centre.y), 0).negate())))
-    const mirror = max(small, max(rim.mul(flicker), shine)).toVar()
-    const silver = mix(vec3(0.03, 0.09, 0.16), vec3(1.26, 1.38, 1.46), mirror)
-    const colour = mix(silver.mul(shine.mul(1.3).add(0.9)), vec3(0.5, 0.56, 0.49), grain)
+    const mirror = max(small, shine.sqrt()).toVar()
+    const silver = mix(vec3(0.014, 0.11, 0.19), vec3(1.42, 1.62, 1.78), mirror)
+    const colour = mix(silver, vec3(0.5, 0.56, 0.49), grain)
 
     const material = new MeshBasicNodeMaterial({
       transparent: true, depthWrite: false, fog: false,
