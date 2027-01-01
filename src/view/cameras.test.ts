@@ -39,3 +39,16 @@ test('the view from the eyes turns a little towards something unseen, and not wi
   expect(turned('first', true)).toBe(0)
   expect(turned('third', false)).toBe(0)
 })
+
+test('the eyes stay above the water while swimming, and go down with the swimmer who looks down to dive', () => {
+  const s = createSwimmer('me', { position: [0, 0], facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
+  Object.assign(s, { mode: 'surface', prone: 1 })
+  const eye = new Vector3(0, -0.1, -0.7)
+  const height = (pitch: number) => {
+    const rig = Object.assign(new CameraRig(), { view: 'first' })
+    rig.update(s, { centre: new Vector3(0, -0.2, 0), eye } as Character, 0, pitch, { dt: 1 / 60, time: 0, groundAt: () => -8, waterAt: () => 0 })
+    return rig.camera.position.y
+  }
+  for (const pitch of [0.3, 0, -0.55]) expect(height(pitch), `${pitch}`).toBeCloseTo(0.14)
+  for (const pitch of [-0.85, -1.2, -1.5]) expect(height(pitch), `${pitch}`).toBeCloseTo(eye.y)
+})
