@@ -1,19 +1,26 @@
 import { Vector3 } from 'three/webgpu'
+import type { Sex } from './people/manner'
+import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { loadSite, type Site } from './site/site'
 import { createSwimmer, createWorld, step } from './sim/step'
-import type { Environment, Intent, World } from './sim/types'
+import { type Environment, type Intent, type World } from './sim/types'
 import { DebugOverlay } from './ui/debug'
 import { Hud } from './ui/hud'
 import { createCredits, PauseMenu, StartScreen, type Choices } from './ui/menus'
 import { loadSettings, saveSettings } from './ui/settings'
 import './ui/style.css'
 import { CameraRig } from './view/cameras'
-import { Human } from './view/character/human'
+import { Avatar } from './view/character/avatar'
+import { loadMotions, type Motions } from './view/character/motion'
 import { FixedClock, Interpolated } from './view/loop'
 import { Stage } from './view/stage'
 
 const ME = 'me'
+const PEOPLE_CREDIT = 'People and their recorded movement: Microsoft Rocketbox avatar library, © 2020 Microsoft, used under the MIT licence. Changed for this game.'
+/** Decides who is on the beach and what they do. */
+const SEED = 7
+const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
 const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
@@ -21,17 +28,24 @@ let credits: HTMLDialogElement | undefined
 const start = new StartScreen(() => credits?.showModal())
 app.append(start.root)
 
-function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig): void {
+interface Bodies {
+  first: Avatar
+  motions: Motions
+}
+
+function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
   const environment: Environment = { terrain: site.terrain, bounds: site.info.bounds }
   const controls = new Controls(canvas)
-  const human = new Human()
+  const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
+  let human = first
+  let company: Company | undefined
   const hud = new Hud()
   const debug = new DebugOverlay()
   const clock = new FixedClock()
-  const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim' }
+  const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
-  let drawn: Interpolated | undefined
-  let playing = false
+  let drawn: Interpolated
+  let mode: 'menu' | 'play' | 'pause' = 'menu'
   let forced: Partial<Intent> | undefined
   let fixed: Parameters<CameraRig['place']> | undefined
   let last = performance.now()
@@ -39,7 +53,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   debug.stats.backend = stage.backend
   stage.scene.add(human.object)
-  human.object.visible = false
 
   const applySettings = () => {
     controls.look = settings
@@ -47,7 +60,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     saveSettings(settings)
   }
   const setPlaying = (on: boolean) => {
-    playing = on
+    mode = on ? 'play' : 'pause'
     clock.reset()
     hud.root.hidden = !on
     if (on) controls.start()
@@ -60,8 +73,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     leave: () => {
       pause.show(false)
-      drawn = undefined
-      human.object.visible = false
+      arrive()
       start.show(true)
     },
     credits: () => credits?.showModal(),
@@ -73,21 +85,44 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   applySettings()
   app.append(hud.root, debug.root, pause.root)
 
+  const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
+
   const place = () => {
     drawn = new Interpolated(world, ME)
     human.reset()
     cameras.reset()
   }
 
-  const enter = () => {
-    const entry = site.info.entries.find((e) => e.id === choices.entry)!
+  /** Puts the player on the sand at the chosen entry, among everyone else there. */
+  const arrive = () => {
+    mode = 'menu'
     world = createWorld()
-    const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry, environment))
-    controls.yaw = swimmer.yaw
+    const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
+    swimmer.height = human.height
+    // Turned towards the picture until the walk begins.
+    swimmer.yaw += 2.75
+    resting.yaw = swimmer.yaw
+    company?.enter(SEED, entry())
+    place()
+  }
+  const resting: Partial<Intent> = { yaw: 0 }
+
+  const become = (sex: Sex) => {
+    const next = avatars[sex]
+    if (!next || next === human) return
+    human.object.removeFromParent()
+    human = next
+    stage.scene.add(human.object)
+    world.swimmers[ME]!.height = human.height
+    place()
+  }
+
+  const enter = () => {
+    const swimmer = world.swimmers[ME]!
+    controls.yaw = swimmer.yaw = createSwimmer(ME, entry(), environment).yaw
     controls.pitch = -0.08
     controls.activity = swimmer.activity = choices.activity
     controls.stroke = swimmer.stroke
-    human.object.visible = true
     hud.clear()
     place()
     start.show(false)
@@ -116,13 +151,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
 
   const tick = () => {
-    drawn?.remember()
-    step(world, { [ME]: { ...controls.read(), ...forced } }, environment)
+    drawn.remember()
+    const mine = mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
+    if (company) company.tick(world, go)
+    else go({})
   }
 
   const focus = new Vector3()
   const around = { dt: 0, time: 0, groundAt: stage.groundAt, waterAt: stage.waterAt }
-  const first = site.info.entries[0]!
 
   const frame = (now: number) => {
     const began = performance.now()
@@ -133,32 +170,28 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       density = window.devicePixelRatio
       stage.setDensity()
     }
-    if (drawn) {
-      if (playing) drawn.blend(clock.advance(seconds, tick))
-      else around.dt = 0
-      around.time = drawn.time
-      stage.setTime(drawn.time)
-      const s = drawn.now
-      human.pose(s, around)
+    if (mode !== 'pause') {
+      const t = clock.advance(seconds, tick)
+      drawn.blend(t)
+      company?.blend(t)
+    } else around.dt = 0
+    around.time = drawn.time
+    stage.setTime(drawn.time)
+    human.pose(drawn.now, around)
+    if (mode === 'menu') cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around)
+    else {
       const look = forced ?? {}
-      cameras.update(s, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
-      if (fixed) cameras.place(...fixed)
-      human.setFirstPerson(!fixed && cameras.insideHead)
-      focus.copy(human.centre)
-    } else {
-      around.time = now / 1000
-      stage.setTime(around.time)
-      cameras.drift(around.time, first, around)
-      focus.copy(cameras.camera.position)
+      cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
     }
+    if (fixed) cameras.place(...fixed)
+    human.setFirstPerson(!fixed && mode !== 'menu' && cameras.insideHead)
+    focus.copy(human.centre)
     stage.draw(cameras.camera, focus, around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
-    if (drawn) {
-      const { x, z } = drawn.now.position
-      const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
-      hud.update(drawn.now, depth)
-      if (show) debug.print(drawn.now, depth)
-    }
+    const { x, z } = drawn.now.position
+    const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
+    hud.update(drawn.now, depth)
+    if (show) debug.print(drawn.now, depth)
   }
 
   const resize = () => {
@@ -167,9 +200,33 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   window.addEventListener('resize', resize)
   resize()
+  arrive()
   stage.renderer.setAnimationLoop(frame)
   canvas.classList.add('ready')
-  start.ready(site, choices, enter)
+  start.ready(site, choices, {
+    entry: arrive,
+    async character(sex) {
+      avatars[sex] ??= await loadAvatar(sex, motions, stage, cameras)
+      if (choices.character === sex) {
+        become(sex)
+        settings.character = sex
+        saveSettings(settings)
+      }
+    },
+    start: enter,
+  })
+
+  // Everyone else arrives once the player's own body is ready.
+  const fill = async () => {
+    const other: Sex = first.sex === 'man' ? 'woman' : 'man'
+    const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
+    await stage.prepare(loaded.object, cameras.camera)
+    loaded.enter(SEED, entry())
+    company = loaded
+    stage.add(loaded)
+    avatars[other] ??= await loadAvatar(other, motions, stage, cameras)
+  }
+  fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
@@ -180,6 +237,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         get camera() {
           return cameras.camera
         },
+        get company() {
+          return company
+        },
+        become,
         stats: debug.stats,
         /** Overrides parts of the player's intent until called with nothing. */
         setIntent(intent?: Partial<Intent>) {
@@ -201,18 +262,29 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
 }
 
+const STILL: Intent = { forward: 0, strafe: 0, vertical: 0, yaw: 0, pitch: 0, fast: false, stroke: 'freestyle', activity: 'swim' }
+
+async function loadAvatar(sex: Sex, motions: Motions, stage: Stage, cameras: CameraRig): Promise<Avatar> {
+  const avatar = await Avatar.load(sex, `${PEOPLE}${sex}.bin`, motions, stage.noise)
+  await stage.prepare(avatar.object, cameras.camera)
+  return avatar
+}
+
 async function boot(): Promise<void> {
   const canvas = document.createElement('canvas')
   canvas.tabIndex = -1
   app.prepend(canvas)
   const site = await loadSite('hanauma-bay')
-  credits = createCredits(site.info.credits)
+  credits = createCredits([...site.info.credits, PEOPLE_CREDIT])
   app.append(credits)
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
   stage.setQuality(settings.quality)
+  const moving = loadMotions(`${PEOPLE}motion.bin`)
   await stage.start(cameras.camera)
-  run(site, stage, canvas, cameras)
+  const motions = await moving
+  const first = await loadAvatar(settings.character, motions, stage, cameras)
+  run(site, stage, canvas, cameras, { first, motions })
 }
 
 boot().catch((error: unknown) => {

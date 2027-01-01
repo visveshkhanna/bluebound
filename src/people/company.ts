@@ -1,0 +1,512 @@
+import { Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Sphere, Vector3, type Texture } from 'three/webgpu'
+import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
+import type { Environment, Intent, World } from '../sim/types'
+import type { Entry } from '../site/site'
+import { Animator } from '../view/character/animator'
+import type { Motions } from '../view/character/motion'
+import { Build } from '../view/character/posture'
+import { Rig } from '../view/character/rig'
+import { BONE } from '../view/character/skeleton'
+import { Interpolated } from '../view/loop'
+import { SUN } from '../view/medium'
+import type { Frame, Layer, Quality } from '../view/stage'
+import { createCast, type Member } from './cast'
+import { Crowd, type Person } from './crowd'
+import { Damp } from './damp'
+import { loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } from './figures'
+import type { Sex } from './manner'
+import { personMaterial } from './materials'
+import { openPack, type Slice } from './pack'
+import { Table } from './table'
+import { Things, type Kind } from './things'
+import { Towels } from './towels'
+
+interface HeadInfo {
+  sex: Sex
+  tone: number[]
+  layer: number
+  cards: number
+  mesh: MeshInfo
+  hair: MeshInfo | null
+}
+interface DressedInfo {
+  sex: Sex
+  tone: number[]
+  cloth: number[]
+  lower: number[]
+  headLayer: number
+  cards: number
+  layer: number
+  mesh: MeshInfo
+  hair: MeshInfo | null
+}
+interface CrowdPack {
+  joints: Record<Sex, number[]>
+  bodies: Record<Sex, { mesh: MeshInfo; tone: number[]; chest: number; layer: number }>
+  garments: { shorts: { mesh: MeshInfo } }
+  heads: Record<string, HeadInfo>
+  dressed: Record<string, DressedInfo>
+  layers: Record<'head' | 'body', { colour: Slice; detail: Slice | null; mask: Slice | null }[]>
+  size: { head: number; body: number }
+}
+
+/** How each picture quality spends its time: when detail drops, in metres, and how often people far away move. */
+const LEVELS: Record<Quality, { detail: readonly [number, number, number]; calm: number; gear: number }> = {
+  low: { detail: [1.5, 6, 20], calm: 3, gear: 35 },
+  medium: { detail: [4, 12, 32], calm: 1.5, gear: 60 },
+  high: { detail: [6.5, 18, 44], calm: 1, gear: 120 },
+}
+const KINDS: readonly Kind[] = ['straw', 'cap', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower']
+const BAGS = [[0.55, 0.45, 0.28], [0.08, 0.14, 0.24], [0.6, 0.55, 0.46], [0.5, 0.14, 0.1], [0.1, 0.25, 0.22]] as const
+const SHADES = [[0.5, 0.05, 0.04], [0.04, 0.16, 0.36], [0.03, 0.28, 0.27], [0.66, 0.42, 0.06], [0.08, 0.2, 0.07]] as const
+const GEAR = [[0.62, 0.5, 0.03], [0.02, 0.16, 0.42], [0.6, 0.12, 0.03], [0.03, 0.34, 0.33]] as const
+
+/** Size and place of a skull, for fitting hats. */
+interface Skull {
+  top: number
+  z: number
+  wide: number
+  deep: number
+  /** False when there is too much hair for a hat to sit on. */
+  fits: boolean
+}
+
+interface Actor {
+  member: Member
+  animator: Animator
+  damp: Damp
+  skull: Skull
+  /** Part numbers in each patchwork, or -1. */
+  head: number
+  hair: number
+  dressed: number
+  lod: number
+  /** Set for each crowd. */
+  person?: Person
+  drawn?: Interpolated
+  gone: boolean
+  wait: number
+  owed: number
+  posedAt: Vector3
+  /** -1 when out of sight. */
+  shown: number
+}
+
+/** How far a shadow falls for each metre of height, and which way. */
+const FALL = { x: -SUN.x / SUN.y, z: -SUN.z / SUN.y }
+const AWAY = Math.atan2(FALL.x, FALL.z)
+const X = new Vector3(1, 0, 0)
+const Y = new Vector3(0, 1, 0)
+const Z = new Vector3(0, 0, 1)
+
+/** The other people and their things, drawn. */
+export class Company implements Layer {
+  readonly object = new Group()
+  crowd: Crowd | undefined
+  private level = LEVELS.high
+  private towels: Towels | undefined
+  private readonly things: Record<Kind, Things>
+  private readonly shades: Shades
+  private readonly sphere = new Sphere(new Vector3(), 1.5)
+  private readonly frustum = new Frustum()
+  private readonly m = new Matrix4()
+  private readonly n = new Matrix4()
+  private readonly q = new Quaternion()
+  private readonly r = new Quaternion()
+  private readonly v = new Vector3()
+  private readonly size = new Vector3()
+  private ticks = 0
+
+  private constructor(
+    private readonly env: Environment,
+    private readonly around: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number },
+    private readonly noise: Texture,
+    private readonly cast: readonly Member[],
+    private readonly actors: readonly Actor[],
+    private readonly builds: Record<Sex, Build>,
+    private readonly table: Table,
+    private readonly bodies: Record<Sex, readonly Troop[]>,
+    private readonly shorts: readonly Troop[],
+    private readonly heads: Patchwork,
+    private readonly hair: Patchwork,
+    private readonly dressed: Patchwork,
+  ) {
+    const room = actors.length * 2 + 4
+    this.things = Object.fromEntries(KINDS.map((k) => [k, new Things(k, room, noise)])) as Record<Kind, Things>
+    this.shades = new Shades(actors.length + 40)
+    for (const troop of [...bodies.man, ...bodies.woman, ...shorts]) this.object.add(troop.mesh)
+    this.object.add(heads.mesh, hair.mesh, dressed.mesh, this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
+  }
+
+  static async load(
+    url: string, seed: number, motions: Motions, noise: Texture, env: Environment,
+    around: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number },
+  ): Promise<Company> {
+    const pack = await openPack<CrowdPack>(url)
+    const { head } = pack
+    const cast = createCast(seed)
+    const shapes = new Map<MeshInfo, Promise<Shape>>()
+    const shape = (info: MeshInfo) => {
+      if (!shapes.has(info)) shapes.set(info, loadShape(pack, info))
+      return shapes.get(info)!
+    }
+    const { layers, size } = head
+    const pictures = (kind: 'head' | 'body', what: 'colour' | 'detail' | 'mask', px: number) => loadLayers(pack, layers[kind].map((l) => l[what]), px, what === 'colour')
+    // One after another, so that decoding never crowds out the game.
+    const headColour = await pictures('head', 'colour', size.head)
+    const bodyColour = await pictures('body', 'colour', size.body)
+    const headDetail = await pictures('head', 'detail', size.head / 2)
+    const bodyDetail = await pictures('body', 'detail', 512)
+    const mask = await pictures('body', 'mask', 512)
+    const table = new Table(cast.length)
+    const pics = { head: headColour, headDetail, body: bodyColour, bodyDetail, mask, noise }
+
+    const builds = { man: new Build(head.joints.man, 1.8), woman: new Build(head.joints.woman, 1.72) }
+    const rigs = { man: new Rig(builds.man), woman: new Rig(builds.woman) }
+    const troops = async (info: MeshInfo, material: ReturnType<typeof personMaterial>) => {
+      const s = await shape(info)
+      return s.lods.map((_, lod) => new Troop(s, lod, material, cast.length))
+    }
+    const bodyOf = async (sex: Sex) => {
+      const b = head.bodies[sex]
+      return troops(b.mesh, personMaterial('skin', table, pics, { body: b.tone, chest: b.tone, chestLayer: b.chest }))
+    }
+    const bodies = { man: await bodyOf('man'), woman: await bodyOf('woman') }
+    const shorts = await troops(head.garments.shorts.mesh, personMaterial('shorts', table, pics))
+
+    const parts = { heads: [] as { row: number; shape: Shape }[], hair: [] as { row: number; shape: Shape }[], dressed: [] as { row: number; shape: Shape }[] }
+    const put = async (list: { row: number; shape: Shape }[], row: number, info: MeshInfo | null) => (info ? list.push({ row, shape: await shape(info) }) - 1 : -1)
+    const actors: Actor[] = []
+    for (const [row, member] of cast.entries()) {
+      const whole = member.dressed ? head.dressed[member.head]! : undefined
+      const face = head.heads[member.head]!
+      dress(table, row, member, face, whole, head.bodies[member.sex].layer)
+      actors.push({
+        member, animator: new Animator(member.sex, builds[member.sex], rigs[member.sex], motions), damp: new Damp(),
+        skull: measure(await shape(face.mesh), face.hair ? await shape(face.hair) : undefined),
+        head: whole ? -1 : await put(parts.heads, row, face.mesh),
+        hair: await put(parts.hair, row, whole ? whole.hair : face.hair),
+        dressed: whole ? await put(parts.dressed, row, whole.mesh) : -1,
+        lod: 0, gone: true, wait: 0, owed: 0, posedAt: new Vector3(), shown: -1,
+      })
+    }
+    return new Company(
+      env, around, noise, cast, actors, builds, table, bodies, shorts,
+      new Patchwork(parts.heads, personMaterial('skin', table, { head: headColour, headDetail, noise })),
+      new Patchwork(parts.hair, personMaterial('cards', table, { head: headColour, noise })),
+      new Patchwork(parts.dressed, personMaterial('skin', table, pics, { dressed: true })),
+    )
+  }
+
+  /** Fills the beach around an entry. */
+  enter(seed: number, entry: Entry): void {
+    const crowd = (this.crowd = new Crowd(seed, this.env, entry, this.cast))
+    for (const actor of this.actors) {
+      const person = crowd.people.find((p) => p.member === actor.member)
+      if (person) {
+        actor.person = person
+        actor.drawn = new Interpolated({ tick: 0, time: 0, swimmers: { [person.id]: person.body } }, person.id)
+      } else delete actor.person
+      actor.gone = true
+      actor.damp.reset()
+    }
+    if (this.towels) {
+      this.towels.mesh.removeFromParent()
+      this.towels.mesh.geometry.dispose()
+      this.towels.mesh.material.dispose()
+    }
+    this.towels = new Towels(crowd.props.filter((p) => p.kind === 'towel'), this.noise)
+    this.object.add(this.towels.mesh)
+  }
+
+  setQuality(quality: Quality): void {
+    this.level = LEVELS[quality]
+  }
+
+  /** Runs the crowd for one tick around `step`. */
+  tick(world: World, step: (intents: Record<string, Intent>) => void): void {
+    const { crowd } = this
+    if (!crowd) return step({})
+    for (const a of this.actors) a.drawn?.remember()
+    crowd.think(world)
+    step(crowd.intents)
+    crowd.settle()
+  }
+
+  /** Places everyone between two ticks. */
+  blend(t: number): void {
+    for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
+  }
+
+  update({ time, dt, camera, focus }: Frame): void {
+    const { crowd, level, table, sphere } = this
+    if (!crowd) return
+    this.ticks++
+    this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem)
+    for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.clear()
+    for (const troop of this.shorts) troop.clear()
+    for (const kind of KINDS) this.things[kind].clear()
+    this.shades.clear()
+    this.towels!.update(dt, this.around.groundAt)
+    this.placeProps(crowd, camera.position, focus)
+
+    this.actors.forEach((a, row) => {
+      const { person } = a
+      if (!person || person.away) {
+        a.gone = true
+        this.show(a, -1)
+        return
+      }
+      const s = a.drawn!.now
+      if (a.gone) {
+        a.gone = false
+        a.animator.reset()
+        a.damp.reset()
+        a.drawn!.remember()
+        a.drawn!.blend(1)
+        a.wait = 0
+      }
+      const { x, y, z } = s.position
+      sphere.center.set(x, y + 0.9 * (1 - s.prone), z)
+      const far = sphere.center.distanceTo(camera.position)
+      // People just out of view can still throw a shadow into it.
+      const seen = this.frustum.intersectsSphere(sphere) || sphere.center.distanceTo(focus) < 9
+      a.owed += dt
+      if (!seen) {
+        this.show(a, -1)
+        a.wait = 0
+        return
+      }
+      const [near, mid, distant] = level.detail
+      const edge = (at: number, lod: number) => far > at * (a.lod > lod ? 0.92 : 1.05)
+      a.lod = edge(distant, 2) ? 3 : edge(mid, 1) ? 2 : edge(near, 0) ? 1 : 0
+      const still = s.prone < 0.5 && Math.hypot(s.velocity.x, s.velocity.z) < 0.1
+      const every = Math.min(12, Math.floor((far / 16) * level.calm * (still ? 1.6 : 1)) + 1)
+      const { animator, damp, posedAt } = a
+      if (a.shown < 0 || --a.wait <= 0) {
+        a.wait = a.shown < 0 ? 1 + (row % every) : every
+        const floor = person.lifted ? () => person.body.position.y : this.around.groundAt
+        const around = { dt: Math.min(0.25, a.owed), time, groundAt: floor, waterAt: this.around.waterAt }
+        a.owed = 0
+        animator.pose(s, around, person)
+        const size = s.height / this.builds[a.member.sex].height
+        damp.update(s, around, size, animator.eye.y)
+        table.setW(row, 'skin', damp.skin)
+        table.setW(row, 'cover', damp.line)
+        table.setW(row, 'hat', damp.hairShare)
+        table.bones(row, animator.posture, a.member.girth)
+        posedAt.set(x, y, z)
+      }
+      table.place(row, animator.root, x - posedAt.x, y - posedAt.y, z - posedAt.z)
+      this.show(a, a.lod)
+      if (!a.member.dressed) {
+        this.bodies[a.member.sex][a.lod]!.add(row)
+        if (a.member.sex === 'man' && a.member.trunks === 'loose') this.shorts[a.lod]!.add(row)
+      }
+      if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
+      const away = Math.hypot(x - focus.x, z - focus.z)
+      if (y > 0 && !person.lifted) this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(10, 13.5, away), this.around.groundAt)
+    })
+    for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
+    for (const troop of this.shorts) troop.commit()
+    for (const kind of KINDS) this.things[kind].commit()
+    for (const work of [this.heads, this.hair, this.dressed]) work.commit()
+    this.shades.commit()
+    table.commit()
+  }
+
+  private show(a: Actor, lod: number): void {
+    a.shown = lod
+    if (a.head >= 0) this.heads.want(a.head, lod)
+    if (a.hair >= 0) this.hair.want(a.hair, lod)
+    if (a.dressed >= 0) this.dressed.want(a.dressed, lod)
+  }
+
+  /** Where a bone has carried a point of the body, as a matrix to hang things from. */
+  private hang(a: Actor, bone: number, dx: number, dy: number, dz: number): Matrix4 {
+    const { posture, root } = a.animator
+    const { at, turn } = posture
+    this.n.compose(this.v.fromArray(at, bone * 3), this.q.fromArray(turn, bone * 4), this.size.setScalar(1))
+    this.n.premultiply(root)
+    const e = this.n.elements
+    e[12]! += dx
+    e[13]! += dy
+    e[14]! += dz
+    return this.n
+  }
+
+  private adorn(a: Actor, person: Person, dx: number, dy: number, dz: number): void {
+    const { things, m, q, v, size } = this
+    const { member, skull } = a
+    const build = this.builds[member.sex]
+    const rest = build.at
+    const bare = member.hat && skull.fits && !person.geared && person.body.prone < 0.1 && a.damp.hair < 0.3
+    const head = BONE.head * 3
+    if (bare || member.glasses || person.geared) {
+      const on = this.hang(a, BONE.head, dx, dy, dz)
+      if (bare) {
+        m.compose(
+          // The brim stays above the brows.
+          v.set(-rest[head]!, Math.max(skull.top - build.pivot, rest[BONE.eyeR * 3 + 1]! + 0.155) - rest[head + 1]!, skull.z - rest[head + 2]! + 0.006),
+          q.setFromAxisAngle(X, 0.13), size.set(skull.wide, 1, skull.deep),
+        )
+        things[member.hat!].add(m.premultiply(on), member.accent)
+      }
+      if (person.geared || (member.glasses && person.body.prone < 0.1)) {
+        const eye = BONE.eyeR * 3
+        m.makeTranslation(-rest[head]!, rest[eye + 1]! - rest[head + 1]!, rest[eye + 2]! - rest[head + 2]! - (person.geared ? 0.006 : 0))
+        things[person.geared ? 'mask' : 'glasses'].add(m.premultiply(on), GEAR[Math.floor(person.seed * GEAR.length)]!)
+      }
+    }
+    if (person.geared && person.body.prone > 0.1) {
+      for (const foot of [BONE.footR, BONE.footL]) things.fin.add(this.hang(a, foot, dx, dy, dz), GEAR[Math.floor(person.seed * GEAR.length)]!)
+    }
+    if (person.carrying && person.place?.bag) {
+      const { bag } = person.place
+      const e = this.hang(a, BONE.handL, dx, dy, dz).elements
+      m.compose(v.set(e[12]!, e[13]! - 0.56, e[14]!), q.setFromAxisAngle(Y, a.drawn!.now.yaw + Math.PI / 2), size.setScalar(1))
+      things.bag.add(m, BAGS[Math.floor(bag.seed * BAGS.length)]!)
+    }
+  }
+
+  private placeProps(crowd: Crowd, eye: Vector3, focus: Vector3): void {
+    const { things, m, q, r, v, size } = this
+    const { groundAt } = this.around
+    for (const p of crowd.props) {
+      if (!p.out || p.kind === 'towel') continue
+      const y = groundAt(p.x, p.z)
+      const d = Math.hypot(p.x - eye.x, p.z - eye.z)
+      q.setFromAxisAngle(Y, p.yaw)
+      size.setScalar(1)
+      const away = smooth(10, 13.5, Math.hypot(p.x - focus.x, p.z - focus.z))
+      if (p.kind === 'gear') {
+        if (d > this.level.gear) continue
+        const paint = GEAR[Math.floor(crowd.people.find((o) => o.place?.gear === p)!.seed * GEAR.length)]!
+        for (const s of [-1, 1]) things.fin.add(m.compose(v.set(p.x + s * 0.11, y + 0.11, p.z), q, size), paint)
+        q.multiply(r.setFromAxisAngle(X, 1.35))
+        things.mask.add(m.compose(v.set(p.x + 0.34 * Math.cos(p.yaw), y + 0.07, p.z - 0.34 * Math.sin(p.yaw)), q, size), paint)
+      } else if (p.kind === 'bag') {
+        if (d < this.level.gear) things.bag.add(m.compose(v.set(p.x, y - 0.01, p.z), q, size), BAGS[Math.floor(p.seed * BAGS.length)]!)
+      } else if (p.kind === 'umbrella') {
+        q.multiply(r.setFromAxisAngle(Z, 0.14))
+        things.umbrella.add(m.compose(v.set(p.x, y, p.z), q, size), SHADES[Math.floor(p.seed * SHADES.length)]!)
+        this.shades.disc(p.x + 1.95 * FALL.x, p.z + 1.95 * FALL.z, 1.15, away, groundAt)
+      } else {
+        things[p.kind].add(m.compose(v.set(p.x, y, p.z), q, size), SHADES[Math.floor(p.seed * SHADES.length)]!)
+        if (p.kind === 'tower') {
+          things.chair.add(m.compose(v.set(p.x, y + 2.1, p.z), q, size), SHADES[1])
+          this.shades.disc(p.x + 2.1 * FALL.x, p.z + 2.1 * FALL.z, 1.7, away, groundAt)
+        } else this.shades.disc(p.x + 0.3 * FALL.x, p.z + 0.3 * FALL.z, 0.5, away, groundAt)
+      }
+    }
+  }
+}
+
+const smooth = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+const lies = (p: Person) => p.act === 'supine' || p.act === 'prone' || p.act === 'back'
+
+function measure(shape: Shape, hair: Shape | undefined): Skull {
+  const size = (of: Shape, top: number) => {
+    const p = of.attributes.position!
+    let [wide, front, back, high] = [0, 0, 0, 0]
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i) * 1.2 + 0.95
+      high = Math.max(high, y)
+      if (y < top - 0.1 || y > top - 0.07) continue
+      wide = Math.max(wide, Math.abs(p.getX(i) * 1.2))
+      front = Math.min(front, p.getZ(i) * 1.2)
+      back = Math.max(back, p.getZ(i) * 1.2)
+    }
+    return { wide, front, back, high }
+  }
+  const top = size(shape, 0).high
+  const { wide, front, back } = size(shape, top)
+  const locks = hair ? size(hair, top) : undefined
+  return {
+    top, z: (front + back) / 2, wide: Math.max(wide, Math.min(locks?.wide ?? 0, wide * 1.1)) * 1.05, deep: ((back - front) / 2) * 1.08,
+    fits: !locks || (locks.high < top + 0.022 && locks.wide < wide * 1.25),
+  }
+}
+
+const luma = (c: readonly number[]) => c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11
+
+/** Writes someone's looks into their row. */
+function dress(table: Table, row: number, m: Member, face: HeadInfo, whole: DressedInfo | undefined, body: number): void {
+  const [r, g, b] = face.tone as [number, number, number]
+  table.set(row, 'skin', r, g, b, 0)
+  table.set(row, 'head', 1, 1, 1, 0)
+  table.set(row, 'hair', ...m.hair)
+  table.set(row, 'top', ...m.top, m.topPattern)
+  table.set(row, 'bottom', ...m.bottom, whole ? m.tint : m.bottomPattern)
+  const long = m.sex === 'man' ? m.trunks !== 'short' : m.onePiece
+  if (whole) table.set(row, 'cover', luma(whole.cloth), luma(whole.lower), 0, 0)
+  else table.set(row, 'cover', Number(long), Number(m.shirt), m.softness, 0)
+  table.set(row, 'layers', whole ? whole.layer : body, whole ? whole.headLayer : face.layer, Math.max(0, face.cards), (row * 0.618) % 1)
+  table.set(row, 'hat', ...m.accent, 0)
+}
+
+/** Soft darkening on the sand for those too far off to get a real shadow. */
+class Shades {
+  readonly mesh: InstancedMesh
+  private readonly strength: InstancedBufferAttribute
+  private count = 0
+  private readonly m = new Matrix4()
+  private readonly x = new Vector3()
+  private readonly y = new Vector3()
+  private readonly z = new Vector3()
+
+  constructor(private readonly room: number) {
+    const shape = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
+    this.strength = new InstancedBufferAttribute(new Float32Array(room), 1)
+    shape.setAttribute('strength', this.strength)
+    const material = new MeshBasicNodeMaterial()
+    const d = length(uv().sub(0.5).mul(2))
+    material.colorNode = vec4(0.05, 0.045, 0.05, smoothstep(1, 0.25, d).mul(attribute<'float'>('strength', 'float')).mul(float(0.62)))
+    material.transparent = true
+    material.depthWrite = false
+    material.polygonOffset = true
+    material.polygonOffsetFactor = -2
+    material.polygonOffsetUnits = -2
+    this.mesh = new InstancedMesh(shape, material, room)
+    this.mesh.frustumCulled = false
+    this.mesh.visible = false
+  }
+
+  clear(): void {
+    this.count = 0
+  }
+
+  /** `yaw` is the way the long side points. */
+  private add(x: number, z: number, yaw: number, wide: number, long: number, strength: number, groundAt: (x: number, z: number) => number): void {
+    if (strength < 0.02 || this.count >= this.room) return
+    const s = Math.sin(yaw)
+    const c = Math.cos(yaw)
+    const h = (dx: number, dz: number) => groundAt(x + dx, z + dz)
+    const e = long / 2
+    this.z.set(s * e * 2, h(s * e, c * e) - h(-s * e, -c * e), c * e * 2)
+    this.x.set(c * wide, h((c * wide) / 2, (-s * wide) / 2) - h((-c * wide) / 2, (s * wide) / 2), -s * wide)
+    this.y.crossVectors(this.z, this.x).normalize()
+    this.m.makeBasis(this.x, this.y, this.z).setPosition(x, groundAt(x, z) + 0.035, z)
+    this.mesh.setMatrixAt(this.count, this.m)
+    this.strength.setX(this.count++, strength)
+  }
+
+  person(x: number, z: number, yaw: number, lying: boolean, height: number, strength: number, groundAt: (x: number, z: number) => number): void {
+    if (lying) this.add(x, z, yaw, 0.8, 1.9, strength, groundAt)
+    else this.add(x + (FALL.x * height) / 2, z + (FALL.z * height) / 2, AWAY, 0.55, height * 1.05, strength, groundAt)
+  }
+
+  disc(x: number, z: number, r: number, strength: number, groundAt: (x: number, z: number) => number): void {
+    this.add(x, z, 0, r * 2, r * 2, strength, groundAt)
+  }
+
+  commit(): void {
+    const { mesh } = this
+    mesh.visible = this.count > 0
+    mesh.count = Math.max(1, this.count)
+    mesh.instanceMatrix.needsUpdate = this.strength.needsUpdate = mesh.visible
+  }
+}

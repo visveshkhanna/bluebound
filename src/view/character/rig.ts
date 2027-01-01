@@ -1,21 +1,11 @@
-import {
-  Bone,
-  Group,
-  Matrix4,
-  MeshLambertNodeMaterial,
-  Quaternion,
-  Skeleton,
-  SkinnedMesh,
-  Vector3,
-} from 'three/webgpu'
-import { buildBody, JOINT, JOINTS, type JointName } from './body'
+import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Limb, Pose } from './pose'
+import type { Build, Posture } from './posture'
+import { BONE, BONES, type BoneName } from './skeleton'
 
-const ARM = [0.29, 0.255] as const
-const LEG = [0.425, 0.415] as const
-export const HEIGHT = 1.8
-/** From the soles to the centre of the torso, standing. */
-export const PIVOT = JOINTS[0].at[1]
+/** Limb lengths of the 1.8 m body that poses are written for. */
+const ARM = 0.545
+const LEG = 0.84
 
 const X = new Vector3(1, 0, 0)
 const Y = new Vector3(0, 1, 0)
@@ -25,6 +15,8 @@ interface Solved {
   upper: Quaternion
   lower: Quaternion
 }
+
+export type Floor = (x: number, z: number) => number
 
 const bx = new Vector3()
 const by = new Vector3()
@@ -66,120 +58,210 @@ function face(x: Vector3, y: Vector3, out: Quaternion): void {
 
 const mirror = (q: Quaternion) => q.set(q.x, -q.y, -q.z, q.w)
 
+interface Side {
+  sign: 1 | -1
+  clav: number
+  arm: number
+  fore: number
+  hand: number
+  thumb: number
+  fingers: number
+  tips: number
+  thigh: number
+  shin: number
+  foot: number
+  toes: number
+  /** Undo the way each limb is modelled: inverse of its rotation as `reach` would give it. */
+  upperArm: Quaternion
+  foreArm: Quaternion
+  upperLeg: Quaternion
+  lowerLeg: Quaternion
+}
+
+/** Turns poses into postures of one kind of body. */
 export class Rig {
-  readonly object = new Group()
-  readonly mesh: SkinnedMesh
-  private readonly bones: Bone[]
   private readonly solved: Solved = { upper: new Quaternion(), lower: new Quaternion() }
   private readonly target = new Vector3()
   private readonly pole = new Vector3()
-  private readonly turn = new Quaternion()
+  private readonly a = new Quaternion()
+  private readonly b = new Quaternion()
+  private readonly c = new Quaternion()
+  private readonly joint = new Vector3()
+  private readonly root = new Matrix4()
   private readonly inverse = new Matrix4()
-  private readonly upright = new Quaternion()
+  private readonly sides: readonly [Side, Side]
+  private readonly rests: readonly Vector3[]
 
-  constructor() {
-    this.bones = JOINTS.map(({ name, parent, at }) => {
-      const bone = new Bone()
-      bone.name = name
-      const from = JOINTS[parent as number]?.at ?? [0, 0, 0]
-      bone.position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2])
-      return bone
-    })
-    JOINTS.forEach(({ parent }, i) => parent >= 0 && this.bones[parent]!.add(this.bones[i]!))
-    const root = this.bones[0]!
-    root.updateMatrixWorld(true)
-    const material = new MeshLambertNodeMaterial({ vertexColors: true })
-    this.mesh = new SkinnedMesh(buildBody(), material)
-    this.mesh.castShadow = true
-    this.mesh.receiveShadow = true
-    this.mesh.frustumCulled = false
-    this.mesh.add(root)
-    this.mesh.bind(new Skeleton(this.bones))
-    root.position.set(0, 0, 0)
-    this.object.add(this.mesh)
+  constructor(private readonly build: Build) {
+    this.rests = BONES.map((_, i) => new Vector3().fromArray(build.at, i * 3))
+    this.sides = [this.side('R', 1), this.side('L', -1)]
   }
 
-  bone(name: JointName): Bone {
-    return this.bones[JOINT[name]]!
+  /** Where a joint was modelled. Shared, so never written to. */
+  private rest(bone: number): Vector3 {
+    return this.rests[bone]!
+  }
+
+  private side(s: 'R' | 'L', sign: 1 | -1): Side {
+    const n = (name: string) => BONE[(name + s) as BoneName]
+    const { solved, build } = this
+    const limb = (top: number, mid: number, end: number, knee: boolean) => {
+      const from = this.rest(top)
+      const target = this.rest(end).clone().sub(from)
+      const pole = knee ? new Vector3(0, 0, -1) : this.rest(mid).clone().sub(from)
+      if (!knee) pole.addScaledVector(target, -pole.dot(target) / target.lengthSq())
+      target.x *= sign
+      pole.x *= sign
+      reach(target, pole, knee ? build.leg : build.arm, knee, solved)
+      if (sign < 0) (mirror(solved.upper), mirror(solved.lower))
+      return [solved.upper.clone().invert(), solved.lower.clone().invert()] as const
+    }
+    const [upperArm, foreArm] = limb(n('arm'), n('fore'), n('hand'), false)
+    const [upperLeg, lowerLeg] = limb(n('thigh'), n('shin'), n('foot'), true)
+    return {
+      sign, upperArm, foreArm, upperLeg, lowerLeg,
+      clav: n('clav'), arm: n('arm'), fore: n('fore'), hand: n('hand'), thumb: n('thumb'), fingers: n('fingers'), tips: n('tips'),
+      thigh: n('thigh'), shin: n('shin'), foot: n('foot'), toes: n('toes'),
+    }
   }
 
   /**
-   * Poses the body inside `object`, whose transform is already set. `floor` gives the ground height
+   * Writes `pose` into `out` for a body whose middle sits at `root`. `floor` gives the ground height
    * under a point, which hands and feet will not go below.
    */
-  apply(pose: Pose, floor: (x: number, z: number) => number, planted: number): void {
+  apply(pose: Pose, out: Posture, root: Matrix4, floor: Floor, planted: number): void {
     const t = pose.trunk
-    this.bone('hips').quaternion.setFromAxisAngle(X, t.pike)
-    this.bone('spine')
-      .quaternion.setFromAxisAngle(X, -t.flex * 0.5 - t.pike * 0.4)
-      .multiply(this.turn.setFromAxisAngle(Y, t.twist * 0.4))
-      .multiply(this.turn.setFromAxisAngle(Z, t.bend * 0.5))
-    this.bone('chest')
-      .quaternion.setFromAxisAngle(X, -t.flex * 0.5 - t.pike * 0.3)
-      .multiply(this.turn.setFromAxisAngle(Y, t.twist * 0.6))
-      .multiply(this.turn.setFromAxisAngle(Z, t.bend * 0.5))
-    this.bone('neck')
-      .quaternion.setFromAxisAngle(Y, t.turn * 0.4)
-      .multiply(this.turn.setFromAxisAngle(X, -t.nod * 0.5))
-    this.bone('head')
-      .quaternion.setFromAxisAngle(Y, t.turn * 0.6)
-      .multiply(this.turn.setFromAxisAngle(X, -t.nod * 0.5))
-    this.object.updateWorldMatrix(true, true)
-    this.limbs(pose.right, 1, floor, planted)
-    this.limbs(pose.left, -1, floor, planted)
+    const { a, b } = this
+    this.root.copy(root)
+    out.shift[0] = out.shift[1] = out.shift[2] = 0
+    const put = (bone: number, q: Quaternion) => q.toArray(out.local, bone * 4)
+    put(BONE.hips, a.setFromAxisAngle(X, t.pike))
+    for (const bone of [BONE.spine, BONE.ribs, BONE.chest]) {
+      a.setFromAxisAngle(X, (-t.flex - t.pike * 0.7) / 3)
+        .multiply(b.setFromAxisAngle(Y, t.twist / 3))
+        .multiply(b.setFromAxisAngle(Z, t.bend / 3))
+      put(bone, a)
+    }
+    put(BONE.neck, a.setFromAxisAngle(Y, t.turn * 0.4).multiply(b.setFromAxisAngle(X, -t.nod * 0.5)))
+    put(BONE.head, a.setFromAxisAngle(Y, t.turn * 0.6).multiply(b.setFromAxisAngle(X, -t.nod * 0.5)))
+    for (let bone = 0; bone <= BONE.head; bone++) out.solveBone(bone)
+    this.limbs(pose.right, this.sides[0], out, floor, planted)
+    this.limbs(pose.left, this.sides[1], out, floor, planted)
   }
 
-  private limbs(limb: Limb, side: 1 | -1, floor: (x: number, z: number) => number, planted: number): void {
-    const { target, pole, solved, turn } = this
-    const [arm, fore, hand, thigh, shin, foot] = (
-      side === 1
-        ? ['armR', 'foreR', 'handR', 'thighR', 'shinR', 'footR']
-        : ['armL', 'foreL', 'handL', 'thighL', 'shinL', 'footL']
-    ).map((n) => this.bone(n as JointName)) as [Bone, Bone, Bone, Bone, Bone, Bone]
+  private limbs(limb: Limb, side: Side, out: Posture, floor: Floor, planted: number): void {
+    const { target, pole, solved, a, b, build, joint } = this
+    const { sign } = side
+    const put = (bone: number, q: Quaternion) => q.toArray(out.local, bone * 4)
 
-    target.set(limb.handX * side, limb.handY, limb.handZ)
-    this.clear(target, arm, floor, 0.06, 0)
-    target.x *= side
-    reach(target, pole.set(limb.elbowX, limb.elbowY, limb.elbowZ), ARM, false, solved)
-    if (side < 0) (mirror(solved.upper), mirror(solved.lower))
-    arm.quaternion.copy(solved.upper)
-    fore.quaternion.copy(solved.upper).invert().multiply(solved.lower)
-    hand.quaternion
-      .setFromAxisAngle(Y, limb.palm * side)
-      .multiply(turn.setFromAxisAngle(Z, limb.wrist * side))
+    // The collarbone follows a raised or reaching arm, or the shoulder would fold.
+    const rest = joint.copy(this.rest(side.arm))
+    const scale = (build.arm[0] + build.arm[1]) / ARM
+    target.set(limb.handX * sign, limb.handY, limb.handZ).multiplyScalar(scale).add(rest)
+    this.clear(target, BONE.chest, out, floor, 0.035, 0)
+    const way = pole.copy(target).sub(rest).normalize()
+    const up = Math.max(0, way.y + 0.35) / 1.35
+    const raise = 0.62 * up * up * (3 - 2 * up)
+    const ahead = -0.34 * way.z * (1 - 0.5 * Math.abs(way.y))
+    const clav = a.setFromAxisAngle(Z, raise * sign).multiply(b.setFromAxisAngle(Y, ahead * sign))
+    put(side.clav, clav)
+    const socket = this.rest(side.clav)
+    rest.sub(socket).applyQuaternion(clav).add(socket)
+    target.sub(rest)
+    target.x *= sign
+    reach(target, pole.set(limb.elbowX, limb.elbowY, limb.elbowZ), build.arm, false, solved)
+    if (sign < 0) (mirror(solved.upper), mirror(solved.lower))
+    const upper = this.b.copy(solved.upper).multiply(side.upperArm)
+    const lower = this.c.copy(solved.lower).multiply(side.foreArm)
+    put(side.arm, a.invert().multiply(upper))
+    put(side.fore, a.copy(upper).invert().multiply(lower))
+    a.setFromAxisAngle(Y, limb.palm * sign).multiply(b.setFromAxisAngle(Z, limb.wrist * sign))
+    put(side.hand, lower.invert().multiply(solved.lower).multiply(a).multiply(side.foreArm))
 
-    target.set(limb.footX * side, limb.footY, limb.footZ)
-    this.clear(target, thigh, floor, 0.08, planted)
-    target.x *= side
-    reach(target, pole.set(limb.kneeX, 0, -1), LEG, true, solved)
-    if (side < 0) (mirror(solved.upper), mirror(solved.lower))
-    thigh.quaternion.copy(solved.upper)
-    shin.quaternion.copy(solved.upper).invert().multiply(solved.lower)
-    foot.quaternion.setFromAxisAngle(X, -limb.toe)
-    if (limb.level > 0) {
-      // A standing foot keeps its sole flat whatever the leg above it does.
-      this.upright.copy(solved.lower).invert()
-      turn.identity().slerp(this.upright, limb.level)
-      foot.quaternion.premultiply(turn)
-    }
+    target.set(limb.footX * sign, limb.footY, limb.footZ).multiplyScalar((build.leg[0] + build.leg[1]) / LEG).add(this.rest(side.thigh))
+    this.clear(target, BONE.hips, out, floor, build.ankle - 0.02, planted)
+    target.sub(this.rest(side.thigh))
+    target.x *= sign
+    reach(target, pole.set(limb.kneeX, limb.kneeY, -1), build.leg, true, solved)
+    if (sign < 0) (mirror(solved.upper), mirror(solved.lower))
+    const thigh = this.b.copy(solved.upper).multiply(side.upperLeg)
+    const shin = this.c.copy(solved.lower).multiply(side.lowerLeg)
+    put(side.thigh, thigh)
+    put(side.shin, a.copy(thigh).invert().multiply(shin))
+    // A standing foot keeps its sole flat whatever the leg above it does.
+    b.copy(solved.lower).invert()
+    a.identity().slerp(b, limb.level).multiply(b.setFromAxisAngle(X, -limb.toe))
+    put(side.foot, shin.invert().multiply(solved.lower).multiply(a))
+    put(side.toes, a.setFromAxisAngle(X, limb.level * Math.max(0, limb.toe) * 0.8))
   }
 
   /**
    * Keeps a target above the ground. With `follow`, it also moves with the slope underfoot so
    * that each foot finds its own height.
    */
-  private clear(
-    target: Vector3,
-    joint: Bone,
-    floor: (x: number, z: number) => number,
-    margin: number,
-    follow: number,
-  ): void {
-    const parent = joint.parent!
-    target.add(joint.position).applyMatrix4(parent.matrixWorld)
+  private clear(target: Vector3, parent: number, out: Posture, floor: Floor, margin: number, follow: number): void {
+    const { at } = this.build
+    const { a, c } = this
+    a.fromArray(out.turn, parent * 4)
+    target.x -= at[parent * 3]!
+    target.y -= at[parent * 3 + 1]!
+    target.z -= at[parent * 3 + 2]!
+    target.applyQuaternion(a)
+    const shift = middle.fromArray(out.at, parent * 3)
+    target.add(shift).applyMatrix4(this.root)
+    const e = this.root.elements
     const ground = floor(target.x, target.z)
-    if (follow > 0) target.y += (ground - floor(this.object.position.x, this.object.position.z)) * follow
+    if (follow > 0) target.y += (ground - floor(e[12]!, e[14]!)) * follow
     target.y = Math.max(target.y, ground + margin)
-    target.applyMatrix4(this.inverse.copy(parent.matrixWorld).invert()).sub(joint.position)
+    target.applyMatrix4(this.inverse.copy(this.root).invert()).sub(shift)
+    target.applyQuaternion(c.copy(a).invert())
+    target.x += at[parent * 3]!
+    target.y += at[parent * 3 + 1]!
+    target.z += at[parent * 3 + 2]!
   }
+
+  /**
+   * Bends each leg of a solved posture so that its foot meets the ground below it instead of a level
+   * floor. `stride` lengthens or shortens the steps.
+   */
+  plant(out: Posture, root: Matrix4, floor: Floor, stride = 1): void {
+    const { a, b, c, build, solved } = this
+    const e = root.elements
+    const base = floor(e[12]!, e[14]!)
+    const inverse = this.inverse.copy(root).invert()
+    const { foot, hip, old, bend, line, before, thigh, shin, sole } = scratch
+    for (const side of this.sides) {
+      hip.fromArray(out.at, side.thigh * 3)
+      old.fromArray(out.at, side.foot * 3)
+      foot.copy(old)
+      foot.z = hip.z + (foot.z - hip.z) * stride
+      foot.applyMatrix4(root)
+      const ground = floor(foot.x, foot.z)
+      foot.y = Math.max(foot.y + ground - base, ground + build.ankle - 0.02)
+      foot.applyMatrix4(inverse)
+      if (foot.distanceToSquared(old) < 1e-6) continue
+      old.sub(hip)
+      line.copy(old).normalize()
+      bend.fromArray(out.at, side.shin * 3).sub(hip)
+      bend.addScaledVector(line, -bend.dot(line))
+      if (bend.lengthSq() < 1e-4) bend.set(0, 0, -1)
+      thigh.fromArray(out.turn, side.thigh * 4)
+      shin.fromArray(out.turn, side.shin * 4)
+      sole.fromArray(out.turn, side.foot * 4)
+      reach(old, bend, build.leg, true, before)
+      reach(foot.sub(hip), bend, build.leg, true, solved)
+      thigh.premultiply(a.copy(solved.upper).multiply(before.upper.invert()))
+      shin.premultiply(b.copy(solved.lower).multiply(before.lower.invert()))
+      c.fromArray(out.turn, BONE.hips * 4).invert().multiply(thigh).toArray(out.local, side.thigh * 4)
+      thigh.invert().multiply(shin).toArray(out.local, side.shin * 4)
+      shin.invert().multiply(sole).toArray(out.local, side.foot * 4)
+      for (let n = side.thigh; n <= side.toes; n++) out.solveBone(n)
+    }
+  }
+}
+
+const scratch = {
+  foot: new Vector3(), hip: new Vector3(), old: new Vector3(), bend: new Vector3(), line: new Vector3(),
+  before: { upper: new Quaternion(), lower: new Quaternion() },
+  thigh: new Quaternion(), shin: new Quaternion(), sole: new Quaternion(),
 }

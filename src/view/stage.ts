@@ -50,6 +50,7 @@ export class Stage {
   readonly scene = new Scene()
   readonly renderer: WebGPURenderer
   readonly ground: Ground
+  readonly noise = noiseTexture()
   private readonly medium: Medium
   private readonly terrain: TerrainView
   private readonly water: WaterView
@@ -69,7 +70,7 @@ export class Stage {
 
     this.ground = new Ground(site.terrain)
     this.medium = new Medium(this.ground)
-    const noise = noiseTexture()
+    const { noise } = this
     this.terrain = new TerrainView(this.ground, noise)
     this.water = new WaterView(this.ground, this.medium, noise)
     this.scene.fogNode = this.medium.fog()
@@ -101,6 +102,18 @@ export class Stage {
   async start(camera: PerspectiveCamera): Promise<void> {
     await this.renderer.init()
     await this.renderer.compileAsync(this.scene, camera)
+  }
+
+  /** Builds the shaders of something new before it is shown, so that no frame waits for them. */
+  async prepare(object: Object3D, camera: PerspectiveCamera): Promise<void> {
+    const hidden: Object3D[] = []
+    object.traverse((o) => {
+      if (!o.visible) hidden.push(o)
+      o.visible = true
+    })
+    const ready = this.renderer.compileAsync(object, camera, this.scene)
+    for (const o of hidden) o.visible = false
+    await ready
   }
 
   get backend(): string {

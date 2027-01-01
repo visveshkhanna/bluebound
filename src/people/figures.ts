@@ -1,0 +1,174 @@
+import {
+  BufferAttribute, BufferGeometry, DataArrayTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
+  NoColorSpace, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, type Material,
+} from 'three/webgpu'
+import { picture, pixels, unzip, type Pack, type Slice } from './pack'
+
+export interface MeshInfo {
+  vertices: number
+  /** Index count of each level of detail. */
+  lods: number[]
+  data: Slice
+}
+
+export interface Shape {
+  attributes: Record<string, BufferAttribute>
+  lods: Uint16Array[]
+}
+
+export async function loadShape<T>(pack: Pack<T>, info: MeshInfo): Promise<Shape> {
+  const data = await unzip(pack.bytes(info.data))
+  const n = info.vertices
+  let at = 0
+  const take = <A>(Type: new (buffer: ArrayBuffer, offset: number, length: number) => A, size: number, count: number) => {
+    const view = new Type(data, at, count)
+    at += size * count
+    return view
+  }
+  const position = take(Int16Array, 2, n * 4)
+  const normal = take(Int8Array, 1, n * 4)
+  const uv = take(Uint16Array, 2, n * 2)
+  const bones = take(Uint8Array, 1, n * 4)
+  const weights = take(Uint8Array, 1, n * 4)
+  const marks = take(Uint8Array, 1, n * 4)
+  return {
+    attributes: {
+      position: new BufferAttribute(position, 4, true), normal: new BufferAttribute(normal, 4, true), uv: new BufferAttribute(uv, 2, true),
+      bones: new BufferAttribute(bones, 4, true), weights: new BufferAttribute(weights, 4, true), marks: new BufferAttribute(marks, 4, true),
+    },
+    lods: info.lods.map((count) => take(Uint16Array, 2, count)),
+  }
+}
+
+/** One mesh drawn for many people at once. Each entry is a row of the table. */
+export class Troop {
+  readonly mesh: Mesh<InstancedBufferGeometry, Material>
+  private readonly rows: InstancedBufferAttribute
+  private count = 0
+
+  constructor(shape: Shape, lod: number, material: Material, room: number) {
+    const geometry = new InstancedBufferGeometry()
+    for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute)
+    geometry.setIndex(new BufferAttribute(shape.lods[lod]!, 1))
+    this.rows = new InstancedBufferAttribute(new Float32Array(room), 1)
+    geometry.setAttribute('person', this.rows)
+    geometry.instanceCount = 0
+    this.mesh = new Mesh(geometry, material)
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+    this.mesh.visible = false
+  }
+
+  clear(): void {
+    this.count = 0
+  }
+
+  add(row: number): void {
+    this.rows.array[this.count++] = row
+  }
+
+  commit(): void {
+    const { geometry } = this.mesh
+    this.mesh.visible = this.count > 0
+    if (!this.count) return
+    geometry.instanceCount = this.count
+    this.rows.needsUpdate = true
+  }
+}
+
+/** Many different meshes drawn as one, each belonging to one row of the table. */
+export class Patchwork {
+  readonly mesh: Mesh<BufferGeometry, Material>
+  private readonly index: BufferAttribute
+  private readonly lods: Uint32Array[][]
+  private readonly shown: Int8Array
+  private readonly wanted: Int8Array
+
+  constructor(parts: readonly { row: number; shape: Shape }[], material: Material) {
+    const geometry = new BufferGeometry()
+    const counts = parts.map((p) => p.shape.attributes.position!.count)
+    const total = counts.reduce((a, b) => a + b, 0)
+    for (const [name, like] of Object.entries(parts[0]!.shape.attributes)) {
+      const array = new (like.array.constructor as new (n: number) => Int16Array)(total * like.itemSize)
+      let at = 0
+      for (const { shape } of parts) {
+        array.set(shape.attributes[name]!.array, at)
+        at += shape.attributes[name]!.array.length
+      }
+      geometry.setAttribute(name, new BufferAttribute(array, like.itemSize, like.normalized))
+    }
+    const person = new Float32Array(total)
+    let first = 0
+    this.lods = parts.map(({ row, shape }, i) => {
+      person.fill(row, first, first + counts[i]!)
+      const lists = shape.lods.map((l) => Uint32Array.from(l, (v) => v + first))
+      first += counts[i]!
+      return lists
+    })
+    geometry.setAttribute('person', new BufferAttribute(person, 1))
+    this.index = new BufferAttribute(new Uint32Array(this.lods.reduce((n, l) => n + l[0]!.length, 0)), 1)
+    this.index.setUsage(DynamicDrawUsage)
+    geometry.setIndex(this.index)
+    this.shown = new Int8Array(parts.length).fill(-1)
+    this.wanted = new Int8Array(parts.length).fill(-1)
+    this.mesh = new Mesh(geometry, material)
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+    this.mesh.visible = false
+  }
+
+  /** Asks for a part at a level of detail, or -1 to leave it out. */
+  want(part: number, lod: number): void {
+    this.wanted[part] = lod
+  }
+
+  commit(): void {
+    if (this.wanted.every((w, i) => w === this.shown[i])) return
+    this.shown.set(this.wanted)
+    let at = 0
+    this.lods.forEach((lists, i) => {
+      if (this.wanted[i]! < 0) return
+      const list = lists[Math.min(this.wanted[i]!, lists.length - 1)]!
+      this.index.array.set(list, at)
+      at += list.length
+    })
+    this.index.clearUpdateRanges()
+    this.index.addUpdateRange(0, at)
+    this.index.needsUpdate = true
+    this.mesh.geometry.setDrawRange(0, at)
+    this.mesh.visible = at > 0
+  }
+}
+
+export async function loadPicture<T>(pack: Pack<T>, at: Slice, colour: boolean): Promise<Texture> {
+  const texture = new Texture(await picture(pack.bytes(at)) as unknown as HTMLImageElement)
+  texture.flipY = false
+  texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace
+  texture.anisotropy = 8
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+const pause = () => new Promise((done) => setTimeout(done))
+
+/** Pictures of one size stacked into one texture, decoded a few at a time so that no frame stalls. */
+export async function loadLayers<T>(pack: Pack<T>, slices: readonly (Slice | null | undefined)[], size: number, colour: boolean): Promise<DataArrayTexture> {
+  const data = new Uint8Array(size * size * 4 * slices.length)
+  for (let i = 0; i < slices.length; i++) {
+    const at = slices[i]
+    if (!at) continue
+    data.set(await pixels(pack.bytes(at), size), i * size * size * 4)
+    await pause()
+  }
+  const texture = new DataArrayTexture(data, size, size, slices.length)
+  texture.format = RGBAFormat
+  texture.type = UnsignedByteType
+  texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.magFilter = LinearFilter
+  texture.generateMipmaps = true
+  texture.anisotropy = 4
+  texture.needsUpdate = true
+  return texture
+}

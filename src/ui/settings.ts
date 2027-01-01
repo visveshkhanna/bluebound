@@ -1,3 +1,4 @@
+import type { Sex } from '../people/manner'
 import type { Quality } from '../view/stage'
 
 export interface Settings {
@@ -5,6 +6,8 @@ export interface Settings {
   invert: boolean
   quality: Quality
   reducedMotion: boolean
+  /** The body last played as. */
+  character: Sex
 }
 
 const KEY = 'bluebound.settings'
@@ -16,12 +19,14 @@ export function loadSettings(): Settings {
     invert: false,
     quality: 'high',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    character: 'man',
   }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>
     if (typeof saved.sensitivity === 'number') settings.sensitivity = Math.min(3, Math.max(0.2, saved.sensitivity))
     if (typeof saved.invert === 'boolean') settings.invert = saved.invert
     if (typeof saved.reducedMotion === 'boolean') settings.reducedMotion = saved.reducedMotion
+    if (saved.character === 'woman') settings.character = saved.character
     const quality = QUALITIES.find((q) => q === saved.quality)
     if (quality) settings.quality = quality
   } catch {
