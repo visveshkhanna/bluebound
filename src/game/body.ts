@@ -10,6 +10,15 @@ import type { Skill } from './profile'
 /** Harm up to this is a shove and not a bite. */
 const NUDGE = 0.05
 
+/** Metres further that somebody is brought for the sake of a beach with a lifeguard on it. */
+const WATCHED = 400
+
+/** The beach that a swimmer who blacked out is brought to: the nearest, or one not much further that is `guarded`. */
+export function ashore<T extends { id: string; x: number; z: number }>(entries: readonly T[], from: { x: number; z: number }, guarded?: string): T {
+  const way = (e: T) => Math.hypot(e.x - from.x, e.z - from.z) - (e.id === guarded ? WATCHED : 0)
+  return entries.reduce((a, b) => (way(b) < way(a) ? b : a))
+}
+
 interface Dive {
   since: number
   depth: number
@@ -84,8 +93,7 @@ export function body(game: Game): Feature {
   function rescue(v: Vitals, time: number) {
     const s = game.swimmer
     const { x, z } = s.position
-    const distance = (p: { x: number; z: number }) => (p.x - x) ** 2 + (p.z - z) ** 2
-    const beach = site.info.entries.reduce((a, b) => distance(a) < distance(b) ? a : b)
+    const beach = ashore(site.info.entries, { x, z }, game.company?.crowd?.entry.id)
     revive(v)
     danger = exposure()
     waking = time
