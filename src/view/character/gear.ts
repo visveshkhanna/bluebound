@@ -11,8 +11,8 @@ const y = new Vector3(0, 1, 0)
 function hose(woman: boolean) {
   const end = new Vector3(0.034, 0.29, -0.176)
   const curve = new CatmullRomCurve3([
-    new Vector3(0, woman ? 0.22 : 0.24, 0.225), new Vector3(0.185, 0.21, 0.142),
-    new Vector3(0.24, 0.138, -0.045), new Vector3(0.17, 0.16, -0.176), end,
+    new Vector3(0.032, 0.21, shapes.tankCentre(woman)), new Vector3(0.14, 0.19, 0.13),
+    new Vector3(woman ? 0.171 : 0.185, woman ? 0.171 : 0.19, -0.041), new Vector3(0.145, 0.187, -0.158), end,
   ])
   const geometry = new TubeGeometry(curve, 24, 0.0085, 7)
   const mesh = new Mesh(geometry, new MeshStandardNodeMaterial({ color: 0x171b20 }))
@@ -42,7 +42,7 @@ export class Equipment {
   private readonly wrist = new Group()
   private readonly computer = shapes.computer()
   private surfaced = 0
-  private readonly mask = shapes.mask()
+  private readonly mask
   private readonly tube = shapes.snorkel()
   private readonly mouth = shapes.regulator()
   private readonly hose
@@ -53,6 +53,7 @@ export class Equipment {
   private readonly hand = new Vector3()
 
   constructor(woman: boolean) {
+    this.mask = shapes.mask(woman)
     this.hose = hose(woman)
     this.head.add(this.mask, this.tube, this.mouth)
     if (woman) this.head.scale.set(0.95, 0.96, 0.86)

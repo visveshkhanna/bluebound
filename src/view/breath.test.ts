@@ -26,13 +26,13 @@ function bath(activity: Activity) {
   events.on('regulator', ({ phase }) => sounds.push({ time, phase }))
   const breath = new Breath({
     bathers: [swimmer], figure: () => ({ posture: { at, turn }, root }), waterAt: () => 0,
-    bubbles: { exhale: (x, y, z) => air.push(new Vector3(x, y, z)), pop() {} },
+    bubbles: { focus: new Vector3(), exhale: (x, y, z) => air.push(new Vector3(x, y, z)), pop() {} },
     wakes: { touch() {} }, spray: { drop() { drops++ } },
   }, events)
   function advance(seconds: number) {
     air.length = 0
     for (let i = 0; i < seconds * 60; i++) {
-      breath.update({ dt: 1 / 60, camera })
+      breath.update({ dt: 1 / 60, camera, focus: camera.position })
       time += 1 / 60
     }
     return air.length
@@ -66,6 +66,20 @@ test('a breath hold leaves a trickle between the entry burst and surfacing exhal
   expect(advance(0.5)).toBeGreaterThan(holding * 2)
   root.setPosition(2, 0.3, 0)
   expect(advance(1)).toBe(0)
+})
+
+test('a moving swimmer exhales in pulses at the face after shedding trapped air', () => {
+  const { advance, at, air, swimmer } = bath('swim')
+  swimmer.velocity.z = -1
+  at.set([0, 0.32, 0], BONE.lids * 3)
+  advance(1.5)
+  let bursts = 0
+  for (let i = 0; i < 16; i++) {
+    if (advance(0.5) > 12) bursts++
+    for (const p of air) expect(p.y).toBeGreaterThan(-1.75)
+  }
+  expect(bursts).toBeGreaterThanOrEqual(2)
+  expect(bursts).toBeLessThanOrEqual(6)
 })
 
 test('a snorkeller clears the tube once, then breathes at the surface', () => {

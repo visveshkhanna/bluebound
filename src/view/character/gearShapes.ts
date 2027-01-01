@@ -38,15 +38,40 @@ function join(...pieces: BufferGeometry[]) {
   return mesh
 }
 
-export function mask() {
+// Sweep a flattened, rounded section along the webbing or the edge of the wing.
+type Section = [...Point, halfWidth: number, halfDepth: number]
+function panel(colour: number, sections: Section[], vertical = false) {
+  const path = new CatmullRomCurve3(sections.map(([x, y, z]) => new Vector3(x, y, z)))
+  const size = new CatmullRomCurve3(sections.map(([, , , w, d]) => new Vector3(w, d, 0)))
+  const up = vertical ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0)
+  const geometry = new BoxGeometry(2, 2, 1, 6, 2, sections.length * 3)
+  const p = geometry.getAttribute('position')
+  const spot = new Vector3(), axis = new Vector3(), radius = new Vector3()
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getZ(i) + 0.5, x = p.getX(i), y = p.getY(i)
+    path.getPoint(t, spot)
+    size.getPoint(t, radius)
+    path.getTangent(t, axis).cross(up).normalize()
+    spot.addScaledVector(up, x * radius.x * (1 - 0.06 * y * y))
+    spot.addScaledVector(axis, y * radius.y * (1 - 0.46 * x ** 4))
+    p.setXYZ(i, spot.x, spot.y, spot.z)
+  }
+  geometry.computeVertexNormals()
+  return paint(geometry, colour)
+}
+
+export function mask(woman: boolean) {
   const group = new Group()
   const panes = []
   const parts = [
     oval(BLACK, 0.023, 0.028, 0.025, 0, -0.026, -0.053),
     box(RUBBER, 0.038, 0.012, 0.02, 0, 0.019, -0.053),
-    paint(new TorusGeometry(1, 0.046, 6, 40).rotateX(PI / 2).scale(0.088, 0.23, 0.113), BLACK, 0, 0.006, 0.078),
   ]
   for (const s of [-1, 1]) {
+    const w = s * (woman ? 0.107 : 0.089)
+    parts.push(panel(0x0e1216, [[s * 0.076, 0, -0.011, 0.006, 0.002], [w * 0.96, 0.012, 0.034, 0.006, 0.002],
+      [w, 0.021, 0.094, 0.006, 0.0025], [w * 0.82, 0.026, 0.15, 0.006, 0.002],
+      [w * 0.51, 0.028, 0.177, 0.006, 0.002], [0, 0.029, 0.187, 0.006, 0.002]], true))
     const rim: Point[] = [
       [0.008, 0.022, -0.064], [0.063, 0.023, -0.055], [0.076, 0.012, -0.051],
       [0.076, -0.016, -0.051], [0.061, -0.031, -0.055], [0.029, -0.031, -0.061], [0.009, -0.01, -0.064],
@@ -95,31 +120,69 @@ export const regulator = () => join(
   )),
 )
 
+export function tankCentre(woman: boolean) {
+  return woman ? 0.219 : 0.208
+}
+
 export function jacket(woman: boolean) {
-  const z = woman ? 0.251 : 0.226
+  const z = tankCentre(woman)
+  const waist = woman ? -0.17 : -0.198
+  const front = woman ? -0.106 : -0.177
+  const side = woman ? 0.129 : 0.154
   const parts = [
-    oval(BLACK, 0.18, 0.235, 0.078, 0, -0.07, z - 0.104),
-    can(METAL, 0.085, 0.45, -0.08, z), oval(METAL, 0.085, 0.069, 0.085, 0, 0.145, z),
-    can(BLACK, 0.09, 0.06, -0.29, z), can(YELLOW, 0.086, 0.037, 0.119, z),
-    can(RUBBER, 0.088, 0.052, -0.006, z), can(RUBBER, 0.088, 0.052, -0.21, z),
-    can(METAL, 0.025, 0.047, 0.216, z), box(BLACK, 0.092, 0.029, 0.036, 0, 0.242, z),
-    box(RUBBER, 0.24, 0.032, 0.02, 0, -0.095, -0.155),
-    box(METAL, 0.054, 0.04, 0.023, 0, -0.095, -0.163),
+    panel(BLACK, [[0, 0.14, z - 0.091, 0.052, 0.004], [0, 0.083, z - 0.092, 0.123, 0.014],
+      [0, -0.21, z - 0.11, 0.133, 0.022], [0, -0.24, z - 0.11, 0.084, 0.01]]),
+    can(METAL, 0.08, 0.422, -0.092, z), oval(METAL, 0.08, 0.061, 0.08, 0, 0.119, z),
+    can(BLACK, 0.083, 0.046, -0.289, z), can(YELLOW, 0.081, 0.028, 0.094, z),
+    can(RUBBER, 0.03, 0.012, 0.18, z), can(METAL, 0.019, 0.039, 0.198, z),
+    box(METAL, 0.078, 0.027, 0.028, 0, 0.21, z),
+    paint(new CylinderGeometry(0.019, 0.019, 0.036, 12).rotateZ(PI / 2), BLACK, -0.05, 0.21, z),
+    can(BLACK, 0.024, 0.028, 0.228, z), can(METAL, 0.019, 0.009, 0.244, z),
+    box(RUBBER, 0.073, 0.051, 0.019, 0, waist, front - 0.009),
+    box(BLACK, 0.042, 0.035, 0.012, 0, waist, front - 0.021),
+    box(METAL, 0.009, 0.032, 0.012, 0.012, waist, front - 0.026),
   ]
+  for (const y of [0.026, -0.183]) {
+    parts.push(can(BLACK, 0.083, 0.043, y, z), can(RUBBER, 0.084, 0.025, y, z),
+      box(BLACK, 0.022, 0.05, 0.055, 0.081, y, z), box(METAL, 0.009, 0.034, 0.041, 0.093, y, z))
+  }
   for (const s of [-1, 1]) {
-    const strap = tube(BLACK, 0.032, [[s * 0.11, 0.04, 0.118], [s * 0.122, 0.174, 0.045], [s * 0.115, 0.141, -0.072], [s * 0.1, 0, -0.145], [s * 0.126, -0.192, -0.118]])
+    const w = (woman ? 0.094 : 0.115) * s
+    const shoulder = woman ? 0.16 : 0.18
+    const chest = woman ? -0.127 : -0.163
+    const wing = (woman ? 0.113 : 0.125) * s
+    const harness: Section[] = [
+      [w, 0.053, z - 0.083, 0.029, 0.009], [w, shoulder - 0.026, 0.082, 0.036, 0.012],
+      [w, shoulder, 0.012, 0.036, 0.013], [w, shoulder - 0.029, woman ? -0.018 : -0.073, 0.035, 0.013],
+      [w * 0.87, 0.054, chest + (woman ? 0.025 : 0.018), 0.031, 0.012], [w * 0.82, -0.01, chest, 0.029, 0.011],
+      [w * 0.82, -0.074, chest + (woman ? 0.016 : 0), 0.022, 0.007], [w * 0.9, waist, front + 0.013, 0.02, 0.006],
+    ]
     parts.push(
-      strap, oval(RUBBER, 0.083, 0.15, 0.148, s * 0.128, -0.19, 0.012),
-      oval(BLACK, 0.055, 0.172, 0.079, s * 0.119, -0.062, z - 0.07),
-      box(BLUE, 0.061, 0.016, 0.015, s * 0.102, -0.017, -0.174),
-      box(RUBBER, 0.068, 0.056, 0.026, s * 0.108, -0.069, -0.164),
-      box(METAL, 0.057, 0.01, 0.018, s * 0.11, -0.057, -0.174),
+      panel(RUBBER, [[wing * 0.68, 0.136, z - 0.064, 0.016, 0.008], [wing, 0.092, z - 0.058, 0.044, 0.034],
+        [wing, -0.022, z - 0.058, 0.048, 0.047], [wing * 1.06, -0.174, z - 0.074, 0.058, 0.054],
+        [wing, -0.238, z - 0.084, 0.052, 0.036], [wing * 0.8, -0.255, z - 0.085, 0.029, 0.008]]),
+      tube(BLACK, 0.005, [[wing * 0.66, 0.13, z - 0.053], [wing + s * 0.043, 0.096, z - 0.055],
+        [wing + s * 0.048, -0.023, z - 0.058], [wing * 1.06 + s * 0.058, -0.174, z - 0.074],
+        [wing + s * 0.05, -0.239, z - 0.084], [wing * 0.8, -0.255, z - 0.085]]),
+      panel(BLACK, harness),
+      tube(RUBBER, 0.003, harness.map(([x, y, z, half]) => [x + s * half, y, z])),
+      box(RUBBER, 0.062, 0.054, 0.025, w * 0.82, -0.035, chest - 0.009),
+      box(BLACK, 0.039, 0.047, 0.013, w * 0.82, -0.035, chest - 0.02),
+      box(METAL, 0.047, 0.008, 0.012, w * 0.82, -0.025, chest - 0.026),
+      box(BLUE, 0.044, 0.012, 0.012, w * 0.82, 0.01, chest - 0.01),
+      panel(BLACK, [[0, waist, front, 0.023, 0.006], [s * side * 0.64, waist, front + 0.02, 0.03, 0.009],
+        [s * side, waist, -0.065, 0.045, 0.013], [s * side, waist, 0.028, 0.049, 0.013],
+        [s * side * 0.7, waist, 0.112, 0.036, 0.011]], true),
+      box(RUBBER, 0.02, 0.075, 0.048, s * (side + 0.014), waist, -0.029),
     )
   }
-  parts.push(tube(BLACK, 0.015, [[0, 0.24, z], [-0.153, 0.19, 0.129], [-0.163, 0.19, -0.045], [-0.143, 0.077, -0.166], [-0.123, -0.055, -0.192]]))
-  const mesh = join(...parts)
-  if (woman) mesh.scale.set(0.9, 0.91, 0.89)
-  return mesh
+  const h = woman ? 0.164 : 0.193
+  const valve = woman ? -0.152 : -0.185
+  parts.push(tube(BLACK, 0.012, [[0, 0.227, z], [-0.11, h, 0.108], [-0.122, h + 0.01, woman ? -0.004 : -0.041],
+    [-0.118, 0.092, woman ? -0.081 : -0.14], [-0.113, -0.024, valve]]),
+    box(RUBBER, 0.032, 0.069, 0.037, -0.113, -0.047, valve),
+    box(BLUE, 0.02, 0.013, 0.009, -0.113, -0.048, valve - 0.021))
+  return join(...parts)
 }
 
 export function belt(woman: boolean) {
@@ -130,7 +193,7 @@ export function belt(woman: boolean) {
   }
   const mesh = join(...parts)
   mesh.position.set(0, woman ? 0.097 : 0.124, woman ? 0.015 : -0.019)
-  if (woman) mesh.scale.set(0.95, 1, 0.86)
+  if (woman) mesh.scale.set(0.87, 1, 0.8)
   return mesh
 }
 
@@ -195,9 +258,11 @@ export function flipper(sign: number, long: boolean) {
       colours.setXYZ(i, stripe.r, stripe.g, stripe.b)
   }
   const sole = join(
-    oval(BLACK, 0.066, 0.059, 0.15, sign * 0.019, -0.056, -0.071),
-    oval(RUBBER, 0.071, 0.046, 0.109, sign * 0.032, -0.074, -0.134),
-    paint(new TorusGeometry(1, 0.105, 6, 18).rotateX(PI / 2).scale(0.049, 0.12, 0.067), BLACK, 0, -0.022, 0),
+    panel(BLACK, [[0, -0.048, 0.045, 0.032, 0.031], [0, -0.052, -0.007, 0.044, 0.048],
+      [sign * 0.018, -0.061, -0.087, 0.048, 0.04], [sign * 0.032, -0.079, -0.144, 0.057, 0.03],
+      [sign * 0.032, -0.085, -0.199, 0.05, 0.019], [sign * 0.032, -0.084, -0.221, 0.036, 0.009]]),
+    tube(RUBBER, 0.005, [[-0.04, -0.05, -0.048], [-0.038, -0.036, 0.021], [0, -0.034, 0.05],
+      [0.038, -0.036, 0.021], [0.04, -0.05, -0.048]]),
   )
   const fin = join(bladeShape)
   const vertices = fin.geometry.getAttribute('position')
@@ -207,8 +272,11 @@ export function flipper(sign: number, long: boolean) {
     sole,
     flex(force: number) {
       for (let i = 0; i < vertices.count; i++) {
-        const t = Math.max(0, -base[3 * i + 2]! - 0.19) / length
-        vertices.setY(i, base[3 * i + 1]! + force * length * t * t * 0.37)
+        const z = base[3 * i + 2]!
+        const span = Math.max(0, -z - 0.2)
+        const bend = force * span / (length - 0.098) * 0.53
+        vertices.setY(i, base[3 * i + 1]! + span * bend)
+        vertices.setZ(i, z + span * bend * bend * 0.66)
       }
       vertices.needsUpdate = true
       fin.geometry.computeVertexNormals()
