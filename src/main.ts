@@ -452,7 +452,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   const otherEntry = new ExploreScreen(site, {
     ...planning,
-    changed: (what) => void (what === 'hour' && (world.day.hour = choices.hour)),
     enter() {
       raise()
       arrive()
