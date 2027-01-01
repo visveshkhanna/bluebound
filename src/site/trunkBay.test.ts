@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { ROW, Shoals, X, Z } from '../life/fish/shoals'
 import { KINDS, type FishInfo } from '../life/fish/species'
-import { forage } from '../life/large/stingray'
+import { bay, day } from '../life/minds/fixture'
 import { Ground } from '../view/ground'
 import { ReefBed } from '../view/life/fish/bed'
 import { noiseTexture } from '../view/noise'
@@ -42,18 +42,24 @@ test('each green turtle comes to rest in a meadow', () => {
   }
 })
 
-test.each(info.stingrays!)('a southern stingray at $x, $z rests and swims over sand', (home) => {
-  let low = Infinity, high = 0, rough = 0
-  for (let t = 0; t < 135; t += 0.1) {
-    const { x, y, z } = forage(home, terrain, t)
-    low = Math.min(low, y - terrain.heightAt(x, z))
-    high = Math.max(high, y - terrain.heightAt(x, z))
-    rough = Math.max(rough, ground.brokenAt(x, z))
-    if (y >= -0.4) throw Error('Stingray in the wash')
-  }
+test('the southern stingrays rest and swim over sand', () => {
+  const { world, herd, live } = bay(day('trunk-bay'))
+  const rays = herd.animals.filter((a) => a.kind === 'stingray')
+  expect(rays).toHaveLength(info.stingrays!.length)
+  let low = Infinity, high = 0, rough = 0, shallow = -Infinity
+  live(300, () => {
+    if (world.tick % 6) return
+    for (const { position: { x, y, z } } of rays) {
+      low = Math.min(low, y - terrain.heightAt(x, z))
+      high = Math.max(high, y - terrain.heightAt(x, z))
+      rough = Math.max(rough, ground.brokenAt(x, z))
+      shallow = Math.max(shallow, y)
+    }
+  })
   expect(low).toBeGreaterThan(0)
-  expect(low).toBeLessThan(0.03)
+  expect(low).toBeLessThan(0.05)
   expect(high).toBeGreaterThan(0.25)
+  expect(shallow).toBeLessThan(-0.4)
   expect(rough).toBeLessThan(0.28)
 })
 

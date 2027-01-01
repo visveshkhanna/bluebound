@@ -101,7 +101,7 @@ class Model:
         assert np.allclose(np.linalg.norm(joined, axis=1), 1)
         self.parts = [(points, joined, colors, joints, weights, faces)]
 
-    def save(self, name, distant=None):
+    def save(self, name):
         data = bytearray()
         views, accessors, nodes, bones, matrices = [], [], [], [], []
 
@@ -131,22 +131,20 @@ class Model:
                 nodes[list(self.joints).index(parent)].setdefault("children", []).append(i)
                 pos = pos - self.joints[parent][0]
             nodes.append(dict(name=key, translation=pos.tolist()))
-        meshes = []
-        for model in [self, distant] if distant else [self]:
-            nodes.append(dict(mesh=len(meshes), skin=0))
-            v, n, c, j, w, f = zip(*model.parts)
-            offsets = np.cumsum([0] + list(map(len, v)))
-            ind = np.concatenate([a + o for a, o in zip(f, offsets)]).flatten()
-            assert max(ind) < 65536 and np.allclose(np.concatenate(w).sum(1), 1)
-            attrs = dict(
-                POSITION=add(np.concatenate(v), "VEC3"),
-                NORMAL=add(np.concatenate(n), "VEC3"),
-                COLOR_0=add(np.concatenate(c), "VEC3"),
-                JOINTS_0=add(np.concatenate(j), "VEC4", "u1"),
-                WEIGHTS_0=add(np.concatenate(w), "VEC4"),
-            )
-            primitive = dict(attributes=attrs, indices=add(ind, "SCALAR", "<u2"))
-            meshes.append(dict(primitives=[primitive]))
+        nodes.append(dict(mesh=0, skin=0))
+        v, n, c, j, w, f = zip(*self.parts)
+        offsets = np.cumsum([0] + list(map(len, v)))
+        ind = np.concatenate([a + o for a, o in zip(f, offsets)]).flatten()
+        assert max(ind) < 65536 and np.allclose(np.concatenate(w).sum(1), 1)
+        attrs = dict(
+            POSITION=add(np.concatenate(v), "VEC3"),
+            NORMAL=add(np.concatenate(n), "VEC3"),
+            COLOR_0=add(np.concatenate(c), "VEC3"),
+            JOINTS_0=add(np.concatenate(j), "VEC4", "u1"),
+            WEIGHTS_0=add(np.concatenate(w), "VEC4"),
+        )
+        primitive = dict(attributes=attrs, indices=add(ind, "SCALAR", "<u2"))
+        meshes = [dict(primitives=[primitive])]
         skin = dict(joints=bones, inverseBindMatrices=add(matrices, "MAT4"))
         doc = dict(
             asset={"version": "2.0"},
@@ -632,151 +630,3 @@ def hindflipper(m, side, pose, y):
 
 for pose in ("sit", "lie", "swim"):
     lion(pose)
-
-
-def shark(far=False):
-    m = Model()
-    spine = ["root"]
-    for i in range(1, 9):
-        name = "tail" + str(i)
-        m.joint(name, [0, 0, 0.24 - 0.088 * i], spine[-1])
-        spine.append(name)
-
-    def skin(v, u):
-        along = np.clip((0.24 - v[..., 2]) / 0.088, 0, 8)
-        return {key: ramp(1 - abs(along - i)) for i, key in enumerate(spine)}
-
-    def pattern(v, u, s):
-        x, y, z = v.transpose(2, 0, 1)
-        along = 0.4 - z
-        top = np.cos(s)
-        d = along + 0.003 * np.sin(380 * x) + 0.002 * np.sin(420 * along)
-        base = blend([214, 210, 189], [137, 139, 128], ramp(2 * top + 1.3))
-        dark = np.zeros_like(x)
-        for i, at in enumerate([0.092, 0.182, 0.275, 0.364, 0.468, 0.564, 0.65, 0.724, 0.791, 0.856, 0.921]):
-            shape = ((d - at + 0.008 * np.sin(i + top * 4)) / (0.029 - 0.010 * at)) ** 2
-            deep = 0.36 + 0.17 * np.sin(i * 3.4)
-            dark = np.maximum(dark, ramp(4 * (1 - shape - (1 - top) / (1 - deep))))
-            for row in range(2):
-                height = 0.07 + 0.32 * row + 0.13 * np.sin(i * 5.7 + row * 3)
-                dot = ((d - at - 0.034 * row + 0.009 * np.cos(i + 3 * row)) / (0.014 - 0.005 * at)) ** 2
-                dark = np.maximum(dark, ramp(4 * (1 - dot - ((top - height) / (0.19 + 0.045 * np.cos(i))) ** 2)))
-        return blend(base, [45, 43, 40], dark)
-
-    profile = [
-        (0, 0.001, 0.001, -0.013),
-        (0.012, 0.026, 0.011, -0.011),
-        (0.045, 0.049, 0.024, -0.005),
-        (0.085, 0.056, 0.036, 0),
-        (0.16, 0.061, 0.052, 0),
-        (0.228, 0.064, 0.065, 0),
-        (0.32, 0.06, 0.065, 0),
-        (0.425, 0.052, 0.054, 0),
-        (0.51, 0.042, 0.048, 0),
-        (0.6, 0.033, 0.036, 0),
-        (0.69, 0.023, 0.027, 0),
-        (0.763, 0.015, 0.02, 0),
-        (0.81, 0.015, 0.022, 0.007),
-        (0.884, 0.009, 0.023, 0.041),
-        (0.965, 0.005, 0.015, 0.09),
-        (1, 0.001, 0.001, 0.11),
-    ]
-    m.tube([[0, y, 0.4 - d, w, h] for d, w, h, y in profile], pattern, skin, 65 if far else 193, 12 if far else 52)
-
-    def fin(points, shade, side=0):
-        def paint(v, u, s):
-            return blend(shade, [105, 102, 95], ramp((u - 2) * 0.28))
-
-        if side:
-            sections = [[side * x, y, 0.4 - z, w, h] for x, y, z, w, h in points]
-        else:
-            sections = [[0, y, 0.4 - z, w, h] for y, z, w, h in points]
-        m.tube(sections, paint, skin, 7 if far else 19, 6 if far else 14, axis="x" if side else "y")
-
-    grey = [122, 123, 112]
-    fin(
-        [
-            (0.047, 0.366, 0.016, 0.073),
-            (0.069, 0.367, 0.012, 0.058),
-            (0.103, 0.373, 0.009, 0.03),
-            (0.135, 0.396, 0.004, 0.014),
-            (0.148, 0.411, 0.001, 0.001),
-        ],
-        grey,
-    )
-    fin(
-        [
-            (0.018, 0.665, 0.011, 0.046),
-            (0.038, 0.661, 0.009, 0.038),
-            (0.065, 0.675, 0.005, 0.02),
-            (0.087, 0.695, 0.001, 0.002),
-        ],
-        grey,
-    )
-    fin([(-0.021, 0.69, 0.009, 0.039), (-0.039, 0.7, 0.006, 0.025), (-0.054, 0.729, 0.001, 0.002)], grey)
-    fin(
-        [
-            (0.016, 0.856, 0.009, 0.066),
-            (-0.009, 0.846, 0.007, 0.049),
-            (-0.04, 0.839, 0.005, 0.026),
-            (-0.068, 0.86, 0.001, 0.001),
-        ],
-        grey,
-    )
-    fin(
-        [
-            (0.027, 0.884, 0.004, 0.038),
-            (0.041, 0.918, 0.006, 0.027),
-            (0.071, 0.94, 0.005, 0.019),
-            (0.096, 0.978, 0.001, 0.004),
-        ],
-        grey,
-    )
-    for side in [-1, 1]:
-        fin(
-            [
-                (0.037, -0.018, 0.274, 0.071, 0.021),
-                (0.074, -0.02, 0.282, 0.056, 0.012),
-                (0.127, -0.027, 0.293, 0.035, 0.009),
-                (0.166, -0.041, 0.322, 0.019, 0.005),
-                (0.179, -0.047, 0.349, 0.001, 0.001),
-            ],
-            grey,
-            side,
-        )
-        fin(
-            [
-                (0.026, -0.021, 0.548, 0.05, 0.013),
-                (0.055, -0.029, 0.554, 0.034, 0.009),
-                (0.083, -0.036, 0.589, 0.002, 0.001),
-            ],
-            grey,
-            side,
-        )
-        if far:
-            continue
-        m.oval([side * 0.051, 0.011, 0.323], [0.008, 0.008, 0.012], [198, 177, 124])
-        m.oval([side * 0.054, 0.012, 0.323], [0.006, 0.006, 0.01], [15, 15, 14])
-        m.oval([side * 0.025, -0.025, 0.362], [0.006, 0.002, 0.005], [54, 50, 46])
-        for i in range(5):
-            m.tube(
-                [
-                    [
-                        side * (0.061 + 0.00045 * i - 0.004 * t * t),
-                        -0.006 + t * 0.021,
-                        0.25 - 0.011 * i - 0.004 * t * t,
-                        0.0012,
-                        0.001,
-                    ]
-                    for t in [-1, 0, 1]
-                ],
-                [63, 58, 56],
-                skin,
-                7,
-                5,
-                axis="y",
-            )
-    return m
-
-
-shark().save("leopard-shark", shark(True))

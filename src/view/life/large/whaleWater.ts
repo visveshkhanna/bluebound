@@ -6,10 +6,13 @@ import {
   attribute, cameraProjectionMatrix, cameraViewMatrix, length, max as nodeMax, mix, positionGeometry,
   smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl'
-import type { humpback } from '../../../life/large/cetaceans'
 import type { Stage } from '../../stage'
 
-type Pose = ReturnType<typeof humpback>
+interface Blow {
+  blowhole: { x: number; y: number; z: number }
+  yaw: number
+  length: number
+}
 const { sin, cos, PI, min, max, exp, sqrt } = Math
 const clamp = (t: number) => min(1, max(0, t))
 const count = 6200
@@ -106,7 +109,7 @@ export class WhaleWater {
     this.used++
   }
 
-  blow(start: Pose, age: number) {
+  blow(start: Blow, age: number) {
     const size = start.length / 14.2
     const { x, y, z } = start.blowhole
     for (let i = 0; i < 410; i++) {
@@ -128,7 +131,7 @@ export class WhaleWater {
     }
   }
 
-  breach(stage: Stage, hit: Pose, t: number, dt: number) {
+  breach(stage: Stage, hit: { x: number; z: number; yaw: number }, t: number, dt: number) {
     const { x, z, yaw } = hit
     const sx = sin(yaw), sz = cos(yaw)
     const level = stage.waterAt(x, z)

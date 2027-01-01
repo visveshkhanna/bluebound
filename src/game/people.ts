@@ -13,6 +13,10 @@ export const people: CreateFeature = (game) => {
   events.on('struck', ({ swimmer }) => {
     if (swimmer === game.me) call()
   })
+  let ours = false
+  events.on('rescued', () => {
+    if (!ours) game.company?.crowd?.wake(game.swimmer)
+  })
 
   const look = (crowd: Crowd) => {
     const { sights } = crowd
@@ -33,8 +37,16 @@ export const people: CreateFeature = (game) => {
       crowd.rain = game.stage.weather.rain
       if (game.world.tick % LOOK === 0) look(crowd)
       for (const cue of crowd.cues) {
-        if (cue.kind === 'rescued') events.send('rescued', { by: cue.by })
-        else events.send('cry', cue)
+        if (cue.kind !== 'rescued') {
+          events.send('cry', cue)
+          continue
+        }
+        // Someone who has blacked out is brought in by what follows from that.
+        if (game.swimmer.vitals?.out) continue
+        ours = true
+        events.send('rescued', { by: cue.by })
+        ours = false
+        game.hud.say(cue.by === 'lifeguard' ? 'The lifeguard is with you. Swim in together.' : 'Someone has swum out to help you. Swim in together.', 4)
       }
     },
   }

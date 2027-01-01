@@ -1,3 +1,4 @@
+import { Equipment } from './gear'
 import { Group, type Texture, type Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
@@ -41,6 +42,7 @@ export class Avatar implements Character {
     return this.animator.stepPhase
   }
 
+  private readonly gear: Equipment
   private readonly animator: Animator
   private readonly damp = new Damp()
   private inside = false
@@ -56,6 +58,8 @@ export class Avatar implements Character {
     private readonly locks: readonly Troop[],
     private readonly hair: Hair | undefined,
   ) {
+    this.gear = new Equipment(sex === 'woman')
+    this.object.add(this.gear.object)
     this.height = build.height
     this.animator = new Animator(sex, build, new Rig(build), motions)
     this.centre = this.animator.centre
@@ -119,6 +123,7 @@ export class Avatar implements Character {
   }
 
   setFirstPerson(on: boolean): void {
+    this.gear.inside(on)
     this.inside = this.animator.inside = on
     for (const { mesh } of this.locks) mesh.visible = !on
   }
@@ -132,6 +137,7 @@ export class Avatar implements Character {
   pose(s: Readonly<Swimmer>, around: Surroundings): void {
     const { animator, table, hair } = this
     animator.pose(s, around, this.manner)
+    this.gear.pose(s, animator.root, animator.posture, around.time)
     const size = s.height / this.build.height
     this.soak(s, around, size)
     table.place(0, animator.root)
@@ -151,7 +157,7 @@ export class Avatar implements Character {
     table.setW(0, 'hat', damp.hairShare)
     const { x, y, z } = this.eye
     this.under += (Number(y < around.waterAt(x, z) - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
-    table.set(0, 'layers', this.under, 0, 0, 0.37)
+    table.set(0, 'layers', this.under, s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.height : this.height, 0.37)
     table.setW(0, 'head', this.animator.smile)
   }
 }

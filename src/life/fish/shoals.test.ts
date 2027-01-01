@@ -137,3 +137,29 @@ test('fish go round rocks that stand out of the water', () => {
   expect(seen).toBeGreaterThan(1000)
   expect(highest).toBeLessThan(0)
 })
+
+test('small fish clear a path for a hunter', () => {
+  const at = { x: -215, z: -225 }
+  const near = (shoals: Shoals, p: { x: number; y: number; z: number }, r: number) => {
+    let n = 0
+    for (let i = 0; i < shoals.top; i++) {
+      const [x, y, z] = [X, Y, Z].map((slot) => shoals.now[i * ROW + slot]!)
+      if (shoals.alive[i] && Math.hypot(x! - p.x, y! - p.y, z! - p.z) < r) n++
+    }
+    return n
+  }
+  const shoals = create()
+  shoals.enter(0, [at])
+  // Comes down in the thick of them.
+  let thick = { x: 0, y: 0, z: 0 }
+  let most = 0
+  for (let i = 0; i < shoals.top; i++) {
+    const p = { x: shoals.now[i * ROW + X]!, y: shoals.now[i * ROW + Y]!, z: shoals.now[i * ROW + Z]! }
+    const n = near(shoals, p, 2.5)
+    if (n > most) [most, thick] = [n, p]
+  }
+  shoals.threats = [{ ...thick, r: 5 }]
+  for (let tick = 1; tick <= 360; tick++) shoals.tick(tick * TICK, [at])
+  expect(most).toBeGreaterThan(8)
+  expect(near(shoals, thick, 2.5)).toBeLessThan(most / 2)
+})

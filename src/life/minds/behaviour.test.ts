@@ -1,0 +1,221 @@
+import { expect, test, vi } from 'vitest'
+import { createBoat } from '../../sim/boat'
+import type { Animal } from './animal'
+import { bay, day } from './fixture'
+
+vi.setConfig({ testTimeout: 30000 })
+
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+test('a turtle that is crowded glides away, and one left in peace stays', () => {
+  const at = (crowded: boolean) => {
+    const { herd, live, float } = bay(day('hanauma-bay'))
+    const turtle = herd.animals.find((a) => a.kind === 'turtle' && a.plan === 'graze')!
+    const me = float(turtle.position.x + (crowded ? 1.2 : 15), turtle.position.y + 0.5, turtle.position.z)
+    me.effort = 0.8
+    const from = { ...turtle.position }
+    let fastest = 0
+    live(14, () => void (fastest = Math.max(fastest, turtle.speed)))
+    return { moved: apart(turtle.position, from), fastest }
+  }
+  const crowded = at(true)
+  expect(crowded.moved).toBeGreaterThan(3)
+  expect(crowded.moved).toBeGreaterThan(at(false).moved + 2)
+})
+
+test('a stingray bursts from the sand before a foot comes down on it, and settles again', () => {
+  const { herd, live, float } = bay(day('trunk-bay'))
+  const ray = herd.animals.find((a) => a.kind === 'stingray')!
+  ray.until = Infinity
+  live(3)
+  expect(ray.pose.lift).toBeLessThan(0.1)
+  const me = float(ray.position.x + 1, ray.position.y + 0.3, ray.position.z)
+  let flew = false
+  live(6, () => void (flew ||= ray.pose.lift > 0.7))
+  expect(flew).toBe(true)
+  expect(apart(ray.position, me.position)).toBeGreaterThan(3)
+  me.position.x += 200
+  let lay = false
+  live(150, () => !(lay = ray.pose.lift < 0.1))
+  expect(lay).toBe(true)
+})
+
+test('leopard sharks scatter from a swimmer in their midst', () => {
+  const { herd, live, float } = bay(day('la-jolla'))
+  const sharks = herd.animals.filter((a) => a.kind === 'leopard')
+  const middle = sharks[0]!.position
+  const me = float(middle.x + 0.8, middle.y + 0.4, middle.z)
+  me.effort = 0.9
+  live(8)
+  expect(Math.min(...sharks.map((a) => apart(a.position, me.position)))).toBeGreaterThan(2)
+})
+
+test('a sea lion comes to play with a diver, and flees from a white shark', () => {
+  const { world, herd, live, float } = bay(day('la-jolla'))
+  const lion = herd.animals.find((a) => a.kind === 'lion' && !a.stance)!
+  const me = float(lion.position.x + 9, -1.5, lion.position.z)
+  let playing = 0
+  let barked = false
+  live(300, () => {
+    Object.assign(me.position, { x: lion.position.x + (lion.plan === 'play' ? 1.5 : 7), y: lion.position.y })
+    if (lion.target === 'me') playing++
+    barked ||= (lion.called ?? 0) > 0
+  })
+  expect(playing / 60).toBeGreaterThan(4)
+  expect(barked).toBe(true)
+  delete world.swimmers.me
+  const shark = herd.summon(world, 'White shark', { ...lion.position, yaw: 0 })!
+  Object.assign(shark.position, { x: lion.position.x + 6, y: lion.position.y, z: lion.position.z })
+  let fled = false
+  live(5, () => void (fled ||= lion.mood === 'flee'))
+  expect(me).toBeDefined()
+  expect(fled).toBe(true)
+  expect(apart(lion.position, shark.position)).toBeGreaterThan(8)
+})
+
+test('whales turn from a boat that runs at them, the calf behind its mother', () => {
+  const { world, herd, live } = bay(day('waimea-bay'))
+  const mother = herd.animals.find((a) => a.role === 'mother')!
+  const calf = herd.animals.find((a) => a.role === 'calf')!
+  live(20)
+  const boat = createBoat({ x: mother.position.x + 30, z: mother.position.z, yaw: 0 })
+  boat.speed = 5
+  world.boats = [boat]
+  let behind = 0
+  let ticks = 0
+  let alarmed = false
+  live(60, () => {
+    alarmed ||= mother.mood === 'flee'
+    if (!alarmed || mother.mood === 'cruise') return
+    ticks++
+    if (apart(calf.position, boat) > apart(mother.position, boat)) behind++
+  })
+  expect(alarmed).toBe(true)
+  expect(apart(mother.position, boat)).toBeGreaterThan(45)
+  expect(behind / ticks).toBeGreaterThan(0.6)
+})
+
+test('dolphins ride with a boat under way', () => {
+  const { world, herd, live } = bay(day('waimea-bay'))
+  const pod = herd.animals.filter((a) => a.kind === 'dolphin')
+  live(15)
+  const { x, z } = pod[0]!.position
+  // Runs out along the pod's own lane, bow towards it.
+  const yaw = pod[0]!.home.heading
+  const boat = createBoat({ x, z, yaw: yaw + Math.PI })
+  boat.speed = 5
+  world.boats = [boat]
+  let riding = 0
+  live(30, () => {
+    boat.x += (Math.sin(yaw) * 5) / 60
+    boat.z += (Math.cos(yaw) * 5) / 60
+    if (world.tick > 2000) riding = Math.max(riding, pod.filter((a) => a.mood === 'play' && apart(a.position, boat) < 9).length)
+  })
+  expect(riding).toBeGreaterThan(3)
+})
+
+/** One shark brought to a swimmer, who splashes with their back to it or keeps calm eyes on it. */
+function hunt(seed: number, demand: number, how: 'splash' | 'calm', seconds = 150, each?: (shark: Animal, time: number, push: () => unknown) => void | boolean) {
+  const { world, herd, live, float, player } = bay(day('hanauma-bay'), seed)
+  const at = { x: -150, y: -0.2, z: -150 }
+  const me = float(at.x, at.y, at.z)
+  me.effort = how === 'splash' ? 1 : 0.1
+  herd.animals.length = 0
+  const shark = herd.summon(world, 'Tiger shark', { ...at, yaw: 0 })!
+  const bites: number[] = []
+  const moods: Record<string, number> = {}
+  live(seconds, () => {
+    Object.assign(me.position, at)
+    const { x, y, z } = shark.position
+    player.yaw = Math.atan2(at.x - x, at.z - z) + (how === 'calm' ? 0 : Math.PI)
+    player.pitch = how === 'calm' ? Math.atan2(y - at.y, apart(shark.position, at)) : 0
+    for (const n of herd.news) {
+      if (n.mood) moods[n.mood] ??= world.time
+      if (n.kind === 'struck' && n.harm! > 0.05) bites.push(world.time)
+    }
+    return each?.(shark, world.time, () => herd.push(world, { ...player, yaw: Math.atan2(at.x - x, at.z - z) }))
+  }, demand)
+  return { shark, bites, moods }
+}
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
+
+test.each([1, 2] as const)('a tiger shark looks but never bites at demand %i', (demand) => {
+  for (const seed of SEEDS) for (const how of ['splash', 'calm'] as const) {
+    const { bites, moods } = hunt(seed, demand, how)
+    expect(moods.curious).toBeGreaterThan(0)
+    expect(bites).toEqual([])
+    if (demand === 1) expect(moods.charge).toBeUndefined()
+  }
+})
+
+test('at demand 3 it bites only somebody who splashes on through every warning, and then once', () => {
+  let bitten = 0
+  for (const seed of SEEDS) {
+    expect(hunt(seed, 3, 'calm').bites).toEqual([])
+    const { bites, moods } = hunt(seed, 3, 'splash')
+    expect(bites.length).toBeLessThan(2)
+    if (!bites.length) continue
+    bitten++
+    expect(moods.warn! - moods.curious!).toBeGreaterThan(5)
+    expect(bites[0]! - moods.warn!).toBeGreaterThan(8)
+    expect(moods.charge).toBeGreaterThan(moods.warn!)
+  }
+  expect(bitten).toBeGreaterThan(3)
+})
+
+test('a charge leaves time to act, with the jaws open, and ends in flight after the bite', () => {
+  for (const seed of SEEDS) {
+    let began = 0
+    let widest = 0
+    const { bites } = hunt(seed, 5, 'splash', 80, (shark, time) => {
+      if (shark.plan === 'charge') {
+        began ||= time
+        widest = Math.max(widest, shark.jaw)
+      } else if (shark.plan !== 'bite') began = 0
+      if (shark.plan !== 'bite') return
+      expect(time - began).toBeGreaterThan(1.7)
+      expect(widest).toBeGreaterThan(0.6)
+      return false
+    })
+    const after = hunt(seed, 5, 'splash', (bites[0] ?? 0) + 8)
+    if (bites.length) {
+      expect(after.shark.mood).toBe('flee')
+      expect(apart(after.shark.position, { x: -150, z: -150 })).toBeGreaterThan(8)
+    }
+  }
+})
+
+test('a shove at arm’s length breaks off a charge', () => {
+  let pushed = 0
+  for (const seed of SEEDS) {
+    let at = 0
+    const { bites } = hunt(seed, 3, 'splash', 150, (shark, time, push) => {
+      if (shark.plan !== 'charge' || at) return at && time > at + 4 ? false : undefined
+      if (!push()) return
+      at = time
+      pushed++
+      expect(shark.mood).toBe('flee')
+    })
+    if (at) expect(bites.every((t) => t < at)).toBe(true)
+  }
+  expect(pushed).toBeGreaterThan(3)
+})
+
+test('predators come by themselves only now and then, and go again', () => {
+  const { world, herd, live, float } = bay(day('hanauma-bay'))
+  float(-150, -0.2, -150)
+  herd.animals.length = 0
+  let present = 0
+  let visits = 0
+  let here = false
+  live(60 * 60, () => {
+    if (world.tick % 30) return
+    const now = herd.animals.some((a) => a.kind === 'hunter')
+    if (now && !here) visits++
+    here = now
+    if (now) present++
+  })
+  expect(visits).toBeGreaterThan(0)
+  expect(visits).toBeLessThan(8)
+  expect(present / 7200).toBeLessThan(0.5)
+})

@@ -172,6 +172,20 @@ test('the lifeguard climbs down, swims out to a player in trouble, and goes back
   expect(guard.act).toBe('chair')
 })
 
+test('a player who blacked out wakes up on the sand with the lifeguard beside them, who then goes back', () => {
+  const { crowd, me, go, env } = beach()
+  go(1)
+  const guard = crowd.people.find((p) => p.member.guard)!
+  const { x, z } = crowd.beach.find(crowd.entry, (h) => h > 1.2)[0]!
+  Object.assign(me.position, { x, z, y: env.terrain.heightAt(x, z) })
+  crowd.wake(me)
+  expect(near(guard, x, z)).toBeLessThan(2)
+  go(5)
+  expect(near(guard, x, z)).toBeLessThan(3.5)
+  go(170, () => guard.act === 'chair' && guard.lifted > 2)
+  expect(guard.act).toBe('chair')
+})
+
 describe('weather and nightfall', () => {
   const here = (crowd: Crowd) => crowd.people.filter((p) => !p.away).length
 

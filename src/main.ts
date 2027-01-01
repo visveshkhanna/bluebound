@@ -9,15 +9,12 @@ import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, type Place } from './site/places'
 import { loadSite, quietOf, swellOf, type Site } from './site/site'
-import { clearSeaLions } from './life/large/cove'
-import { forage } from './life/large/stingray'
-import { glide } from './life/large/ray'
-import { honu } from './life/large/honu'
+import { Herd } from './life/minds/herd'
 import { FISH, LARGE, placeOf } from './life/catalogue'
-import { Attention, type Candidate } from './life/notice'
+import { Attention, LINGER, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
 import { type Environment, type Intent, type World } from './sim/types'
-import { Atlas, type Sight } from './ui/atlas'
+import { Atlas } from './ui/atlas'
 import { SHARED } from './ui/credits'
 import { DebugOverlay } from './ui/debug'
 import { DronePanel, type DronePlace } from './ui/drone'
@@ -34,12 +31,12 @@ import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
 import { FixedClock, Interpolated, Fleet } from './view/loop'
-import { coveSights } from './view/life/large/cove'
-import { offshoreSights } from './view/life/large/cetaceans'
+import { herdSights } from './view/life/large/sights'
 import { largeAnimals } from './view/life/large/animals'
 import { TROPICAL } from './view/medium'
 import { Stage } from './view/stage'
 import { features } from './game/features'
+import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
 import { createProfile } from './game/profile'
@@ -76,7 +73,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   let company: Company | undefined
   let fish: Fish | undefined
   const hud = new Hud(settings, !!site.info.moorings?.length)
-  const sound = new BaySound(settings, stage.ground, site.sea, site.info.offshore, site.info.seaLions)
+  const sound = new BaySound(settings, stage.ground, site.sea, !!site.info.offshore)
   controls.keys = settings.keys
   controls.onLook = () => { if (!flying) hud.guide.look() }
   canvas.addEventListener('click', () => {
@@ -87,6 +84,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const clock = new FixedClock()
   const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
+  const herd = new Herd(site, SEED)
+  herd.enter(world)
   const droneLight = new DaylightControls(() => world.day, stage.weather)
   const pauseLight = new DaylightControls(() => world.day, stage.weather)
   const photoLight = new DaylightControls(() => world.day, stage.weather)
@@ -218,17 +217,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     },
     leave: () => fly(false),
   })
-  const { honu: homes = [], eagleRay } = site.info
-  const animalSights: Sight[] = homes.map((home) => ({
-    name: home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle',
-    where: () => honu(home, SEED, site.terrain, site.sea, drawn.time),
-  }))
-  for (const home of site.info.stingrays ?? []) {
-    animalSights.push({ name: 'Southern stingray', where: () => forage(home, site.terrain, drawn.time) })
-  }
-  if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
-  if (site.info.offshore) animalSights.push(...offshoreSights(site.info.offshore, site, () => drawn.time))
-  animalSights.push(...coveSights(site, () => drawn.time))
+  const animalSights = herdSights(site, herd)
   const atlas = new Atlas(canvas, site.info.regions, {
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
@@ -293,18 +282,22 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   }
   const develop = () => {
     shutter = false
+    const { x, y, z } = cameras.camera.position
+    const shot = { species: scan(new Attention(murk), LINGER).map(g => g.id), at: Date.now(), activity: game.swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) }
     canvas.toBlob((blob) => {
       if (!blob) return photo.say('That photo could not be saved. Please try again.')
+      game.events.send('photo', { ...shot, blob })
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
       link.download = `Bluebound ${site.info.name} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`
       link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-      photo.say('Saved to your downloads.')
+      photo.say('Saved to your notebook and downloads.')
     }, 'image/jpeg', 0.94)
   }
 
-  const attention = new Attention(0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!)
+  const murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!
+  const attention = new Attention(murk)
   const sketch = document.createElement('canvas')
   sketch.width = 224
   sketch.height = 168
@@ -327,15 +320,12 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     }
     return false
   }
-  /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
-  const notice = (seconds: number) => {
-    sinceLook += seconds
-    if (sinceLook < 0.2) return
+  const scan = (watch: Attention, seconds: number) => {
     const { camera } = cameras
     const eye = camera.position
     const candidates: Candidate[] = animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
     if (fish) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
-    const glimpses = attention.look(candidates, sinceLook, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
+    return watch.look(candidates, seconds, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
       const away = spot.set(c.x, c.y, c.z).distanceTo(eye)
       if (spot.applyMatrix4(camera.matrixWorldInverse).z > -0.2) return
       spot.applyMatrix4(camera.projectionMatrix)
@@ -350,11 +340,18 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       }
       return true
     })
+  }
+  /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
+  const notice = (seconds: number) => {
+    sinceLook += seconds
+    if (sinceLook < 0.2) return
+    const glimpses = scan(attention, sinceLook)
     sinceLook = 0
+    notebook.observe(glimpses)
     const best = glimpses.find((g) => notebook.wants(g.id, g.width))
     if (!best) return
     const { width, height } = canvas
-    const tall = Math.min(height, Math.max(height * 0.14, (best.width / (camera.fov * Math.PI / 180)) * height * 1.25))
+    const tall = Math.min(height, Math.max(height * 0.14, (best.width / (cameras.camera.fov * Math.PI / 180)) * height * 1.25))
     const wide = Math.min(width, tall * (sketch.width / sketch.height))
     const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
     sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)
@@ -438,6 +435,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
     company?.enter(SEED, entry())
+    herd.enter(world)
     for (const f of added) f.arrive?.()
     place()
   }
@@ -517,7 +515,6 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
-    if (site.info.seaLions) clearSeaLions(site.info.seaLions, site, world)
     for (const f of added) f.tick?.()
     fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, stage.light.night.value)
     if (!flying && pilot.passage) {
@@ -545,6 +542,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       fleet.blend(t)
+      herd.blend(t)
       company?.blend(t)
       fish?.blend(t)
     } else around.dt = 0
@@ -590,6 +588,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
 
   const game: Game = {
     site, stage, environment, settings, controls, cameras, hud, sound, notebook,
+    herd,
     me: ME,
     seed: SEED,
     events: new Events(),
@@ -630,7 +629,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     gather()
   }
   const animals = async () => {
-    const layer = await largeAnimals(site, SEED, stage)
+    const layer = await largeAnimals(site, stage, herd)
     await stage.prepare(layer.object, cameras.camera)
     stage.add(layer)
     for (const sight of animalSights) atlas.add(sight)
@@ -639,6 +638,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
     fish = loaded
+    herd.bed = loaded.shoals.bed
     notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
     stage.add(loaded)
   }
@@ -702,6 +702,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
         get fish() {
           return fish
         },
+        herd,
+        summon,
         become,
         stats: debug.stats,
         sound,

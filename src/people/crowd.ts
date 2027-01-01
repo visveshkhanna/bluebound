@@ -580,6 +580,11 @@ export class Crowd {
     return id === undefined ? undefined : this.guests.find((g) => g.id === id)
   }
 
+  /** A player comes round on the sand, with whoever helped beside them. */
+  wake(player: Swimmer): void {
+    this.lifeguard.attend(player, this.time)
+  }
+
   /** A player needs help, for whoever finds out before it shows in their vitals. */
   help(id: string): void {
     this.lifeguard.call(id, this.time)

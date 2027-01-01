@@ -1,3 +1,4 @@
+import { TRAITS, type Traits } from '../life/traits'
 import type { Creature, Vec3 } from '../sim/types'
 import type { Chance } from './chance'
 
@@ -6,14 +7,13 @@ const { hypot } = Math
 /** How dangerous a kind of animal is, from 0 to 5. */
 export type DangerOf = (species: string) => number
 
-/** Stands in until the animals' own traits can be asked. */
-export const dangerOf: DangerOf = (species) => (/tiger|white/i.test(species) && /shark/i.test(species) ? 5 : /reef ?shark|caribbean.*shark/i.test(species) ? 3 : 0)
+export const dangerOf: DangerOf = (species) => (TRAITS as Readonly<Record<string, Traits>>)[species]?.danger ?? 0
 
 /** From this much danger on, people leave the water. */
 const FEARED = 3
 /** Metres below the surface that can be seen into from above. */
 const SEEN = 4.5
-/** Metres from someone in the water, or from the sand, at which an animal is a threat. */
+/** Metres from someone in the water, or from the sand, at which the most dangerous animals are a threat. */
 const CLOSE = { swimmer: 55, shore: 45 }
 /** Seconds without a sign of it before it is safe again, and that the all-clear lasts. */
 const WAIT = 55
@@ -87,12 +87,14 @@ export class Alarm {
     for (const id in creatures) {
       const c = creatures[id]!
       const { x, y, z } = c.position
-      if (y < -SEEN || danger(c.species) < FEARED) continue
+      const deadly = danger(c.species)
+      if (y < -SEEN || deadly < FEARED) continue
+      const near = (deadly - FEARED + 1) / 3
       for (const p of people) {
         const d = p.wet ? hypot(p.x - x, p.z - z) : Infinity
-        if (d < CLOSE.swimmer && d < least) [best, least] = [c, d]
+        if (d < CLOSE.swimmer * near && d < least) [best, least] = [c, d]
       }
-      if (!best && toShore(x, z) > -CLOSE.shore) best = c
+      if (!best && toShore(x, z) > -CLOSE.shore * near) best = c
     }
     return best
   }

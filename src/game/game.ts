@@ -1,5 +1,6 @@
 import type { Action, Controls } from '../input/controls'
 import type { Company } from '../people/company'
+import type { Herd } from '../life/minds/herd'
 import type { Site } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from '../sim/types'
 import type { BaySound } from '../sound/bay'
@@ -41,6 +42,8 @@ export interface Game {
   readonly human: Avatar
   readonly company: Company | undefined
   readonly fish: Fish | undefined
+  /** The large animals. `herd.drawn` is how they look this frame. */
+  readonly herd: Herd
   readonly mode: 'menu' | 'play' | 'pause' | 'photo'
   readonly flying: boolean
   readonly choices: Choices

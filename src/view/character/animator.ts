@@ -1,3 +1,4 @@
+import { finKick, giantStride } from './gearPose'
 import { boatPose } from './boat'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
@@ -206,8 +207,9 @@ export class Animator {
     // Way carried from the last stroke is ridden out flat before the legs sink.
     towards('coast', (1 - e.moving) * between(0.35, 1, e.ahead) * (1 - e.under), 3)
     const restful = (1 - e.moving) * (1 - between(0.3, 0.9, along) * e.under) * (1 - e.coast)
+    const fins = s.activity === 'scuba' || s.activity === 'snorkel'
     const lazy = act === 'snorkel' || act === 'float'
-    towards('upright', lazy ? 0 : restful * room * (1 - 0.45 * e.under), 2.4)
+    towards('upright', lazy || fins ? 0 : restful * room * (1 - 0.45 * e.under), 2.4)
     const flat = PI / 2 - s.pitch - 0.05 * (1 - e.under)
     const lay = flat + (0.14 - flat) * e.upright
     const turning = max(-3.5, min(3.5, e.yawRate))
@@ -227,7 +229,8 @@ export class Animator {
     const ducking = between(0.25, 0.7, fold)
     e.duck = ducking > e.duck ? e.duck + (ducking - e.duck) * settle(9) : max(ducking, e.duck - dt / 0.9)
     if (swim > 0) {
-      this.swimPose(s, time, along)
+      if (fins) finKick(this.water, s, e.effort, time)
+      else this.swimPose(s, time, along)
       if (lazy) this.lazyPose(act, time, e.moving)
       mixPose(p, this.water, swim)
     }
@@ -252,6 +255,7 @@ export class Animator {
     }
     this.settled = low > 0
     const aboard = s.passage ? boatPose(p, this.other, s.passage, time, build) : 0
+    if (s.activity === 'scuba' && s.passage?.phase === 'flight') giantStride(p)
     if (aboard > 0) {
       mixPose(this.deck, p, this.boarded ? settle(16) : 1)
       mixPose(p, this.deck, 1)

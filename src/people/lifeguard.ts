@@ -50,6 +50,24 @@ export class Lifeguard {
     if (time - (this.trouble.get(id) ?? -Infinity) > IN_TIME) this.trouble.set(id, time)
   }
 
+  /** Puts whoever helped next to someone who wakes up on the sand. */
+  attend(guest: Swimmer, time: number): void {
+    const { people } = this.crowd
+    const p = people.find((o) => o.duty?.guest === guest.id) ?? people.find((o) => o.member.guard && o.duty && !o.away)
+    if (!p || hypot(p.body.position.x - guest.position.x, p.body.position.z - guest.position.z) > REACH.guard) return
+    this.trouble.delete(guest.id)
+    const side = guest.yaw + 0.9
+    const x = guest.position.x - 1.3 * sin(side)
+    const z = guest.position.z - 1.3 * cos(side)
+    Object.assign(p.body.position, { x, y: this.ground(x, z), z })
+    Object.assign(p.body.velocity, { x: 0, y: 0, z: 0 })
+    Object.assign(p.body, { grounded: true, mode: 'walk', prone: 0, yaw: side + Math.PI })
+    Object.assign(p.duty!, { stage: 'beside', guest: guest.id, since: time, along: SAND })
+    p.lifted = 0
+    p.tasks = []
+    p.act = 'stand'
+  }
+
   /** Looks for players who need help, and sends whoever should go. */
   watch(guests: readonly Swimmer[], time: number): void {
     for (const g of guests) {
