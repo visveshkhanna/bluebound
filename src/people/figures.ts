@@ -80,6 +80,8 @@ export class Troop {
   }
 }
 
+const NOTHING = new Uint32Array(0)
+
 /** Many different meshes drawn as one, each belonging to one row of the table. */
 export class Patchwork {
   readonly mesh: Mesh<BufferGeometry, Material>
@@ -87,6 +89,11 @@ export class Patchwork {
   private readonly lods: Uint32Array[][]
   private readonly shown: Int8Array
   private readonly wanted: Int8Array
+  /** Where in the index each part that is shown has its triangles. */
+  private readonly places: Uint32Array
+  /** How many numbers fit there. It stays theirs when they go out of sight. */
+  private readonly rooms: Uint32Array
+  private end = 0
 
   constructor(parts: readonly { row: number; shape: Shape }[], material: Material) {
     const geometry = new BufferGeometry()
@@ -114,6 +121,8 @@ export class Patchwork {
     geometry.setIndex(this.index)
     this.shown = new Int8Array(parts.length).fill(-1)
     this.wanted = new Int8Array(parts.length).fill(-1)
+    this.places = new Uint32Array(parts.length)
+    this.rooms = new Uint32Array(parts.length)
     this.mesh = new Mesh(geometry, material)
     this.mesh.frustumCulled = false
     this.mesh.castShadow = this.mesh.receiveShadow = true
@@ -126,20 +135,51 @@ export class Patchwork {
   }
 
   commit(): void {
-    if (this.wanted.every((w, i) => w === this.shown[i])) return
-    this.shown.set(this.wanted)
-    let at = 0
-    this.lods.forEach((lists, i) => {
-      if (this.wanted[i]! < 0) return
-      const list = lists[Math.min(this.wanted[i]!, lists.length - 1)]!
-      this.index.array.set(list, at)
-      at += list.length
-    })
-    this.index.clearUpdateRanges()
-    this.index.addUpdateRange(0, at)
-    this.index.needsUpdate = true
-    this.mesh.geometry.setDrawRange(0, at)
-    this.mesh.visible = at > 0
+    const { shown, wanted, lods, places, rooms } = this
+    let more = 0
+    for (let i = 0; i < lods.length; i++) {
+      const need = this.list(i, wanted[i]!).length
+      if (need > rooms[i]!) more += need
+    }
+    if (this.end + more > this.index.count) {
+      // The room of those who are gone is given to others.
+      rooms.fill(0)
+      shown.fill(-1)
+      this.end = 0
+    }
+    let changed = false
+    for (let i = 0; i < lods.length; i++) {
+      if (wanted[i] === shown[i]) continue
+      changed = true
+      const list = this.list(i, wanted[i]!)
+      const before = this.list(i, shown[i]!).length
+      shown[i] = wanted[i]!
+      if (list.length > rooms[i]!) {
+        if (before) this.write(places[i]!, NOTHING, before)
+        places[i] = this.end
+        rooms[i] = list.length
+        this.end += list.length
+        this.write(places[i]!, list, list.length)
+      } else this.write(places[i]!, list, Math.max(before, list.length))
+    }
+    if (!changed) return
+    this.mesh.geometry.setDrawRange(0, this.end)
+    this.mesh.visible = shown.some((lod) => lod >= 0)
+  }
+
+  private list(part: number, lod: number): Uint32Array {
+    const lists = this.lods[part]!
+    return lod < 0 ? NOTHING : lists[Math.min(lod, lists.length - 1)]!
+  }
+
+  /** Puts triangles at a place, and nothing in what is left of its room. */
+  private write(at: number, list: Uint32Array, room: number): void {
+    const { index } = this
+    if (!room) return
+    index.array.set(list, at)
+    index.array.fill(0, at + list.length, at + room)
+    index.addUpdateRange(at, room)
+    index.needsUpdate = true
   }
 }
 
