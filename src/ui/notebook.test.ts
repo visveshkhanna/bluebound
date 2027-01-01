@@ -55,3 +55,25 @@ test('leaving a photograph returns keyboard focus to its tile and treats caption
   expect(focus.mock.contexts.at(-1) === notebook.root.querySelectorAll('.tile')[1]).toBe(true)
   notebook.close()
 })
+
+test('a visiting shark remains in the notebook away from its island and reuses one image URL', async () => {
+  const { notebook, tab, store } = book()
+  vi.stubGlobal('FocusEvent', notebook.root.ownerDocument.defaultView!.Event)
+  vi.stubGlobal('fetch', async () => ({ json: () => ({ species: [] }) }))
+  const make = vi.spyOn(URL, 'createObjectURL')
+  const revoke = vi.spyOn(URL, 'revokeObjectURL')
+  const id = 'trunk-bay/Caribbean reef shark'
+  store.photos.set(id, {
+    id, site: 'trunk-bay', species: ['Caribbean reef shark'], width: 1,
+    blob: new Blob(), caption: '', depth: 0, at: 1, activity: 'swim',
+  })
+  tab('Animals')
+  notebook.root.querySelectorAll<HTMLButtonElement>('.line .turn')[1]!.click()
+  await vi.waitFor(() => expect(notebook.root.querySelector('.tile')?.textContent).toBe('Caribbean reef shark'))
+  const tile = notebook.root.querySelector<HTMLButtonElement>('.tile')!
+  tile.click()
+  tile.click()
+  expect(make).toHaveBeenCalledOnce()
+  notebook.close()
+  expect(revoke).toHaveBeenCalledWith(make.mock.results[0]!.value)
+})

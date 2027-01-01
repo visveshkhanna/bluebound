@@ -4,6 +4,7 @@ import type { Game } from '../game/game'
 import { duration } from '../game/records'
 import { portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, type Entry } from '../life/catalogue'
+import { VISITORS } from '../life/traits'
 import type { Glimpse } from '../life/notice'
 import type { FishInfo } from '../life/fish/species'
 import { nameOf } from '../input/keys'
@@ -29,6 +30,8 @@ async function residents(site: string): Promise<Page[]> {
   const read = async (name: string) => (await fetch(import.meta.env.BASE_URL + 'sites/' + site + '/' + name + '.json')).json()
   const [info, fish]: [SiteInfo, FishInfo] = await Promise.all([read('site'), read('fish')])
   const large = new Set<string>()
+  const visitor = VISITORS[site]
+  if (visitor) large.add(visitor)
   for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
   if (info.eagleRay) large.add('Eagle ray')
   if (info.stingrays?.length) large.add('Southern stingray')
@@ -61,7 +64,7 @@ export class Notebook implements Screen {
   habitat!: Habitat
   private game!: Game
   private readonly pages = new Map<string, Page[]>()
-  private readonly urls: string[] = []
+  private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
   private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Save'], (to, byHand) => this.turn(to, byHand))
   private selected: string
@@ -180,13 +183,16 @@ export class Notebook implements Screen {
 
   private clear(): void {
     this.body.replaceChildren()
-    for (const url of this.urls) URL.revokeObjectURL(url)
-    this.urls.length = 0
+    for (const url of this.urls.values()) URL.revokeObjectURL(url)
+    this.urls.clear()
   }
 
   private image(p: Photo, alt: string): HTMLImageElement {
-    const src = URL.createObjectURL(p.blob)
-    this.urls.push(src)
+    let src = this.urls.get(p.blob)
+    if (!src) {
+      src = URL.createObjectURL(p.blob)
+      this.urls.set(p.blob, src)
+    }
     return el('img', { src, alt, decoding: 'async' })
   }
 
