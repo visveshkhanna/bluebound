@@ -256,3 +256,25 @@ test('animals smell blood from a cut, and nothing from a shove, a sting or the c
   expect(nerve(false)).toBeLessThan(0.1)
   expect(nerve(true)).toBeGreaterThan(nerve(false) + 0.2)
 })
+
+test('a shark that is far from somebody does not threaten them', () => {
+  for (const seed of SEEDS) {
+    const { world, herd, live, float } = bay(day('hanauma-bay'), seed)
+    const entry = day('hanauma-bay').info.entries[0]!
+    const from = { x: entry.x + 60, z: entry.z + 60 }
+    const me = float(from.x, -0.2, from.z)
+    herd.animals.length = 0
+    const shark = herd.summon(world, 'Tiger shark', { ...from, yaw: 0 })
+    if (!shark) continue
+    let furthest = 0
+    live(70, () => {
+      // Makes for the beach, splashing and bleeding.
+      const left = Math.max(0, 1 - world.time / 45)
+      Object.assign(me.position, { x: entry.x + 60 * left + 6, z: entry.z + 60 * left + 6 })
+      me.effort = 1
+      me.vitals = { ...fresh(), bled: world.time }
+      for (const n of herd.news) if (n.mood === 'warn' || n.mood === 'stalk') furthest = Math.max(furthest, apart(shark.position, me.position))
+    })
+    expect(furthest).toBeLessThan(30)
+  }
+})
