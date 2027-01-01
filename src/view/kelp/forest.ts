@@ -50,6 +50,7 @@ class Stand {
 
   constructor(shape: BufferGeometry, material: MeshLambertNodeMaterial) {
     const geometry = new InstancedBufferGeometry()
+    geometry.instanceCount = 0
     geometry.setIndex(shape.index)
     for (const [name, values] of Object.entries(shape.attributes)) geometry.setAttribute(name, values)
     geometry.setAttribute('root', this.roots)

@@ -41,6 +41,7 @@ export class WhaleWater {
 
   constructor(noise: Texture, tint: Node<'vec3'>) {
     const quads = new InstancedBufferGeometry()
+    quads.instanceCount = 0
     quads.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     quads.setIndex([0, 1, 2, 0, 2, 3])
     quads.setAttribute('centre', this.centres)
