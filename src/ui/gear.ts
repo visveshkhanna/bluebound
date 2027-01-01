@@ -20,7 +20,6 @@ export function gearScreen(game: Game, save: () => void) {
         if ('slot' in item) {
           if (selected) delete profile.gear[item.slot]
           else profile.gear[item.slot] = id
-          game.swimmer.gear = profile.gear
         } else {
           if (selected) delete profile.look.swimwearColour
           else profile.look.swimwearColour = item.colour

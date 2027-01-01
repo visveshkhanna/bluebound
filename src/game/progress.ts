@@ -139,7 +139,6 @@ export const progress: CreateFeature = async game => {
     swim.reset()
     climbing = 0
     end()
-    game.swimmer.gear = profile.gear
   }
   events.on('blackout', () => { swim.reset(); end() })
   const showGoals = goalScreen(game, courses, () => race, begin, () => store.save())
@@ -148,7 +147,7 @@ export const progress: CreateFeature = async game => {
     arrive() {
       end()
       swim.reset()
-      game.swimmer.gear = profile.gear
+      game.swimmer.gear ??= profile.gear
       climbing = 0
       tracked = undefined
     },
