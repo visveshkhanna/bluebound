@@ -1,3 +1,4 @@
+import type { Gathering, SeaLion } from '../life/large/cove'
 import type { Offshore } from '../life/large/cetaceans'
 import type { Mooring } from '../sim/boat'
 import type { RayRange } from '../life/large/ray'
@@ -82,6 +83,9 @@ export interface SiteInfo {
   longitude: number
   regions: Region[]
   moorings?: Mooring[]
+  seaLions?: SeaLion[]
+  leopardSharks?: Gathering[]
+  fishPack?: string
   honu?: HonuHome[]
   eagleRay?: RayRange
   offshore?: Offshore

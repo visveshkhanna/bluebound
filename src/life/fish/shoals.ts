@@ -31,7 +31,7 @@ const CELL = 8
 const THINK = 6
 const PAUSE = THINK * TICK
 const REACH = 1.2
-const FOLLOW = 0, GO = 1, BITE = 2, LOOK = 3
+const FOLLOW = 0, GO = 1, BITE = 2, LOOK = 3, REST = 4
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
@@ -132,6 +132,7 @@ export class Shoals {
   private readonly flow = { x: 0, z: 0 }
   private readonly total: number
   private ticks = 0
+  night = 0
   private share = 1
   private radius = 22
 
@@ -219,6 +220,17 @@ export class Shoals {
     }
   }
 
+  private reefAt(x: number, z: number) {
+    let reef = this.bed.reefAt(x, z)
+    if (!this.info.reefs) return reef
+    for (const patch of this.info.reefs) {
+      const dx = (x - patch.x) / patch.across, dz = (z - patch.z) / patch.along
+      const d = dx * dx + dz * dz
+      if (d < 1) reef = max(reef, smooth(1, 0.5, d) * (0.58 + 0.23 * sin(x * 0.17) * cos(z * 0.24)))
+    }
+    return reef
+  }
+
   private settle(i: number, j: number): void {
     const cell: Cell = { i, j, groups: 0 }
     this.cells.set(`${i},${j}`, cell)
@@ -226,7 +238,7 @@ export class Shoals {
     const spots = Array.from({ length: 12 }, () => {
       const x = (i + chance.next()) * CELL
       const z = (j + chance.next()) * CELL
-      return { x, z, down: -this.terrain.heightAt(x, z), reef: this.bed.reefAt(x, z) }
+      return { x, z, down: -this.terrain.heightAt(x, z), reef: this.reefAt(x, z) }
     })
     if (spots.every((s) => s.down < 0.35)) return
     this.info.species.forEach((home, who) => {
@@ -316,11 +328,15 @@ export class Shoals {
       const r = home.range * sqrt(chance.next())
       const x = g.homeX + cos(a) * r
       const z = g.homeZ + sin(a) * r
-      const score = suits(home, -this.terrain.heightAt(x, z), this.bed.reefAt(x, z)) * (0.4 + chance.next()) * min(1, hypot(x - g.x, z - g.z) / (home.range * 0.5))
+      const score = suits(home, -this.terrain.heightAt(x, z), this.reefAt(x, z)) * (0.4 + chance.next()) * min(1, hypot(x - g.x, z - g.z) / (home.range * 0.5))
       if (score <= best) continue
       best = score
       g.goalX = x
       g.goalZ = z
+    }
+    if (kind.territorial && hypot(g.x - g.homeX, g.z - g.homeZ) > home.range * 0.48) {
+      g.goalX = g.homeX
+      g.goalZ = g.homeZ
     }
     g.moving = true
     g.high = chance.between(...kind.high)
@@ -329,6 +345,7 @@ export class Shoals {
 
   private lead(g: Group): void {
     const { kind, chance } = g
+    if (kind.shelter && this.night > 0.5) return
     g.left -= TICK
     if (g.moving) {
       const dx = g.goalX - g.x
@@ -416,7 +433,7 @@ export class Shoals {
       const a = x - sin(yaw) * d
       const b = z - cos(yaw) * d
       const down = -this.terrain.heightAt(a, b)
-      const score = suits(g.home, down, this.bed.reefAt(a, b)) + chance.next() * 0.3 - (down < needs(kind, L) ? 9 : 0)
+      const score = suits(g.home, down, this.reefAt(a, b)) + chance.next() * 0.3 - (down < needs(kind, L) ? 9 : 0)
       if (score <= best) continue
       best = score
       this.goal[i * 2] = a
@@ -446,6 +463,17 @@ export class Shoals {
     this.surge[i * 2 + 1] = clamp(this.flow.z * carry, -0.45, 0.45)
     this.lid[i] = this.sea.height(x, z, time, ground) - body - 0.07 - L * 0.1
     this.crowding(i)
+
+    if (kind.shelter && this.night > 0.34 + 0.34 * quirk) {
+      this.mode[i] = REST
+      this.surge[i * 2] = this.surge[i * 2 + 1] = 0
+      this.wantY[i] = bed.topAt(x, z) + body + 0.011
+      this.wantSpeed[i] = 0
+      this.wantYaw[i] = yaw
+      this.wantPitch[i] = 0
+      return
+    }
+    if (this.mode[i] === REST) this.mode[i] = FOLLOW
 
     // Each fish notices in its own time that the others are leaving or settling.
     const follow = g.moving || kind.habit === 'hover'
@@ -621,9 +649,9 @@ export class Shoals {
     lower(BEAT, oars ? 0.1 + 0.05 * pace + hard * 0.25 : clamp(pace < 0.25 ? 0.09 + abs(w) * 0.08 : work, 0, 1.15))
     now[o + TAIL]! += 2 * PI * (oars ? 1 + 0.35 * pace : 1 + 0.92 * min(pace, 8)) * (0.92 + quirk * 0.16) * TICK
     const row = tail ? clamp(1.1 - pace * 0.55, 0.12, 1) * (push ? 1 : 0.55) : 0.95
-    lower(FLAP, oars || tail ? row : 0.15)
+    lower(FLAP, mode === REST ? 0.08 : oars || tail ? row : 0.15)
     now[o + SIDE]! += 2 * PI * (tail ? 1.7 : 1.9 + 0.55 * min(pace, 5)) * (0.88 + quirk * 0.24) * TICK
-    lower(FINS, clamp(0.95 - pace * 0.28 + abs(w) * 0.25 + (mode === LOOK ? 0.2 : 0), 0.2, 1))
+    lower(FINS, mode === REST ? 0.22 : clamp(0.95 - pace * 0.28 + abs(w) * 0.25 + (mode === LOOK ? 0.2 : 0), 0.2, 1))
   }
 }
 

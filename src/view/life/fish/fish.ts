@@ -129,7 +129,8 @@ export class Fish implements Layer {
   }
 
   /** Call for each tick of the world. More watchers could follow: fish only live near them. */
-  tick(time: number, { x, z }: Watcher): void {
+  tick(time: number, { x, z }: Watcher, night = 0): void {
+    this.shoals.night = night
     const me = this.watchers[0] as { x: number; z: number }
     const leapt = !(Math.hypot(me.x - x, me.z - z) < this.level.radius / 2)
     me.x = x

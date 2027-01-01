@@ -9,6 +9,7 @@ import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, type Place } from './site/places'
 import { loadSite, swellOf, type Site } from './site/site'
+import { clearSeaLions } from './life/large/cove'
 import { glide } from './life/large/ray'
 import { honu } from './life/large/honu'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
@@ -28,6 +29,7 @@ import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
 import { FixedClock, Interpolated, Fleet } from './view/loop'
+import { coveSights } from './view/life/large/cove'
 import { offshoreSights } from './view/life/large/cetaceans'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
@@ -64,7 +66,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   let company: Company | undefined
   let fish: Fish | undefined
   const hud = new Hud(settings, !!site.info.moorings?.length)
-  const sound = new BaySound(settings, stage.ground, site.sea, site.info.offshore)
+  const sound = new BaySound(settings, stage.ground, site.sea, site.info.offshore, site.info.seaLions)
   controls.keys = settings.keys
   controls.onLook = () => { if (!flying) hud.guide.look() }
   canvas.addEventListener('click', () => {
@@ -204,6 +206,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const animalSights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
   if (eagleRay) animalSights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
   if (site.info.offshore) animalSights.push(...offshoreSights(site.info.offshore, site, () => drawn.time))
+  animalSights.push(...coveSights(site, () => drawn.time))
   const atlas = new Atlas(canvas, site.info.regions, {
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
@@ -368,7 +371,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
-    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position)
+    if (site.info.seaLions) clearSeaLions(site.info.seaLions, site, world)
+    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, stage.light.night.value)
     if (!flying && pilot.passage) {
       if (pilot.passage.phase === 'helm') controls.yaw += pilot.yaw - heading
       if (pilot.passage.phase === 'climb' || pilot.passage.phase === 'launch') {
@@ -450,7 +454,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     for (const sight of animalSights) atlas.add(sight)
   }
   const stock = async () => {
-    const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/fish.bin`, SEED, site, stage)
+    const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
     fish = loaded
     stage.add(loaded)
