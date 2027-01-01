@@ -64,8 +64,8 @@
   ],
   "sea": {
     "swells": [
-      { "period": 8, "heading": -42, "amplitude": 0.42, "phase": 0 },
-      { "period": 5.1, "heading": -58, "amplitude": 0.19, "phase": 2 }
+      { "period": 8.3, "heading": -98, "amplitude": 0.59, "phase": 0 },
+      { "period": 13.3, "heading": -10, "amplitude": 0.31, "phase": 2 }
     ],
     "chop": [
       { "heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4 },
@@ -107,6 +107,7 @@
     { "x": -167.28, "z": -217.32, "heading": -0.7854, "ledge": 0, "radius": 5, "length": 0.93, "tone": 1.11, "offset": 76, "depth": 1.86, "rest": 0.119 }
   ],
   "credits": [
+    "Wave sizes, periods and directions fitted to the PacIOOS Oʻahu SWAN wave model, 2020 to 2025.",
     "Skiff: original geometry and materials created for Bluebound. No third-party boat assets.",
     "Eagle ray by ffish.asia / floraZia — https://sketchfab.com/3d-models/9c71e0342a454334b6dce9e33ed1e31b (CC0). Reshaped, spotted and animated.",
     "Flatback Turtle by DigitalLife3D — https://sketchfab.com/3d-models/442372b7f02b4730882d41d959726156 (https://creativecommons.org/licenses/by/4.0/). Head and neck adapted, reshaped and repainted.",
