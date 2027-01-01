@@ -6,6 +6,7 @@ import { Senses } from '../view/senses'
 import type { Feature, Game } from './game'
 import { gearEffects } from './gear'
 import type { Skill } from './profile'
+import { trial } from './trial'
 
 /** Harm up to this is a shove and not a bite. */
 const NUDGE = 0.05
@@ -43,7 +44,7 @@ export function body(game: Game): Feature {
 
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
-    if (swimmer !== game.me || !v || v.out || settings.demand < 3 || harm <= 0) return
+    if (trial.god || swimmer !== game.me || !v || v.out || settings.demand < 3 || harm <= 0) return
     injure(v, harm, by, game.world.time, settings.demand, harm > NUDGE)
     senses.hit(at, game.world.time)
     if (!v.out) hud.say(harm > NUDGE ? 'You’ve been bitten, and blood draws them back. Make for the shore or a boat.' : 'It bumped you to find out what you are. Face it and back away.', harm > NUDGE ? 7 : 4, true)
@@ -132,11 +133,15 @@ export function body(game: Game): Feature {
     tick() {
       const { time } = game.world
       drift(visitors, environment, time)
-      if (game.mode !== 'play' || game.flying) return
+      if (game.mode !== 'play' || game.flying) {
+        dive = undefined
+        urged = false
+        return
+      }
       const s = game.swimmer
       const v = s.vitals!
       const { demand } = settings
-      if (v.out && demand > 1) {
+      if (v.out && demand > 1 && !trial.god) {
         if (time - v.out.at >= 1.8) rescue(v, time)
         return
       }
@@ -153,6 +158,15 @@ export function body(game: Game): Feature {
       const warning = hazards(danger, s, v, kit, demand, time, water)
       if (warning) hud.say(warning, 3, true)
       breathe(s, v, game.profile.skills, kit, demand, time, work)
+      if (!trial.limits) {
+        v.air = v.airFull
+        v.stamina = 1
+        if (v.out?.by === 'breath') v.out = undefined
+      }
+      if (trial.god) {
+        v.health = 1
+        v.out = v.hurt = v.bled = undefined
+      }
       if (v.out) {
         dive = undefined
         events.send('blackout', { by: v.out.by })

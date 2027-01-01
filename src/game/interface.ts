@@ -15,7 +15,6 @@ import { diveData } from './dive'
 import { gearList } from './gear'
 import { nextBuoy, trackedGoal } from './progress'
 import { requestBoat } from './travel'
-import { trial } from './trial'
 
 /** An animal that can be followed with the eye. */
 interface Watched {
@@ -108,22 +107,6 @@ export class Interface implements Feature {
       this.lost = 0
     }
     return true
-  }
-
-  tick(): void {
-    const { vitals } = this.game.swimmer
-    if (!vitals) return
-    if (!trial.limits) {
-      vitals.air = vitals.airFull
-      vitals.stamina = 1
-      if (vitals.tank !== undefined) vitals.tank = 1
-    }
-    if (trial.god) {
-      vitals.health = 1
-      delete vitals.out
-      delete vitals.hurt
-      delete vitals.bled
-    }
   }
 
   frame(dt: number): void {

@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest'
-import { equipped } from './dive'
+import { fresh } from '../sim/vitals'
+import { dive, diveData, equipped } from './dive'
+import type { Game } from './game'
+import { createProfile } from './profile'
+import { trial } from './trial'
 import { gearEffects, gearList } from './gear'
 
 test('changing activity borrows the essentials without replacing the saved outfit', () => {
@@ -23,4 +27,31 @@ test('only effects for items in matching slots apply, once each', () => {
   const scuba = gearEffects(equipped({ fins: 'long-fins', suit: 'full' }, 'scuba'))
   expect(scuba.speed).toBeLessThan(fins.speed)
   expect(scuba.warmth).toBeGreaterThan(fins.warmth)
+})
+
+test('the tank and dive computer agree during flight and when limits are off', async () => {
+  const swimmer = { activity: 'scuba', position: { x: 0, y: -4, z: 0 }, mode: 'underwater', velocity: { y: 0 }, effort: 0, vitals: fresh() }
+  const game = {
+    stage: { add() {}, renderer: { domElement: { style: {} } } },
+    profile: createProfile(), choices: { activity: 'scuba' }, controls: { activity: 'scuba' },
+    settings: { demand: 3 }, environment: { terrain: { heightAt: () => -10 }, sea: { height: () => 0 } },
+    world: { time: 1 }, swimmer, mode: 'play', flying: false,
+  }
+  const feature = await dive(game as unknown as Game)
+  feature.arrive!()
+  feature.tick!()
+  const air = diveData.tank
+  expect(air).toBeLessThan(1)
+  game.flying = true
+  feature.tick!()
+  expect(diveData.tank).toBe(air)
+  game.flying = false
+  trial.limits = false
+  try {
+    feature.tick!()
+    expect(diveData.tank).toBe(air)
+    expect(swimmer.vitals.tank).toBe(air)
+  } finally {
+    trial.limits = true
+  }
 })
