@@ -1,0 +1,5 @@
+Wave recordings by transitking (11505, wavesound) and jasinski (18363, Alki Beach).
+Unmodified FLAC samples from the OpenGameArt wave sets
+https://opengameart.org/content/beach-ocean-waves
+https://opengameart.org/content/water-waves
+CC0 1.0 Universal, see ../licences/CC0.txt

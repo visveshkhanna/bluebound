@@ -1,3 +1,4 @@
+import { assign, bindings, defaults, nameOf, physical, allowed, type Binding } from '../input/keys'
 import type { Sex } from '../people/manner'
 import type { Site } from '../site/site'
 import type { Activity } from '../sim/types'
@@ -22,35 +23,38 @@ interface StartActions {
   drone(): void
 }
 
-const KEYS: [string, string][] = [
-  ['W A S D', 'Move'],
-  ['Mouse', 'Look and steer'],
-  ['Shift', 'Run, or swim faster'],
-  ['Space', 'Swim up, or stand in the shallows'],
-  ['C', 'Dive'],
-  ['Q', 'Freestyle or breaststroke'],
-  ['E', 'Swimming or freediving'],
-  ['V', 'First or third person'],
-  ['Wheel', 'Camera distance'],
-  ['F', 'Drone view'],
-]
+const labels: Record<Binding, string> = {
+  forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
+  rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
+  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', skip: 'Skip guide',
+}
 
 export class StartScreen {
   readonly root = el('main', { className: 'start' })
   private readonly body = el('div', { className: 'start-body' })
   private readonly status = el('p', { className: 'status' })
+  private readonly bar = el('progress', { max: 5, value: 1 })
+
+  progress(value: number, message: string): void {
+    this.bar.value = value
+    this.status.textContent = message
+  }
+
   private readonly credits = el('button', { type: 'button', className: 'quiet', hidden: true }, 'Credits')
 
   constructor(onCredits: () => void) {
+    this.bar.setAttribute('aria-label', 'Loading the bay')
     this.status.setAttribute('role', 'status')
     this.credits.addEventListener('click', onCredits)
     this.root.append(
-      el('div', { className: 'start-column' }, el('h1', {}, 'Bluebound'), this.body, this.status, this.credits),
+      el('div', { className: 'start-column' }, el('h1', {}, 'Bluebound'), this.body, this.bar, this.status, this.credits),
     )
     this.status.textContent = 'Reading the shape of the bay…'
   }
 
   ready(site: Site, choices: Choices, actions: StartActions): void {
+    this.bar.value = 4
+    void actions.company.finally(() => { this.bar.hidden = true })
     const go = el('button', { type: 'submit', className: 'primary' })
     const fly = el('button', { type: 'button' }, 'Look around by drone')
     fly.addEventListener('click', actions.drone)
@@ -132,6 +136,7 @@ export class StartScreen {
   }
 
   fail(message: string): void {
+    this.bar.hidden = true
     const retry = el('button', { type: 'button', className: 'primary' }, 'Try again')
     retry.addEventListener('click', () => location.reload())
     this.status.textContent = ''
@@ -147,6 +152,7 @@ export class StartScreen {
 }
 
 interface PauseActions {
+  replay(): void
   resume(): void
   leave(): void
   drone(): void
@@ -156,6 +162,8 @@ interface PauseActions {
 
 export class PauseMenu {
   readonly root = el('dialog', { className: 'panel' })
+
+  refresh = () => {}
 
   constructor(settings: Settings, actions: PauseActions) {
     const resume = el('button', { type: 'button', className: 'primary', autofocus: true }, 'Resume')
@@ -167,6 +175,22 @@ export class PauseMenu {
     const credits = el('button', { type: 'button' }, 'Credits')
     credits.addEventListener('click', actions.credits)
 
+    const replay = el('button', { type: 'button' }, 'Replay guide')
+    replay.onclick = () => {
+      actions.replay()
+      hints.querySelector('input')!.checked = true
+    }
+    const slider = (label: string, key: 'volume' | 'nature' | 'music' | 'textSize') => {
+      const text = key === 'textSize'
+      const input = el('input', { type: 'range', min: text ? '80' : '0', max: text ? '150' : '100', step: '5', value: String(settings[key] * 100) })
+      const output = el('output', {}, input.value + '%')
+      input.oninput = () => {
+        settings[key] = input.valueAsNumber / 100
+        output.textContent = input.value + '%'
+        actions.changed()
+      }
+      return el('label', { className: 'row' }, el('span', {}, label), input, output)
+    }
     const speed = el('input', { type: 'range', min: '0.2', max: '3', step: '0.1', value: String(settings.sensitivity) })
     const shown = el('output', {}, settings.sensitivity.toFixed(1))
     speed.addEventListener('input', () => {
@@ -174,7 +198,7 @@ export class PauseMenu {
       shown.textContent = settings.sensitivity.toFixed(1)
       actions.changed()
     })
-    const toggle = (label: string, key: 'invert' | 'reducedMotion') => {
+    const toggle = (label: string, key: 'invert' | 'reducedMotion' | 'hints') => {
       const input = el('input', { type: 'checkbox', checked: settings[key] })
       input.addEventListener('change', () => {
         settings[key] = input.checked
@@ -183,12 +207,65 @@ export class PauseMenu {
       return el('label', { className: 'row' }, el('span', {}, label), input)
     }
     const keys = el('dl', { className: 'keys' })
-    for (const [key, does] of KEYS) keys.append(el('dt', {}, key), el('dd', {}, does))
+    const hints = toggle('Show hints', 'hints')
+    const reset = el('button', { type: 'button' }, 'Reset keys')
+    const help = el('p')
+    help.setAttribute('role', 'status')
+    const buttons = new Map<Binding, HTMLButtonElement>()
+    let waiting: Binding | undefined
+    this.refresh = () => {
+      for (const [k, button] of buttons) {
+        button.textContent = waiting === k ? '…' : nameOf(settings.keys[k])
+        button.setAttribute('aria-label', labels[k] + ', ' + button.textContent)
+      }
+    }
+    const cancel = () => {
+      waiting = undefined
+      help.textContent = 'Choose a key to change it. Shared keys swap places.'
+      this.refresh()
+    }
+    for (const k of bindings) {
+      const button = el('button', { type: 'button' })
+      buttons.set(k, button)
+      button.onclick = () => {
+        waiting = k
+        help.textContent = 'Press a letter, number, arrow, Space or Shift. Esc cancels.'
+        this.refresh()
+      }
+      button.onblur = () => { if (waiting) cancel() }
+      keys.append(el('dt', {}, button), el('dd', {}, labels[k]))
+    }
+    cancel()
+    this.root.addEventListener('keydown', e => {
+      if (!waiting || e.code === 'Tab') return
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code === 'Escape') return cancel()
+      const code = physical(e.code)
+      if (!allowed(code) || e.ctrlKey || e.metaKey || e.altKey) return
+      const other = bindings.find(k => settings.keys[k] === code && k !== waiting)
+      assign(settings.keys, waiting, code)
+      cancel()
+      if (other) help.textContent = labels[other] + ' moved to ' + nameOf(settings.keys[other]) + '.'
+      actions.changed()
+    })
+    reset.onclick = () => {
+      Object.assign(settings.keys, defaults)
+      cancel()
+      actions.changed()
+    }
+    const remap = el('details', {}, el('summary', {}, 'Controls'), el('p', {}, 'Mouse to look · Wheel to zoom · Esc to pause'), help, keys, reset)
 
     this.root.setAttribute('aria-label', 'Paused')
     this.root.append(
       el('h2', {}, 'Paused'),
-      el('div', { className: 'actions' }, resume, drone, leave, credits),
+      el('div', { className: 'actions' }, resume, drone, replay, leave, credits),
+      remap,
+      slider('All sound', 'volume'),
+      slider('Nature', 'nature'),
+      slider('Music', 'music'),
+      slider('Text size', 'textSize'),
+      hints,
       el('label', { className: 'row' }, el('span', {}, 'Mouse sensitivity'), speed, shown),
       toggle('Invert look', 'invert'),
       toggle('Reduce camera motion', 'reducedMotion'),
@@ -206,7 +283,6 @@ export class PauseMenu {
           actions.changed()
         },
       ),
-      keys,
     )
     this.root.addEventListener('cancel', (e) => {
       e.preventDefault()
@@ -215,7 +291,10 @@ export class PauseMenu {
   }
 
   show(visible: boolean): void {
-    if (visible && !this.root.open) this.root.showModal()
+    if (visible && !this.root.open) {
+      this.root.showModal()
+      this.root.scrollTop = 0
+    }
     if (!visible) this.root.close()
   }
 }
@@ -234,6 +313,8 @@ export function createCredits(lines: readonly string[]): HTMLDialogElement {
       el('a', { href: `${import.meta.env.BASE_URL}licences/three.txt`, target: '_blank' }, 'MIT licence'),
       '.',
     ),
+    el('p', {}, 'Ocean waves by transitking and jasinski via OpenGameArt · ',
+      el('a', { href: import.meta.env.BASE_URL + 'licences/CC0.txt', target: '_blank' }, 'CC0 1.0')),
     close,
   )
   dialog.setAttribute('aria-label', 'Credits')
