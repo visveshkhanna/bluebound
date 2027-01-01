@@ -1,5 +1,6 @@
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
+import { createBoat, point } from './sim/boat'
 import { Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
@@ -22,7 +23,7 @@ import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
-import { FixedClock, Interpolated } from './view/loop'
+import { FixedClock, Interpolated, Fleet } from './view/loop'
 import { largeAnimals } from './view/life/large/animals'
 import { Stage } from './view/stage'
 
@@ -58,7 +59,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   let human = first
   let company: Company | undefined
   let fish: Fish | undefined
-  const hud = new Hud(settings)
+  const hud = new Hud(settings, !!site.info.moorings?.length)
   const sound = new BaySound(settings, stage.ground, site.sea)
   controls.keys = settings.keys
   controls.onLook = () => { if (!flying) hud.guide.look() }
@@ -69,6 +70,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const clock = new FixedClock()
   const choices: Choices = { entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
+  let fleet: Fleet
   let drawn: Interpolated
   let mode: 'menu' | 'play' | 'pause' = 'menu'
   let forced: Partial<Intent> | undefined
@@ -145,6 +147,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
     const s = world.swimmers[ME]!
+    s.passage = undefined
     const floor = site.terrain.heightAt(x, z)
     Object.assign(s.position, { x, y: floor < -1.1 ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
@@ -168,6 +171,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const { honu: homes = [], eagleRay } = site.info
   const sights: Sight[] = homes.map((home) => ({ name: 'Green turtle', where: () => honu(home, SEED, site.terrain, site.sea, drawn.time) }))
   if (eagleRay) sights.push({ name: 'Eagle ray', where: () => glide(eagleRay, drawn.time, SEED) })
+  site.info.moorings?.forEach((_, i) =>
+    sights.push({
+      name: 'Boat',
+      about: 'Climb the ladder, take the wheel and jump in wherever you like.',
+      size: 9,
+      where: () => fleet.now[i]!,
+      land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
+    }),
+  )
   const atlas = new Atlas(canvas, site.info.regions, sights, {
     groundAt: stage.groundAt,
     fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
@@ -235,6 +247,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const arrive = () => {
     mode = 'menu'
     world = createWorld()
+    world.boats = (site.info.moorings ?? []).map(createBoat)
+    fleet = new Fleet(world.boats)
+    stage.boats = cameras.boats = fleet.now
     const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
     swimmer.height = human.height
     // Turned towards the picture until the walk begins.
@@ -294,11 +309,21 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const tick = () => {
     drawn.remember()
+    fleet.remember()
     const mine = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
+    const pilot = world.swimmers[ME]!
+    const heading = pilot.yaw
     const go = (others: Record<string, Intent>) => step(world, { ...others, [ME]: mine }, environment)
     if (company) company.tick(world, go)
     else go({})
     fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position)
+    if (!flying && pilot.passage) {
+      if (pilot.passage.phase === 'helm') controls.yaw += pilot.yaw - heading
+      if (pilot.passage.phase === 'climb' || pilot.passage.phase === 'launch') {
+        const d = pilot.yaw - controls.yaw
+        controls.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * 0.09
+      }
+    }
   }
 
   const focus = new Vector3()
@@ -316,6 +341,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (mode !== 'pause') {
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
+      fleet.blend(t)
       company?.blend(t)
       fish?.blend(t)
     } else around.dt = 0

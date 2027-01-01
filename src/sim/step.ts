@@ -1,3 +1,4 @@
+import { aboard, boatsStep } from './boat'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
 import { TICK as dt } from './types'
@@ -247,7 +248,11 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
 
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
-  for (const id in world.swimmers) advance(world.swimmers[id]!, intents?.[id], env, world.time)
+  boatsStep(world, intents, env)
+  for (const id in world.swimmers) {
+    const s = world.swimmers[id]!
+    if (!aboard(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
+  }
   world.tick++
   world.time = world.tick * dt
 }

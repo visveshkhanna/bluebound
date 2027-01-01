@@ -1,5 +1,6 @@
 import type { Swimmer, Vec3, World, Stroke } from '../sim/types'
 import type { Sea } from '../sim/waves'
+import type { Boat } from '../sim/boat'
 import type { Ground } from '../view/ground'
 import type { Settings } from '../ui/settings'
 import { between, Mixer } from './mixer'
@@ -89,7 +90,7 @@ export class BaySound {
     m.target(m.nature.gain, this.settings.nature)
   }
 
-  boat(throttle: number, speed: number, distance: number, underwater: boolean): void {
+  private boat(throttle: number, speed: number, distance: number, underwater: boolean): void {
     const m = this.mix
     if (!m || !this.playing) return
     if (!this.engine) {
@@ -123,6 +124,7 @@ export class BaySound {
     const { x, y, z } = ear
     const floor = this.ground.heightAt(x, z)
     const below = y < this.sea.height(x, z, time, floor)
+    const before = this.last
     const reset = this.last < 0 || time < this.last || time - this.last > 0.5
     if (reset) {
       this.bed = this.wave = time
@@ -132,6 +134,14 @@ export class BaySound {
       this.submerged = -1
     }
     this.last = time
+    let near = Infinity
+    let running: Boat | undefined
+    for (const b of world.boats ?? []) {
+      const away = Math.hypot(x - b.x, y - b.y, z - b.z)
+      if (b.engine && away < near) [near, running] = [away, b]
+      if (!reset && b.splash && b.splash.time > before && b.splash.time <= time) m.splash(Math.min(2, b.splash.power / 3.5))
+    }
+    if (running) this.boat(running.throttle, Math.abs(running.speed), near, below)
     if (this.engine && (reset || time - this.lastBoat > 0.25) && this.lastBoat >= 0) {
       m.target(this.engine.gain.gain, 0)
       this.lastBoat = -1
@@ -193,7 +203,7 @@ export class BaySound {
     const water = s.mode !== 'walk'
     const step = Math.floor(gait * 2)
     if (!drone && !reset) {
-      if (water && !this.water) m.splash(0.8)
+      if (water && !this.water && !s.passage) m.splash(0.8)
       if (s.grounded && step !== this.step && s.effort > 0.1) {
         if (water) m.splash(between(0.38, 0.63))
         else {

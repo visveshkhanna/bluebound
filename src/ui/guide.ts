@@ -19,11 +19,9 @@ export class Guide {
   private readonly skipButton = el('button', { type: 'button', className: 'quiet' })
   private step: Lesson
   private droneAt = Infinity
-  private boatUntil = 0
-  private boatSeen = false
   private time = 0
 
-  constructor(private readonly settings: Settings) {
+  constructor(private readonly settings: Settings, private readonly hasBoat: boolean) {
     this.step = settings.guided ? 'done' : 'look'
     this.prompt.setAttribute('role', 'status')
     this.skipButton.onclick = () => this.skip()
@@ -36,8 +34,6 @@ export class Guide {
     saveSettings(this.settings)
     this.step = 'look'
     this.droneAt = Infinity
-    this.boatSeen = false
-    this.boatUntil = 0
   }
 
   look(): void {
@@ -58,19 +54,8 @@ export class Guide {
     this.root.hidden = true
   }
 
-  boat(near: boolean): void {
-    if (!near) this.boatUntil = 0
-    else if (!this.boatSeen && this.step === 'done' && this.settings.hints) {
-      this.boatSeen = true
-      this.boatUntil = this.time + 7
-    }
-  }
-
   update(mode: Mode, depth: number, time: number): void {
-    if (time < this.time) {
-      this.droneAt = Infinity
-      this.boatUntil = 0
-    }
+    if (time < this.time) this.droneAt = Infinity
     this.time = time
     if (!this.settings.hints) {
       this.root.hidden = true
@@ -86,8 +71,9 @@ export class Guide {
       dive: mode === 'walk' ? walk : mode === 'wade' ? swim : depth < 1 ? `Swim into deeper water with ${key('W')}.` : `Hold ${key('C')} to dive below the waves.`,
       rise: `Hold ${key('Space')} to come back up.`,
       view: `Press ${key('V')} to change your view.`,
-      done: time < this.boatUntil ? `Press ${key('G')} to board the boat.` :
-        time >= this.droneAt && time < this.droneAt + 7 && mode !== 'underwater' ? `Press ${key('F')} for a drone’s view of the bay.` : '',
+      done: mode === 'underwater' || time < this.droneAt ? '' :
+        time < this.droneAt + 7 ? `Press ${key('F')} for a drone’s view of the bay.` :
+        this.hasBoat && time < this.droneAt + 16 ? `A boat is moored off the beach. Swim to its ladder and press ${key('G')} to board.` : '',
     }
     const text = prompts[this.step]
     this.root.hidden = !text

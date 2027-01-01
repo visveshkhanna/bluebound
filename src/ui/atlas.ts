@@ -11,7 +11,12 @@ export interface Spot {
 /** Something that moves about and is worth finding. */
 export interface Sight {
   name: string
+  about?: string
+  /** Metres away from which it fills the view. */
+  size?: number
   where(): Spot
+  /** Where to join it, when that is not simply beside it. */
+  land?(): Spot
 }
 
 interface AtlasActions {
@@ -62,7 +67,7 @@ export class Atlas {
     }
     for (const sight of sights) {
       const tag = this.tag(sight.name, 'atlas-sight', () => this.pickSight(sight))
-      this.marks.push({ tag, where: () => sight.where(), reach: 320, shifts: [0] })
+      this.marks.push({ tag, where: () => sight.where(), reach: sight.land ? Infinity : 320, shifts: sight.land ? [0, 28, -28, 56] : [0] })
     }
     this.root.append(this.canvas, ...this.marks.map((m) => m.tag), this.pin, this.card)
 
@@ -172,7 +177,7 @@ export class Atlas {
   private pickSight(sight: Sight): void {
     this.chosen = this.pinned = undefined
     const at = sight.where()
-    this.fill(sight.name, '', [['Depth', `${Math.max(0, -at.y).toFixed(1)} m down`]], sight, 3)
+    this.fill(sight.name, sight.about ?? '', at.y < -0.2 ? [['Depth', `${(-at.y).toFixed(1)} m down`]] : [], sight, sight.size ?? 3)
   }
 
   private pickPoint(u: number, v: number): void {
@@ -212,7 +217,7 @@ export class Atlas {
   private fill(name: string, about: string, facts: [string, string][], target: Spot | Sight, far: number): void {
     const where = () => ('where' in target ? target.where() : target)
     const swim = el('button', { type: 'button', className: 'primary' }, 'Swim here')
-    swim.addEventListener('click', () => this.actions.swim(where()))
+    swim.addEventListener('click', () => this.actions.swim(('land' in target && target.land?.()) || where()))
     const fly = el('button', { type: 'button' }, 'Fly closer')
     fly.addEventListener('click', () => {
       fly.blur()

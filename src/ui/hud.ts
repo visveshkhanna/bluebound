@@ -10,6 +10,10 @@ const PAUSE: Hint = ['Esc', 'pause']
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
+  if (s.passage?.phase === 'helm') return [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump'], ['C + G', 'dive'], ['V', 'view']]
+  if (s.passage) return []
+  if (s.ladder) return [['G', 'climb aboard'], ['V', 'view']]
+  if (s.nearBoat) return [['G', 'board at the ladder'], ['Shift', 'faster'], ['V', 'view']]
   switch (s.mode) {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], PAUSE]
@@ -47,8 +51,8 @@ export class Hud {
 
   readonly guide: Guide
 
-  constructor(private readonly settings: Settings) {
-    this.guide = new Guide(settings)
+  constructor(private readonly settings: Settings, boat: boolean) {
+    this.guide = new Guide(settings, boat)
     this.root.append(this.guide.root)
     this.notice.setAttribute('role', 'status')
     this.root.append(this.notice, this.hints)
@@ -56,10 +60,12 @@ export class Hud {
 
   update(s: Readonly<Swimmer>, depth: number, time: number): void {
     if (this.root.hidden) return
-    this.guide.update(s.mode, depth, time)
-    this.hints.hidden = !this.settings.hints || !this.guide.root.hidden
-    if (this.hints.hidden) return
+    // The boat's own hints matter more while on or beside it.
+    if (s.passage || s.ladder) this.guide.root.hidden = true
+    else this.guide.update(s.mode, depth, time)
     const hints = hintsFor(s, depth)
+    this.hints.hidden = !hints.length || !this.settings.hints || !this.guide.root.hidden
+    if (this.hints.hidden) return
     for (const hint of hints) hint[0] = describe(this.settings.keys, hint[0])
     const key = hints.join()
     if (key === this.shown) return

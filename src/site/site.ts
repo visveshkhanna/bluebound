@@ -1,3 +1,4 @@
+import type { Mooring } from '../sim/boat'
 import type { RayRange } from '../life/large/ray'
 import type { HonuHome } from '../life/large/honu'
 import type { Bounds, Terrain, Vec3 } from '../sim/types'
@@ -24,6 +25,7 @@ export interface Region {
 
 export interface SiteInfo {
   regions: Region[]
+  moorings?: Mooring[]
   honu?: HonuHome[]
   eagleRay?: RayRange
   id: string

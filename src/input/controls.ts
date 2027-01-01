@@ -1,7 +1,7 @@
 import { bindings, defaults, physical, type Keys } from './keys'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
-export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'boat' | 'skip'
+export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip'
 
 export interface LookSettings {
   sensitivity: number
@@ -26,6 +26,8 @@ export class Controls {
   /** The player left mouse look, usually with Escape. */
   onRelease: () => void = () => {}
   private readonly held = new Set<string>()
+  /** Pressed since last read, so that a tap shorter than a frame counts. */
+  private readonly tapped = new Set<string>()
   private active = false
   private locked = false
   private free = false
@@ -47,13 +49,13 @@ export class Controls {
   /** Call from a click or key press, which browsers require before hiding the pointer. */
   start(): void {
     this.active = true
-    this.held.clear()
+    this.clear()
     this.lock()
   }
 
   stop(): void {
     this.active = false
-    this.held.clear()
+    this.clear()
     if (this.locked) document.exitPointerLock()
   }
 
@@ -65,9 +67,11 @@ export class Controls {
   }
 
   read(): Intent {
-    const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) ||
+    const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
       (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
-    return {
+    const intent: Intent = {
+      board: !!on('boat'),
+      dive: !!on('dive'),
       forward: on('forward', 'ArrowUp') - on('back', 'ArrowDown'),
       strafe: on('right', 'ArrowRight') - on('left', 'ArrowLeft'),
       vertical: on('rise') - Number(on('dive') || this.held.has('ControlLeft') || this.held.has('ControlRight')),
@@ -77,6 +81,8 @@ export class Controls {
       stroke: this.stroke,
       activity: this.activity,
     }
+    this.tapped.clear()
+    return intent
   }
 
   private lock(): void {
@@ -92,7 +98,10 @@ export class Controls {
     this.onRelease()
   }
 
-  private clear = (): void => this.held.clear()
+  private clear = (): void => {
+    this.tapped.clear()
+    this.held.clear()
+  }
 
   private lockChanged = (): void => {
     const was = this.locked
@@ -114,11 +123,12 @@ export class Controls {
     const code = physical(e.code)
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'camera' || action === 'debug' || action === 'stroke' || action === 'activity' ||
-        action === 'drone' || action === 'boat' || action === 'skip') {
+        action === 'drone' || action === 'skip') {
       e.preventDefault()
       if (!e.repeat) this.onAction(action)
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
       e.preventDefault()
+      if (!e.repeat) this.tapped.add(code)
       this.held.add(e.code)
       this.held.add(code)
     }

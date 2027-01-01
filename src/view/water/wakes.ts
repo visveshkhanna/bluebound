@@ -1,3 +1,4 @@
+import { point, type Boat } from '../../sim/boat'
 import { HalfFloatType, LinearFilter, RenderTarget, Vector2, Vector4, type Node, type QuadMesh, type WebGPURenderer } from 'three/webgpu'
 import { abs, exp, float, Fn, If, length, Loop, max, screenUV, smoothstep, step, texture, uniform, uniformArray, vec2, vec4 } from 'three/tsl'
 import type { Swimmer } from '../../sim/types'
@@ -5,7 +6,7 @@ import { pass } from './ripples'
 import type { Spray } from './spray'
 
 /** What is needed of anyone in the water. Every `Swimmer` fits. */
-export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'stroke' | 'phase' | 'effort' | 'prone'>
+export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'stroke' | 'phase' | 'effort' | 'prone' | 'passage'>
 
 /** Metres of water around the player in which rings spread, and the size of its map. */
 const AREA = 30
@@ -94,11 +95,14 @@ export class Wakes {
   }
 
   /** Call once per frame with everyone who might touch the water. */
-  follow(people: Iterable<Readonly<Bather>>, dt: number, eye: { x: number; z: number }, waterAt: (x: number, z: number) => number, groundAt: (x: number, z: number) => number): void {
+  follow(people: Iterable<Readonly<Bather>>, dt: number, eye: { x: number; z: number }, waterAt: (x: number, z: number) => number, groundAt: (x: number, z: number) => number, boats: readonly Boat[] = []): void {
     this.frame++
     // On fast displays some frames pass without a step of the rings, so what they missed waits.
     if (this.count.value === 0) this.pending.length = 0
-    if (dt > 0) for (const s of people) this.trace(s, dt, eye, waterAt, groundAt)
+    if (dt > 0) {
+      for (const b of boats) if (Math.hypot(b.x - eye.x, b.z - eye.z) < 35) this.wash(b, dt, waterAt)
+      for (const s of people) if (!s.passage) this.trace(s, dt, eye, waterAt, groundAt)
+    }
     for (const [id, track] of this.tracks) if (track.seen < this.frame - 5) this.tracks.delete(id)
     this.pending.sort((a, b) => (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 - (b.x - eye.x) ** 2 - (b.z - eye.z) ** 2)
     const n = Math.min(MOST, this.pending.length)
@@ -108,6 +112,31 @@ export class Wakes {
       this.foams[i]!.set(t.x, t.z, t.radius * 1.15, t.foam)
     }
     this.count.value = this.foamCount.value = n
+  }
+
+  private readonly entries = new WeakSet<object>()
+
+  private wash(b: Boat, dt: number, waterAt: (x: number, z: number) => number) {
+    const hit = b.splash
+    if (hit && !this.entries.has(hit)) {
+      this.entries.add(hit)
+      this.spray.burst(hit.x, hit.y, hit.z, Math.round(24 * hit.power), hit.power * 0.63)
+      this.pending.push({ ...hit, radius: 0.48, push: 2.4, foam: 22 })
+    }
+    const speed = Math.abs(b.speed)
+    if (speed < 0.15) return
+    const wash = point(b, 0, 3.14)
+    this.pending.push({ ...wash, radius: 0.46, push: dt * speed * 3, foam: speed * 0.92 })
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const spot = point(b, side * (0.86 + i * 0.22), -1.84 + i * 1.24)
+        this.pending.push({ ...spot, radius: 0.38, push: dt * speed * (4 - i), foam: speed * (0.32 - i * 0.072) })
+        if (i || speed < 2) continue
+        const out = point(b, side * speed * 0.25, -speed * 0.4)
+        this.spray.burst(spot.x, waterAt(spot.x, spot.z), spot.z, Math.round(dt * speed * 58),
+          speed * 0.18 + Math.min(b.slap, 1), out.x - b.x, out.z - b.z)
+      }
+    }
   }
 
   private trace(s: Readonly<Bather>, dt: number, eye: { x: number; z: number }, waterAt: (x: number, z: number) => number, groundAt: (x: number, z: number) => number): void {
