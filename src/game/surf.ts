@@ -65,7 +65,15 @@ export const surf: CreateFeature = async (game) => {
   let heading = 0
   /** Whether each surfer has made their splash, and the drops still to be thrown. */
   const marks = new Map<string, { fell: boolean; owed: number }>()
+  let bubbled = 0
   let inside = 0
+  /** The camera has gone under after a fall, and how far it is back up. */
+  let sunk = false
+  let risen = 0
+  let gloom = 0
+  const dark = document.createElement('div')
+  dark.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 70% 75% at 50% 12%,rgba(2,32,40,.18),rgba(1,14,22,.97))'
+  stage.renderer.domElement.after(dark)
   let over = 0
   const wave = createComing()
   const face = createFace()
@@ -169,6 +177,59 @@ const { units } = settings
     hud.say([`${seconds.toFixed(0)} s`, distanceIn(metres, units), speedIn(topSpeed, units), ...(done.tube > 0.4 ? [`${done.tube.toFixed(1)} s in the barrel`] : [])].join(' · '), 5)
   }
 
+  /** Goes under with a surfer who fell, looks up at them against the light, and comes up when they do. */
+  const sink = (s: Readonly<Swimmer>, r: Surfing, dt: number) => {
+    const { x, y, z } = s.position
+    const t = game.world.time - r.since
+    const flat = hypot(at.x, at.z) || 1
+    const deep = stage.waterAt(x, z) - y
+    // Rises a moment before they do, to see them break the surface beside the board.
+    risen += (Number(t > r.hold && deep < 0.9) - risen) * (1 - exp(-3.5 * dt))
+    const k = 1 - exp(-(4 - 2.5 * risen) * dt)
+    const far = 2.3 + 1.1 * risen
+    at.x += ((at.x / flat) * far - at.x) * k
+    at.z += ((at.z / flat) * far - at.z) * k
+    const px = x + at.x, pz = z + at.z
+    const roof = stage.waterAt(px, pz)
+    const low = max(stage.groundAt(px, pz) + 0.3, min(y - 0.75, roof - 0.55))
+    const goal = low + (roof + 0.75 - low) * smooth(0.25, 0.9, risen)
+    if (sunk) at.y += (goal - at.y) * (1 - exp(-(5 + 4 * risen) * dt))
+    else at.y = min(at.y, roof + 1.6)
+    sunk = true
+    const sway = settings.reducedMotion ? 0 : 0.16 * exp(-t / max(0.6, 0.5 * r.hold))
+    follow.at.set(px + sway * sin(t * 4.3), max(at.y + sway * sin(t * 5.9), stage.groundAt(px, pz) + 0.25), pz + sway * sin(t * 3.7 + 1))
+    // The board comes into the picture with the air.
+    const aside = 0.4 * smooth(0.3, 1, risen)
+    look.x += ((r.at.x - x) * aside - look.x) * k
+    look.z += ((r.at.z - z) * aside - look.z) * k
+    follow.look.set(x + look.x, y - 0.3 * (1 - risen), z + look.z)
+  }
+
+  /** The white cloud that a fallen surfer is rolled in, and how little light comes through it. */
+  const churn = (s: Readonly<Swimmer>, dt: number) => {
+    const r = s.ride
+    const t = r?.phase === 'wipeout' ? game.world.time - r.since : -1
+    const under = cameras.camera.position.y < stage.waterAt(cameras.camera.position.x, cameras.camera.position.z)
+    const held = t >= 0 && r ? 1 - smooth(0.55 * r.hold, r.hold + 0.6, t) : 0
+    gloom += ((under ? held * min(0.9, 0.5 + 0.06 * (r?.hold ?? 0)) : 0) - gloom) * (1 - exp(-(under ? 4 : 9) * dt))
+    dark.style.opacity = gloom < 0.01 ? '0' : gloom.toFixed(3)
+    if (!r || t < 0 || t > r.hold + 0.4 || dt <= 0) return
+    const { x, y, z } = s.position
+    const wild = exp(-t / max(0.7, 0.4 * r.hold))
+    const above = stage.waterAt(x, z)
+    bubbled += dt * (30 + 950 * wild)
+    for (; bubbled >= 1; bubbled--) {
+      const a = Math.random() * 7, d = (0.35 + 1.6 * Math.random()) * (0.6 + 0.6 * wild)
+      const h = min(above - 0.05, y + (Math.random() - 0.35) * (0.9 + 1.2 * wild))
+      const fast = 0.5 + 2.6 * wild
+      stage.bubbles.bubble(
+        x + d * sin(a), h, z + d * cos(a),
+        s.velocity.x + (Math.random() - 0.5) * fast, (Math.random() - 0.75) * fast, s.velocity.z + (Math.random() - 0.5) * fast,
+        0.006 + 0.03 * Math.random() ** 2, above,
+      )
+    }
+  }
+
   /** Stands off towards the beach and a little behind, where both the rider and the face can be seen. */
   const film = (dt: number) => {
     const s = game.drawn
@@ -178,18 +239,10 @@ const { units } = settings
     const snap = follow.weight === 0
     follow.weight = min(1, max(0, follow.weight + (goal ? dt / 0.9 : -dt / 0.8)))
     if (!r || !follow.weight) return
-    if (r.phase === 'wipeout') {
-      // Waits over the spot until the surfer comes up, with the board to look at meanwhile.
-      const x = s.position.x + at.x, z = s.position.z + at.z
-      const k = 1 - exp(-3 * dt)
-      at.y += (max(stage.waterAt(x, z), stage.groundAt(x, z)) + 1.5 - at.y) * k
-      follow.at.set(x, max(at.y, stage.waterAt(x, z) + 0.5), z)
-      look.x += ((r.at.x - s.position.x) / 2 - look.x) * k
-      look.z += ((r.at.z - s.position.z) / 2 - look.z) * k
-      follow.look.set(s.position.x + look.x, max(s.position.y, r.at.y) + 0.2, s.position.z + look.z)
-      return
-    }
+    if (r.phase === 'wipeout') return sink(s, r, dt)
     if (!riding) return
+    sunk = false
+    risen = 0
     const on = environment.sea.faceAt(s.position.x, s.position.z, game.world.time, face) && face.tall > 0.2
     const nx = on ? face.nx : -sin(s.yaw), nz = on ? face.nz : -cos(s.yaw)
     const tall = on ? face.tall : 1
@@ -319,6 +372,7 @@ const { units } = settings
     frame(dt) {
       if (game.mode === 'photo') return
       film(dt)
+      churn(game.drawn, dt)
       splash(game.drawn, dt)
       const eye = cameras.camera.position
       for (const id in game.world.swimmers) {

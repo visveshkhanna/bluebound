@@ -143,6 +143,7 @@ export class WaterView {
     // One more texture would be one too many for the surface itself.
     const broken = swell.peel(xz)
     const peel = broken && varying(broken)
+    const hollow = broken && varying(swell.hollow(xz, train, broken))
 
     const behind = new FramebufferTexture(1, 1)
     behind.type = HalfFloatType
@@ -300,7 +301,9 @@ export class WaterView {
         const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, direction), 0).mul(0.92).add(0.08)).mul(relit).add(ambient)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75)).mul(dim).mul(daylit)
         const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))).mul(daylit))
         const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed, daylit)
-        const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected)
+        // Under a falling lip there is little sky to see, and little light.
+        const shade = hollow ? hollow.mul(-0.62).add(1) : float(1)
+        const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected).mul(shade)
         // The last film of water thins out to nothing, on the sand and over a body.
         const film = mix(float(1), smoothstep(0, 0.06, under), afloat)
         const cover = max(smoothstep(0.0, 0.012, depth).mul(film), foam)

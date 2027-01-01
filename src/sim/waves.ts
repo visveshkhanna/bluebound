@@ -656,7 +656,7 @@ export const FACE = {
   late: 6,
   /** Of the second swell, which only ruffles the face. */
   cross: 0.3,
-  lumps: 0.13,
+  lumps: 0.05,
 } as const
 /** The lip leaves the crest level and falls freely, until the tube behind it fills with foam. */
 export const LIP = {
@@ -719,6 +719,9 @@ function faceShape(ahead: number, length: number, tall: number): number {
   return exp((e - hypot(ahead, e)) / long)
 }
 
+/** Metres by which the water lies below the crest of `face`, `ahead` metres in front of it. */
+export const faceDrop = ({ tall, length }: Readonly<Face>, ahead: number): number => tall * (1 - faceShape(ahead, length, tall))
+
 /** A surfed wave at one place and moment. */
 export interface Face {
   /** How much of a surfed wave there is here, 0 to 1. Without any, nothing else here means much. */
@@ -739,8 +742,10 @@ export interface Face {
   nz: number
   /** Metres. */
   length: number
+  /** Counts the waves, so that each can be given a character of its own. */
+  wave: number
 }
-export const createFace = (): Face => ({ weight: 0, ahead: 0, tall: 0, share: 0, since: 0, past: 0, speed: 1, nx: 0, nz: 1, length: 1 })
+export const createFace = (): Face => ({ weight: 0, ahead: 0, tall: 0, share: 0, since: 0, past: 0, speed: 1, nx: 0, nz: 1, length: 1, wave: 0 })
 
 /** A wave on its way. */
 export interface Arriving {
@@ -833,6 +838,7 @@ export class Sea {
     face.ahead = (-a * swell.period) / (TAU * slow)
     face.tall = tall
     face.share = share
+    face.wave = Math.round(angle / TAU)
     face.past = at[8]!
     face.since = since(at[8], share, tall, peel!.spot)
     face.speed = 1 / slow

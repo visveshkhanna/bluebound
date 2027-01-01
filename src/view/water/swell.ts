@@ -13,7 +13,7 @@ import {
   Vector4,
   type Node,
 } from 'three/webgpu'
-import { clamp, cos, dot, exp, float, floor, fract, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
+import { clamp, cos, dot, exp, float, floor, fract, If, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
 import { FACE, LOBES, LUMPS, PAST, PEAK, SET, SET_DEPTH, type Sea, type Swell as Train, type SwellField } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
@@ -308,17 +308,18 @@ export class SwellNodes {
   slope(xz: Node<'vec2'>, ground: Node<'float'>, distance: Node<'float'>, s: Node<'vec4'>, peel?: Node<'vec2'>): Node<'vec2'> {
     const g = this.gentle(xz).toVar()
     const along = [g.xy, g.zw] as const
-    const face = peel && this.surf(s, xz, peel)
-    let total: Node<'vec2'> = vec2(0)
+    const total = vec2(0).toVar()
     for (const n of [0, 1] as const) {
       const angle = this.angle(n, s).toVar()
       const swell = sin(angle.add(sin(angle).mul(PEAK))).mul(cos(angle).mul(PEAK).add(1))
       const steep = mix(swell, this.ridge(angle).rate.mul(-2), s.w).mul(this.set(angle, xz, peel?.y)).mul(this.tall[DUAL[n]].mul(this.rate[DUAL[n]])).mul(s.z)
-      const plain = along[n].mul(steep)
-      if (!face) total = total.add(plain)
-      else if (n) total = total.add(plain.mul(face.weight.mul(1 - FACE.cross).oneMinus()))
-      else total = total.add(mix(plain, face.way.mul(face.fall.mul(face.tall)), face.weight))
+      total.addAssign(along[n].mul(peel ? steep.mul(smoothstep(0.5, 1, peel.y).mul(n ? 1 - FACE.cross : 1).oneMinus()) : steep))
     }
+    if (peel)
+      If(peel.y.greaterThan(0.5), () => {
+        const { way, fall, tall, weight } = this.surf(s, xz, peel)
+        total.addAssign(way.mul(fall.mul(tall)).mul(weight))
+      })
     let chop: Node<'vec2'> = vec2(0)
     this.ripples.forEach((w, i) => {
       const steep = cos(dot(xz, w.xy).add(this.chop[AXES[i]!])).mul(exp(distance.mul(w.w).div(-260)))
@@ -358,6 +359,13 @@ export class SwellNodes {
     const lip = smoothstep(-0.35, -0.08, u).mul(smoothstep(0.16, 0, u)).mul(smoothstep(-0.5, 0.3, since)).mul(0.35)
     const white = splash.max(bore).max(lip).mul(smoothstep(0.25, 0.6, tall)).mul(smoothstep(30, 14, since))
     return { made: mix(made, white, face.weight), crest: crest.mul(face.weight.oneMinus()) }
+  }
+
+  /** How dark it is under the lip that is being thrown, and in the tube behind it. From 0 to 1. */
+  hollow(xz: Node<'vec2'>, s: Node<'vec4'>, peel: Node<'vec2'>): Node<'float'> {
+    const { ahead, tall, since, weight } = this.surf(s, xz, peel)
+    const u = ahead.div(tall).toVar()
+    return smoothstep(0, 0.3, u).mul(smoothstep(1.7, 0.5, u)).mul(smoothstep(0.1, 1.5, since)).mul(smoothstep(9, 6, since)).mul(smoothstep(0.1, 0.45, this.spot.y)).mul(weight)
   }
 
   /**
