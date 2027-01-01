@@ -1,5 +1,5 @@
 import {
-  CatmullRomCurve3, CanvasTexture, CustomBlending, DoubleSide, InstancedMesh, Matrix4, MeshBasicMaterial,
+  CatmullRomCurve3, CanvasTexture, CustomBlending, DoubleSide, Group, InstancedMesh, Matrix4, MeshBasicMaterial,
   OneFactor, OneMinusSrcAlphaFactor, SphereGeometry, Sprite, SpriteMaterial, SrcAlphaFactor, TubeGeometry,
   Vector3, ZeroFactor,
 } from 'three/webgpu'
@@ -30,6 +30,11 @@ function jellyfish(count: number) {
   return new InstancedMesh(mergeGeometries([bell, ...arms]), material, count)
 }
 
+/** Which way each puff of blood spreads from the wound, and its size. */
+const PUFFS = [[0, 0, 0, 1], [0.9, 0.2, 0.3, 0.8], [-0.8, 0.35, -0.4, 0.9], [0.25, -0.5, -0.9, 0.7], [-0.35, 0.1, 0.95, 0.85], [0.1, 0.75, -0.1, 0.65]] as const
+/** Seconds until it has thinned away. */
+const FADES = 9
+
 function cloud() {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 128
@@ -44,7 +49,8 @@ function cloud() {
     ctx.fillStyle = tint
     ctx.fillRect(0, 0, 128, 128)
   }
-  return new Sprite(new SpriteMaterial({ ...translucent, map: new CanvasTexture(canvas) }))
+  const material = new SpriteMaterial({ ...translucent, map: new CanvasTexture(canvas) })
+  return { puffs: new Group().add(...PUFFS.map(() => new Sprite(material))), material }
 }
 
 const unit = (x: number) => Math.max(0, Math.min(1, x))
@@ -55,7 +61,7 @@ export class Senses {
   private readonly school?: InstancedMesh
   private readonly matrix = new Matrix4()
   private readonly flow = { x: 0, z: 0 }
-  private stain?: Sprite
+  private stain?: ReturnType<typeof cloud>
   private struck = -Infinity
   private dim = 0
 
@@ -71,7 +77,7 @@ export class Senses {
 
   reset() {
     this.struck = -Infinity
-    if (this.stain) this.stain.visible = false
+    if (this.stain) this.stain.puffs.visible = false
     this.dim = 0
   }
 
@@ -79,13 +85,13 @@ export class Senses {
     this.struck = time
     if (!this.stain) {
       this.stain = cloud()
-      this.stage.scene.add(this.stain)
+      this.stage.scene.add(this.stain.puffs)
     }
-    this.stain.position.copy(at)
-    this.stain.visible = at.y < this.stage.waterAt(at.x, at.z) + 0.2
+    this.stain.puffs.position.copy(at)
+    this.stain.puffs.visible = at.y < this.stage.waterAt(at.x, at.z) + 0.2
   }
 
-  private drift(dt: number, time: number) {
+  private drift(s: Swimmer, dt: number, time: number) {
     if (this.school) {
       for (let i = 0; i < this.visitors.length; i++) {
         const j = this.visitors[i]!
@@ -95,16 +101,24 @@ export class Senses {
       this.school.instanceMatrix.needsUpdate = true
       if (!this.school.boundingSphere) this.school.computeBoundingSphere()
     }
-    if (!this.stain?.visible) return
+    if (!this.stain?.puffs.visible) return
+    const { puffs, material } = this.stain
     const age = time - this.struck
-    const p = this.stain.position
-    this.stain.visible = age < 6
+    const p = puffs.position
+    puffs.visible = age < FADES
     this.sea.flow(p.x, p.y, p.z, time, this.stage.groundAt(p.x, p.z), this.flow)
     p.x += this.flow.x * dt
     p.z += this.flow.z * dt
+    // The wound bleeds on for a while, so the cloud trails after its swimmer.
+    if (age < 4) p.lerp(s.position as Vector3, 1 - Math.exp(-1.3 * dt))
     p.y = Math.min(this.stage.waterAt(p.x, p.z) - 0.2, p.y + dt * 0.035)
-    this.stain.scale.setScalar(0.6 + 0.44 * age)
-    this.stain.material.opacity = 0.58 * unit(1 - age / 6) ** 2
+    const spread = 0.1 + 0.85 * (1 - Math.exp(-age * 0.55))
+    PUFFS.forEach(([x, y, z, size], i) => {
+      const puff = puffs.children[i]!
+      puff.position.set(x * spread, y * spread * 0.6, z * spread)
+      puff.scale.setScalar(size * (0.45 + 1.5 * (1 - Math.exp(-age * 0.4))))
+    })
+    material.opacity = 0.72 * unit(age / 0.25) * unit(1 - age / FADES) ** 1.5
   }
 
   private streaks(s: Swimmer, time: number, dt: number) {
@@ -125,7 +139,7 @@ export class Senses {
   }
 
   frame(s: Swimmer, dt: number, time: number, waking: number, still: boolean, play: boolean) {
-    this.drift(dt, time)
+    this.drift(s, dt, time)
     if (dt) this.streaks(s, time, dt)
     const v = s.vitals!
     const squeeze = s.mode === 'underwater' ? pressure(-s.position.y, s.abilities.maxDepth) : 0

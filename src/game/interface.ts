@@ -68,7 +68,7 @@ export class Interface implements Feature {
     })
     events.on('seen', ({ species }) => this.met(species))
     events.on('noticed', ({ creature, species, mood }) => {
-      const name = (entryOf(species)?.name ?? species).toLowerCase(), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
+      const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
       if (mood === 'curious') return
       if (mood === 'gone') {
         const { hurt } = game.swimmer.vitals ?? {}
@@ -351,4 +351,6 @@ export class Interface implements Feature {
 }
 
 const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', calm: 'Calm' }
+/** An animal's name inside a sentence, where only names of places keep their capital. */
+const spoken = (name: string) => (/^Cali|^Carib/.test(name) ? name : name.toLowerCase())
 const speedOf = ({ x, y, z }: Vec3) => Math.hypot(x, y, z)
