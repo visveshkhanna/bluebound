@@ -8,7 +8,6 @@ import { Build } from '../view/character/posture'
 import { Rig } from '../view/character/rig'
 import { BONE } from '../view/character/skeleton'
 import { Interpolated } from '../view/loop'
-import { SUN } from '../view/water/sun'
 import type { Bather, Figure } from '../view/water/limbs'
 import type { Frame, Layer, Quality } from '../view/stage'
 import { createCast, type Member } from './cast'
@@ -94,9 +93,6 @@ interface Actor {
   shown: number
 }
 
-/** How far a shadow falls for each metre of height, and which way. */
-const FALL = { x: -SUN.x / SUN.y, z: -SUN.z / SUN.y }
-const AWAY = Math.atan2(FALL.x, FALL.z)
 /** Metres from the player over which real shadows give way to painted ones. */
 const LIT = [55, 62] as const
 const X = new Vector3(1, 0, 0)
@@ -211,7 +207,7 @@ export class Company implements Layer {
       const person = crowd.people.find((p) => p.member === actor.member)
       if (person) {
         actor.person = person
-        actor.drawn = new Interpolated({ tick: 0, time: 0, swimmers: { [person.id]: person.body } }, person.id)
+        actor.drawn = new Interpolated({ time: 0, swimmers: { [person.id]: person.body } }, person.id)
       } else delete actor.person
       actor.gone = true
       actor.damp.reset()
@@ -265,7 +261,10 @@ export class Company implements Layer {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
   }
 
-  update({ time, dt, camera, focus }: Frame): void {
+  update({ time, dt, camera, focus, light }: Frame): void {
+    const sun = light.direction.value
+    this.shades.fall.copy(sun).multiplyScalar(-1 / Math.max(0.19, sun.y))
+    this.shades.opacity = Math.min(1, light.direct.value.x)
     const { crowd, level, table, sphere } = this
     if (!crowd) return
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth)
@@ -416,13 +415,13 @@ export class Company implements Layer {
       } else if (p.kind === 'umbrella') {
         q.multiply(r.setFromAxisAngle(Z, 0.14))
         things.umbrella.add(m.compose(v.set(p.x, y, p.z), q, size), SHADES[Math.floor(p.seed * SHADES.length)]!)
-        this.shades.disc(p.x + 1.95 * FALL.x, p.z + 1.95 * FALL.z, 1.15, away, groundAt)
+        this.shades.disc(p.x + 1.95 * this.shades.fall.x, p.z + 1.95 * this.shades.fall.z, 1.15, away, groundAt)
       } else {
         things[p.kind].add(m.compose(v.set(p.x, y, p.z), q, size), SHADES[Math.floor(p.seed * SHADES.length)]!)
         if (p.kind === 'tower') {
           things.chair.add(m.compose(v.set(p.x, y + 2.1, p.z), q, size), SHADES[1])
-          this.shades.disc(p.x + 2.1 * FALL.x, p.z + 2.1 * FALL.z, 1.7, away, groundAt)
-        } else this.shades.disc(p.x + 0.3 * FALL.x, p.z + 0.3 * FALL.z, 0.5, away, groundAt)
+          this.shades.disc(p.x + 2.1 * this.shades.fall.x, p.z + 2.1 * this.shades.fall.z, 1.7, away, groundAt)
+        } else this.shades.disc(p.x + 0.3 * this.shades.fall.x, p.z + 0.3 * this.shades.fall.z, 0.5, away, groundAt)
       }
     }
   }
@@ -476,6 +475,8 @@ function dress(table: Table, row: number, m: Member, face: HeadInfo, whole: Dres
 
 /** Soft darkening on the sand for those too far off to get a real shadow. */
 class Shades {
+  readonly fall = new Vector3()
+  opacity = 1
   readonly mesh: InstancedMesh
   private readonly strength: InstancedBufferAttribute
   private count = 0
@@ -517,12 +518,16 @@ class Shades {
     this.y.crossVectors(this.z, this.x).normalize()
     this.m.makeBasis(this.x, this.y, this.z).setPosition(x, groundAt(x, z) + 0.035, z)
     this.mesh.setMatrixAt(this.count, this.m)
-    this.strength.setX(this.count++, strength)
+    this.strength.setX(this.count++, strength * this.opacity)
   }
 
   person(x: number, z: number, yaw: number, lying: boolean, height: number, strength: number, groundAt: (x: number, z: number) => number): void {
     if (lying) this.add(x, z, yaw, 0.8, 1.9, strength, groundAt)
-    else this.add(x + (FALL.x * height) / 2, z + (FALL.z * height) / 2, AWAY, 0.55, height * 1.05, strength, groundAt)
+    else {
+      const { x: dx, z: dz } = this.fall
+      const span = height * Math.hypot(dx, dz)
+      this.add(x + dx * height / 2, z + dz * height / 2, Math.atan2(dx, dz), 0.55, span + 0.24, strength, groundAt)
+    }
   }
 
   disc(x: number, z: number, r: number, strength: number, groundAt: (x: number, z: number) => number): void {

@@ -26,7 +26,7 @@ export class Hair {
   private readonly head = new Matrix4()
   private readonly lastHead = new Vector3()
   private readonly drift = new Vector3()
-  private readonly balls: Ball[] = Array.from({ length: 8 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
+  private readonly balls: Ball[] = Array.from({ length: 10 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
   private fresh = true
   private owed = 0
 
@@ -91,13 +91,13 @@ export class Hair {
         const vz = (p.z - q.z) * keep
         q.copy(p)
         const sway = Math.sin(t * 1.7 + i * 2.4)
-        const g = (1 - under) * -9.81 + under * (0.75 + 0.5 * Math.sin(t * 0.7 + i))
-        const wind = (1 - under) * (1 - 0.8 * wet) * 0.5 + under * 0.55
+        const g = (1 - under) * -9.81 + under * (1.7 + 0.7 * Math.sin(t * 0.7 + i * 0.19))
+        const wind = (1 - under) * (1 - 0.8 * wet) * 0.5 + under * 0.98
         p.x += vx + (drift.x + sway) * wind * STEP * STEP
         p.y += vy + (g + drift.y * under * 0.5) * STEP * STEP
         p.z += vz + (drift.z - sway) * wind * STEP * STEP
         // A memory of its dressed shape, strongest at the top of the head.
-        const hold = (1 - loose) ** 2 * 0.1 * (1 - 0.55 * under) + 0.012 * (1 - under) * (1 - wet)
+        const hold = (1 - loose) ** 2 * 0.1 * (1 - 0.91 * under) + 0.012 * (1 - under) * (1 - 0.85 * wet)
         p.lerp(goal[i]!, hold)
         if (p.y < bed) p.y = bed
       }
@@ -128,10 +128,16 @@ export class Hair {
     }
     put(0, BONE.head, BONE.head, 0.098, 0.1, -0.025)
     put(1, BONE.armR, BONE.armL, 0.07, -0.01, -0.02)
-    put(2, BONE.chest, BONE.spine, 0.118, 0.02, -0.005)
+    put(2, BONE.chest, BONE.spine, 0.12, 0.02, -0.005)
     put(3, BONE.armR, BONE.foreR, 0.052)
     put(4, BONE.armL, BONE.foreL, 0.052)
     put(5, BONE.neck, BONE.head, 0.06, 0, -0.01)
+    for (const side of [-1, 1]) {
+      const shoulder = this.balls[side === -1 ? 8 : 9]!
+      end(shoulder.a, BONE.chest, BONE.chest, side * 0.072, 0.09, 0.038)
+      end(shoulder.b, BONE.chest, BONE.chest, side * 0.062, -0.088, 0.018)
+      shoulder.r = 0.104 * size
+    }
     const [, , , , , , bust, sight] = this.balls
     end(bust!.a, BONE.chest, BONE.chest, 0.068, 0.002, -0.052)
     end(bust!.b, BONE.chest, BONE.chest, -0.068, 0.002, -0.052)

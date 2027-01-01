@@ -1,7 +1,7 @@
 import { bindings, defaults, physical, type Keys } from './keys'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
-export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip'
+export type Action = 'camera' | 'debug' | 'stroke' | 'activity' | 'drone' | 'skip' | 'earlier' | 'later' | 'torch'
 
 export interface LookSettings {
   sensitivity: number
@@ -120,7 +120,7 @@ export class Controls {
     }
     // macOS never reports keys released while Command is down.
     if (e.metaKey || e.altKey) return this.clear()
-    if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input') &&
+    if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input,select') &&
         (e.code.startsWith('Arrow') || ['Enter', 'Space', 'Home', 'End'].includes(e.code))) return
     const code = physical(e.code)
     // A key let go of by clear() stays so until pressed again.
@@ -130,7 +130,7 @@ export class Controls {
     }
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'camera' || action === 'debug' || action === 'stroke' || action === 'activity' ||
-        action === 'drone' || action === 'skip') {
+        action === 'drone' || action === 'skip' || action === 'earlier' || action === 'later' || action === 'torch') {
       e.preventDefault()
       if (!e.repeat) this.onAction(action)
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {

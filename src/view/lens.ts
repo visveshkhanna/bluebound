@@ -8,6 +8,7 @@ import {
   QuadMesh,
   RenderTarget,
   Vector2,
+  Vector3,
   type Node,
   type PerspectiveCamera,
   type Scene,
@@ -47,7 +48,6 @@ import {
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import type { Medium } from './medium'
 import type { Ripples } from './water/ripples'
-import { SUN_BELOW } from './water/sun'
 
 const SHAFT_STEPS = 12
 const SHADE_TAPS = 8
@@ -57,7 +57,7 @@ const SHADE_REACH = 0.8
 /** The camera: it gathers the picture, adds sun shafts and glare, and develops it for the screen. */
 export class Lens {
   private readonly target: RenderTarget
-  /** Half size. R: sun shafts, G: open to the sky (1) or tucked in a corner (0), B: distance. */
+  /** Half size. R: sun shafts, G: open to the sky (1) or tucked in a corner (0), B: distance, A: torch scatter. */
   private readonly half = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false })
   private readonly halfQuad: QuadMesh
   private readonly screen: QuadMesh
@@ -71,9 +71,14 @@ export class Lens {
   private readonly level = uniform(0)
   private readonly drowned = uniform(0)
   private readonly texel = uniform(new Vector2())
+  /** One pixel of the half size picture. */
+  private readonly grain = uniform(new Vector2())
   private readonly size = new Vector2()
   private readonly camera: { matrix: Node<'mat4'>; position: Node<'vec3'> }
   private settled = false
+  readonly torch = uniform(0)
+  readonly source = uniform(new Vector3())
+  readonly aim = uniform(new Vector3())
   fancy = true
 
   constructor(medium: Medium, ripples: Ripples, samples: number) {
@@ -122,6 +127,7 @@ export class Lens {
         })
         return open
       })() as unknown as Node<'float'>
+    const { below, direction: lamp, direct, exposure } = medium.sky.light
     const halves = Fn(() => {
       const way = ray(screenUV).toVar()
       const stretch = length(way).toVar()
@@ -132,23 +138,32 @@ export class Lens {
       const cell = screenCoordinate.xy.floor().mod(4).toVar()
       const half = cell.mod(2).toVar()
       const quarter = cell.div(2).floor().toVar()
-      const order = (v: Node<'vec2'>) => v.x.add(v.y.mul(2)).sub(v.x.mul(v.y).mul(4)).add(v.y).abs()
+      const order = (v: Node<'vec2'>) => v.x.mul(2).add(v.y.mul(3)).sub(v.x.mul(v.y).mul(4))
       const jitter = order(half).mul(4).add(order(quarter)).add(0.5).div(16).toVar()
       const beam = float(0).toVar()
+      const scatter = float(0).toVar()
       If(this.drowned.greaterThan(0), () => {
         Loop(SHAFT_STEPS, ({ i }) => {
           const t = float(i).add(jitter).div(SHAFT_STEPS).pow(1.4).mul(distance).toVar()
           const p = this.camera.position.add(direction.mul(t)).toVar()
           const down = this.level.sub(p.y).max(0).toVar()
-          const entry = p.xz.sub(vec2(SUN_BELOW.x, SUN_BELOW.z).mul(down.div(-SUN_BELOW.y)))
+          If(this.torch.greaterThan(0), () => {
+            const delta = p.sub(this.source).toVar()
+            const range = length(delta).max(0.01).toVar()
+            const cone = smoothstep(0.946, 0.99, dot(delta, this.aim).div(range))
+            const light = cone.mul(smoothstep(0, 0.5, range)).div(range.mul(range).add(1))
+            const step = distance.mul(1.4 / SHAFT_STEPS).mul(t.div(distance.max(0.001)).pow(0.4 / 1.4))
+            scatter.addAssign(light.mul(exp(t.mul(-0.21))).mul(step).mul(smoothstep(0, 0.08, down)))
+          })
+          const entry = p.xz.sub(below.xz.mul(down.div(below.y.negate())))
           const light = ripples.light(entry, down, float(2.2)).sub(1)
           beam.addAssign(light.mul(exp(t.mul(-0.1).sub(down.mul(0.06)))).mul(smoothstep(0, 1, t)))
         })
-        const towards = max(dot(direction, medium.sun), 0)
+        const towards = max(dot(direction, lamp), 0)
         const phase = pow(towards, 5).mul(1.6).add(0.3)
         beam.mulAssign(phase.mul(distance.div(18).mul(0.7).add(0.3)).div(SHAFT_STEPS))
       })
-      return vec4(beam, openness(jitter, far), far, 1)
+      return vec4(beam, openness(jitter, far), far, scatter)
     })() as unknown as Node<'vec4'>
     this.halfQuad = quad(halves)
 
@@ -167,10 +182,14 @@ export class Lens {
         if (fancy) {
           const far = metres(shifted).toVar()
           const beam = float(0).toVar()
+          const scatter = float(0).toVar()
           const open = vec2(1e-3).toVar()
+          // From the corner between four pixels, the four taps weigh each jittered block of 4 by 4 evenly.
+          const corner = shifted.div(this.grain).add(0.5).floor().mul(this.grain).toVar()
           for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-            const near = (texture(this.half.texture, shifted.add(vec2(x, y).mul(this.texel))) as unknown as Node<'vec4'>).toVar()
+            const near = (texture(this.half.texture, corner.add(vec2(x, y).mul(this.grain))) as unknown as Node<'vec4'>).toVar()
             beam.addAssign(near.r.mul(0.25))
+            scatter.addAssign(near.a.mul(0.25))
             // Only what is as far away counts, or dark rims would bleed past every outline.
             const weight = exp(abs(near.b.sub(far)).div(far).mul(-14))
             open.addAssign(vec2(near.g.mul(weight), weight))
@@ -180,7 +199,8 @@ export class Lens {
           const bright = smoothstep(0.25, 1.1, luminance(colour)).mul(0.55)
           const clear = mix(float(1), exp(far.mul(-0.14)), water)
           colour.mulAssign(mix(float(1), open.x.div(open.y), clear.mul(float(1).sub(bright))))
-          colour.addAssign(vec3(0.14, 0.5, 0.6).mul(beam))
+          colour.addAssign(vec3(0.14, 0.5 / 0.93, 0.6 / 0.82).mul(direct).mul(beam.div(4.1)))
+          colour.addAssign(vec3(0.008, 0.023, 0.027).mul(scatter).mul(water))
           colour.assign(max(colour, vec3(0)))
           colour.addAssign((glare as unknown as Node<'vec4'>).rgb)
         }
@@ -190,7 +210,7 @@ export class Lens {
         const centre = uv.sub(0.5).toVar()
         const corner = dot(centre, centre)
         colour.mulAssign(float(1).sub(corner.mul(0.42)))
-        const mapped = (agxToneMapping(colour, this.exposure) as unknown as Node<'vec3'>).toVar()
+        const mapped = (agxToneMapping(colour, this.exposure.mul(exposure)) as unknown as Node<'vec3'>).toVar()
         // AgX is flat on purpose. This is the print: more contrast and colour, with black kept black.
         const grey = luminance(mapped).toVar()
         mapped.assign(max(mix(vec3(grey), mapped, 1.22), vec3(0)))
@@ -234,6 +254,7 @@ export class Lens {
       this.target.setSize(x, y)
       this.half.setSize(Math.ceil(x / 2), Math.ceil(y / 2))
       this.texel.value.set(2 / x, 2 / y)
+      this.grain.value.set(1 / this.half.width, 1 / this.half.height)
     }
     renderer.setRenderTarget(this.target)
     renderer.render(scene, camera)

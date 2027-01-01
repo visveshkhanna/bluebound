@@ -1,3 +1,4 @@
+import type { Day } from './day'
 import type { Boat, Passage } from './boat'
 import type { Sea } from './waves'
 
@@ -74,6 +75,7 @@ export interface Swimmer {
 
 /** Plain data only, so it can be saved, replayed or sent over a network. */
 export interface World {
+  day: Day
   boats?: Boat[]
   tick: number
   time: number

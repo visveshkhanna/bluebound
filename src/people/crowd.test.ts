@@ -80,3 +80,19 @@ describe.each([[11, 0], [12, 1]])('a few minutes on the beach, seed %i, entry %i
   test('nobody walks on the water', () => expect(afloat).toBe(0))
   test('nobody swims in everyday clothes', () => expect(soaked).toBe(0))
 })
+
+test('night visitors thin out, stay out of collisions and return the next day', () => {
+  const world = createWorld()
+  const crowd = new Crowd(7, env, info.entries[0]!, createCast(7))
+  const at = (hour: number) => {
+    world.day.hour = hour
+    crowd.think(world)
+    return Object.keys(world.swimmers).sort()
+  }
+  const morning = at(12)
+  const night = at(22)
+  expect(night.length).toBeLessThan(morning.length / 2)
+  expect(night.length).toBeGreaterThan(0)
+  expect(at(2)).toEqual(night)
+  expect(at(12)).toEqual(morning)
+})
