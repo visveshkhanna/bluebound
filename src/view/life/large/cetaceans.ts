@@ -2,12 +2,13 @@ import {
   Bone, Float32BufferAttribute, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Skeleton,
   SkinnedMesh, Uint16BufferAttribute, type BufferGeometry, type MeshStandardMaterial,
 } from 'three/webgpu'
-import { length, smoothstep, uv, vec2 } from 'three/tsl'
+import { length, mix, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { humpback, podSize, spinner, whales, type CetaceanPose, type Offshore } from '../../../life/large/cetaceans'
 import type { Site } from '../../../site/site'
 import type { Sight } from '../../../ui/atlas'
 import type { Frame, Layer, Stage } from '../../stage'
+import { WhaleWater } from './whaleWater'
 
 const { sin, cos, abs, max, min } = Math
 const smooth = MathUtils.smoothstep
@@ -34,7 +35,8 @@ export function offshoreSights(range: Offshore, site: Site, time: () => number):
 const spine = [0, -0.9, -2.1, -3.35, -4.55, -5.55]
 const left = spine.length
 const right = left + 3
-const jaw = right + 3
+const chest = right + 3
+const jaw = chest + 1
 
 function skin(geometry: BufferGeometry, dolphin: boolean) {
   const p = geometry.getAttribute('position')
@@ -46,7 +48,7 @@ function skin(geometry: BufferGeometry, dolphin: boolean) {
       const arm = dolphin ? smooth(x, 0.8, 1.13) : smooth(x, 1.21, 1.84)
       const wrist = dolphin ? smooth(x, 1.24, 1.9) : smooth(x, 2.45, 4)
       const mouth = smooth(z, 3.9, 5.9) * (1 - smooth(y, -0.45, 0.16))
-      indices.push(0, side, side + 1, jaw)
+      indices.push(chest, side, side + 1, jaw)
       weights.push((1 - arm) * (1 - mouth), arm * (1 - wrist), arm * wrist, mouth * (1 - arm))
     } else {
       let k = 0
@@ -62,7 +64,7 @@ function skin(geometry: BufferGeometry, dolphin: boolean) {
   return geometry
 }
 
-async function model(dolphin: boolean) {
+async function model(dolphin: boolean, stage: Stage, spray: WhaleWater) {
   const file = dolphin ? 'spinner' : 'humpback'
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/' + file + '.glb')
   const part = (name: string) => scene.getObjectByName(name) as Mesh<BufferGeometry, MeshStandardMaterial>
@@ -71,10 +73,16 @@ async function model(dolphin: boolean) {
   material.map = source.map
   material.normalMap = source.normalMap
   material.normalScale.setScalar(0.62)
-  material.roughness = 0.38
+  material.roughness = 0.32
+  const clock = uniform(0)
   if (!dolphin) {
-    const eye = length(vec2(uv().x.sub(0.91), uv().y.sub(0.495).abs().sub(0.055)))
-    material.roughnessNode = smoothstep(0.018, 0.05, eye).mul(0.42).add(0.12)
+    const eye = length(vec2(uv().x.sub(0.91), uv().y.sub(0.486).abs().sub(0.061)))
+    const flow = vec2(positionGeometry.z.mul(1.6), positionGeometry.y.mul(0.31).add(clock.mul(0.46)))
+    const trails = texture(stage.noise, flow).b
+    const wet = smoothstep(-1.8, -0.15, positionWorld.y)
+    const gloss = mix(0.14, 0.33, smoothstep(0.31, 0.72, trails))
+    material.roughnessNode = mix(0.1, mix(0.54, gloss, wet), smoothstep(0.018, 0.05, eye))
+    material.envMapIntensity = 1.5
   }
   material.vertexColors = dolphin
   const near = skin(part('near').geometry, dolphin)
@@ -97,7 +105,9 @@ async function model(dolphin: boolean) {
       const tip = joint(bones[spine.length - 1]!, side * 0.6, 0, -0.39)
       return { arm, wrist, tip, side }
     })
-    const chin = joint(root, 0, -0.2, 4)
+    const shoulders = joint(root, 0, 0, 0)
+    for (const { arm } of fins) shoulders.add(arm)
+    const chin = joint(shoulders, 0, -0.2, 4)
     object.updateMatrixWorld()
     const mesh = new SkinnedMesh(near, material.clone())
     mesh.material.color.multiplyScalar(tone)
@@ -107,22 +117,25 @@ async function model(dolphin: boolean) {
     let last = -1
     return {
       object,
-      update({ time, camera }: Frame, stage: Stage) {
+      update({ time, camera }: Frame) {
         const p = at(time)
         const dt = time - last
         last = time
         object.position.set(p.x, p.y, p.z)
         const distance = camera.position.distanceTo(object.position)
-        object.visible = distance < (dolphin ? 85 : p.y > -4 ? 440 : 105)
+        const surfacing = p.y > -4 || (p.impact >= 0 && p.impact < 3.4)
+        object.visible = distance < (dolphin ? 85 : surfacing ? 440 : 105)
         if (!object.visible) return
         mesh.geometry = distance < (dolphin ? 13 : 34) ? near : far
         object.scale.setScalar(p.length / (dolphin ? 14 : 14.27))
         object.rotation.set(-p.pitch, p.yaw, p.bank, 'YXZ')
-        const { stroke, effort, dive } = p
+        clock.value = time
+        const { stroke, effort, dive, arch } = p
+        shoulders.rotation.x = arch
         const beat = (delay: number) => effort * sin(stroke - delay)
         chin.rotation.x = 0.008 * (1 + sin(stroke * 0.28))
         for (let i = 1; i < spine.length - 1; i++) {
-          bones[i]!.rotation.x = (0.085 + i * 0.025) * beat(i * 0.49) - 0.042 * dive
+          bones[i]!.rotation.x = (0.085 + i * 0.025) * beat(i * 0.49) - 0.042 * dive - arch * (i < 3 ? 0.8 : 0.2)
         }
         bones[spine.length - 1]!.rotation.x = -0.51 * beat(1.32) + 0.21 * dive
         for (const { arm, wrist, tip, side } of fins) {
@@ -131,7 +144,16 @@ async function model(dolphin: boolean) {
           wrist.rotation.z = side * (0.13 * sin(time * 0.46 - 1) - 0.1)
           tip.rotation.z = -side * 0.22 * beat(2.5)
         }
-        if (dt > 0 && dt < 0.5) disturb(stage, p, dt)
+        const elapsed = dt > 0 && dt < 0.5 ? dt : 0
+        if (elapsed) disturb(stage, p, elapsed)
+        if (!dolphin && p.age >= 0 && p.age < 4.8) {
+          const start = at(time - p.age)
+          if ('blowhole' in start) spray.blow(start, p.age)
+        }
+        if (p.length > 10 && p.impact >= 0 && p.impact < 3.4) {
+          const hit = at(time - p.impact)
+          if ('blowhole' in hit) spray.breach(stage, hit, p.impact, elapsed)
+        }
       },
     }
   }
@@ -139,17 +161,26 @@ async function model(dolphin: boolean) {
 
 function disturb(stage: Stage, p: CetaceanPose, dt: number) {
   const { x, z, impact, age, length, yaw } = p
-  if ('blowhole' in p && age >= 0 && age < 0.84) {
+  if ('blowhole' in p && age > -2 && age < 5.5) {
     const scale = length / 14.2
-    const count = Math.floor(age * 400) - Math.floor(max(0, age - dt) * 400)
-    for (let i = 0; i < count; i++) {
-      const a = (i + Math.floor(age * 400)) * 2.4
-      const spread = scale * (1.8 + 1.3 * sin(a * 3))
-      stage.spray.drop(p.blowhole.x, p.blowhole.y, p.blowhole.z,
-        cos(a) * spread, scale * (15 + 4 * sin(5 * a)) * (1 - age), sin(a) * spread, 0.075 + scale * 0.086)
+    const sx = sin(yaw), sz = cos(yaw)
+    for (let i = -3; i <= 4; i++) {
+      const along = i * 1.36
+      const u = x + sx * along * scale, v = z + sz * along * scale
+      const water = stage.waterAt(u, v)
+      const centre = p.y + along * scale * sin(p.pitch - (i > 0 ? p.arch : -p.arch))
+      const radius = 1.49 - along * along * 0.019
+      const height = (water - centre) / (radius * scale)
+      if (abs(height) > 1) continue
+      const width = radius * scale * 0.8 * Math.sqrt(1 - height * height)
+      for (const side of [-1, 1]) {
+        const dx = sz * side, dz = -sx * side
+        const a = u + width * dx, b = v + width * dz
+        stage.wakes.touch(a, b, 0.36 * scale, 0.62 * dt, 0.81 * dt)
+        stage.spray.burst(a, water, b, Math.round(95 * dt), 0.96 * scale, dx * 0.6, dz * 0.6, 0.008)
+      }
     }
-  }
-  if (abs(age) < 2 && p.y > p.surface - length * 0.1) {
+  } else if (length < 3 && abs(age) < 2 && p.y > p.surface - length * 0.1) {
     stage.wakes.touch(x, z, length * 0.1, 0.7 * dt, 0.24 * dt)
   }
   if (impact > -2 && impact < -0.16 && length > 10) {
@@ -163,24 +194,15 @@ function disturb(stage: Stage, p: CetaceanPose, dt: number) {
   }
   if (impact >= 0 && impact < dt) {
     const large = length > 10
-    stage.plunge(x, z, large ? 10 : 4.8, large ? 3.2 : 0.55)
-    if (large) {
-      for (let i = 0; i < 13; i++) {
-        const a = i * 2.4
-        const u = x + sin(yaw) * 4.8 * cos(a) + cos(yaw) * 1.6 * sin(a)
-        const v = z + cos(yaw) * 4.8 * cos(a) - sin(yaw) * 1.6 * sin(a)
-        const y = stage.waterAt(u, v)
-        stage.spray.burst(u, y, v, 43, 9 + 5 * sin(3 * a), u - x, v - z, 0.22)
-        stage.spray.burst(u, y, v, 32, 7 + 2 * cos(2 * a), u - x, v - z, 0.019)
-        stage.wakes.touch(u, v, 1.65 + 0.6 * sin(4 * a), 0.16, 0.48)
-      }
-    }
+    stage.plunge(x, z, large ? 8 : 4.8, large ? 1.4 : 0.55)
   }
 }
 
 export async function cetaceans(range: Offshore, site: Site, stage: Stage): Promise<Layer> {
   const object = new Group()
-  const [whale, dolphin] = await Promise.all([model(false), model(true)])
+  const spray = new WhaleWater(stage.noise)
+  object.add(spray.object)
+  const [whale, dolphin] = await Promise.all([model(false, stage, spray), model(true, stage, spray)])
   const tone = { mother: 1, calf: 1.4, traveller: 0.9, singer: 0.81 }
   const animals = [
     ...whales.map((role) => whale((t) => humpback(range, role, site, t), tone[role])),
@@ -190,7 +212,9 @@ export async function cetaceans(range: Offshore, site: Site, stage: Stage): Prom
   return {
     object,
     update(frame) {
-      for (const animal of animals) animal.update(frame, stage)
+      spray.begin()
+      for (const animal of animals) animal.update(frame)
+      spray.end()
     },
   }
 }

@@ -57,6 +57,21 @@ test('blowholes clear the moving surface, with a fluke dive after the last breat
   expect(adult(780).y).toBeLessThan(-12)
 })
 
+test('the breathing roll takes the head under as the arched back comes up', () => {
+  const fin = (p: ReturnType<typeof adult>) => p.y + 1.77 * Math.cos(p.pitch) - 1.2 * Math.sin(p.pitch)
+  for (const t of [15, 35, 55]) {
+    const crest = adult(t)
+    const eye = crest.y + 0.41 * Math.cos(crest.pitch) + 4.65 * Math.sin(crest.pitch)
+    expect(eye).toBeLessThan(crest.surface)
+    expect(fin(crest)).toBeLessThan(crest.surface)
+    const back = adult(t + 2.2)
+    expect(back.blowhole.y).toBeLessThan(back.surface)
+    expect(back.arch).toBeGreaterThan(0.1)
+    expect(fin(back)).toBeGreaterThan(back.surface)
+  }
+  expect(fin(adult(20))).toBeLessThan(water.sea.height())
+})
+
 test('paths are repeatable and continuous through circuit and breathing cycle boundaries', () => {
   for (const role of whales) {
     const at = (time: number) => humpback(range, role, water, time)

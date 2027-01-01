@@ -93,11 +93,15 @@ export function humpback(range: Offshore, role: Whale, water: Water, time: numbe
   const { x, z, yaw } = at
   const age = t - 20 * max(0, min(2, Math.round(t / 20)))
   const shallow = ramp((t + 27) / 21) * ramp((68 - t) / 22)
-  const breathe = ramp((age + 6) / 6) * ramp((7 - age) / 6)
+  const breathe = ramp((age + 3.6) / 3.6) * ramp((6.2 - age) / 3.4)
+  const roll = ramp((age - 0.4) / 2.5)
+  const arch = 0.145 * ramp((age - 0.32) / 1.5) * ramp((4.8 - age) / 2.1)
   const dive = ramp((t - 40) / 5) * ramp((55 - t) / 8)
   const active = travelling ? 1 : ramp((t + 38) / 13) * ramp((78 - t) / 13)
-  const blowhole = offset(at, yaw, 0, 5.3 * scale)
-  const surface = shallow ? level(water, blowhole.x, blowhole.z, time) : 0
+  const blowhole = offset(at, yaw, 0, 5.06 * scale)
+  const headWater = shallow ? level(water, blowhole.x, blowhole.z, time) : 0
+  const midWater = shallow ? level(water, x, z, time) : 0
+  const surface = midWater + (headWater - midWater) * (1 - roll) * breathe
   const depth = home.depth + (calf ? 1.32 : 0) + (travelling ? 1.6 : 0.22) * sin(time * 0.087 + phase)
   const cruise = -depth + shallow * (depth - 3.1 * scale + surface)
   const stroke = time * turn * (calf ? 0.36 : 0.229) + phase + 0.28 * sin(time * 0.59)
@@ -106,18 +110,20 @@ export function humpback(range: Offshore, role: Whale, water: Water, time: numbe
   const rising = ramp((t + 29) / 9) * ramp((-t - 3) / 11)
   const descending = ramp((t - 43) / 8) * ramp((70 - t) / 12)
   const pitch = (singer ? -0.42 : 0) * (1 - active) + (rising - descending) * 0.47 +
-    breathe * (0.12 - 0.38 * ramp(age / 3)) - 0.64 * dive + 0.026 * effort * sin(stroke)
-  const bank = (0.06 + 0.09 * active) * sin(time * 0.18 + phase) * (1 - shallow)
+    breathe * (0.245 - 0.39 * roll) - 0.66 * dive + 0.026 * effort * sin(stroke)
+  const bank = (0.06 + 0.09 * active) * sin(time * 0.18 + phase) * (1 - shallow) + breathe * (0.08 - 0.19 * roll)
   // Free fall in air, with drag once submerged.
   const leap = mod(time - 180 + 20, 1200) - 20
   const jumping = travelling ? ramp((leap + 5) / 4) * ramp((7 - leap) / 6) : 0
   const away = abs(leap)
   const fall = away < 1 ? 4.9 * away ** 2 : 4.9 + 5.88 * (1 - Math.exp((1 - away) / 0.6))
   const air = jumping ? level(water, x, z, time) + 2.55 - fall : 0
-  const y = cruise + 2.04 * scale * breathe
+  // The blowholes clear the crest first. The highest point then travels aft to the dorsal fin.
+  const back = ramp((age - 0.31) / 1.32)
+  const y = cruise + (1.18 + 0.94 * back) * scale * breathe
   return {
-    ...at, length, stroke, age, surface, dive,
-    blowhole: { ...blowhole, y: y + scale * (0.88 * cos(pitch) + 5.45 * sin(pitch)) },
+    ...at, length, stroke, age, surface, dive, arch,
+    blowhole: { ...blowhole, y: y + scale * (0.88 * cos(pitch - arch) + 5.45 * sin(pitch - arch)) },
     y: y + jumping * (air - y),
     pitch: pitch + jumping * (1.07 - 1.66 * ramp((leap + 0.45) / 1.9) - pitch),
     bank: bank + jumping * 2.45 * ramp((leap + 0.9) / 1.75),
@@ -147,7 +153,7 @@ export function spinner(lane: Passage, index: number, water: Water, time: number
     bank: 0.14 * sin(time * 0.87 + phase) + (spin ? turn * 2 * ramp((age + 0.52) / 1.04) : 0),
     stroke: time * (6.1 + 0.31 * sin(phase)) + phase,
     effort: (0.55 + 0.22 * sin(time * 0.8 + phase)) * (1 - air),
-    dive: 0,
+    dive: 0, arch: 0,
     impact: spin ? age - 0.55 : Infinity,
   }
 }
