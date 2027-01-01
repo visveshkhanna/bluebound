@@ -58,10 +58,6 @@ export class Screens {
     return this.stack.at(-1)
   }
 
-  get depth(): number {
-    return this.stack.length
-  }
-
   /** Lays a photograph between the game and its screens, or takes it away. */
   picture(src?: string): void {
     const top = this.pictures.lastElementChild as HTMLImageElement | null

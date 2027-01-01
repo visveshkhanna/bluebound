@@ -1,3 +1,4 @@
+import { activities } from './activities'
 import { expect, test } from 'vitest'
 import type { Game } from './game'
 import { createProfile } from './profile'
@@ -23,4 +24,11 @@ test('the gun waits for a goal, the other boards do not', () => {
   expect(boardsOf({ profile })).toEqual(['softtop', 'longboard', 'shortboard', 'bodyboard'])
   profile.unlocked.push('gun')
   expect(boardsOf({ profile })).toContain('gun')
+})
+
+test('a blacked out swimmer cannot take a board and a standing rider cannot switch to diving', () => {
+  expect(surfs(play({ vitals: { out: { at: 1 } } }))).toBe(false)
+  const dive = activities.find(a => a.id === 'scuba')!
+  expect(dive.allowed(play({ ride: { phase: 'stand' } }))).toBe(false)
+  expect(dive.allowed(play({ ride: { phase: 'paddle' } }))).toBe(true)
 })

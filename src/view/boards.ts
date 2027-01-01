@@ -266,7 +266,9 @@ export class Boards implements Layer {
   get sample(): Object3D {
     const g = new Group()
     for (const id in BOARDS) g.add(this.kind(id).root.clone())
-    g.add(new Mesh(new CylinderGeometry(0.01, 0.01, 0.1), this.cordLook))
+    const cord = this.cord()
+    cord.addEventListener('dispose', () => cord.geometry.dispose())
+    g.add(cord)
     return g
   }
 
@@ -311,6 +313,8 @@ export class Boards implements Layer {
       let s = shown.get(who)
       if (s && s.id !== c.board) {
         this.object.remove(s.root, s.cord)
+        s.root.traverse(o => o.dispose())
+        s.cord.dispose()
         s.cord.geometry.dispose()
         s = undefined
       }

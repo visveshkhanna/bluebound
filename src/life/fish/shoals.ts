@@ -201,6 +201,7 @@ export class Shoals {
     this.band.fill(undefined)
     this.groups.clear()
     this.cells.clear()
+    this.close.length = 0
     this.top = this.ticks = 0
     this.populate(watchers, true)
     this.sort()
@@ -423,11 +424,10 @@ export class Shoals {
       yaw: chance.between(-PI, PI), speed: 0, high: chance.between(...kind.high), moving: !home.station && chance.next() < 0.35, left: 0, goalX: x, goalZ: z,
       wide: max(kind.habit === 'graze' ? 0.34 : 0.5, kind.spacing * home.length * 0.9) * sqrt(size),
     }
-    const looks = Object.entries(kind.looks)
-    const weights = Object.fromEntries(looks)
+    const looks = Object.keys(kind.looks)
     for (let n = 0; n < size; n++) {
       const rank = chance.next()
-      const look = looks.findIndex(([name]) => name === chance.weigh(weights))
+      const look = looks.indexOf(chance.weigh(kind.looks))
       const wide = chance.next() + chance.next() + chance.next() - 1.5
       const turn = chance.between(0, 2 * PI)
       const out = sqrt(chance.next())
@@ -446,7 +446,7 @@ export class Shoals {
       this.quirk[i] = quirk
       this.length[i] = home.length * (1 + kind.spread * wide * 1.6)
       this.slot.set([cos(turn) * out, lift, sin(turn) * out], i * 3)
-      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites, this.fear]) a[i] = 0
+      for (const a of [this.speed, this.turning, this.rise, this.push, this.beat, this.wait, this.bites, this.fear, this.wantYaw]) a[i] = 0
       for (const a of [this.surge, this.drift, this.nudge]) a.fill(0, i * 2, i * 2 + 2)
       const X0 = x + cos(turn) * out * g.wide
       const Z0 = z + sin(turn) * out * g.wide

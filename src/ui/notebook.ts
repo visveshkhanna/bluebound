@@ -4,6 +4,7 @@ import type { Game } from '../game/game'
 import { duration } from '../game/records'
 import { portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, type Entry } from '../life/catalogue'
+import { VISITORS } from '../life/traits'
 import type { Glimpse } from '../life/notice'
 import type { FishInfo } from '../life/fish/species'
 import { nameOf } from '../input/keys'
@@ -29,6 +30,8 @@ async function residents(site: string): Promise<Page[]> {
   const read = async (name: string) => (await fetch(import.meta.env.BASE_URL + 'sites/' + site + '/' + name + '.json')).json()
   const [info, fish]: [SiteInfo, FishInfo] = await Promise.all([read('site'), read('fish')])
   const large = new Set<string>()
+  const visitor = VISITORS[site]
+  if (visitor) large.add(visitor)
   for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
   if (info.eagleRay) large.add('Eagle ray')
   if (info.stingrays?.length) large.add('Southern stingray')
@@ -61,7 +64,7 @@ export class Notebook implements Screen {
   habitat!: Habitat
   private game!: Game
   private readonly pages = new Map<string, Page[]>()
-  private readonly urls: string[] = []
+  private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
   private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Save'], (to, byHand) => this.turn(to, byHand))
   private selected: string
@@ -170,7 +173,8 @@ export class Notebook implements Screen {
   }
 
   private first(): void {
-    this.body.querySelector<HTMLElement>('[data-first], [data-item]')?.focus({ preventScroll: true })
+    const item = this.body.querySelector<HTMLElement>('[data-first]') ?? this.body.querySelector<HTMLElement>('[data-item]')
+    item?.focus()
   }
 
   private write(...nodes: HTMLElement[]): void {
@@ -179,13 +183,16 @@ export class Notebook implements Screen {
 
   private clear(): void {
     this.body.replaceChildren()
-    for (const url of this.urls) URL.revokeObjectURL(url)
-    this.urls.length = 0
+    for (const url of this.urls.values()) URL.revokeObjectURL(url)
+    this.urls.clear()
   }
 
   private image(p: Photo, alt: string): HTMLImageElement {
-    const src = URL.createObjectURL(p.blob)
-    this.urls.push(src)
+    let src = this.urls.get(p.blob)
+    if (!src) {
+      src = URL.createObjectURL(p.blob)
+      this.urls.set(p.blob, src)
+    }
     return el('img', { src, alt, decoding: 'async' })
   }
 
@@ -286,10 +293,7 @@ export class Notebook implements Screen {
     this.clear()
     const caption = el('input', { type: 'text', maxLength: 240, value: p.caption, placeholder: 'Write a caption', ariaLabel: 'Caption' })
     caption.dataset.item = ''
-    caption.oninput = () => {
-      p = { ...store.photos.get(p.id)!, caption: caption.value }
-      store.put(p)
-    }
+    caption.oninput = () => store.caption(p.id, caption.value)
     const animals = p.species.map((id) => entryOf(id)?.name ?? id)
     const facts: [string, string][] = [['Place', place(p.site)], ['Taken', date(p.at)], ['Depth', lengthIn(p.depth, this.game.settings.units, 1)], ['While', activity(p.activity)], ...(animals.length ? [['In view', animals.join(', ')] as [string, string]] : [])]
     const back = act('Back to all photographs', '', () => this.escape())
@@ -343,9 +347,11 @@ export class Notebook implements Screen {
     note.setAttribute('role', 'status')
     const file = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
     let chosen: Awaited<ReturnType<typeof unpack>> | undefined
+    let reading = 0
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
       if (!chosen) return
       void store.replace(chosen).then(() => (note.textContent = 'Your copy is back in place.'), () => (note.textContent = 'The copy could not be written. Nothing was lost. Try again.'))
+      chosen = undefined
       replace.root.hidden = true
     }, 'primary')
     replace.root.hidden = true
@@ -353,12 +359,19 @@ export class Notebook implements Screen {
       const from = file.files?.[0]
       file.value = ''
       if (!from) return
+      const request = ++reading
+      chosen = undefined
+      replace.root.hidden = true
+      note.textContent = 'Reading the copy…'
       try {
-        chosen = await unpack(from)
+        const copy = await unpack(from)
+        if (request !== reading) return
+        chosen = copy
         replace.root.hidden = false
         replace.root.focus()
         note.textContent = `${from.name} is ready.`
       } catch {
+        if (request !== reading) return
         note.textContent = 'That file is not a Bluebound copy. Nothing was changed.'
       }
     }
@@ -370,6 +383,9 @@ export class Notebook implements Screen {
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
       act('Erase everything', 'Progress, records and photographs of every place, on this computer.', () => {
+        reading++
+        chosen = undefined
+        replace.root.hidden = true
         void store.replace().then(() => (note.textContent = 'Everything was erased.'), () => (note.textContent = 'It could not be erased. Try again.'))
       }, '', 'Erase for good? Press again'),
     ]

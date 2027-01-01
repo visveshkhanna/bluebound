@@ -11,7 +11,7 @@ interface ExploreActions {
   choices: Choices
   weather: Weather
   /** The world behind the screen follows what is chosen for the place it shows. */
-  changed(what: 'entry' | 'sea' | 'hour'): void
+  changed?(what: 'entry' | 'sea' | 'hour'): void
   picture(src?: string): void
   /** Goes in at the place that is already there. */
   enter(): void
@@ -83,7 +83,7 @@ export class ExploreScreen implements Screen {
   }
 
   private async turn(place: Place): Promise<void> {
-    if (place === this.place) return
+    if (place === this.place && !this.chart.querySelector('.explore-lost')) return
     this.place = place
     this.actions.picture(this.here ? undefined : pictureOf(place))
     this.mark()
@@ -91,6 +91,9 @@ export class ExploreScreen implements Screen {
       this.plan = this.current()
       return this.show(this.home)
     }
+    this.go.root.hidden = true
+    this.day.replaceChildren()
+    this.chart.replaceChildren()
     this.chart.classList.add('coming')
     try {
       const found = await survey(place.id)
@@ -111,16 +114,18 @@ export class ExploreScreen implements Screen {
   }
 
   private async show(found: Survey): Promise<void> {
+    this.go.root.hidden = false
+    this.chart.classList.remove('coming')
     const { plan, actions } = this
     const { info } = found
     this.mark()
     const set = <K extends keyof Plan>(key: K, value: Plan[K]) => {
       plan[key] = value
-      if (this.here) {
+      if (this.here && this.others) {
         if (key === 'sky') actions.weather.choice = skies[plan.sky]!
         else {
           Object.assign(actions.choices, { [key]: value })
-          actions.changed(key as 'entry' | 'sea' | 'hour')
+          actions.changed?.(key as 'entry' | 'sea' | 'hour')
         }
       }
       name()
@@ -143,7 +148,13 @@ export class ExploreScreen implements Screen {
   }
 
   private leave(): void {
-    if (this.here) this.actions.enter()
-    else this.actions.travel(this.place.id, this.plan)
+    if (this.go.root.hidden) return
+    if (!this.here) return this.actions.travel(this.place.id, this.plan)
+    if (!this.others) {
+      const { sky, ...visit } = this.plan
+      Object.assign(this.actions.choices, visit)
+      this.actions.weather.choice = skies[sky]!
+    }
+    this.actions.enter()
   }
 }

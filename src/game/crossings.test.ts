@@ -28,4 +28,10 @@ test('crossings count time under way in open water, with a changing interval and
   expect(new Set(intervals).size).toBeGreaterThan(1)
   expect(intervals.every(n => n >= 60 && n <= 90)).toBe(true)
   expect(stream.mock.calls[0]![0]).toBe('blacksmith')
+  const expected = times.map(t => t - 180)
+  feature.arrive!()
+  stream.mockClear()
+  times.length = world.tick = 0
+  travel(360)
+  expect(times).toEqual(expected)
 })

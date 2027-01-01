@@ -8,7 +8,8 @@ import type { Feature, Game } from './game'
 /** Time is counted only while making way across open water. */
 export function crossings(game: Game): Feature {
   const { site: { info, terrain }, herd } = game
-  const chance = new Chance(game.seed + 381)
+  const seed = game.seed + 381
+  const chance = new Chance(seed)
   let left = 0
   let passing: Animal | undefined
   let last = ''
@@ -17,6 +18,7 @@ export function crossings(game: Game): Feature {
 
   return {
     arrive() {
+      chance.state = seed
       left = chance.between(53, 68)
       passing = undefined
       last = ''

@@ -1,5 +1,3 @@
-import type { KindId } from './fish/species'
-
 export type Temperament = 'timid' | 'calm' | 'curious' | 'territorial' | 'predatory'
 
 /** What is known of a species, from field guides, tagging studies and assessments. Metres, kilograms, years, metres a second. */
@@ -113,6 +111,3 @@ export const VISITORS: Readonly<Record<string, 'Tiger shark' | 'White shark' | '
   'trunk-bay': 'Caribbean reef shark',
   'la-jolla': 'White shark',
 }
-
-/** Fish with a page of their own. */
-export type BoldFish = Extract<Species, KindId>

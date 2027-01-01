@@ -134,3 +134,13 @@ for (const [id, courses] of Object.entries(races)) {
     }
   })
 }
+
+test('visiting Whale waters by swimming does not count as taking the boat there', () => {
+  const o = water()
+  o.info = DAYS.find(d => d.info.id === 'waimea-bay')!.info
+  const goal = goals.find(g => g.id === 'song')!
+  Object.assign(o.swimmer.position, destination(goal.steps[1]!, o.info))
+  expect(advance(goal, 1 / 3, o)).toBe(1 / 3)
+  o.swimmer.passage = { phase: 'helm' } as NonNullable<typeof o.swimmer.passage>
+  expect(advance(goal, 1 / 3, o)).toBe(2 / 3)
+})

@@ -96,7 +96,7 @@ export function call(b: Boat, world: World, env: Environment, caller: string, re
 export function autopilot(b: Boat, world: World, env: Environment, limit: number) {
   const trip = b.pickup!
   const s = world.swimmers[trip.caller]
-  if (!s || b.pilot || s.passage || gap(b, s.position) <= STOP) {
+  if (!s || s.vitals?.out || b.pilot || s.passage || gap(b, s.position) <= STOP) {
     b.pickup = undefined
     return
   }

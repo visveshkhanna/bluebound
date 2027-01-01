@@ -39,6 +39,9 @@ export function minds(game: Game): Feature {
   }
 
   return {
+    arrive() {
+      game.fish?.reset()
+    },
     tick() {
       const { world } = game
       // Nobody is there to be hunted while the player looks on from above.

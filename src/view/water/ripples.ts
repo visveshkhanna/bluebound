@@ -49,8 +49,6 @@ const TILES = [
   { size: 2.07, longest: 0.42, shortest: 0.055, steep: 0.1 },
 ] as const
 
-export const RIPPLE_TILES = TILES.map((t) => t.size) as [number, number, number]
-
 /** Metres of water the sunlight crosses before the caustics in the texture are at their sharpest. */
 const FOCUS = 2.1
 

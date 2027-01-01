@@ -61,3 +61,10 @@ test('a swimmer who completed Steady strokes before scooters can keep one equipp
   p.goals.distance = { done: 42, progress: 1 }
   expect(readProfile(p).gear.scooter).toBe('scooter')
 })
+
+test('a completed goal keeps its reward when the completion date is missing', async () => {
+  const profile = createProfile()
+  profile.goals.first = { progress: 1 }
+  profile.gear.fins = 'long-fins'
+  expect((await unpack(pack({ profile, photos: [] }))).profile.gear.fins).toBe('long-fins')
+})

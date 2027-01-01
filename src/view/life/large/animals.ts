@@ -6,7 +6,7 @@ import type { Site } from '../../../site/site'
 import type { Layer, Stage } from '../../stage'
 import { dolphins, humpbacks } from './cetaceans'
 import { seaLions } from './cove'
-import type { Body, Kin, LoadKin } from './kin'
+import { release, type Body, type Kin, type LoadKin } from './kin'
 import { eagleRays } from './ray'
 import { sharks } from './sharks'
 import { stingrays } from './stingrays'
@@ -73,7 +73,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
       }
       for (const [id, body] of bodies) {
         if (herd.find(id)) continue
-        body.object.removeFromParent()
+        if (body.object.parent) release(body)
         bodies.delete(id)
       }
       for (const k of kin.values()) if (k !== 'coming') k.begin?.()
@@ -86,7 +86,13 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
         if (!kin.has(a.species)) void load(a.species).catch((error: unknown) => console.error(`The ${a.species} could not be loaded.`, error))
         const made = dress(a.id, a.species)
         // Its shaders are built before it shows, or the picture would stall.
-        if (made) void stage.prepare(made.object, frame.camera).then(() => bodies.get(a.id) === made && object.add(made.object))
+        if (made) void stage.prepare(made.object, frame.camera).then(() => {
+          if (bodies.get(a.id) === made) object.add(made.object)
+          else release(made)
+        }, (error: unknown) => {
+          release(made)
+          console.error(`The ${a.species} could not be drawn.`, error)
+        })
       }
       for (const k of kin.values()) if (k !== 'coming') k.end?.()
     },

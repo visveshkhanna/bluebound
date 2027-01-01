@@ -3,6 +3,7 @@ import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
 import { nextBuoy } from './progress'
 import { activities } from './activities'
+import { trial } from './trial'
 import type { CreateFeature } from './game'
 
 const log = newDive()
@@ -79,7 +80,7 @@ export const dive: CreateFeature = (game) => {
       for (let i = 1; i <= activities.length; i++) {
         const next = activities[(index + i) % activities.length]!
         if (!next.allowed(game)) continue
-        game.controls.activity = next.id
+        game.controls.activity = game.choices.activity = next.id
         dress(next.id)
         game.hud.say(next.name)
         break
@@ -96,7 +97,10 @@ export const dive: CreateFeature = (game) => {
     tick() {
       const { swimmer: s, world, environment, settings, hud } = game
       if (game.mode === 'menu') dress(game.choices.activity)
-      else if (game.flying) dress(game.controls.activity)
+      else if (game.flying) {
+        dress(game.controls.activity)
+        return
+      }
       if (s.powered && !s.charge) hud.say('Scooter empty. Recharge on shore or aboard the boat.', 5)
       const scuba = s.activity === 'scuba'
       const { x, z } = s.position
@@ -105,9 +109,9 @@ export const dive: CreateFeature = (game) => {
       const stop = log.safetyStop
       const left = log.noStop
       const water = environment.sea.height(x, z, world.time, environment.terrain.heightAt(x, z))
-      if (scuba || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1)
+      if (scuba || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits)
       if (s.vitals) s.vitals.tank = scuba ? log.tank : undefined
-      if (!scuba || game.mode !== 'play' || game.flying) return
+      if (!scuba || game.mode !== 'play') return
       if (log.tooFast && !warned) hud.say('Rising too fast. Ease off and hover')
       else if (before > 0 && !log.tank) hud.say('Tank empty. Return to the surface')
       else if (before > 0.2 && log.tank <= 0.2) hud.say('Low air. Begin your ascent')

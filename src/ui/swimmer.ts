@@ -1,4 +1,4 @@
-import { gearList, type GearItem } from '../game/gear'
+import { gearList, owns, type GearItem } from '../game/gear'
 import { goals, swimwearColours } from '../game/goals'
 import type { Look, Profile } from '../game/profile'
 import type { Gear } from '../sim/types'
@@ -92,7 +92,7 @@ export class SwimmerScreen implements Screen {
     const profile = actions.profile()
     const { look } = profile
     const sex = actions.sex()
-    const won = (item: { id: string; unlock?: string | undefined }) => !item.unlock || profile.unlocked.includes(item.id) || !!profile.goals[item.unlock]?.done
+    const won = (item: { id: string; unlock?: string | undefined }) => owns(profile, item)
     const wear = (change: Partial<Look>) => {
       Object.assign(look, change)
       actions.wear(look)

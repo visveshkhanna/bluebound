@@ -1,6 +1,5 @@
 import type { Activity, Vec3 } from '../sim/types'
 
-/** Things that happen in play. Anything may send them, and goals, sound and screens listen. */
 export interface Happenings {
   /** An animal was looked at well enough to recognise. */
   seen: { species: string; first: boolean; away?: number }

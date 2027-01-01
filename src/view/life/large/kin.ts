@@ -1,4 +1,4 @@
-import type { Object3D } from 'three/webgpu'
+import { Mesh, SkinnedMesh, type Object3D, type Skeleton } from 'three/webgpu'
 import type { Animal } from '../../../life/minds/animal'
 import type { Site } from '../../../site/site'
 import type { Frame, Stage } from '../../stage'
@@ -6,6 +6,7 @@ import type { Frame, Stage } from '../../stage'
 /** The picture of one animal. */
 export interface Body {
   readonly object: Object3D
+  readonly sharedMaterials?: boolean
   update(a: Animal, frame: Frame): void
 }
 
@@ -19,3 +20,14 @@ export interface Kin {
 }
 
 export type LoadKin = (site: Site, stage: Stage) => Kin | Promise<Kin>
+
+export function release(body: Body) {
+  const rigs = new Set<Skeleton>()
+  body.object.removeFromParent()
+  body.object.traverse(o => {
+    o.dispose()
+    if (o instanceof SkinnedMesh) rigs.add(o.skeleton)
+    if (o instanceof Mesh && !body.sharedMaterials) o.material.dispose()
+  })
+  for (const rig of rigs) rig.dispose()
+}

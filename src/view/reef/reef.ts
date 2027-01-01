@@ -452,23 +452,6 @@ export class Reef implements Layer {
     return heads
   }
 
-  /** Conservative top of nearby loaded colonies for a future collision pass. */
-  obstacleAt(x: number, z: number, radius = 0) {
-    let top = -Infinity
-    for (let i = Math.floor((x - radius - 1.7) / CELL); i <= Math.floor((x + radius + 1.7) / CELL); i++) {
-      for (let j = Math.floor((z - radius - 1.7) / CELL); j <= Math.floor((z + radius + 1.7) / CELL); j++) {
-        const cell = this.cells.get(i + ',' + j)
-        if (!cell) continue
-        for (const head of cell) {
-          if (head.kind === TURF || head.kind === GRASS) continue
-          if ((head.x - x) ** 2 + (head.z - z) ** 2 < (head.r * 1.35 + radius) ** 2) {
-            top = Math.max(top, head.y + head.h * 1.4)
-          }
-        }
-      }
-    }
-    return top
-  }
   private sightOf = (kind: number) => (kind === GRASS ? Math.min(MEADOW, this.sight) : kind >= LOBES && kind <= TURF ? this.sight * CORAL : this.sight)
   private readonly putFar: Put = (kind, form, rows, at, scale) => {
     const batch = kind === LEDGE ? FAR : kind === BASALT ? DISTANT_BASALT : kind >= LOBES && kind < TURF ? MOUND : kind

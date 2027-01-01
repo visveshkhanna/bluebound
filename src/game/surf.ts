@@ -7,7 +7,7 @@ import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
 import { activities } from './activities'
 import type { CreateFeature, Game } from './game'
-import { gearList } from './gear'
+import { gearList, owns } from './gear'
 
 /** Rides for which the next step is explained. */
 const LESSONS = 4
@@ -27,7 +27,7 @@ const smooth = (from: number, to: number, v: number) => {
 
 /** Boards the player may ride, in the order of the catalogue. */
 export const boardsOf = ({ profile }: Pick<Game, 'profile'>): string[] =>
-  gearList.filter((g) => g.slot === 'board' && g.id in BOARDS && (!g.unlock || profile.unlocked.includes(g.id) || !!profile.goals[g.unlock]?.done)).map((g) => g.id)
+  gearList.filter((g) => g.slot === 'board' && g.id in BOARDS && owns(profile, g)).map((g) => g.id)
 
 /** Whether the player should have a board. One is not picked up under water, but is kept when a wave pushes it there. */
 export const surfs = (game: Game): boolean =>
@@ -47,7 +47,8 @@ export const surf: CreateFeature = async (game) => {
     }
   }
   const boards = new Boards(riders, stage.waterAt)
-  await stage.prepare(boards.sample, cameras.camera)
+  const sample = boards.sample
+  await stage.prepare(sample, cameras.camera).finally(() => sample.traverse(o => o.dispose()))
   stage.add(boards)
 
   const spot = () => site.sea.field.peel?.spot
@@ -352,9 +353,10 @@ const { units } = settings
       const s = game.swimmer
       const press = !!intent.board && !held
       held = !!intent.board
+      if (s.vitals?.out) return intent
       if (!s.ride) {
         if (press && atRack() && !s.passage) {
-          controls.activity = 'surf'
+          controls.activity = game.choices.activity = 'surf'
           hud.say(BOARDS[mine()]!.name)
           return { ...intent, board: false, activity: 'surf' }
         }
@@ -388,12 +390,11 @@ const { units } = settings
         part(s)
       }
     },
-    action(action) {
-      const phase = game.swimmer.ride?.phase
-      // Nobody changes their kit in the middle of a wave.
-      return action === 'activity' && !!phase && phase !== 'carry' && phase !== 'paddle'
-    },
     arrive() {
+      held = sunk = false
+      marks.clear()
+      inside = over = risen = bubbled = gloom = 0
+      dark.style.opacity = '0'
       follow.weight = 0
       shown = undefined
       told = ''

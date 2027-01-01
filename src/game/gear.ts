@@ -1,3 +1,4 @@
+import type { Profile } from './profile'
 import type { Gear } from '../sim/types'
 
 export interface GearEffects {
@@ -39,6 +40,10 @@ export const gearList: readonly GearItem[] = [
   { id: 'gun', slot: 'board', name: 'Big-wave gun 10′0″', description: 'Hold a steady line on big faces.', effects: {}, unlock: 'ride' },
   { id: 'bodyboard', slot: 'board', name: 'Bodyboard', description: 'Ride prone, close to the water.', effects: {} },
 ]
+
+export function owns(profile: Profile, item: { id: string; unlock?: string | undefined }): boolean {
+  return !item.unlock || profile.unlocked.includes(item.id) || profile.goals[item.unlock]?.progress === 1
+}
 
 export function gearEffects(gear?: Gear): GearEffects {
   const result = { speed: 1, effort: 1, warmth: 0, depth: 0, weight: 0 }

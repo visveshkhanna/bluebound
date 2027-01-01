@@ -217,7 +217,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       },
     ]
   }
-  const drop = (x: number, z: number, y = site.terrain.heightAt(x, z)) => {
+  const drop = (x: number, z: number, y = 0) => {
     if (site.terrain.walls) ({ x, z } = site.terrain.walls.near(x, z))
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
@@ -400,13 +400,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const wide = Math.min(width, tall * (sketch.width / sketch.height))
     const inside = (v: number, most: number) => Math.min(most, Math.max(0, v))
     sketch.getContext('2d')!.drawImage(canvas, inside((best.u * 0.5 + 0.5) * width - wide / 2, width - wide), inside((0.5 - best.v * 0.5) * height - tall / 2, height - tall), wide, tall, 0, 0, sketch.width, sketch.height)
-    const page = notebook.add(best.id, sketch.toDataURL('image/jpeg', 0.82), best.width)
-    if (page) welcome(page)
-  }
-
-  const welcome = ({ id, name }: { id: string; name: string }) => {
-    hud.toast({ title: name, text: 'Added to your notebook', picture: sketch.toDataURL('image/jpeg', 0.82) })
-    shown.met(id)
+    const picture = sketch.toDataURL('image/jpeg', 0.82)
+    const page = notebook.add(best.id, picture, best.width)
+    if (page) hud.toast({ title: page.name, text: 'Added to your notebook', picture })
   }
 
   const resume = () => {
@@ -452,7 +448,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   const otherEntry = new ExploreScreen(site, {
     ...planning,
-    changed: (what) => void (what === 'hour' && (world.day.hour = choices.hour)),
     enter() {
       raise()
       arrive()
@@ -577,6 +572,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     resting.yaw = swimmer.yaw
     company?.enter(SEED, entry())
     herd.enter(world)
+    attention.reset()
+    notebook.observe([])
+    sinceLook = 0
     for (const f of added) f.arrive?.()
     place()
   }
@@ -704,7 +702,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     } else around.dt = 0
     around.time = drawn.time
     for (const f of added) f.frame?.(around.dt, drawn.time)
-    stage.weather.advance(seconds)
+    if (mode === 'photo') stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
     const { yaw } = drawn.now
     const { gear } = drawn.now

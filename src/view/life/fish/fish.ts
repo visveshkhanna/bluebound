@@ -130,6 +130,10 @@ export class Fish implements Layer {
     this.stale = true
   }
 
+  reset(): void {
+    this.stale = true
+  }
+
   /** Call for each tick of the world. More watchers could follow: fish only live near them. */
   tick(time: number, { x, z }: Watcher, night = 0): void {
     this.shoals.night = night

@@ -8,6 +8,7 @@ import { advance, current, destination, goals, rewards, type Observation } from 
 import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, Swim, swimming } from './records'
 import { Store } from './store'
+import { held } from './travel'
 
 interface Tracked {
   name: string
@@ -28,6 +29,7 @@ export const progress: CreateFeature = async game => {
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   await store.load()
+  store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
   const local = goals.filter(g => !g.site || g.site === site)
@@ -38,6 +40,7 @@ export const progress: CreateFeature = async game => {
   let race: Race | undefined
   let near = false
   let climbing = 0
+  const last = { x: 0, z: 0 }
   const swim = new Swim()
   let asked = false
   const persist = () => {
@@ -122,20 +125,22 @@ export const progress: CreateFeature = async game => {
     store.save()
   })
 
+  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
   const end = (finished = false) => {
-    if (!race) return
+    if (!race) return offer()
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
     race = undefined
     buoy = undefined
+    offer()
     hud.race()
     buoys.show()
   }
-  const begin = (course?: Course) => {
+  const begin = (course: Course) => {
     end()
-    if (!course) return
+    climbing = 0
     for (const boat of game.world.boats ?? []) boat.pickup = undefined
     const to = course.marks[1]!
-    controls.activity = game.swimmer.activity = 'swim'
+    controls.activity = game.choices.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
     game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw), 0)
@@ -143,17 +148,24 @@ export const progress: CreateFeature = async game => {
     race = new Race(course, profile.records[course.id]?.value)
     buoys.show(course, 1)
     buoy = to
+    near = true
+    offer()
   }
   store.onReplace = () => {
     swim.reset()
     climbing = 0
     end()
   }
-  events.on('blackout', () => { swim.reset(); end() })
+  events.on('blackout', () => {
+    near = false
+    climbing = 0
+    swim.reset()
+    end()
+  })
   const screen = new GoalsScreen({
     site: game.site, profile, courses,
     racing: () => race?.course,
-    held: () => game.swimmer.passage ? 'Leave the boat to race.' : game.swimmer.ride ? 'Leave the board to race.' : '',
+    held: () => game.flying ? 'Land the drone to race.' : held(game),
     near: () => near || !!race,
     start(course) {
       game.play()
@@ -166,9 +178,9 @@ export const progress: CreateFeature = async game => {
     },
     back: () => game.back(),
   })
-  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
   return {
     arrive() {
+      near = false
       end()
       swim.reset()
       game.swimmer.gear ??= profile.gear
@@ -186,6 +198,7 @@ export const progress: CreateFeature = async game => {
     },
     tick() {
       if (game.mode !== 'play' || game.flying) {
+        climbing = 0
         if (race) end()
         swim.reset()
         return
@@ -205,6 +218,7 @@ export const progress: CreateFeature = async game => {
       if (metres > (profile.records.swim?.value ?? 0)) best(profile, 'swim', metres, site, Date.now())
       if (site === 'waimea-bay') {
         if (s.grounded && s.position.y > 3 && Math.hypot(s.position.x - 24, s.position.z - 556) < 32) climbing = 4
+        else if (distance(last, s.position) > 0.5) climbing = 0
         else if (climbing > 0) {
           climbing -= TICK
           if (swimming(s)) {
@@ -212,6 +226,8 @@ export const progress: CreateFeature = async game => {
             climbing = 0
           }
         }
+        last.x = s.position.x
+        last.z = s.position.z
       }
       if (world.tick % 6 === 0) {
         update()

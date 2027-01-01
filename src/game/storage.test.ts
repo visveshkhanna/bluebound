@@ -1,0 +1,96 @@
+import { IDBFactory } from 'fake-indexeddb'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { practice } from '../sim/vitals'
+import { createProfile } from './profile'
+import { Store, unpack } from './store'
+
+beforeEach(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  vi.stubGlobal('document', new EventTarget())
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+})
+afterEach(() => vi.unstubAllGlobals())
+
+async function tab() {
+  const store = new Store(createProfile(), (message) => { throw Error(message) })
+  await store.load()
+  return store
+}
+
+test('two tabs keep all practice, even after refreshing and saving again', async () => {
+  const a = await tab()
+  a.profile.skills.breath = practice(0, 90)
+  await a.flush()
+  const b = await tab()
+  a.profile.skills.breath = practice(a.profile.skills.breath, 30)
+  b.profile.skills.breath = practice(b.profile.skills.breath, 40)
+  await Promise.all([a.flush(), b.flush()])
+  const copy = await unpack(await a.export())
+  expect(copy.profile.skills.breath).toBeCloseTo(practice(0, 160), 12)
+  a.profile.skills.breath = practice(a.profile.skills.breath, 10)
+  await a.flush()
+  expect((await tab()).profile.skills.breath).toBeCloseTo(practice(0, 170), 12)
+})
+
+test('a stale tab cannot bring back progress after erasure', async () => {
+  const a = await tab()
+  const b = await tab()
+  a.profile.totals.metres = 500
+  await b.replace()
+  await a.flush()
+  expect(a.profile).toEqual(createProfile())
+  expect((await tab()).profile).toEqual(createProfile())
+})
+
+test('upgrading a profile without a photo or pending store preserves progress', async () => {
+  const profile = createProfile()
+  profile.totals.metres = 720
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('bluebound', 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('profile').put(profile, 'player')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      request.result.close()
+      resolve()
+    }
+  })
+  const store = await tab()
+  expect(store.profile).toEqual(profile)
+  store.profile.totals.metres! += 30
+  await store.flush()
+  expect((await tab()).profile.totals.metres).toBe(750)
+})
+
+test('editing a caption cannot restore a photo deleted in another tab', async () => {
+  const a = await tab()
+  const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
+  a.put({ id: 'photo', blob, caption: '', site: 'la-jolla', at: 1, depth: 0, activity: 'swim', species: [] })
+  await a.flush()
+  a.caption('photo', 'the cove')
+  await a.flush()
+  const b = await tab()
+  expect(b.photos.get('photo')?.caption).toBe('the cove')
+  a.delete('photo')
+  await a.flush()
+  b.caption('photo', 'a late edit')
+  await b.flush()
+  expect((await tab()).photos.size).toBe(0)
+})
+
+test('an open outfit editor still saves changes after a tab refresh', async () => {
+  const a = await tab()
+  const look = a.profile.look
+  await a.export()
+  look.skin = 'tan'
+  await a.flush()
+  expect((await tab()).profile.look.skin).toBe('tan')
+})
+
+test('a visibility refresh cannot roll back a save while replaying queued edits', async () => {
+  const a = await tab()
+  document.dispatchEvent(new Event('visibilitychange'))
+  a.profile.totals.metres = 125
+  await a.flush()
+  expect(a.profile.totals.metres).toBe(125)
+  expect((await unpack(await a.export())).profile.totals.metres).toBe(125)
+})
