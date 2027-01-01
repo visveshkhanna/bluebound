@@ -79,7 +79,7 @@ export class Stage {
   private readonly motes = new Motes()
   private readonly sky = new SkyLight()
   private readonly ripples = new Ripples()
-  private readonly shore = new Shore()
+  private readonly shore: Shore
   private readonly spray = new Spray()
   private readonly wakes = new Wakes()
   private readonly bubbles = new Bubbles()
@@ -115,13 +115,14 @@ export class Stage {
     this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt))
     this.renderer.shadowMap.enabled = true
 
-    this.ground = new Ground(site.terrain)
+    this.ground = new Ground(site.terrain, site.info)
+    this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
     this.sea = site.sea
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, this.noise, fallback)
+    this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length, {
       sun: SUNLIGHT,
       sunlight: SUN_POWER,
@@ -130,7 +131,7 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
-    this.add(new Coast(this.ground, fallback), true)
+    this.add(new Coast(this.ground, site.info.plants, fallback), true)
     this.scene.fogNode = this.medium.fog()
 
     const { sun } = this
@@ -227,6 +228,15 @@ export class Stage {
   resize(width: number, height: number): void {
     this.setDensity()
     this.renderer.setSize(width, height, false)
+  }
+
+  /** Gives everything on the graphics card back. The stage cannot be used after this. */
+  dispose(): void {
+    const { renderer } = this
+    void renderer.setAnimationLoop(null)
+    const context = this.backend === 'WebGPU' ? null : renderer.domElement.getContext('webgl2')
+    void renderer.dispose()
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))

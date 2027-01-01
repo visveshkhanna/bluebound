@@ -1,25 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
 import { createSwimmer, createWorld, step } from '../sim/step'
-import { buildSwell, Sea } from '../sim/waves'
-import type { Environment, Intent } from '../sim/types'
-import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
+import type { Intent } from '../sim/types'
+import { DAYS } from '../site/fixture'
 import { createCast } from './cast'
 import { Crowd } from './crowd'
 
-const root = 'public/sites/hanauma-bay'
-const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
-const raw = gunzipSync(readFileSync(`${root}/height.dat`))
-const terrain = new HeightGrid(
-  info.grid,
-  decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
-)
-const env: Environment = {
-  terrain,
-  sea: new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea)),
-  bounds: info.bounds,
-}
 
 const wander = (time: number): Intent => ({
   forward: time % 20 < 12 ? 1 : 0, strafe: 0, vertical: 0, yaw: time * 0.13, pitch: 0,
@@ -27,7 +12,7 @@ const wander = (time: number): Intent => ({
 })
 
 /** Runs a beach for some minutes of its own time, calling `look` twice a second. */
-function live(seed: number, home: number, minutes: number, look: (crowd: Crowd, time: number) => void): Crowd {
+function live(seed: number, home: number, minutes: number, look: (crowd: Crowd, time: number) => void, { info, env } = DAYS[0]!): Crowd {
   const entry = info.entries[home]!
   const world = createWorld()
   const crowd = new Crowd(seed, env, entry, createCast(seed))
@@ -49,12 +34,16 @@ test('the same seed gives the same afternoon', () => {
   expect(places(live(6, 0, 1, () => {}))).not.toEqual(first)
 })
 
-describe.each([[11, 0], [12, 1]])('a few minutes on the beach, seed %i, entry %i', (seed, home) => {
+const visits = DAYS.flatMap((day) => day.info.entries.map((entry, home) => ({ label: day.label, name: entry.name, day, seed: 11 + home, home })))
+
+describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) => {
+  const { terrain, sea } = day.env
   const doing = new Map<string, Set<string>>()
   let present = Infinity
   let closest = Infinity
   let afloat = 0
   let soaked = 0
+  let risked = 0
   live(seed, home, 4, (crowd) => {
     const here = crowd.people.filter((p) => !p.away)
     present = Math.min(present, here.length)
@@ -64,13 +53,14 @@ describe.each([[11, 0], [12, 1]])('a few minutes on the beach, seed %i, entry %i
       // Standing on the water instead of in it.
       if (p.body.prone < 0.1 && terrain.heightAt(at.x, at.z) < -0.1 && at.y > terrain.heightAt(at.x, at.z) + 0.6) afloat++
       if (p.member.dressed && terrain.heightAt(at.x, at.z) < -0.3) soaked++
+      if (p.body.prone > 0.1 && sea.reach(at.x, at.z) > 1) risked++
       if (p.lifted || p.body.prone > 0.1) return
       for (const o of here.slice(i + 1)) {
         if (o.lifted || o.body.prone > 0.1) continue
         closest = Math.min(closest, Math.hypot(at.x - o.body.position.x, at.z - o.body.position.z))
       }
     })
-  })
+  }, day)
 
   test('25 or more people stay, and some find something else to do', () => {
     expect(present).toBeGreaterThanOrEqual(25)
@@ -79,4 +69,5 @@ describe.each([[11, 0], [12, 1]])('a few minutes on the beach, seed %i, entry %i
   test('nobody walks through anybody else', () => expect(closest).toBeGreaterThan(0.3))
   test('nobody walks on the water', () => expect(afloat).toBe(0))
   test('nobody swims in everyday clothes', () => expect(soaked).toBe(0))
+  test('nobody swims where the waves are big', () => expect(risked).toBe(0))
 })

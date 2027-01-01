@@ -32,12 +32,14 @@ import {
   vec2,
   vec3,
 } from 'three/tsl'
+import type { SiteInfo } from '../site/site'
 import type { Ground } from './ground'
 import { TextureLayers } from './layers'
 
 const QUADS = 32
 const LEAF = 4
-const LEVELS = 11
+/** Nodes smaller than this level share the height range of the one they lie in. */
+const BOUNDED = 2
 const MAX_PATCHES = 1500
 
 interface Level {
@@ -58,6 +60,8 @@ export class TerrainView {
   private readonly geometry = new InstancedBufferGeometry()
   private readonly patches = new InstancedBufferAttribute(new Float32Array(MAX_PATCHES * 4), 4)
   private readonly levels: Level[] = []
+  /** Enough for the survey and the land that sinks away past it. */
+  private readonly top: number
   private readonly originX: number
   private readonly originZ: number
   private readonly frustum = new Frustum()
@@ -68,10 +72,12 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
+    info: Pick<SiteInfo, 'land' | 'bounds'>,
     private readonly fallback = false,
   ) {
-    const { x, z, width, height, cell } = ground.site.grid
-    const half = (LEAF * 2 ** (LEVELS - 1)) / 2
+    const { x, z, width, height, cell } = ground.extent
+    this.top = Math.ceil(Math.log2((Math.max(width, height) * cell + 1800) / LEAF))
+    const half = (LEAF * 2 ** this.top) / 2
     this.originX = x + Math.round((width * cell) / 2) - half
     this.originZ = z + Math.round((height * cell) / 2) - half
     this.bound()
@@ -93,7 +99,7 @@ export class TerrainView {
 
     const maps = new Surfaces(fallback)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, maps, fallback))
+    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, fallback))
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
   }
@@ -107,7 +113,7 @@ export class TerrainView {
     this.frustum.setFromProjectionMatrix(this.matrix, camera.coordinateSystem, camera.reversedDepth)
     const eye = camera.matrixWorld.elements
     this.count = 0
-    this.visit(LEVELS - 1, 0, 0, eye[12]!, eye[13]!, eye[14]!)
+    this.visit(this.top, 0, 0, eye[12]!, eye[13]!, eye[14]!)
     this.geometry.instanceCount = this.count
     this.patches.clearUpdateRanges()
     this.patches.addUpdateRange(0, this.count * 4)
@@ -118,10 +124,11 @@ export class TerrainView {
     const size = LEAF * 2 ** level
     const x = this.originX + i * size
     const z = this.originZ + j * size
-    const across = 2 ** (LEVELS - 1 - level)
-    const { min, max } = this.levels[level]!
-    this.box.min.set(x, min[j * across + i]! - 0.9, z)
-    this.box.max.set(x + size, max[j * across + i]! + 0.9, z + size)
+    const held = Math.max(0, BOUNDED - level)
+    const { min, max } = this.levels[Math.max(0, level - BOUNDED)]!
+    const a = (j >> held) * 2 ** (this.top - Math.max(level, BOUNDED)) + (i >> held)
+    this.box.min.set(x, min[a]! - 0.9, z)
+    this.box.max.set(x + size, max[a]! + 0.9, z + size)
     if (!this.frustum.intersectsBox(this.box)) return
     // The shader morphs by the same measure: distance to the point at sea level.
     const dx = Math.max(x - ex, 0, ex - x - size)
@@ -135,40 +142,53 @@ export class TerrainView {
 
   /** Lowest and highest ground in every node, for culling. */
   private bound(): void {
+    const { ground, originX, originZ } = this
+    const { site, extent } = ground
+    const size = LEAF * 2 ** BOUNDED
+    let across = 2 ** (this.top - BOUNDED)
+    let min = new Float32Array(across * across).fill(Infinity)
+    let max = new Float32Array(across * across).fill(-Infinity)
     let highest = 0
-    for (const h of this.ground.site.heights) highest = Math.max(highest, h)
-    for (let level = 0; level < LEVELS; level++) {
-      const across = 2 ** (LEVELS - 1 - level)
-      const min = new Float32Array(across * across).fill(Infinity)
-      const max = new Float32Array(across * across).fill(-Infinity)
-      const below = this.levels[level - 1]
-      for (let j = 0; j < across; j++) {
-        for (let i = 0; i < across; i++) {
-          const a = j * across + i
-          if (below) {
-            for (let c = 0; c < 4; c++) {
-              const b = (j * 2 + (c >> 1)) * across * 2 + i * 2 + (c & 1)
-              min[a] = Math.min(min[a]!, below.min[b]!)
-              max[a] = Math.max(max[a]!, below.max[b]!)
-            }
-            continue
-          }
-          const x = this.originX + i * LEAF
-          const z = this.originZ + j * LEAF
-          const g = this.ground.site.grid
-          const inside = x >= g.x && z >= g.z && x + LEAF < g.x + g.width && z + LEAF < g.z + g.height
-          if (!inside) {
-            min[a] = Math.min(g.base, -60)
-            max[a] = highest
-            continue
-          }
-          for (let v = 0; v <= LEAF; v++) {
-            for (let u = 0; u <= LEAF; u++) {
-              const h = this.ground.heightAt(x + u, z + v)
-              min[a] = Math.min(min[a]!, h)
-              max[a] = Math.max(max[a]!, h)
+    for (const { grid, heights } of site.far ? [site, site.far] : [site]) {
+      for (let v = 0, a = 0; v < grid.height; v++) {
+        const z = (grid.z + v * grid.cell - originZ) / size
+        for (let u = 0; u < grid.width; u++, a++) {
+          const h = heights[a]!
+          highest = Math.max(highest, h)
+          const x = (grid.x + u * grid.cell - originX) / size
+          const reach = grid.cell / size
+          // A height also shapes the cells either side of it.
+          for (let j = Math.floor(z - reach); j <= z + reach; j++) {
+            for (let i = Math.floor(x - reach); i <= x + reach; i++) {
+              const b = j * across + i
+              if (h < min[b]!) min[b] = h
+              if (h > max[b]!) max[b] = h
             }
           }
+        }
+      }
+    }
+    for (let j = 0; j < across; j++) {
+      for (let i = 0; i < across; i++) {
+        const x = originX + i * size
+        const z = originZ + j * size
+        const { x: west, z: north, cell, width, height } = extent
+        if (x >= west && z >= north && x + size < west + (width - 1) * cell && z + size < north + (height - 1) * cell) continue
+        min[j * across + i] = Math.min(extent.base, -60)
+        max[j * across + i] = highest
+      }
+    }
+    this.levels.push({ min, max })
+    while (across > 1) {
+      const below = { min, max, across }
+      across /= 2
+      min = new Float32Array(across * across).fill(Infinity)
+      max = new Float32Array(across * across).fill(-Infinity)
+      for (let j = 0; j < below.across; j++) {
+        for (let i = 0; i < below.across; i++) {
+          const a = (j >> 1) * across + (i >> 1)
+          min[a] = Math.min(min[a]!, below.min[j * below.across + i]!)
+          max[a] = Math.max(max[a]!, below.max[j * below.across + i]!)
         }
       }
       this.levels.push({ min, max })
@@ -179,6 +199,7 @@ export class TerrainView {
 function createMaterial(
   ground: Ground,
   noise: Texture,
+  { land: look, bounds }: Pick<SiteInfo, 'land' | 'bounds'>,
   maps: Surfaces,
   fallback: boolean,
 ): MeshLambertNodeMaterial {
@@ -196,7 +217,8 @@ function createMaterial(
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
-  const upland = smoothstep(4.1, 9, h)
+  // Ground people can reach is drawn where they stand on it.
+  const upland = smoothstep(bounds.maxLandHeight + 0.1, bounds.maxLandHeight + 5, h)
   const beds = sin(h.mul(5).add(xz.x.mul(0.36))).mul(0.095)
   const gully = texture(noise, xz.div(49)).b.sub(0.5).mul(0.76)
   const surfaceHeight = h.add(relief.mul(amplitude)).add(upland.mul(beds.add(gully)))
@@ -224,7 +246,9 @@ function createMaterial(
       .sub(smoothstep(7, 16, y.negate()).mul(0.17)),
   ).toVar()
   const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))), 0, 1)
-  const grass = smoothstep(2.9, 5.2, y.add(grain.mul(2))).mul(float(1).sub(steep))
+  // In a wet valley everything but sheer rock is overgrown.
+  const bare = look.lush ? mix(steep, float(1).sub(smoothstep(0.3, 0.62, up.add(grain.mul(0.5)))), float(look.lush)) : steep
+  const grass = smoothstep(...look.grass, y.add(grain.mul(2))).mul(float(1).sub(bare))
   const warp = broad.ba.sub(0.5).mul(0.52)
   const uv = p.add(warp)
   const sand = maps.surface('sand_01', uv.div(2.6), 113)
@@ -270,9 +294,12 @@ function createMaterial(
     .mul(vec3(1.27, 1.63, 2.03))
     .mul(bedsLight.add(1))
     .mul(erosion.mul(0.48).add(0.78))
-  const lava = tuff.mul(mix(vec3(1), vec3(0.12, 0.15, 0.2), wet))
+  const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
+  const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : vec3(0.12, 0.15, 0.2), wet))
+  const moss = look.lush * 0.85
+  const pale = [0.96, 1.03, 0.83].map((v, i) => v + ([0.3, 0.55, 0.17][i]! - v) * moss) as [number, number, number]
   const scrub = meadow.rgb.mul(
-    mix(vec3(0.26, 0.47, 0.18), vec3(0.96, 1.03, 0.83), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
+    mix(vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush), vec3(...pale), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
   )
   const trail = smoothstep(0.32, 0.91, y).mul(
     float(1).sub(smoothstep(7, 16, length(positionWorld.sub(cameraPosition)))),

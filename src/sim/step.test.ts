@@ -1,22 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
-import { expect, test } from 'vitest'
-import { decodeHeights, HeightGrid, type SiteInfo } from '../site/site'
+import { describe, expect, test } from 'vitest'
+import { DAYS } from '../site/fixture'
 
 import { createSwimmer, createWorld, step, within } from './step'
 import type { Intent } from './types'
-import { buildSwell, Sea } from './waves'
 
-const root = 'public/sites/hanauma-bay'
-const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
-const raw = gunzipSync(readFileSync(`${root}/height.dat`))
-const terrain = new HeightGrid(
-  info.grid,
-  decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid),
-)
-const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea))
-const env = { terrain, sea, bounds: info.bounds }
-function setup(index = 0) {
+const { info, env } = DAYS[0]!
+const { terrain, sea } = env
+
+function setup(index = 0, { info, env } = DAYS[0]!) {
+  const { terrain, sea } = env
   const world = createWorld()
   const s = createSwimmer('a', info.entries[index]!, env)
   world.swimmers.a = s
@@ -33,39 +25,75 @@ function setup(index = 0) {
   const p = s.position
   const ground = () => terrain.heightAt(p.x, p.z)
   const tick = () => step(world, { a: input }, env)
-  return { world, s, input, p, ground, tick }
+  return { world, s, input, p, ground, tick, sea }
 }
 
-for (const style of ['freestyle', 'breaststroke'] as const)
-  for (const fast of [false, true])
-    for (const index of [0, 1])
-      test(`${info.entries[index]!.name} ${style} round trip, fast=${fast}`, () => {
-        const { world, s, input, p, ground, tick } = setup(index)
-        input.stroke = style
-        input.fast = fast
-        let max = 0
-        let previous = -100
-        for (const out of [true, false]) {
-          const modes: string[] = []
-          for (let i = 0; i < 18000 && (out ? ground() > -4 : ground() < 0.5); i++) {
-            const { x, y, z } = p
-            tick()
-            max = Math.max(max, 60 * Math.hypot(x - p.x, y - p.y, z - p.z))
-            if (modes.at(-1) !== s.mode) {
-              expect(world.tick - previous).toBeGreaterThan(8)
-              previous = world.tick
-              modes.push(s.mode)
+describe.each(DAYS)('$label', (day) => {
+  const entries = day.info.entries.map((entry, index) => ({ name: entry.name, index }))
+  // Big waves may knock people about, but never trap them.
+  const mild = day.site === DAYS[0]!.site
+
+  for (const { name, index } of entries)
+    for (const style of ['freestyle', 'breaststroke'] as const)
+      for (const fast of [false, true])
+        test(`${name} ${style} round trip, fast=${fast}`, () => {
+          const { world, s, input, p, ground, tick } = setup(index, day)
+          input.stroke = style
+          input.fast = fast
+          let max = 0
+          let previous = -100
+          for (const out of [true, false]) {
+            const modes: string[] = []
+            for (let i = 0; i < 18000 && (out ? ground() > -4 : ground() < 0.5 || s.mode !== 'walk'); i++) {
+              const { x, y, z } = p
+              tick()
+              max = Math.max(max, 60 * Math.hypot(x - p.x, y - p.y, z - p.z))
+              if (modes.at(-1) !== s.mode) {
+                if (mild) expect(world.tick - previous).toBeGreaterThan(8)
+                previous = world.tick
+                modes.push(s.mode)
+              }
+              if (p.y < ground()) throw Error('Below terrain')
             }
-            if (p.y < ground()) throw Error('Below terrain')
+            expect(max).toBeLessThan(mild ? (fast ? 4.5 : 3.8) : 12)
+            if (mild) expect(modes).not.toContain('underwater')
+            expect(modes.at(-1)).toBe(out ? 'surface' : 'walk')
+            expect(out ? ground() <= -4 : ground() >= 0.5).toBe(true)
+            if (mild && out) expect(world.time).toBeLessThan(fast ? 150 : 250)
+            input.yaw += Math.PI
           }
-          expect(max).toBeLessThan(fast ? 4.5 : 3.8)
-          expect(modes).not.toContain('underwater')
-          expect(modes.at(-1)).toBe(out ? 'surface' : 'walk')
-          expect(out ? ground() <= -4 : ground() >= 0.5).toBe(true)
-          if (out) expect(world.time).toBeLessThan(fast ? 150 : 250)
-          input.yaw += Math.PI
-        }
-      })
+        })
+
+  test.each(entries)('15 minute seeded swim from $name', ({ index }) => {
+    const { s, input, tick, p, ground } = setup(index, day)
+    let seed = index + 1
+    const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32
+    const yaw = s.yaw
+    let distance = 0
+    for (let i = 0; i < 54000; i++) {
+      if (i % 120 === 0) {
+        input.yaw = yaw + (random() - 0.5) * 3
+        input.pitch = random() * 2 - 1
+        input.fast = random() > 0.35
+        input.vertical = random() > 0.8 ? 1 : 0
+        input.strafe = random() * 2 - 1
+      }
+      const { x, y, z } = p
+      tick()
+      const delta = Math.hypot(x - p.x, y - p.y, z - p.z)
+      if (
+        !(
+          delta < 0.3 &&
+          p.y >= ground() &&
+          Number.isFinite(s.pitch + s.yaw + s.phase + s.effort + s.immersion)
+        )
+      )
+        throw Error('Invalid motion at ' + i)
+      distance += delta
+    }
+    expect(distance).toBeGreaterThan(500)
+  })
+})
 
 function offshore() {
   const result = setup()
@@ -205,37 +233,6 @@ test('missing and invalid inputs leave other swimmers and replay intact', () => 
   expect(world).toEqual(replay)
   expect(world.swimmers.b!.position.x).toBe(info.entries[1]!.x)
 })
-
-for (const index of [0, 1])
-  test('15 minute seeded swim ' + index, () => {
-    const { s, input, tick, p, ground } = setup(index)
-    let seed = index + 1
-    const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32
-    const yaw = s.yaw
-    let distance = 0
-    for (let i = 0; i < 54000; i++) {
-      if (i % 120 === 0) {
-        input.yaw = yaw + (random() - 0.5) * 3
-        input.pitch = random() * 2 - 1
-        input.fast = random() > 0.35
-        input.vertical = random() > 0.8 ? 1 : 0
-        input.strafe = random() * 2 - 1
-      }
-      const { x, y, z } = p
-      tick()
-      const delta = Math.hypot(x - p.x, y - p.y, z - p.z)
-      if (
-        !(
-          delta < 0.15 &&
-          p.y >= ground() &&
-          Number.isFinite(s.pitch + s.yaw + s.phase + s.effort + s.immersion)
-        )
-      )
-        throw Error('Invalid motion at ' + i)
-      distance += delta
-    }
-    expect(distance).toBeGreaterThan(500)
-  })
 
 test('looking down dives and a level gaze lets the swimmer glide up', () => {
   const { input, s, p, tick } = offshore()

@@ -44,7 +44,6 @@ export function randomAt(x: number, z: number) {
 }
 
 const root = import.meta.env.BASE_URL + 'ground/'
-const palette = [0xffcf89, 0xe6a77c, 0xd396ac, 0xb88cc5, 0xf5e9d7, 0xd2be87]
 const transform = new Object3D()
 const tint = new Color()
 
@@ -273,21 +272,19 @@ export class Reef implements Layer {
     this.previous.x = Infinity
   }
   /** Everything that grows in one square cell. It depends on nothing but the place. */
-  static populate(ground: Pick<Ground, 'site' | 'detail'>, i: number, j: number) {
+  static populate(ground: Pick<Ground, 'site' | 'brokenAt' | 'raisedAt' | 'sandy' | 'reef'>, i: number, j: number) {
     const rand = randomAt(i, j),
       heads: Head[] = []
-    const { site, detail } = ground
-    const { grid } = site
+    const { site, reef: look } = ground
     for (let k = 0; k < 125; k++) {
       const x = (i + rand()) * CELL,
         z = (j + rand()) * CELL
       const y = site.heightAt(x, z)
       if (y > 3.5) continue
-      const a = (Math.round((z - grid.z) / grid.cell) * grid.width + Math.round((x - grid.x) / grid.cell)) * 4
-      const rough = detail.image.data![a + 2]! / 255
+      const rough = ground.brokenAt(x, z)
       if (y > -0.38) {
-        // Keep the sandy crescent clear even where the survey has small pits.
-        if ((x < 50 && z < 96) || rough < 0.43 || rand() > 0.22) continue
+        // The survey has small pits in the sand, which are no place for a rock.
+        if (ground.sandy(x, z) || rough < 0.43 || rand() > 0.22) continue
         const r = 0.12 + rand() ** 2 * 0.92
         const slope = Math.hypot(site.heightAt(x + 0.6, z) - y, site.heightAt(x, z + 0.6) - y)
         if (slope > 0.48) continue
@@ -304,7 +301,7 @@ export class Reef implements Layer {
         })
         continue
       }
-      const raised = detail.image.data![a + 3]! / 255
+      const raised = ground.raisedAt(x, z)
       const reef = Math.max(
         0,
         Math.min(1, (rough - 0.27 - Math.min(0.19, -y * 0.013)) * 1.9 + (raised - 0.5) * 0.48),
@@ -329,6 +326,7 @@ export class Reef implements Layer {
       const count = 2 + Math.floor(rand() * 4)
       const species = 2 + Math.floor(rand() * 5)
       for (let k = 0; k < count; k++) {
+        if (look.cover < 1 && rand() > look.cover) continue
         const a = angle + k * 2.4
         const d = 0.12 + rand() * 0.52
         const X = x + r * d * Math.cos(a),
@@ -351,7 +349,7 @@ export class Reef implements Layer {
           angle: a,
           aspect: 0.67 + rand() * 0.48,
           kind,
-          colour: kind === TURF ? 0x89a64d : palette[Math.floor(rand() * palette.length)]!,
+          colour: kind === TURF ? 0x89a64d : parseInt(look.corals[Math.floor(rand() * look.corals.length)]!.slice(1), 16),
         })
       }
     }

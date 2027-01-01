@@ -1,5 +1,6 @@
 import { assign, bindings, defaults, nameOf, physical, allowed, type Binding } from '../input/keys'
 import type { Sex } from '../people/manner'
+import type { Place } from '../site/places'
 import type { Site } from '../site/site'
 import type { Activity } from '../sim/types'
 import { createChart } from './chart'
@@ -7,12 +8,16 @@ import { choice, el } from './dom'
 import type { Settings } from './settings'
 
 export interface Choices {
+  /** Which of the days of the place: the usual one, then the others. */
+  sea: number
   entry: string
   activity: Activity
   character: Sex
 }
 
 interface StartActions {
+  /** Another day was chosen. */
+  sea(): void
   /** Another way in was chosen. */
   entry(): void
   /** Another body was chosen. Settles once it can be seen. */
@@ -42,14 +47,19 @@ export class StartScreen {
 
   private readonly credits = el('button', { type: 'button', className: 'quiet', hidden: true }, 'Credits')
 
-  constructor(onCredits: () => void) {
-    this.bar.setAttribute('aria-label', 'Loading the bay')
+  constructor(private readonly place: Place, private readonly elsewhere: string, onCredits: () => void) {
+    this.bar.setAttribute('aria-label', `Loading ${place.name}`)
     this.status.setAttribute('role', 'status')
     this.credits.addEventListener('click', onCredits)
     this.root.append(
-      el('div', { className: 'start-column' }, el('h1', {}, 'Bluebound'), this.body, this.bar, this.status, this.credits),
+      el('div', { className: 'start-column' }, el('h1', {}, 'Bluebound'), this.heading(), this.body, this.bar, this.status, this.credits),
     )
-    this.status.textContent = 'Reading the shape of the bay…'
+    this.status.textContent = 'Reading the shape of the land and the sea floor…'
+  }
+
+  private heading(): HTMLElement {
+    const { name, region } = this.place
+    return el('p', { className: 'place' }, el('span', {}, name), ` ${region}`, el('a', { href: this.elsewhere }, 'Change place'))
   }
 
   ready(site: Site, choices: Choices, actions: StartActions): void {
@@ -90,6 +100,7 @@ export class StartScreen {
         return `The ${character} could not be loaded. Check your connection and choose again.`
       })
     }
+    const days = [site.info.sea, ...(site.info.otherSeas ?? [])]
     const form = el(
       'form',
       {},
@@ -98,6 +109,20 @@ export class StartScreen {
         name()
         actions.entry()
       }),
+      ...(days.length > 1
+        ? [
+            choice(
+              'What sea',
+              'sea',
+              days.map(({ name = 'Usual day', note }, n) => ({ value: String(n), label: name, ...(note && { note }) })),
+              String(choices.sea),
+              (n) => {
+                choices.sea = Number(n)
+                actions.sea()
+              },
+            ),
+          ]
+        : []),
       choice<Sex>(
         'Who to be',
         'character',
@@ -125,10 +150,7 @@ export class StartScreen {
       e.preventDefault()
       if (!go.disabled) actions.start()
     })
-    this.body.replaceChildren(
-      el('p', { className: 'place' }, el('span', {}, site.info.name), ` ${site.info.region}`),
-      form,
-    )
+    this.body.replaceChildren(form)
     this.credits.hidden = false
     void wait('People are arriving…', actions.company).then(() => {
       if (document.activeElement === document.body) go.focus({ preventScroll: true })
@@ -155,6 +177,7 @@ interface PauseActions {
   replay(): void
   resume(): void
   leave(): void
+  elsewhere(): void
   drone(): void
   credits(): void
   changed(): void
@@ -170,6 +193,8 @@ export class PauseMenu {
     resume.addEventListener('click', actions.resume)
     const leave = el('button', { type: 'button' }, 'Change entry point')
     leave.addEventListener('click', actions.leave)
+    const elsewhere = el('button', { type: 'button' }, 'Change place')
+    elsewhere.addEventListener('click', actions.elsewhere)
     const drone = el('button', { type: 'button' }, 'Drone view')
     drone.addEventListener('click', actions.drone)
     const credits = el('button', { type: 'button' }, 'Credits')
@@ -259,7 +284,7 @@ export class PauseMenu {
     this.root.setAttribute('aria-label', 'Paused')
     this.root.append(
       el('h2', {}, 'Paused'),
-      el('div', { className: 'actions' }, resume, drone, replay, leave, credits),
+      el('div', { className: 'actions' }, resume, drone, replay, leave, elsewhere, credits),
       remap,
       slider('All sound', 'volume'),
       slider('Nature', 'nature'),

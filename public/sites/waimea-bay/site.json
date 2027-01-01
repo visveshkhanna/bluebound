@@ -1,0 +1,83 @@
+{
+  "id": "waimea-bay",
+  "name": "Waimea Bay",
+  "region": "Oʻahu, Hawaiʻi",
+  "survey": {
+    "origin": [596700, 2393700],
+    "paths": [
+      {"points": [[196, 312, -1.1], [238, 311, -0.8], [300, 312, -0.9], [345, 330, -1.5], [395, 372, -1.7]], "width": 13, "soften": 7, "cut": true},
+      {"points": [[355, 325, -1.6], [400, 385, -1.8], [448, 440, -1.8], [492, 500, -1.6], [512, 530, -1.5], [560, 592, -1.4], [650, 625, -1.2], [770, 655, -1.1]], "width": 34, "soften": 16, "cut": true},
+      {"points": [[62, 588, 1.6], [50, 583, 2.1], [42, 577, 4.2], [33, 570, 6.5]], "width": 2.4, "soften": 1.8, "cut": false}
+    ]
+  },
+  "grid": {"width": 1600, "height": 1320, "cell": 1, "x": -699.5, "z": -659.5, "base": -28.0},
+  "far": {"width": 1600, "height": 1320, "cell": 3, "x": -2688.5, "z": -2288.5, "base": -81.0},
+  "bounds": {
+    "water": [[560, 600], [400, 300], [300, -120], [290, -420], [60, -640], [-1650, -2050], [-2450, -1500], [-1500, 320], [-720, 600], [-60, 680], [180, 560], [330, 560]],
+    "soften": 30,
+    "maxLandHeight": 8
+  },
+  "chart": {"west": -760, "east": 620, "north": -560, "south": 700},
+  "surf": {"x": -150, "z": 50, "size": 1900},
+  "sands": [{"west": 60, "east": 420, "north": 180, "south": 640}],
+  "reef": {"cover": 0.45, "corals": ["#c9a46a", "#b98a63", "#9a8f5f", "#a67f86", "#d8c6a2"]},
+  "land": {"grass": [5.2, 7.2], "lava": 14, "lush": 1},
+  "plants": {
+    "from": 6.4,
+    "to": 120,
+    "steep": 1.1,
+    "wood": {"west": 80, "east": 900, "north": -420, "south": 1000, "tries": 42000, "trees": 75, "size": 1.8},
+    "hedge": {"west": 80, "east": 700, "north": -420, "south": 660, "tries": 20000},
+    "palms": {"west": 80, "east": 460, "north": -420, "south": 660}
+  },
+  "regions": [
+    {"name": "River mouth", "about": "Where the river meets the sea, in the lee of the point. The gentlest way in.", "life": ["Manybar goatfish", "Convict tang"], "x": 205, "z": 268, "radius": 38},
+    {"name": "Shore break", "about": "Waves heap up and fall right onto the steep sand. Watch a few before you go.", "life": ["Trevally"], "x": 108, "z": 440, "radius": 55},
+    {"name": "Jump Rock", "about": "The black rock at the end of the beach. Climb it from the sand and jump off the far side.", "life": ["Saddle wrasse", "Sergeant major"], "x": 24, "z": 556, "radius": 32},
+    {"name": "Pinballs", "about": "Boulders and coral under the right point, sheltered from the biggest waves.", "life": ["Green turtle", "Convict tang", "Parrotfish"], "x": 110, "z": 140, "radius": 50},
+    {"name": "The Point", "about": "Where the famous waves stand up on a big day, over a shelf that drops to deep water.", "life": ["Brown surgeonfish", "Orangespine unicornfish"], "x": -130, "z": 70, "radius": 75},
+    {"name": "The Channel", "about": "Deep sand in the middle of the bay, where the water drains back out.", "life": ["Spotted eagle ray", "Trevally"], "x": -5, "z": 300, "radius": 70},
+    {"name": "Three Tables", "about": "Flat reef tops just offshore, with a small beach behind them.", "life": ["Convict tang", "Brown surgeonfish", "Green turtle"], "x": 85, "z": -235, "radius": 52},
+    {"name": "South rocks", "about": "Black outcrops in white water. Look, and keep your distance.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -430, "z": 520, "radius": 70},
+    {"name": "Outside", "about": "Open water beyond the break, over sand and ledges 15 to 20 metres down.", "life": ["Trevally", "Yellowfin surgeonfish"], "x": -480, "z": 80, "radius": 110},
+    {"name": "Blue water", "about": "Two kilometres out and up to 65 metres deep. Take the boat.", "life": ["Trevally"], "x": -1750, "z": -1150, "radius": 300, "offshore": true}
+  ],
+  "sea": {
+    "name": "January swell",
+    "swells": [{"period": 13.3, "heading": 136, "amplitude": 1, "phase": 0}, {"period": 8.3, "heading": -135, "amplitude": 0.33, "phase": 2}],
+    "lap": 0.2,
+    "chop": [{"heading": -112, "length": 8.7, "amplitude": 0.034, "phase": 0.4}, {"heading": -88, "length": 5.9, "amplitude": 0.024, "phase": 2.1}, {"heading": -131, "length": 4.1, "amplitude": 0.015, "phase": 4.4}, {"heading": -101, "length": 2.9, "amplitude": 0.009, "phase": 1.2}],
+    "note": "Two to three metre waves, calmer by the point"
+  },
+  "otherSeas": [
+    {
+      "name": "Big day",
+      "swells": [{"period": 15.5, "heading": 135, "amplitude": 2.08, "phase": 0}, {"period": 8.3, "heading": -135, "amplitude": 0.46, "phase": 2}],
+      "lap": 0.3,
+      "chop": [{"heading": -112, "length": 8.7, "amplitude": 0.045, "phase": 0.4}, {"heading": -88, "length": 5.9, "amplitude": 0.032, "phase": 2.1}, {"heading": -131, "length": 4.1, "amplitude": 0.02, "phase": 4.4}, {"heading": -101, "length": 2.9, "amplitude": 0.012, "phase": 1.2}],
+      "note": "Four to six metre waves. The beach empties."
+    }
+  ],
+  "moorings": [{"x": 100, "z": 205, "yaw": 0.85}],
+  "entries": [
+    {"id": "river-mouth", "name": "River mouth", "x": 252, "z": 262, "facing": [190, 235]},
+    {"id": "beach", "name": "Waimea Beach", "x": 193, "z": 404, "facing": [110, 346]},
+    {"id": "jump-rock", "name": "Jump Rock", "x": 78, "z": 574, "facing": [30, 500]},
+    {"id": "three-tables", "name": "Three Tables", "x": 150, "z": -195, "facing": [80, -262]}
+  ],
+  "credits": [
+    "Elevation: NOAA Office for Coastal Management, 2013 USACE NCMP Topobathy Lidar DEM, Oʻahu, LMSL (https://www.fisheries.noaa.gov/inport/item/65476). Cropped, resampled, and changed by hand at the river, its mouth and the back of Jump Rock.",
+    "Gap fill: NOAA NCEI CUDEM Ninth Arc-Second Topobathy, Hawaiʻi, 2021.",
+    "Wave sizes, periods and directions fitted to the PacIOOS Oʻahu SWAN wave model, 2020 to 2025.",
+    "Not for navigation, and no guide to real conditions. Winter waves at Waimea kill. No endorsement by NOAA, USACE or PacIOOS is implied."
+  ],
+  "eagleRay": {"x": 20, "z": 330, "radius": 17, "depth": 5},
+  "honu": [
+    {"x": 191, "z": 195, "heading": 0.0, "ledge": 0, "radius": 6, "length": 1.05, "tone": 1, "offset": 17, "depth": 2.3, "rest": 0.12},
+    {"x": 107, "z": 125, "heading": 0.0, "ledge": 0, "radius": 6, "length": 1.05, "tone": 0.85, "offset": 42, "depth": 1.8, "rest": 0.12},
+    {"x": 149, "z": 153, "heading": 0.0, "ledge": 0, "radius": 6, "length": 0.98, "tone": 1.12, "offset": 89, "depth": 2.4, "rest": 0.12},
+    {"x": 72, "z": 132, "heading": 0.0, "ledge": 0, "radius": 6, "length": 1.05, "tone": 0.95, "offset": 55, "depth": 2.1, "rest": 0.12},
+    {"x": 184, "z": -316, "heading": 0.0, "ledge": 0, "radius": 6, "length": 1.05, "tone": 1.05, "offset": 61, "depth": 1.5, "rest": 0.12},
+    {"x": -54, "z": 104, "heading": 0.0, "ledge": 0, "radius": 6, "length": 1.05, "tone": 0.8, "offset": 7, "depth": 3.1, "rest": 0.12}
+  ]
+}

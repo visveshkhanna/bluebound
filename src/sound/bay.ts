@@ -176,9 +176,7 @@ export class BaySound {
       if (Math.abs(floor) < 1) m.rush(m.nature, 3200, 0.046 * (1 - Math.abs(floor)), 2.3, 0, 0.27)
       if (below) {
         m.rush(m.reef, 78, 0.43, 3.2, 0, 0.28, 0.7)
-        const g = this.ground.site.grid
-        const index = Math.round((z - g.z) / g.cell) * g.width + Math.round((x - g.x) / g.cell)
-        const rough = (this.ground.detail.image.data![index * 4 + 2] ?? 0) / 255
+        const rough = this.ground.brokenAt(x, z)
         if (rough > 0.32 && y - floor < 7) {
           for (let i = 0; i < 7; i++) m.rush(m.reef, between(2600, 8400), 0.045 * rough / (1 + Math.max(0, y - floor)), between(0.009, 0.032), between(0, 0.6))
         }

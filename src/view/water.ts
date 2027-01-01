@@ -66,8 +66,9 @@ import type { Wakes } from './water/wakes'
 
 const INNER = 0.1
 const OUTER = 6800
-/** Metres between samples of the small height map used for reflections of the shore. */
+/** Least metres between samples of the small height map used for reflections of the shore, and most samples across. */
 const COARSE = 5
+const ACROSS = 600
 
 /**
  * Rings around the eye, fine near it and coarse at the horizon. They are listed from the inside
@@ -336,18 +337,19 @@ export class WaterView {
 
   /** The land, coarse enough to filter and to march across quickly. */
   private relief(): (xz: Node<'vec2'>) => Node<'float'> {
-    const { width, height, cell, x, z } = this.ground.site.grid
-    const w = Math.floor((width * cell) / COARSE)
-    const h = Math.floor((height * cell) / COARSE)
+    const { width, height, cell, x, z } = this.ground.extent
+    const coarse = Math.max(COARSE, (width * cell) / ACROSS)
+    const w = Math.floor((width * cell) / coarse)
+    const h = Math.floor((height * cell) / coarse)
     const data = new Uint16Array(w * h)
     for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.heightAt(x + (i + 0.5) * COARSE, z + (j + 0.5) * COARSE))
+      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.heightAt(x + (i + 0.5) * coarse, z + (j + 0.5) * coarse))
     const map = new DataTexture(data, w, h, RedFormat, HalfFloatType)
     map.minFilter = map.magFilter = LinearFilter
     map.wrapS = map.wrapT = ClampToEdgeWrapping
     map.unpackAlignment = 2
     map.needsUpdate = true
-    return (xz) => texture(map, xz.sub(vec2(x, z)).div(vec2(w * COARSE, h * COARSE))).level(float(0)).r
+    return (xz) => texture(map, xz.sub(vec2(x, z)).div(vec2(w * coarse, h * coarse))).level(float(0)).r
   }
 
   /** Follows a mirrored ray until it meets the hills. Alpha says whether it did. */

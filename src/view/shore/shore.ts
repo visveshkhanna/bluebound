@@ -14,6 +14,7 @@ import {
   type BufferGeometry,
 } from 'three/webgpu'
 import { diffuseColor, positionLocal, positionGeometry, uniform, sin, vec3, uv } from 'three/tsl'
+import type { Area, Plants } from '../../site/site'
 import type { Ground } from '../ground'
 import type { Frame, Layer, Quality } from '../stage'
 import { randomAt } from '../reef/reef'
@@ -104,7 +105,7 @@ export class Shore implements Layer {
     this.wind.value = time
   }
   private detail = new Group()
-  constructor(ground: Ground, fallback = false) {
+  constructor(ground: Ground, { from, to, steep, wood, hedge, palms }: Plants, fallback = false) {
     this.object.add(this.detail)
     const rand = randomAt(943, 81)
     const stem = stand(
@@ -124,18 +125,7 @@ export class Shore implements Layer {
     const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind), 14000)
     const grass = stand(this.detail, plane, foliage('grass', this.wind), 24000, false)
     const site = ground.site
-    const shade = (x: number, z: number, r: number) => {
-      const { width, x: ox, z: oz } = site.grid
-      const data = ground.detail.image.data!
-      for (let j = Math.floor(z - oz - r); j <= z - oz + r; j++) {
-        for (let i = Math.floor(x - ox - r); i <= x - ox + r; i++) {
-          const d = ((i + ox - x) ** 2 + (j + oz - z) ** 2) / (r * r)
-          if (d >= 1) continue
-          const a = (j * width + i) * 4 + 3
-          data[a] = data[a]! * (0.25 + 0.75 * d)
-        }
-      }
-    }
+    const shade = (x: number, z: number, r: number) => ground.shade(x, z, r)
     const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {
       const h = tree ? r * 0.81 : 0
       shade(x, z, r * 1.18)
@@ -161,15 +151,15 @@ export class Shore implements Layer {
         )
       }
     }
-    for (let i = 0; i < 46000; i++) {
-      const x = rand() * 930 - 565,
-        z = rand() * 760 - 498
+    const within = (a: Area) => [a.west + rand() * (a.east - a.west), a.north + rand() * (a.south - a.north)] as const
+    for (let i = 0; i < wood.tries; i++) {
+      const [x, z] = within(wood)
       const y = site.heightAt(x, z)
-      if (y < 4.25 || y > 138) continue
+      if (y < from || y > to) continue
       const slope = Math.hypot(site.heightAt(x + 1, z) - y, site.heightAt(x, z + 1) - y)
-      if (slope > 0.59) continue
-      const low = y < 20
-      if (low && y < 10 && rand() < 0.14 && x < 50 && z < 0) {
+      if (slope > steep) continue
+      const low = y < wood.trees
+      if (low && y < from + 5.75 && rand() < 0.14 && x < palms.east && x > palms.west && z < palms.south && z > palms.north) {
         const h = 7 + rand() * 8,
           yaw = rand() * 6.28,
           lean = rand() * 0.52 - 0.26
@@ -190,14 +180,13 @@ export class Shore implements Layer {
           )
         }
       }
-      if (low && slope < 0.39) plant(x, y, z, 1.56 + rand() * 2.28, rand() < 0.44)
+      if (low && slope < steep - 0.2) plant(x, y, z, (1.56 + rand() * 2.28) * (wood.size ?? 1), rand() < 0.44)
       else if (rand() < 0.34) grass(x, y - 0.4, z, 3 + rand() * 2, 1.33 + rand(), rand() * 6.28, 0, 0xecc785)
     }
-    for (let i = 0; i < 56000; i++) {
-      const x = rand() * 720 - 526,
-        z = rand() * 540 - 448,
-        y = site.heightAt(x, z)
-      if (y < 4.1 || y > 22) continue
+    for (let i = 0; i < hedge.tries; i++) {
+      const [x, z] = within(hedge)
+      const y = site.heightAt(x, z)
+      if (y < from - 0.15 || y > from + 17.75) continue
       if (Math.abs(site.heightAt(x + 1, z) - y) + Math.abs(site.heightAt(x, z + 1) - y) > 0.93) continue
       const r = 0.45 + rand() * 1.3
       plant(x, y, z, r, false)
@@ -206,7 +195,7 @@ export class Shore implements Layer {
           X = x + Math.cos(a) * 1.4,
           Z = z + Math.sin(a) * 1.4,
           Y = site.heightAt(X, Z)
-        if (Y > 4) grass(X, Y - 0.23, Z, r, r * 0.72, a, 0, rand() < 0.5 ? 0xffdb94 : 0xc4cc77)
+        if (Y > from - 0.25) grass(X, Y - 0.23, Z, r, r * 0.72, a, 0, rand() < 0.5 ? 0xffdb94 : 0xc4cc77)
       }
     }
   }

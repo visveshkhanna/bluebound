@@ -9,9 +9,9 @@ import {
   RGBAFormat,
   UnsignedByteType,
 } from 'three/webgpu'
-import { clamp, float, floor, fract, ivec2, length, mix, smoothstep, texture, textureLoad, vec2 } from 'three/tsl'
+import { clamp, float, floor, fract, ivec2, length, mix, select, smoothstep, step, texture, textureLoad, vec2, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
-import type { HeightGrid } from '../site/site'
+import type { Grid, HeightGrid, SiteInfo } from '../site/site'
 
 /** Metres past the survey over which the land and seabed sink out of sight. */
 const SKIRT = 900
@@ -19,64 +19,175 @@ const SKIRT_FLOOR = -60
 
 /** The height grid as GPU textures, plus the lookups every shader shares. */
 export class Ground {
+  /** Heights of the fine grid, and below them those of the wider one if there is one. */
   readonly heights: DataTexture
   /** RG: normal x and z. B: how broken the ground is (sand to reef). A: hollow to raised. */
   readonly detail: DataTexture
+  private readonly wide: DataTexture | undefined
+  /** The grid that reaches furthest. */
+  readonly extent: Grid
+  private readonly floor: number
 
-  constructor(readonly site: HeightGrid) {
-    const { width, height } = site.grid
-    this.heights = new DataTexture(site.heights as Float32Array<ArrayBuffer>, width, height, RedFormat, FloatType)
+  constructor(
+    readonly site: HeightGrid,
+    private readonly look: Pick<SiteInfo, 'sands' | 'reef'> = { sands: [], reef: { cover: 1, corals: ['#ffcf89'] } },
+  ) {
+    const { grid, far } = site
+    this.extent = (far ?? site).grid
+    this.floor = Math.min(SKIRT_FLOOR, this.extent.base)
+    let heights = site.heights
+    if (far) {
+      heights = new Float32Array(site.heights.length * 2)
+      heights.set(site.heights)
+      heights.set(far.heights, site.heights.length)
+    }
+    this.heights = new DataTexture(heights as Float32Array<ArrayBuffer>, grid.width, heights.length / grid.width, RedFormat, FloatType)
     this.heights.minFilter = this.heights.magFilter = NearestFilter
     this.heights.needsUpdate = true
-    this.detail = new DataTexture(bakeDetail(site), width, height, RGBAFormat, UnsignedByteType)
-    this.detail.minFilter = LinearMipmapLinearFilter
-    this.detail.magFilter = LinearFilter
-    this.detail.wrapS = this.detail.wrapT = ClampToEdgeWrapping
-    this.detail.generateMipmaps = true
-    this.detail.anisotropy = 8
-    this.detail.needsUpdate = true
+    const near = bakeDetail(site)
+    if (far) {
+      const wide = bakeDetail(far)
+      match(site, near, far, wide)
+      this.wide = detailTexture(wide, far.grid)
+    }
+    this.detail = detailTexture(near, grid)
   }
 
   /** Matches HeightGrid.heightAt inside the survey. */
   height(xz: Node<'vec2'>): Node<'float'> {
-    const { width, height, cell, x, z } = this.site.grid
+    const { grid, far } = this.site
+    const { width, height, cell, x, z } = this.extent
     const p = xz.sub(vec2(x, z)).div(cell).toVar()
     const end = vec2(width - 1.001, height - 1.001)
     const edge = clamp(p, vec2(0), end).toVar()
-    const q = clamp(edge.mul(2).sub(p), vec2(0), end).toVar()
+    let q: Node<'vec2'> = clamp(edge.mul(2).sub(p), vec2(0), end)
+    let row: Node<'float'> = float(0)
+    if (far) {
+      const near = xz.sub(vec2(grid.x, grid.z)).div(grid.cell).toVar()
+      const inside = near.x.greaterThanEqual(0).and(near.y.greaterThanEqual(0)).and(near.x.lessThanEqual(end.x)).and(near.y.lessThanEqual(end.y)).toVar()
+      q = select(inside, near, q)
+      row = select(inside, float(0), float(grid.height)).toVar()
+    }
+    q = q.toVar()
     const i = floor(q).toVar()
     const f = fract(q).toVar()
-    const at = (dx: number, dz: number) => textureLoad(this.heights, ivec2(i.add(vec2(dx, dz)))).r
+    const at = (dx: number, dz: number) => textureLoad(this.heights, ivec2(i.add(vec2(dx, row.add(dz))))).r
     const north = mix(at(0, 0), at(1, 0), f.x)
     const south = mix(at(0, 1), at(1, 1), f.x)
     const beyond = length(p.sub(edge)).mul(cell)
-    return mix(mix(north, south, f.y), float(SKIRT_FLOOR), smoothstep(1, SKIRT, beyond))
+    return mix(mix(north, south, f.y), float(this.floor), smoothstep(1, SKIRT, beyond))
   }
 
   /** The same extrapolation on the CPU, for culling and cameras. */
   heightAt(x: number, z: number): number {
-    const g = this.site.grid
+    const g = this.extent
     const dx = Math.max(g.x - x, x - g.x - (g.width - 1) * g.cell, 0)
     const dz = Math.max(g.z - z, z - g.z - (g.height - 1) * g.cell, 0)
     const t = Math.min(1, Math.max(0, (Math.hypot(dx, dz) - 1) / (SKIRT - 1)))
     const h = this.site.heightAt(x + (x < g.x ? 2 : -2) * dx, z + (z < g.z ? 2 : -2) * dz)
-    return h + (SKIRT_FLOOR - h) * t * t * (3 - 2 * t)
+    return h + (this.floor - h) * t * t * (3 - 2 * t)
+  }
+
+  private detailOf(x: number, z: number, channel: number): number {
+    const inside = !this.wide || this.site.covers(x, z)
+    const g = inside ? this.site.grid : this.extent
+    const i = Math.min(g.width - 1, Math.max(0, Math.round((x - g.x) / g.cell)))
+    const j = Math.min(g.height - 1, Math.max(0, Math.round((z - g.z) / g.cell)))
+    return ((inside ? this.detail : this.wide!).image.data as Uint8Array)[(j * g.width + i) * 4 + channel]! / 255
   }
 
   /** 0 on clean sand, 1 on broken reef. */
   brokenAt(x: number, z: number): number {
-    const g = this.site.grid
-    const i = Math.round((x - g.x) / g.cell)
-    const j = Math.round((z - g.z) / g.cell)
-    if (i < 0 || j < 0 || i >= g.width || j >= g.height) return 0
-    return (this.detail.image.data as Uint8Array)[(j * g.width + i) * 4 + 2]! / 255
+    return this.detailOf(x, z, 2)
+  }
+
+  /** 0 in a hollow, 1 on a rise. */
+  raisedAt(x: number, z: number): number {
+    return this.detailOf(x, z, 3)
+  }
+
+  get reef(): SiteInfo['reef'] {
+    return this.look.reef
+  }
+
+  /** Whether this is a beach that is kept clear of loose rock. */
+  sandy(x: number, z: number): boolean {
+    return this.look.sands.some((s) => x > s.west && x < s.east && z > s.north && z < s.south)
+  }
+
+  /** Darkens the ground under a plant. Call before the first frame. */
+  shade(x: number, z: number, r: number): void {
+    for (const [map, g] of [[this.detail, this.site.grid], [this.wide, this.extent]] as const) {
+      if (!map) continue
+      const data = map.image.data as Uint8Array
+      const u = (x - g.x) / g.cell
+      const v = (z - g.z) / g.cell
+      const reach = r / g.cell
+      for (let j = Math.max(0, Math.floor(v - reach)); j <= Math.min(g.height - 1, v + reach); j++) {
+        for (let i = Math.max(0, Math.floor(u - reach)); i <= Math.min(g.width - 1, u + reach); i++) {
+          const d = ((i - u) ** 2 + (j - v) ** 2) / (reach * reach)
+          if (d >= 1) continue
+          const a = (j * g.width + i) * 4 + 3
+          data[a] = data[a]! * (0.25 + 0.75 * d)
+        }
+      }
+    }
   }
 
   sampleDetail(xz: Node<'vec2'>): Node<'vec4'> {
-    const { width, height, cell, x, z } = this.site.grid
-    const p = xz.sub(vec2(x, z)).div(cell)
-    const edge = clamp(p, vec2(0), vec2(width - 1, height - 1))
-    return texture(this.detail, edge.mul(2).sub(p).add(0.5).div(vec2(width, height)))
+    const read = (map: DataTexture, { width, height, cell, x, z }: Grid) => {
+      const p = xz.sub(vec2(x, z)).div(cell)
+      const edge = clamp(p, vec2(0), vec2(width - 1, height - 1))
+      return texture(map, edge.mul(2).sub(p).add(0.5).div(vec2(width, height))) as unknown as Node<'vec4'>
+    }
+    const { grid } = this.site
+    const near = read(this.detail, grid)
+    if (!this.wide) return near
+    const p = xz.sub(vec2(grid.x, grid.z)).div(grid.cell)
+    const inside = step(vec2(0), p).mul(step(p, vec2(grid.width - 1, grid.height - 1)))
+    return mix(read(this.wide, this.extent), near, vec4(inside.x.mul(inside.y)))
+  }
+}
+
+function detailTexture(data: Uint8Array<ArrayBuffer>, { width, height }: Grid): DataTexture {
+  const map = new DataTexture(data, width, height, RGBAFormat, UnsignedByteType)
+  map.minFilter = LinearMipmapLinearFilter
+  map.magFilter = LinearFilter
+  map.wrapS = map.wrapT = ClampToEdgeWrapping
+  map.generateMipmaps = true
+  map.anisotropy = 8
+  map.needsUpdate = true
+  return map
+}
+
+/** Coarse cells look rougher than fine ones. Levels the two out, and eases one into the other over the rim. */
+function match(near: HeightGrid, fine: Uint8Array, far: HeightGrid, wide: Uint8Array): void {
+  const g = near.grid
+  const f = far.grid
+  const at = (x: number, z: number, channel: number) => {
+    const i = Math.round((x - f.x) / f.cell)
+    const j = Math.round((z - f.z) / f.cell)
+    return (j * f.width + i) * 4 + channel
+  }
+  let ours = 0
+  let theirs = 0
+  for (let j = 20; j < g.height; j += 7) {
+    for (let i = 20; i < g.width; i += 7) {
+      if (near.heights[j * g.width + i]! > 0) continue
+      ours += fine[(j * g.width + i) * 4 + 2]!
+      theirs += wide[at(g.x + i * g.cell, g.z + j * g.cell, 2)]!
+    }
+  }
+  const scale = ours / Math.max(1, theirs)
+  for (let a = 2; a < wide.length; a += 4) wide[a] = wide[a]! * scale
+  const RIM = 30
+  for (let j = 0; j < g.height; j++) {
+    for (let i = 0; i < g.width; i++) {
+      const rim = Math.min(i, j, g.width - 1 - i, g.height - 1 - j)
+      if (rim >= RIM) continue
+      const a = (j * g.width + i) * 4
+      for (let c = 0; c < 4; c++) fine[a + c] = wide[at(g.x + i * g.cell, g.z + j * g.cell, c)]! + ((fine[a + c]! - wide[at(g.x + i * g.cell, g.z + j * g.cell, c)]!) * rim) / RIM
+    }
   }
 }
 

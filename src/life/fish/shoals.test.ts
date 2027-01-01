@@ -1,20 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
-import { buildSwell, Sea } from '../../sim/waves'
-import { decodeHeights, HeightGrid, type SiteInfo } from '../../site/site'
+import { DAYS } from '../../site/fixture'
 import { Ground } from '../../view/ground'
 import { ReefBed } from '../../view/life/fish/bed'
 import { noiseTexture } from '../../view/noise'
 import { PITCH, PIVOT, ROW, Shoals, X, Y, YAW, Z } from './shoals'
 import { KINDS, type FishInfo, type KindId } from './species'
 
-const root = 'public/sites/hanauma-bay'
-const info: SiteInfo = JSON.parse(readFileSync(`${root}/site.json`, 'utf8'))
-const fish: FishInfo = JSON.parse(readFileSync(`${root}/fish.json`, 'utf8'))
-const raw = gunzipSync(readFileSync(`${root}/height.dat`))
-const terrain = new HeightGrid(info.grid, decodeHeights(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer, info.grid))
-const sea = new Sea(buildSwell(info.grid, (x, z) => terrain.heightAt(x, z), info.sea))
+const { terrain, sea } = DAYS[0]!.env
+const fish: FishInfo = JSON.parse(readFileSync('public/sites/hanauma-bay/fish.json', 'utf8'))
 const bed = new ReefBed(new Ground(terrain), noiseTexture())
 const TICK = 1 / 60
 
