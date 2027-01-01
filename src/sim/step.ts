@@ -130,8 +130,13 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const launch = diving || (fast && (forward !== 0 || side !== 0))
   const standDepth = vertical > 0.5 ? 0.87 : 0.24
   const swimDepth = launch && vertical <= 0.5 ? 0.55 : 1.02
-  // A passing trough does not put a swimmer on their feet. Water that is shallow at rest does.
-  const swim = wasSwimming ? Math.max(depth, -floor) > standDepth : depth > swimDepth
+  // A passing wave neither floats someone who stands nor puts a swimmer on their feet.
+  // Only a deliberate start or stop, or the depth of the water at rest, changes that.
+  const still = -floor
+  const standing = vertical > 0.5
+  const swim = wasSwimming
+    ? (standing ? still : Math.max(depth, still)) > standDepth
+    : (launch && !standing ? depth : still) > swimDepth
   const submerged = s.mode === 'underwater' ? surface - p.y > 0.29 : diving && surface - p.y > 0.43
   const under = swim && s.prone === 1 && submerged
   s.mode = swim

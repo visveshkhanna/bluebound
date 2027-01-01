@@ -262,3 +262,18 @@ test('a swimmer only drifts slowly backwards or sideways', () => {
     expect(speed).toBeLessThan(1)
   }
 })
+
+test.each([
+  ['standing still', -419.218, -106.057, 0],
+  ['holding the up key', -289.637, -326.839, 1],
+])('waves leave someone %s in chest-deep water on their feet', (_, x, z, vertical) => {
+  const { s, p, input, tick } = setup()
+  Object.assign(p, { x, z, y: terrain.heightAt(x, z) })
+  Object.assign(input, { forward: 0, fast: false, vertical })
+  const modes = new Set<string>()
+  for (let i = 0; i < 60 * 120; i++) {
+    tick()
+    modes.add(s.mode)
+  }
+  expect([...modes].filter((mode) => mode !== 'wade' && mode !== 'walk')).toEqual([])
+})

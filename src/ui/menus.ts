@@ -16,6 +16,8 @@ interface StartActions {
   entry(): void
   /** Another body was chosen. Settles once it can be seen. */
   character(sex: Sex): Promise<void>
+  /** Settles once everyone else is on the beach, or cannot be. */
+  company: Promise<void>
   start(): void
 }
 
@@ -53,6 +55,33 @@ export class StartScreen {
       go.textContent = `Walk in from ${entry?.name ?? 'the beach'}`
     }
     name()
+    // Nobody walks in as someone else, or before the beach has filled.
+    const pending = new Set<string>()
+    const wait = async (message: string, until: Promise<unknown>, failed: () => string = () => '') => {
+      const show = (text: string) => {
+        go.disabled = pending.size > 0
+        this.status.textContent = [...pending].at(-1) ?? text
+      }
+      pending.add(message)
+      show('')
+      const outcome = await until.then(() => '', failed)
+      pending.delete(message)
+      show(outcome)
+    }
+    let shown = choices.character
+    const be = (character: Sex) => {
+      choices.character = character
+      const ready = actions.character(character).then(() => {
+        if (choices.character === character) shown = character
+      })
+      void wait(`Getting the ${character} ready…`, ready, () => {
+        if (choices.character === character) {
+          choices.character = shown
+          form.querySelector<HTMLInputElement>(`[name=character][value=${shown}]`)!.checked = true
+        }
+        return `The ${character} could not be loaded. Check your connection and choose again.`
+      })
+    }
     const form = el(
       'form',
       {},
@@ -69,14 +98,7 @@ export class StartScreen {
           { value: 'woman', label: 'Woman' },
         ],
         choices.character,
-        (character) => {
-          choices.character = character
-          this.status.textContent = 'Getting ready…'
-          actions.character(character).then(
-            () => (this.status.textContent = ''),
-            () => (this.status.textContent = 'This swimmer could not be loaded. Check your connection and choose again.'),
-          )
-        },
+        be,
       ),
       choice<Activity>(
         'How to explore',
@@ -92,15 +114,16 @@ export class StartScreen {
     )
     form.addEventListener('submit', (e) => {
       e.preventDefault()
-      actions.start()
+      if (!go.disabled) actions.start()
     })
     this.body.replaceChildren(
       el('p', { className: 'place' }, el('span', {}, site.info.name), ` ${site.info.region}`),
       form,
     )
-    this.status.textContent = ''
     this.credits.hidden = false
-    go.focus({ preventScroll: true })
+    void wait('People are arriving…', actions.company).then(() => {
+      if (document.activeElement === document.body) go.focus({ preventScroll: true })
+    })
   }
 
   fail(message: string): void {
@@ -196,7 +219,13 @@ export function createCredits(lines: readonly string[]): HTMLDialogElement {
     { className: 'panel' },
     el('h2', {}, 'Credits'),
     ...lines.map((line) => el('p', {}, line)),
-    el('p', {}, 'Drawn with Three.js, used under the MIT licence.'),
+    el(
+      'p',
+      {},
+      'Drawn with Three.js, used under the ',
+      el('a', { href: `${import.meta.env.BASE_URL}licences/three.txt`, target: '_blank' }, 'MIT licence'),
+      '.',
+    ),
     close,
   )
   dialog.setAttribute('aria-label', 'Credits')

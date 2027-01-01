@@ -37,6 +37,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
+  const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }
+  const fetchAvatar = (sex: Sex) =>
+    (coming[sex] ??= loadAvatar(sex, motions, stage).catch((error: unknown) => {
+      delete coming[sex]
+      throw error
+    }))
   let human = first
   let company: Company | undefined
   const hud = new Hud()
@@ -87,10 +93,14 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
-  const place = () => {
-    drawn = new Interpolated(world, ME)
+  const gather = () => {
     company?.join(drawn.now)
     stage.bathers = company?.bathers ?? [drawn.now]
+  }
+
+  const place = () => {
+    drawn = new Interpolated(world, ME)
+    gather()
     human.reset()
     cameras.reset()
   }
@@ -205,10 +215,26 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   arrive()
   stage.renderer.setAnimationLoop(frame)
   canvas.classList.add('ready')
+
+  const fill = async () => {
+    const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
+    await stage.prepare(loaded.object, cameras.camera)
+    loaded.enter(SEED, entry())
+    company = loaded
+    stage.add(loaded)
+    gather()
+  }
+  const filled = fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
+
   start.ready(site, choices, {
     entry: arrive,
+    company: filled,
     async character(sex) {
-      avatars[sex] ??= await loadAvatar(sex, motions, stage, cameras)
+      if (!avatars[sex]) {
+        const avatar = await fetchAvatar(sex)
+        await stage.prepare(avatar.object, cameras.camera)
+        avatars[sex] = avatar
+      }
       if (choices.character === sex) {
         become(sex)
         settings.character = sex
@@ -218,17 +244,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     start: enter,
   })
 
-  // Everyone else arrives once the player's own body is ready.
-  const fill = async () => {
-    const other: Sex = first.sex === 'man' ? 'woman' : 'man'
-    const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
-    await stage.prepare(loaded.object, cameras.camera)
-    loaded.enter(SEED, entry())
-    company = loaded
-    stage.add(loaded)
-    avatars[other] ??= await loadAvatar(other, motions, stage, cameras)
-  }
-  fill().catch((error: unknown) => console.error('The other people could not be loaded.', error))
+  // Fetched early so that changing who you are is quick. Choosing them tries again if this fails.
+  void filled.then(() => fetchAvatar(first.sex === 'man' ? 'woman' : 'man')).catch(() => {})
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
@@ -268,10 +285,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
 const STILL: Intent = { forward: 0, strafe: 0, vertical: 0, yaw: 0, pitch: 0, fast: false, stroke: 'freestyle', activity: 'swim' }
 
-async function loadAvatar(sex: Sex, motions: Motions, stage: Stage, cameras: CameraRig): Promise<Avatar> {
-  const avatar = await Avatar.load(sex, `${PEOPLE}${sex}.bin`, motions, stage.noise)
-  await stage.prepare(avatar.object, cameras.camera)
-  return avatar
+function loadAvatar(sex: Sex, motions: Motions, stage: Stage): Promise<Avatar> {
+  return Avatar.load(sex, `${PEOPLE}${sex}.bin`, motions, stage.noise)
 }
 
 async function boot(): Promise<void> {
@@ -287,7 +302,8 @@ async function boot(): Promise<void> {
   const moving = loadMotions(`${PEOPLE}motion.bin`)
   await stage.start(cameras.camera)
   const motions = await moving
-  const first = await loadAvatar(settings.character, motions, stage, cameras)
+  const first = await loadAvatar(settings.character, motions, stage)
+  await stage.prepare(first.object, cameras.camera)
   run(site, stage, canvas, cameras, { first, motions })
 }
 
