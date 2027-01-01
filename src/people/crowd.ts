@@ -122,6 +122,7 @@ export class Crowd {
   private guests: Swimmer[] = []
   private time = 0
   private paths = 0
+  private readonly overnight = new Set<Person>()
 
   constructor(
     seed: number,
@@ -348,12 +349,30 @@ export class Crowd {
     for (const id in world.swimmers) if (!this.intents[id]) this.guests.push(world.swimmers[id]!)
     this.converse()
     this.people.forEach((p, i) => {
-      if ((world.tick + i) % THINK === 0 || !this.intents[p.id]) this.decide(p)
+      if (!this.awayOvernight(p, world.day.hour) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.intents[p.id] = p.intent
       // Those off the sand are not held by the ground, so they stay out of the simulation.
       if (p.away || p.lifted) delete world.swimmers[p.id]
       else world.swimmers[p.id] = p.body
     })
+  }
+
+  private awayOvernight(p: Person, hour: number): boolean {
+    const { place, seed, body } = p
+    if (!place || seed <= 0.17) return false
+    const closed = hour >= 17.5 + seed * 1.5 || hour < 5.5 + seed
+    if (closed === this.overnight.has(p)) return closed
+    // A change of hour should never put someone on top of a player.
+    if (this.guests.some(({ position }) => hypot(position.x - body.position.x, position.z - body.position.z) < 9)) return p.away
+    if (closed) {
+      if (p.away) return true
+      this.overnight.add(p)
+    } else this.overnight.delete(p)
+    p.away = closed
+    place.prop.out = place.chair || !closed
+    if (place.bag) place.bag.out = !closed && !p.carrying
+    if (place.gear) place.gear.out = !closed && !p.geared
+    return closed
   }
 
   /** Keeps bodies out of each other and out of solid things. Call after `step`. */

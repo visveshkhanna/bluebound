@@ -1,9 +1,9 @@
 import {
-  Color,
   DirectionalLight,
   HemisphereLight,
   LinearSRGBColorSpace,
   Scene,
+  SpotLight,
   Vector3,
   WebGPURenderer,
   type Object3D,
@@ -27,7 +27,7 @@ import { WaterView } from './water'
 import { Ripples } from './water/ripples'
 import { Shore } from './water/shore'
 import { Spray } from './water/spray'
-import { SUN } from './water/sun'
+import { Daylight } from './water/sun'
 import { Surf } from './water/surf'
 import { Bubbles } from './water/bubbles'
 import { Limbs, type Bather, type Figure } from './water/limbs'
@@ -40,6 +40,7 @@ export interface Frame {
   camera: PerspectiveCamera
   /** The player. */
   focus: Vector3
+  light: Daylight
 }
 
 /** A self-contained part of the picture, added with `stage.add`. */
@@ -59,8 +60,6 @@ const QUALITY: Record<Quality, { pixels: number; reach: number; shadow: number; 
   medium: { pixels: 1, reach: 2.4, shadow: 2048, foam: 768 },
   high: { pixels: 2, reach: 3.2, shadow: 3072, foam: 1024 },
 }
-const SUNLIGHT = new Color(1, 0.93, 0.82)
-const SUN_POWER = 4.1
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
 
@@ -76,13 +75,14 @@ export class Stage {
   boats: Boat[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
   private readonly water: WaterView
-  private readonly motes = new Motes()
-  private readonly sky = new SkyLight()
-  private readonly ripples = new Ripples()
+  readonly light: Daylight
+  private readonly motes: Motes
+  private readonly sky: SkyLight
+  private readonly ripples: Ripples
   private readonly shore: Shore
-  private readonly spray = new Spray()
+  private readonly spray: Spray
   private readonly wakes = new Wakes()
-  private readonly bubbles = new Bubbles()
+  private readonly bubbles: Bubbles
   private readonly limbs = new Limbs({
     touch: (x, z, radius, push, foam) => this.wakes.touch(x, z, radius, push, foam),
     drop: (x, y, z, vx, vy, vz, size) => this.spray.drop(x, y, z, vx, vy, vz, size),
@@ -96,7 +96,8 @@ export class Stage {
   private surf: Surf
   private readonly lens: Lens
   private readonly sea: Sea
-  private readonly sun = new DirectionalLight(SUNLIGHT, SUN_POWER)
+  private readonly sun = new DirectionalLight()
+  private readonly torch = new SpotLight(0xe1f8ff, 0, 16, 0.33, 0.58, 1.7)
   private readonly skylight = new HemisphereLight(0xffffff, 0xffffff, 1)
   private readonly drift = { x: 0, z: 0 }
   /** Everyone who can splash, ring and foam the water. Set it whenever the cast changes. */
@@ -115,6 +116,13 @@ export class Stage {
     this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt))
     this.renderer.shadowMap.enabled = true
 
+    this.light = new Daylight(site.info)
+    const { light } = this
+    this.sky = new SkyLight(light)
+    this.ripples = new Ripples(light)
+    this.spray = new Spray(light.ambient)
+    this.bubbles = new Bubbles(light.water)
+    this.motes = new Motes(light.water, light.night)
     this.ground = new Ground(site.terrain, site.info)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
@@ -123,19 +131,15 @@ export class Stage {
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
     this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback)
-    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length, {
-      sun: SUNLIGHT,
-      sunlight: SUN_POWER,
-      ambient: this.sky.ambient,
-    })
+    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
-    this.add(new Coast(this.ground, site.info.plants, fallback), true)
+    this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     this.scene.fogNode = this.medium.fog()
 
     const { sun } = this
-    this.medium.dapple(sun, SUNLIGHT, SUN_POWER)
+    this.medium.dapple(sun)
     this.shadows = new Shadows(sun, this.ground)
     this.scene.add(
       this.terrain.mesh,
@@ -148,6 +152,8 @@ export class Stage {
       sun,
       sun.target,
       this.skylight,
+      this.torch,
+      this.torch.target,
     )
   }
 
@@ -155,16 +161,8 @@ export class Stage {
 
   async start(camera: PerspectiveCamera): Promise<void> {
     await Promise.all([this.renderer.init(), this.sky.load(), this.terrain.ready])
-    const { ambient } = this.sky
-    this.skylight.color.copy(ambient).multiplyScalar(0.72 * Math.PI)
-    // Sand and pale rock throw a good part of the sunlight back up into the shade.
-    this.skylight.groundColor.setRGB(
-      BOUNCE[0] * (SUN_POWER * SUNLIGHT.r * SUN.y + ambient.r * Math.PI),
-      BOUNCE[1] * (SUN_POWER * SUNLIGHT.g * SUN.y + ambient.g * Math.PI),
-      BOUNCE[2] * (SUN_POWER * SUNLIGHT.b * SUN.y + ambient.b * Math.PI),
-    )
     this.scene.environment = this.sky.surroundings
-    this.scene.environmentIntensity = 0.4
+    this.illuminate()
     camera.layers.enable(STILL)
     camera.layers.enable(CLOSE)
     for (const vessel of this.vessels) {
@@ -256,8 +254,38 @@ export class Stage {
     this.limbs.plunge(x, z, speed, size)
   }
 
-  setTime(time: number): void {
+  private illuminate(): void {
+    const { direct, direction, ambient } = this.light
+    const d = direct.value
+    const a = ambient.value
+    const y = direction.value.y
+    const sky = this.sky.ambient
+    this.sun.color.setRGB(d.x, d.y, d.z)
+    this.skylight.color.setRGB(sky.r * a.x, sky.g * a.y, sky.b * a.z).multiplyScalar(0.72 * Math.PI)
+    this.skylight.groundColor.setRGB(
+      BOUNCE[0] * (d.x * y + sky.r * a.x * Math.PI),
+      BOUNCE[1] * (d.y * y + sky.g * a.y * Math.PI),
+      BOUNCE[2] * (d.z * y + sky.b * a.z * Math.PI),
+    )
+    this.scene.environmentIntensity = 0.4 * a.y
+  }
+
+  setTime(time: number, hour: number): void {
     this.time = time
+    if (this.light.update(hour)) this.illuminate()
+  }
+
+  diveLight(eye: Vector3, camera: PerspectiveCamera, on: boolean): void {
+    const { torch } = this
+    torch.intensity = on ? 36 : 0
+    if (on) {
+      camera.getWorldDirection(this.lens.aim.value)
+      torch.target.position.copy(eye).addScaledVector(this.lens.aim.value, 6)
+      torch.position.set(0.28, -0.18, -0.3).applyQuaternion(camera.quaternion).add(eye)
+      this.lens.aim.value.subVectors(torch.target.position, torch.position).normalize()
+      this.lens.source.value.copy(torch.position)
+    }
+    this.lens.torch.value = Number(on)
   }
 
   draw(camera: PerspectiveCamera, focus: Vector3, dt: number): void {
@@ -283,8 +311,8 @@ export class Stage {
     this.wakes.render(renderer, dt, focus.x, focus.z)
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
-    this.shadows.update(focus, dt)
-    for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus })
+    this.shadows.update(focus, dt, this.light.direction.value)
+    for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.update(camera, this.time, dt, level)
     this.lens.render(renderer, this.scene, camera)
   }

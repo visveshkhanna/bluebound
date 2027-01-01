@@ -46,7 +46,7 @@ export class Interpolated {
   time: number
 
   constructor(
-    private readonly world: World,
+    private readonly world: Pick<World, 'time' | 'swimmers'>,
     private readonly id: string,
   ) {
     this.before = structuredClone(this.source)

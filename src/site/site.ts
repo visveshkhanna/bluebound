@@ -77,6 +77,8 @@ export interface Land {
 }
 
 export interface SiteInfo {
+  latitude: number
+  longitude: number
   regions: Region[]
   moorings?: Mooring[]
   honu?: HonuHome[]

@@ -12,6 +12,7 @@ import {
   SRGBColorSpace,
   TextureLoader,
   type BufferGeometry,
+  type Node,
 } from 'three/webgpu'
 import { diffuseColor, positionLocal, positionGeometry, uniform, sin, vec3, uv } from 'three/tsl'
 import type { Area, Plants } from '../../site/site'
@@ -22,7 +23,7 @@ import { randomAt } from '../reef/reef'
 const transform = new Object3D()
 const clock = () => uniform(0)
 const tint = new Color()
-function foliage(name: string, wind: ReturnType<typeof clock>) {
+function foliage(name: string, wind: ReturnType<typeof clock>, light: Node<'vec3'>) {
   const map = new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
   map.colorSpace = SRGBColorSpace
   const frond = name === 'frond'
@@ -39,7 +40,7 @@ function foliage(name: string, wind: ReturnType<typeof clock>) {
     .mul(tip.mul(tip))
     .mul(frond ? 0.145 : 0.055)
   m.positionNode = positionLocal.add(vec3(sway, sway.mul(0.31), sway.mul(0.46)))
-  m.emissiveNode = diffuseColor.rgb.mul(vec3(0.24, 0.28, 0.13)).mul(tip.mul(0.6).add(0.48))
+  m.emissiveNode = diffuseColor.rgb.mul(light).mul(vec3(0.24, 0.28, 0.13)).mul(tip.mul(0.6).add(0.48))
   return m
 }
 
@@ -105,7 +106,7 @@ export class Shore implements Layer {
     this.wind.value = time
   }
   private detail = new Group()
-  constructor(ground: Ground, { from, to, steep, wood, hedge, palms }: Plants, fallback = false) {
+  constructor(ground: Ground, { from, to, steep, wood, hedge, palms }: Plants, light: Node<'vec3'>, fallback = false) {
     this.object.add(this.detail)
     const rand = randomAt(943, 81)
     const stem = stand(
@@ -119,11 +120,11 @@ export class Shore implements Layer {
     bark.wrapT = RepeatWrapping
     bark.repeat.y = 5
     const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
-    const palm = stand(this.object, leaf(), foliage('frond', this.wind), 7200)
+    const palm = stand(this.object, leaf(), foliage('frond', this.wind, light), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind), 18000, !fallback)
-    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind), 14000)
-    const grass = stand(this.detail, plane, foliage('grass', this.wind), 24000, false)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 18000, !fallback)
+    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), 14000)
+    const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     const site = ground.site
     const shade = (x: number, z: number, r: number) => ground.shade(x, z, r)
     const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {

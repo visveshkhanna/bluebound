@@ -7,6 +7,7 @@ export interface DronePlace {
 }
 
 interface DroneActions {
+  daylight: HTMLElement
   places: readonly DronePlace[]
   /** How fast the world runs: 0 holds it still. */
   time(rate: number): void
@@ -18,7 +19,7 @@ interface DroneActions {
 
 const KEYS = [
   ['Drag', 'look'], ['W A S D', 'fly'], ['Space', 'up'], ['C', 'down'],
-  ['Shift', 'four times faster'], ['Wheel', 'speed'], ['F', 'back to swimmer'], ['Esc', 'pause'],
+  ['J L', 'earlier / later'], ['Shift', 'four times faster'], ['Wheel', 'speed'], ['F', 'back to swimmer'], ['Esc', 'pause'],
 ] as const
 
 /** Tools for looking the whole place over. */
@@ -56,7 +57,7 @@ export class DronePanel {
       this.speed,
       el('div', { className: 'actions' }, ...actions.places.map(({ name, go }) => button(name, go))),
       choice(
-        'Time',
+        'Simulation',
         'drone-time',
         [
           { value: '0', label: 'Hold' },
@@ -66,6 +67,7 @@ export class DronePanel {
         '1',
         (rate) => actions.time(Number(rate)),
       ),
+      actions.daylight,
       el('label', { className: 'row' }, el('span', {}, 'Waves'), size, shown),
       el('div', { className: 'actions' }, button('Swim from here', actions.land), button('Back to swimmer', actions.leave)),
       this.keys,

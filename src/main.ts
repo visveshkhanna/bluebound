@@ -1,3 +1,5 @@
+import { shift } from './sim/day'
+import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
@@ -71,6 +73,9 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const clock = new FixedClock()
   const choices: Choices = { sea: 0, entry: site.info.entries[0]!.id, activity: 'swim', character: first.sex }
   let world: World = createWorld()
+  const droneLight = new DaylightControls(() => world.day)
+  const pauseLight = new DaylightControls(() => world.day)
+  let torch = false
   let fleet: Fleet
   let drawn: Interpolated
   let mode: 'menu' | 'play' | 'pause' = 'menu'
@@ -179,6 +184,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     stage.refreshSea()
   }
   const panel = new DronePanel({
+    daylight: droneLight.root,
     places: places(),
     time: (to) => (rate = to),
     waves(to) {
@@ -221,6 +227,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   )
   let quality = settings.quality
   const pause = new PauseMenu(settings, {
+    daylight: pauseLight.root,
     replay: () => {
       hud.guide.replay()
       applySettings()
@@ -279,6 +286,7 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const arrive = () => {
     mode = 'menu'
     world = createWorld()
+    torch = false
     world.boats = (site.info.moorings ?? []).map(createBoat)
     fleet = new Fleet(world.boats)
     stage.boats = cameras.boats = fleet.now
@@ -316,13 +324,22 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
 
   controls.onRelease = () => {
     setPlaying(false)
+    pauseLight.refresh()
     pause.show(true)
   }
   controls.onZoom = (steps) => (flying ? drone.zoom(steps) : cameras.zoom(steps))
   controls.onAction = (action) => {
     if (action === 'drone') return fly(!flying)
     if (action === 'debug') debug.toggle()
+    if (action === 'earlier' || action === 'later') {
+      shift(world.day, action === 'later' ? 0.5 : -0.5)
+      if (!flying) hud.say(clockFace(world.day.hour))
+    }
     if (flying) return
+    if (action === 'torch') {
+      torch = !torch
+      hud.say(torch ? 'Dive torch on' : 'Dive torch off')
+    }
     if (action === 'skip') hud.guide.skip()
     if (action === 'camera') {
       hud.guide.view()
@@ -378,11 +395,12 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
       fish?.blend(t)
     } else around.dt = 0
     around.time = drawn.time
-    stage.setTime(drawn.time)
+    stage.setTime(drawn.time, world.day.hour)
     human.pose(drawn.now, around)
     if (mode === 'menu') cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around)
     else if (flying) {
       if (mode === 'play') drone.update(Math.min(seconds, 0.1), controls.read())
+      droneLight.refresh()
       panel.setSpeed(drone.speed)
       atlas.update(drone.camera)
     } else {
@@ -394,11 +412,12 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
     if (flying) focus.y = Math.min(focus.y, Math.max(0, stage.groundAt(focus.x, focus.z)) + 20)
+    stage.diveLight(human.eye, cameras.camera, torch && !flying && drawn.now.mode === 'underwater')
     stage.draw(cameras.camera, focus, around.dt)
     const show = debug.record(seconds, performance.now() - began, stage.renderer.info.render)
     const { x, z } = drawn.now.position
     const depth = Math.max(0, stage.waterAt(x, z) - site.terrain.heightAt(x, z))
-    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying)
+    if (mode === 'play') sound.update(drawn.now, world, drawn.time, flying ? drone.camera.position : human.eye, human.stepPhase, flying, stage.light.night.value)
     hud.update(drawn.now, depth, drawn.time)
     if (show) debug.print(drawn.now, depth)
   }

@@ -71,3 +71,20 @@ describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) =>
   test('nobody swims in everyday clothes', () => expect(soaked).toBe(0))
   test('nobody swims where the waves are big', () => expect(risked).toBe(0))
 })
+
+test('night visitors thin out, stay out of collisions and return the next day', () => {
+  const { info, env } = DAYS[0]!
+  const world = createWorld()
+  const crowd = new Crowd(7, env, info.entries[0]!, createCast(7))
+  const at = (hour: number) => {
+    world.day.hour = hour
+    crowd.think(world)
+    return Object.keys(world.swimmers).sort()
+  }
+  const morning = at(12)
+  const night = at(22)
+  expect(night.length).toBeLessThan(morning.length / 2)
+  expect(night.length).toBeGreaterThan(0)
+  expect(at(2)).toEqual(night)
+  expect(at(12)).toEqual(morning)
+})

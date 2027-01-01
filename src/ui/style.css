@@ -618,3 +618,26 @@ summary { cursor: pointer; color: var(--sand); }
   .sheet canvas { max-height: max(12rem, 36vh); }
   .start .primary { position: sticky; bottom: 0.6rem; }
 }
+
+.daylight {
+  display: grid;
+  gap: 0.5rem;
+  padding-block: 0.7rem;
+  border-block: 1px solid rgb(238 246 242 / 0.2);
+}
+
+.daylight .row { gap: 0.5rem; }
+.daylight .row span { flex: none; }
+.daylight .row input { flex: 1; min-width: 0; }
+.daylight .row output { color: var(--sand); }
+.daylight select {
+  margin-left: auto;
+  color-scheme: dark;
+  font: inherit;
+  padding: 0.2rem;
+  border-radius: 4px;
+  color: var(--foam);
+  background: var(--ink);
+}
+.presets { display: flex; gap: 0.25rem; }
+.presets button { flex: 1; padding: 0.3rem 0.15rem; font-size: 0.92em; }

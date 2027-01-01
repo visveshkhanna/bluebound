@@ -1,4 +1,4 @@
-import { allowed, bindings, defaults, type Keys } from '../input/keys'
+import { assign, bindings, defaults, type Keys } from '../input/keys'
 import type { Sex } from '../people/manner'
 import type { Quality } from '../view/stage'
 
@@ -38,9 +38,8 @@ export function loadSettings(): Settings {
       if (typeof n === 'number') settings[key] = key === 'textSize' ? Math.min(1.5, Math.max(0.8, n)) : Math.min(1, Math.max(0, n))
     }
     const keys = saved.keys as Keys | undefined
-    if (keys && bindings.every(k => typeof keys[k] === 'string' && allowed(keys[k])) &&
-        new Set(bindings.map(k => keys[k])).size === bindings.length) {
-      for (const k of bindings) settings.keys[k] = keys[k]
+    if (keys) {
+      for (const k of bindings) if (typeof keys[k] === 'string') assign(settings.keys, k, keys[k])
     }
     if (typeof saved.hints === 'boolean') settings.hints = saved.hints
     if (typeof saved.guided === 'boolean') settings.guided = saved.guided

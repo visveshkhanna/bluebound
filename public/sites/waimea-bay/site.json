@@ -2,6 +2,8 @@
   "id": "waimea-bay",
   "name": "Waimea Bay",
   "region": "Oʻahu, Hawaiʻi",
+  "latitude": 21.644,
+  "longitude": -158.066,
   "survey": {
     "origin": [596700, 2393700],
     "paths": [

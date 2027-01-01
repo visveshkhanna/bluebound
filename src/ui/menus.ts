@@ -31,6 +31,7 @@ interface StartActions {
 const labels: Record<Binding, string> = {
   forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
   rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
+  earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', skip: 'Skip guide',
 }
 
@@ -174,6 +175,7 @@ export class StartScreen {
 }
 
 interface PauseActions {
+  daylight: HTMLElement
   replay(): void
   resume(): void
   leave(): void
@@ -285,6 +287,7 @@ export class PauseMenu {
     this.root.append(
       el('h2', {}, 'Paused'),
       el('div', { className: 'actions' }, resume, drone, replay, leave, elsewhere, credits),
+      actions.daylight,
       remap,
       slider('All sound', 'volume'),
       slider('Nature', 'nature'),
