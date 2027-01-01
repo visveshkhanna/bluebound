@@ -34,6 +34,8 @@ export const PADDING = 0.45
 const RIM = 2
 /** Rock thinner than this over the floor is a boulder to climb, not a roof. */
 const THIN = 1.2
+/** Heights of the land between which a channel in the seabed turns into a gap between walls. */
+const FOOT = [-0.5, 0.5] as const
 
 /** Caves in a land that is otherwise one height per place: the rock that is taken out of it, and the roof over the gap. */
 export class Caves {
@@ -87,10 +89,11 @@ export class Caves {
     }
   }
 
-  /** Ground at a place in or by a cave. Out at sea it keeps what the survey found. */
-  private bed(s: Section & { cave: number }, land: number): number {
-    const t = min(1, max(0, (s.along - this.mouths[s.cave]! + 7) / 4))
-    return min(land, land > -1.2 ? bottom(s) : land + (bottom(s) - land) * t)
+  /** Ground at a place in or by a cave. Out at sea a channel leads in, whose sides come up to what the survey found. */
+  bed(s: Section, land: number): number {
+    const wall = smoothstep(...FOOT, land)
+    const dug = wall + (1 - wall) * (1 - smoothstep(0.45, 1, s.q))
+    return min(land, land + (bottom(s) - land) * dug)
   }
 
   /** The cave at a place or within reach of it, if any. */
@@ -126,7 +129,7 @@ export class Caves {
         const a = j * grid.width + i
         // Further in, the gap goes on behind the walls, so that the water by them does not notice the cliff: the roof
         // comes down there. At the mouth it stays within them, or one could get behind the face of the cliff.
-        if (s.along > this.mouths[s.cave]! + 3 || s.distance < s.half - 0.6) heights[a] = this.bed(s, heights[a]!)
+        if (s.along > this.mouths[s.cave]! + 3 || s.distance < s.half - 0.6 * smoothstep(...FOOT, heights[a]!)) heights[a] = this.bed(s, heights[a]!)
       }
     }
     return heights
@@ -159,10 +162,20 @@ export class Caves {
     return arch({ ...s, q: s.distance / (s.half - PADDING), roof: s.roof - PADDING })
   }
 
+  /** Height of the ground as drawn, or nothing away from the caves. */
+  floorAt(x: number, z: number): number | undefined {
+    return this.covers(x, z) ? min(this.at(this.top, x, z), this.at(this.base, x, z)) : undefined
+  }
+
   /** Share of daylight at a point. */
   openAt(x: number, y: number, z: number): number {
     return this.covers(x, z) && y < this.at(this.lid, x, z) ? this.at(this.open, x, z) : 1
   }
+}
+
+function smoothstep(from: number, to: number, x: number): number {
+  const t = min(1, max(0, (x - from) / (to - from)))
+  return t * t * (3 - 2 * t)
 }
 
 /** Height of the arch above a place. Past the walls it goes on down, so that it always leads back to the middle. */

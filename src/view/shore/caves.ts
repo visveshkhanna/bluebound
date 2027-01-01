@@ -1,13 +1,13 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertNodeMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Node, type Texture } from 'three/webgpu'
 import { attribute, mix, normalize, normalWorld, positionWorld, sin, smoothstep, texture, transformNormalToView, vec2, vec3 } from 'three/tsl'
-import { arch, bottom, nearest, type Caves } from '../../site/caves'
+import { arch, nearest, type Caves } from '../../site/caves'
 import type { Ground } from '../ground'
 import type { Layer } from '../stage'
 
 /** Vertices across the arch, and across the floor. */
 const ARCH = 40
-const FLOOR = 12
-/** Metres between rings along a cave, and rings that close its far end. */
+const FLOOR = 24
+/** Metres between rings along a cave, and rings that close its ends. */
 const STEP = 0.8
 const CAP = 9
 
@@ -22,7 +22,7 @@ function worn(x: number, y: number, z: number): number {
 }
 
 /** Roofs, walls and floors, as one skin seen from inside. The mark is 1 on floors. */
-function skin(caves: Caves): BufferGeometry {
+export function skin(caves: Caves): BufferGeometry {
   const position: number[] = []
   const mark: number[] = []
   const index: number[] = []
@@ -30,6 +30,9 @@ function skin(caves: Caves): BufferGeometry {
     const end = line.at(-1)!
     const before = line.at(-2)!
     const rings: { x: number; z: number; dx: number; dz: number; half: number; past: number }[] = []
+    const [start, next] = [line[0]!, line[1]!]
+    const first = hypot(next.x - start.x, next.z - start.z)
+    for (let k = CAP; k > 0; k--) rings.push({ x: start.x, z: start.z, dx: (next.x - start.x) / first, dz: (next.z - start.z) / first, half: start.half, past: -s((k / CAP) * PI * 0.5) })
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1]!
       const b = line[i]!
@@ -44,8 +47,10 @@ function skin(caves: Caves): BufferGeometry {
     for (let k = 0; k <= CAP; k++) rings.push({ x: end.x, z: end.z, dx: (end.x - before.x) / long, dz: (end.z - before.z) / long, half: end.half, past: s((k / CAP) * PI * 0.5) })
 
     for (const [across, floor] of [[ARCH, false], [FLOOR, true]] as const) {
-      const first = position.length / 3
-      for (const r of rings) {
+      const base = position.length / 3
+      // Only the floor runs on into the sea.
+      const drawn = floor ? rings : rings.slice(CAP)
+      for (const r of drawn) {
         for (let k = 0; k <= across; k++) {
           const turn = (k / across) * PI
           const side = -Math.sign(c(turn)) * abs(c(turn)) ** 0.77 * Math.sqrt(1 - r.past ** 2)
@@ -66,21 +71,23 @@ function skin(caves: Caves): BufferGeometry {
             x += r.dx * r.past - r.dz * side
             z += r.dz * r.past + r.dx * side
           }
-          let y = floor ? min(land - 0.06, bottom(at)) : arch({ ...at, q: min(1, at.q) })
+          let y = floor ? min(land - 0.06, caves.bed(at, land)) : arch({ ...at, q: min(1, at.q) })
           if (!floor) {
             const deep = worn(x, y, z)
             const up = Math.max(0, 1 - q * q) ** 0.5
             x += ((r.dx * r.past - r.dz * side) / Math.max(q, 0.01)) * deep * q
             z += ((r.dz * r.past + r.dx * side) / Math.max(q, 0.01)) * deep * q
             y += deep * up - 0.3 * (1 - up) ** 8
+            // So steep at its foot that the least error in its place would leave it hanging.
+            if (k === 0 || k === across) y = at.floor - 0.3
           }
           position.push(x, y, z)
           mark.push(Number(floor))
         }
       }
-      for (let j = 0; j < rings.length - 1; j++) {
+      for (let j = 0; j < drawn.length - 1; j++) {
         for (let k = 0; k < across; k++) {
-          const a = first + j * (across + 1) + k
+          const a = base + j * (across + 1) + k
           const b = a + across + 1
           index.push(a, b, a + 1, a + 1, b, b + 1)
         }
@@ -111,7 +118,7 @@ export class CaveRock implements Layer {
     const land = ground.land(p.xz).toVar()
     // At the mouth it ends where the cliff does, and stands out a little as a lip so that no gap shows.
     const lip = smoothstep(2, 6, land).mul(1.6)
-    material.maskNode = mix(land.add(lip).sub(p.y), hollow.x.sub(0.02), mark).greaterThan(0) as never
+    material.maskNode = mix(land.add(lip).sub(p.y), hollow.x.add(0.5), mark).greaterThan(0) as never
 
     const facing = normalWorld.abs().pow(3).toVar()
     const weight = facing.div(facing.x.add(facing.y).add(facing.z)).toVar()
@@ -125,9 +132,9 @@ export class CaveRock implements Layer {
     const damp = smoothstep(1.3, 0.2, p.y.add(broad.b.mul(0.8))).mul(0.62).oneMinus()
     const weed = smoothstep(0.35, -0.25, p.y.add(broad.a.sub(0.5))).mul(0.6)
     material.colorNode = mix(rock.mul(vec3(1.1, 1.48, 1.96)).mul(vec3(...stone)).mul(beds).mul(stain).mul(damp), rock.mul(vec3(0.42, 0.52, 0.3)), weed)
-    // By the mouth the floor is the sand of the bay, washed in.
+    // By the mouth the floor is the sand of the bay, washed in, which does not lie on steep rock.
     const sand = vec3(1.18, 1.06, 0.84).mul(rock.g.mul(1.1).add(0.2))
-    material.colorNode = mix(material.colorNode as Node<'vec3'>, sand, mark.mul(smoothstep(20, 8, hollow.x)))
+    material.colorNode = mix(material.colorNode as Node<'vec3'>, sand, mark.mul(smoothstep(20, 8, hollow.x)).mul(smoothstep(0.72, 0.9, normalWorld.y.abs())))
     const rough = rock.g.sub(0.2).mul(1.4)
     material.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(rough, rough.mul(0.6), rough.negate()).mul(0.6))))
     this.object = new Mesh(skin(ground.site.caves!), material)
