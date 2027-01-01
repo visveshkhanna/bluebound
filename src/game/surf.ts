@@ -7,7 +7,7 @@ import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
 import { activities } from './activities'
 import type { CreateFeature, Game } from './game'
-import { gearList } from './gear'
+import { gearList, owns } from './gear'
 
 /** Rides for which the next step is explained. */
 const LESSONS = 4
@@ -27,7 +27,7 @@ const smooth = (from: number, to: number, v: number) => {
 
 /** Boards the player may ride, in the order of the catalogue. */
 export const boardsOf = ({ profile }: Pick<Game, 'profile'>): string[] =>
-  gearList.filter((g) => g.slot === 'board' && g.id in BOARDS && (!g.unlock || profile.unlocked.includes(g.id) || !!profile.goals[g.unlock]?.done)).map((g) => g.id)
+  gearList.filter((g) => g.slot === 'board' && g.id in BOARDS && owns(profile, g)).map((g) => g.id)
 
 /** Whether the player should have a board. One is not picked up under water, but is kept when a wave pushes it there. */
 export const surfs = (game: Game): boolean =>

@@ -1,7 +1,7 @@
 import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
-import { gearList } from './gear'
+import { gearList, owns } from './gear'
 import { createProfile, type Dive, type Profile, type Skill, type Visit } from './profile'
 
 export interface Photo {
@@ -71,8 +71,7 @@ export function readProfile(raw: unknown): Profile {
       p.goals[k] = { progress: v.progress, done: v.progress === 1 && time(v.done) ? v.done : undefined }
   }
   for (const item of gearList) {
-    const owned = !item.unlock || p.unlocked.includes(item.id) || p.goals[item.unlock]?.done
-    if (owned && object(gear) && gear[item.slot] === item.id) p.gear[item.slot] = item.id
+    if (owns(p, item) && object(gear) && gear[item.slot] === item.id) p.gear[item.slot] = item.id
   }
   for (const [k, v] of entries(raw.records)) {
     if (object(v) && number(v.value) && time(v.at) && site(v.site))
