@@ -139,6 +139,10 @@ class Batch {
   }
 }
 
+/** Colours of the bare rock: the usual one, then two others. */
+const WARM = [0x849368, 0xb59886, 0xbdb084] as const
+const COLD = [0x7d6e48, 0x8a5f5c, 0x94855f] as const
+
 export const CELL = 6
 const RUBBLE = 0,
   ROCK = 1,
@@ -320,7 +324,8 @@ export class Reef implements Layer {
       const h = Math.min(r * (0.31 + rand() * 0.39), clearance * 0.75)
       const aspect = 0.64 + rand() * 0.47
       const base = y - h * 0.19
-      const colour = rand() < 0.48 ? 0x849368 : rand() < 0.5 ? 0xb59886 : 0xbdb084
+      const [often, some, rest] = look.growth ? COLD : WARM
+      const colour = rand() < 0.48 ? often : rand() < 0.5 ? some : rest
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)
       const count = 2 + Math.floor(rand() * 4)

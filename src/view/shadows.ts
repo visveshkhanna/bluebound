@@ -21,6 +21,8 @@ import type { Ground } from './ground'
 export const STILL = 1
 /** Layer of things that only need shadows around the player. Everything on layer 0 has them further out too. */
 export const CLOSE = 3
+/** Layer of plain stand-ins that the eye does not see, which cast the shadows close around the player. */
+export const SHADE = 4
 /** Layer of the plain copy of the land that only still shadows see. */
 const LAND = 2
 /** In no other use. A shadow camera left on layer 0 alone would copy the eye's layers. */
@@ -106,7 +108,7 @@ export class Shadows {
       s.camera.layers.disableAll()
       for (const layer of layers) s.camera.layers.enable(layer)
     }
-    set(near, 120, 0.025, -0.0002, 1.6, 0, CLOSE)
+    set(near, 120, 0.025, -0.0002, 1.6, 0, CLOSE, SHADE)
     sun.shadow.filterNode = soften
     set(crowd, 320, 0.03, -0.0002, 1.2, 0, UNUSED)
     set(middle, 500, 0.05, -0.0003, 2.2, STILL, LAND)

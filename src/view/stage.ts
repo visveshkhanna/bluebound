@@ -12,10 +12,12 @@ import {
 import type { Site } from '../site/site'
 import type { Sea } from '../sim/waves'
 import { Ground } from './ground'
+import { Forest } from './kelp/forest'
+import { Garden } from './reef/garden'
 import { Lens } from './lens'
 import type { Boat } from '../sim/boat'
 import { skiff } from './skiff'
-import { Medium } from './medium'
+import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
 import { Reef } from './reef/reef'
@@ -70,6 +72,7 @@ export class Stage {
   readonly ground: Ground
   readonly noise = noiseTexture()
   readonly reef: Reef
+  private readonly forest?: Forest
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
@@ -122,19 +125,24 @@ export class Stage {
     this.ripples = new Ripples(light)
     this.spray = new Spray(light.ambient)
     this.bubbles = new Bubbles(light.water)
-    this.motes = new Motes(light.water, light.night)
+    this.motes = new Motes(light.water, light.night, (site.info.water ?? TROPICAL).down)
     this.ground = new Ground(site.terrain, site.info)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
     this.sea = site.sea
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
-    this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore)
+    this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, site.info.water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
     this.terrain = new TerrainView(this.ground, this.noise, site.info, fallback)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
+    if (site.info.kelp) {
+      this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
+      this.add(this.forest)
+    }
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.reef = new Reef(this.ground, fallback)
     this.add(this.reef)
+    if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     this.scene.fogNode = this.medium.fog()
 
@@ -302,6 +310,7 @@ export class Stage {
     this.surf.update(this.time, dt, camera.position)
     this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
     this.water.hulls(this.boats)
+    if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)
     this.limbs.follow(this.bathers, this.figure, dt, focus)
     for (const b of this.boats) this.limbs.wash(b, dt)

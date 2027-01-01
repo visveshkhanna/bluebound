@@ -21,6 +21,12 @@ export const PLACES: readonly Place[] = [
     region: 'Oʻahu, Hawaiʻi',
     line: 'Big winter waves on the North Shore, a rock to jump from, and deep blue water to reach by boat.',
   },
+  {
+    id: 'la-jolla',
+    name: 'La Jolla Cove and Shores',
+    region: 'San Diego, California',
+    line: 'A cove under sandstone cliffs, a tall kelp forest to swim through, and a sand flat that ends at a dark canyon.',
+  },
 ]
 
 /** The place an address asks for, if there is one by that name. */

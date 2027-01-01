@@ -1,0 +1,97 @@
+{
+  "id": "la-jolla",
+  "name": "La Jolla Cove and Shores",
+  "region": "San Diego, California",
+  "latitude": 32.851,
+  "longitude": -117.266,
+  "survey": {
+    "origin": [475100, 3635000],
+    "ledges": [
+      {
+        "area": [[-1035, 330], [-1035, -165], [-900, -200], [-760, -195], [-600, -165], [-500, -110], [-450, -20], [-440, 90], [-470, 200], [-480, 262], [-560, 266], [-640, 205], [-700, 150], [-850, 330]],
+        "soften": 30,
+        "rise": 1.15,
+        "sand": 0.06
+      },
+      {"area": [[-330, 90], [-150, 40], [60, 70], [230, 190], [215, 330], [90, 450], [-60, 405], [-200, 460], [-330, 340]], "soften": 40, "rise": 0.7, "sand": 0.55}
+    ]
+  },
+  "grid": {"width": 2000, "height": 1200, "cell": 1, "x": -1059.5, "z": -699.5, "base": -164.0},
+  "far": {"width": 2000, "height": 1200, "cell": 3, "x": -3058.5, "z": -1898.5, "base": -311.0},
+  "bounds": {"water": [[-2000, -1300], [300, -1300], [1000, -1150], [1020, -800], [900, -300], [480, 220], [50, 560], [-450, 420], [-1200, 740], [-2000, 900]], "soften": 30, "maxLandHeight": 4},
+  "chart": {"west": -1050, "east": 930, "north": -690, "south": 490},
+  "surf": {"x": -60, "z": -90, "size": 1900},
+  "sands": [{"west": -632, "east": -578, "north": 262, "south": 300}, {"west": 300, "east": 1100, "north": -900, "south": 170}],
+  "reef": {"cover": 0, "corals": ["#8f7d55"], "growth": "cold"},
+  "water": {"clear": [6.5, 13], "look": [0.15, 0.062, 0.11], "down": [0.105, 0.047, 0.085], "glow": [[0.07, 0.125, 0.098], [0.032, 0.066, 0.06]], "beam": [0.34, 0.5, 0.42]},
+  "kelp": {
+    "forests": [[[-1020, 40], [-1015, -170], [-880, -190], [-740, -185], [-610, -155], [-530, -100], [-500, 60], [-490, 165], [-560, 175], [-640, 120], [-760, 95], [-880, 60]]],
+    "depth": [5.2, 20],
+    "spacing": 2.5
+  },
+  "land": {"grass": [4.4, 6.2], "lush": 0.3, "rock": [1.12, 0.98, 0.8], "sand": [0.9, 0.87, 0.84]},
+  "plants": {
+    "from": 5.4,
+    "to": 260,
+    "steep": 1,
+    "wood": {"west": -1100, "east": 1750, "north": -900, "south": 1500, "tries": 70000, "trees": 250, "size": 1.7},
+    "hedge": {"west": -900, "east": 1000, "north": -700, "south": 560, "tries": 16000},
+    "palms": {"west": 0, "east": 0, "north": 0, "south": 0}
+  },
+  "regions": [
+    {
+      "name": "The Cove",
+      "about": "A pocket of sand between sandstone cliffs. Swimmers have started here for a hundred years.",
+      "life": ["Garibaldi", "Señorita", "Opaleye"],
+      "x": -596,
+      "z": 236,
+      "radius": 42
+    },
+    {
+      "name": "Kelp forest",
+      "about": "Giant kelp rises from rock 6 to 20 metres down and spreads over the surface. Dive under the canopy and follow the light.",
+      "life": ["Blacksmith", "Kelp bass", "Señorita", "White seabass"],
+      "x": -760,
+      "z": -45,
+      "radius": 125
+    },
+    {"name": "Point La Jolla", "about": "Broken sandstone shelves where the swell wraps round the headland.", "life": ["California sea lion", "Opaleye"], "x": -745, "z": 135, "radius": 42},
+    {
+      "name": "Rock shelf",
+      "about": "Ledges and sandy gullies east of the Cove, full of small territories.",
+      "life": ["Garibaldi", "Señorita", "California sea lion"],
+      "x": -470,
+      "z": 205,
+      "radius": 46
+    },
+    {"name": "Sea caves", "about": "The swell has cut caves into the cliff. Look in from the water.", "life": ["Garibaldi", "Opaleye"], "x": -170, "z": 395, "radius": 60},
+    {
+      "name": "Shores sand",
+      "about": "Warm, shallow water over a wide and gentle sand flat. Look for sharks resting in summer.",
+      "life": ["Leopard shark", "Round stingray", "California halibut"],
+      "x": 560,
+      "z": -290,
+      "radius": 105
+    },
+    {"name": "Canyon lip", "about": "The sand ends, and the bottom falls away into the dark.", "life": ["White seabass"], "x": 20, "z": -225, "radius": 85},
+    {"name": "La Jolla Canyon", "about": "More than a hundred metres of water under you. Take the boat.", "life": ["White seabass"], "x": -350, "z": -900, "radius": 230, "offshore": true},
+    {"name": "Blue water", "about": "Two kilometres out, past the kelp, over the outer shelf.", "life": [], "x": -1550, "z": -800, "radius": 260, "offshore": true}
+  ],
+  "sea": {
+    "swells": [{"period": 8.33, "heading": 102, "amplitude": 0.19, "phase": 0}, {"period": 14.29, "heading": 125, "amplitude": 0.075, "phase": 2}],
+    "chop": [
+      {"heading": 107, "length": 7, "amplitude": 0.017, "phase": 0.4},
+      {"heading": 88, "length": 5, "amplitude": 0.012, "phase": 2},
+      {"heading": 123, "length": 4, "amplitude": 0.009, "phase": 4},
+      {"heading": 98, "length": 2.6, "amplitude": 0.006, "phase": 1}
+    ]
+  },
+  "moorings": [{"x": -470, "z": 40, "yaw": 0}],
+  "entries": [{"id": "cove", "name": "La Jolla Cove", "x": -600, "z": 286, "facing": [-600, 225]}, {"id": "shores", "name": "La Jolla Shores", "x": 775, "z": -480, "facing": [640, -480]}],
+  "credits": [
+    "Elevation: OCM Partners, USGS Southern California CoNED Topobathymetric Model, 1930–2014, compiled 2016 (https://www.fisheries.noaa.gov/inport/item/55359). Cropped, resampled and moved to approximate local mean sea level. Rock ledges finer than the survey were added by hand.",
+    "Waves follow summer 2024 records of the Scripps Nearshore and Torrey Pines Outer buoys, NOAA NDBC and CDIP.",
+    "Giant kelp, surfgrass, algae and seabed animals were modelled for Bluebound. The extent of the kelp forest is a design estimate.",
+    "Species from California Department of Fish and Wildlife and Hastings and others, 2014. Not for navigation, and no guide to real conditions. No endorsement by NOAA, USGS or the City of San Diego is implied."
+  ]
+}

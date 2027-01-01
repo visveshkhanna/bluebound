@@ -17,7 +17,7 @@ test('the same instant gives the same pose after a skip or a replay', () => {
   expect(at(29, 8)).not.toEqual(pose)
 })
 
-describe.each(DAYS)('$label', ({ info, env: { terrain, sea } }) => {
+describe.each(DAYS.filter((day) => day.info.honu))('$label', ({ info, env: { terrain, sea } }) => {
   const ground = (x: number, z: number) => terrain.heightAt(x, z)
 
   test.each(info.honu!)('honu at $x, $z rests on the bed and raises its nose to breathe', (home) => {
