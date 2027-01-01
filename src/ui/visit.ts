@@ -1,29 +1,23 @@
-/** Where the last swim was, so that it can be taken up again before anything else has loaded. */
-export interface Visit {
-  site: string
-  entry: string
-  sea: number
-  hour: number
-  sky: number
-}
+import type { Visit } from '../game/profile'
 
-const KEY = 'bluebound.visit'
+const KEY = 'bluebound.trip'
 
-export function loadVisit(): Visit | undefined {
+/** Hands a plan on to the page of another place, which then goes straight in. */
+export function leaveFor(visit: Visit): void {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Record<keyof Visit, unknown>> | null
-    if (!saved || typeof saved.site !== 'string' || typeof saved.entry !== 'string') return
-    const number = (v: unknown, most: number, otherwise: number) => (typeof v === 'number' && v >= 0 && v <= most ? v : otherwise)
-    return { site: saved.site, entry: saved.entry, sea: Math.floor(number(saved.sea, 9, 0)), hour: number(saved.hour, 24, 12), sky: Math.floor(number(saved.sky, 2, 0)) }
+    sessionStorage.setItem(KEY, JSON.stringify(visit))
   } catch {
-    return
+    // It then opens at the menu, as on a first visit.
   }
 }
 
-export function saveVisit(visit: Visit): void {
+/** The plan this page was opened with, once. */
+export function takeTrip(): Visit | undefined {
   try {
-    localStorage.setItem(KEY, JSON.stringify(visit))
+    const plan = sessionStorage.getItem(KEY)
+    sessionStorage.removeItem(KEY)
+    return plan ? (JSON.parse(plan) as Visit) : undefined
   } catch {
-    // The next visit then starts at the beginning.
+    return undefined
   }
 }

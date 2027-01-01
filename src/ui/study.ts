@@ -1,4 +1,6 @@
 import type { Creature, Mood } from '../sim/types'
+import type { Traits } from './traits'
+import { lengthIn, speedIn, weightIn, type Units } from './units'
 
 /** Seconds of watching after which each thing about an animal is known. */
 export const LEARNED = {
@@ -42,4 +44,26 @@ export function advice(away: number, tolerance: number): string {
   if (away < tolerance * 0.7) return 'Too close. Drift back slowly.'
   if (away < tolerance) return 'Close enough. Keep still.'
   return ''
+}
+
+const DANGERS = ['Harmless', 'Can hurt if handled', 'Give it room', 'Dangerous'] as const
+
+export const LABELS = {
+  size: 'Length', weight: 'Weight', speed: 'Speed now', topSpeed: 'Top speed', temperament: 'Temperament',
+  diet: 'Eats', danger: 'Danger', tolerance: 'Lets you come', status: 'In the wild',
+} as const satisfies Partial<Record<Line, string>>
+export type Fact = keyof typeof LABELS
+
+/** What can be written about an animal of a length, in metres. */
+export function factsOf(traits: Traits, length: number, units: Units): Record<Exclude<Fact, 'speed'>, string> {
+  return {
+    size: lengthIn(length, units, length < 1 && units === 'metric' ? 2 : 1),
+    weight: `about ${weightIn(traits.weight(length), units)}`,
+    topSpeed: speedIn(traits.topSpeed, units),
+    temperament: traits.temperament,
+    diet: traits.diet,
+    danger: DANGERS[traits.danger],
+    tolerance: `to ${lengthIn(traits.tolerance, units, 1)}`,
+    status: traits.status,
+  }
 }

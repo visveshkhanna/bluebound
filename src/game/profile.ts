@@ -16,6 +16,10 @@ export interface Visit {
   site: string
   entry: string
   activity: Activity
+  /** Which of the days of the place, the time of day, and the weather. */
+  sea?: number
+  hour?: number
+  sky?: number
 }
 
 export interface Dive {

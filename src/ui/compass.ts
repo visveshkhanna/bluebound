@@ -33,6 +33,11 @@ export class Compass {
     this.root.append(this.canvas, this.label)
   }
 
+  /** Holds it in sight a little longer. */
+  keep(): void {
+    this.fading.show(performance.now() / 1000, 1)
+  }
+
   /** `yaw` as a swimmer has it: 0 looks north, and positive turns left. */
   update(yaw: number, points: readonly Point[], units: Units, dt: number): void {
     const now = performance.now() / 1000
@@ -61,9 +66,9 @@ export class Compass {
       canvas.width = Math.round(w * sharp)
       canvas.height = Math.round(h * sharp)
       const style = getComputedStyle(this.root)
-      this.ink = { foam: style.getPropertyValue('--foam'), land: style.getPropertyValue('--land'), mark: style.getPropertyValue('--mark'), dark: style.getPropertyValue('--ink'), font: style.fontFamily }
+      this.ink = { foam: style.getPropertyValue('--foam'), land: style.getPropertyValue('--land'), breath: style.getPropertyValue('--breath'), dark: style.getPropertyValue('--ink'), font: style.fontFamily }
     }
-    const { foam, land, mark, dark, font } = this.ink
+    const { foam, land, breath, dark, font } = this.ink
     pen.setTransform(sharp, 0, 0, sharp, 0, 0)
     pen.clearRect(0, 0, w, h)
     const at = (bearing: number) => w / 2 + (turn(bearing - ahead) / SPAN) * w
@@ -96,14 +101,16 @@ export class Compass {
       pen.fillText(name, x, line - 7)
     })
     for (const p of points) {
-      const x = at(p.bearing)
+      // Where to go stays at the edge while it lies behind.
+      const goal = p.kind === 'goal'
+      const x = goal ? Math.min(w - 8, Math.max(8, at(p.bearing))) : at(p.bearing)
       if (x < 4 || x > w - 4) continue
-      pen.globalAlpha = Math.max(0.35, fade(x))
-      pen.fillStyle = p.kind === 'goal' ? mark : p.kind === 'water' ? foam : land
+      pen.globalAlpha = goal ? 1 : Math.max(0.35, fade(x))
+      pen.fillStyle = goal ? breath : p.kind === 'water' ? foam : land
       pen.beginPath()
-      const r = p === best ? 6 : 4.5
+      const r = p === best || goal ? 6 : 4.5
       const y = line + 15
-      if (p.kind === 'animal' || p.kind === 'goal') pen.arc(x, y, r, 0, 7)
+      if (p.kind === 'animal' || goal) pen.arc(x, y, r, 0, 7)
       else if (p.kind === 'water') pen.rect(x - 1.5, y - r, 3, r * 2)
       else {
         pen.moveTo(x, y - r)
@@ -117,5 +124,5 @@ export class Compass {
     pen.globalAlpha = 1
   }
 
-  private ink = { foam: '#fff', land: '#fff', mark: '#fff', dark: '#000', font: 'sans-serif' }
+  private ink = { foam: '#fff', land: '#fff', breath: '#fff', dark: '#000', font: 'sans-serif' }
 }

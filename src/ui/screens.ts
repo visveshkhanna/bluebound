@@ -1,3 +1,4 @@
+import { physical, type Binding, type Keys } from '../input/keys'
 import { el } from './dom'
 import { Tide } from './tide'
 
@@ -7,6 +8,8 @@ export interface Screen {
   readonly reach: number
   /** Whether the place itself is the picture beside it, with nobody posing in front. */
   readonly scenery?: boolean
+  /** The key that opens it during play, which also closes it. */
+  readonly binding?: Binding
   /** Called each time it comes to the front. */
   open?(): void
   /** Called when it is left, whichever way. */
@@ -26,13 +29,15 @@ export class Screens {
   readonly root = el('div', { className: 'screens' })
   /** Called for the small sounds of moving and choosing. */
   cue: (what: Cue) => void = () => {}
+  /** Called on the way back from the last screen of all. */
+  leave: () => void = () => {}
   private readonly tide = new Tide()
   private readonly pictures = el('div', { className: 'pictures' })
   private readonly stack: Screen[] = []
   private readonly places = new WeakMap<Screen, HTMLElement>()
   private byMouse = false
 
-  constructor() {
+  constructor(private readonly settings: { keys: Keys }) {
     this.root.append(this.pictures, this.tide.root)
     window.addEventListener('keydown', this.pressed, true)
     window.addEventListener('pointermove', () => (this.byMouse = true), { passive: true })
@@ -44,12 +49,6 @@ export class Screens {
     this.root.addEventListener('focusin', (e) => {
       if (this.front && e.target instanceof HTMLElement) this.places.set(this.front, e.target)
     })
-    // Dialogs of other parts come in on the same water. The screen that opened them waits under it.
-    new MutationObserver(() => {
-      const over = !!document.querySelector('dialog.panel[open]')
-      this.root.classList.toggle('under', over)
-      this.tide.reach(over ? 0.74 : this.front?.reach ?? 0)
-    }).observe(document.body, { subtree: true, attributeFilter: ['open'] })
     this.root.addEventListener('click', (e) => {
       if (e.target instanceof Element && e.target.closest('button')) this.cue('confirm')
     })
@@ -88,9 +87,9 @@ export class Screens {
     this.show(screen)
   }
 
-  /** Goes back to the screen behind, if there is one. */
+  /** Goes back to the screen behind, or leaves the last one. */
   back(): void {
-    if (this.stack.length < 2) return
+    if (this.stack.length < 2) return this.leave()
     this.drop()
     this.show(this.front!)
   }
@@ -131,8 +130,7 @@ export class Screens {
 
   private pressed = (e: KeyboardEvent): void => {
     const { front } = this
-    // A dialog of another part lies over everything here and has its own keys.
-    if (!front || document.querySelector('dialog[open]')) return
+    if (!front) return
     if (front.key?.(e)) {
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -143,10 +141,15 @@ export class Screens {
       // Or whatever it returns to would take the same press as its own.
       e.stopImmediatePropagation()
       if (front.escape && front.escape() !== false) return
-      if (this.stack.length > 1) {
-        this.cue('confirm')
-        this.back()
-      }
+      this.cue('confirm')
+      this.back()
+      return
+    }
+    if (e.target instanceof HTMLInputElement && e.code !== 'Tab') return
+    if (front.binding && !e.repeat && physical(e.code) === this.settings.keys[front.binding]) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      this.back()
       return
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return

@@ -1,5 +1,5 @@
 import type { Vitals } from '../sim/types'
-import type { DiveReading } from './sources'
+import type { DiveData } from '../sim/scuba'
 import { el } from './dom'
 import { lengthIn, warmthIn, type Units } from './units'
 
@@ -49,7 +49,7 @@ export class Meters {
   private readonly breath: Meter
   private readonly strength: Meter
   private readonly health: Meter
-  private readonly left = el('output', { className: 'breath-left' })
+  private readonly left = document.createElementNS(SVG, 'text')
 
   constructor() {
     const { svg } = this
@@ -58,7 +58,11 @@ export class Meters {
     this.breath = this.meter('breath', 'Breath', 8)
     this.strength = this.meter('strength', 'Strength', 25)
     this.health = this.meter('health', 'Health', 40)
-    this.root.append(this.left, svg)
+    this.left.setAttribute('class', 'breath-left')
+    this.left.setAttribute('x', '335')
+    this.left.setAttribute('y', '15')
+    this.breath.group.append(this.left)
+    this.root.append(svg)
   }
 
   private meter(kind: string, name: string, y: number): Meter {
@@ -97,13 +101,14 @@ export class Meters {
       this.set(breath, air)
       this.set(strength, vitals.stamina)
       this.set(health, vitals.health)
-      if (!unlimited && (under || air < 0.97)) breath.shown.show(now, 1.5)
+      // From a cylinder there is always another breath.
+      const holding = under && !vitals.tank
+      if (!unlimited && (holding || air < 0.97)) breath.shown.show(now, 1.5)
       if (vitals.stamina < 0.85) strength.shown.show(now, 2)
       if (vitals.health < 0.98) health.shown.show(now, 3)
-      const text = !unlimited && under ? clock(vitals.air) : ''
-      if (left.value !== text) left.value = text
-      left.classList.toggle('low', air < 0.25)
-    } else if (left.value) left.value = ''
+      const text = !unlimited && holding ? clock(vitals.air) : ''
+      if (left.textContent !== text) left.textContent = text
+    }
     for (const m of [breath, strength, health]) m.shown.update(now)
   }
 }
@@ -152,13 +157,13 @@ export class DepthGauge {
     }
   }
 
-  read(dive: DiveReading | undefined, units: Units): void {
+  read(dive: DiveData | undefined, units: Units): void {
     this.computer.hidden = !dive
     if (!dive) return
     const rows: [string, string, boolean?][] = [
       ['Dive', clock(dive.bottomTime)],
       ['Cylinder', `${Math.round(dive.tank * 100)}%`, dive.tank < 0.25],
-      dive.safetyStop > 0 ? ['Safety stop', clock(dive.safetyStop), true] : ['No stop', dive.noStop > 5940 ? '99+' : clock(Math.max(0, dive.noStop)), dive.noStop < 180],
+      dive.safetyStop > 0 ? ['Safety stop', clock(dive.safetyStop), true] : ['Time here', dive.noStop > 5940 ? 'No limit' : clock(Math.max(0, dive.noStop)), dive.noStop < 180],
       ['Rising', dive.tooFast ? 'Too fast' : `${lengthIn(Math.max(0, dive.ascentRate), units, 0)}/min`, dive.tooFast],
     ]
     const text = rows.join()

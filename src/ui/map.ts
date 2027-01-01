@@ -90,8 +90,14 @@ export class MapScreen implements Screen {
       return node
     }
     for (const region of info.regions) if (source.visited(region)) pin('visited', region.x, region.z)
-    for (const e of info.entries) pin(e.labelLeft ? 'way left' : 'way', e.x, e.z, e.name)
-    for (const b of source.boats()) pin('boat', b.x, b.z, 'Boat')
+    // Names go over the land, where they hide nothing.
+    const aside = (area.east - area.west) * 0.08
+    for (const e of info.entries) {
+      const left = e.x - aside * 1.9 > area.west && site.terrain.heightAt(e.x - aside, e.z) > site.terrain.heightAt(e.x + aside, e.z)
+      pin(left ? 'way left' : 'way above', e.x, e.z, e.name)
+    }
+    const boats = source.boats()
+    for (const b of boats) pin('boat', b.x, b.z)
     const found = source.found()
     for (const f of found) pin('animal', f.x, f.z, f.name)
     const { position, yaw } = source.me()
@@ -113,7 +119,7 @@ export class MapScreen implements Screen {
       el('p', { className: 'region' }, info.region),
       el('p', { className: 'small' }, `Soundings in ${units === 'metric' ? 'metres' : 'feet'}. Not for navigation.`),
       el('dl', {}, ...rows.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
-      el('ul', { className: 'map-key' }, ...([['me', 'You'], ['way', 'Way in'], ['visited', 'Visited'], ['animal', 'Animal met']] as const).map(([kind, text]) => el('li', { className: `pin ${kind}` }, el('i'), text))),
+      el('ul', { className: 'map-key' }, ...([['me', 'You'], ['way', 'Way in'], ['visited', 'Visited'], ['animal', 'Animal met'], ...(boats.length ? [['boat', 'Boat']] : [])] as [string, string][]).map(([kind, text]) => el('li', { className: `pin ${kind}` }, el('i'), text))),
     )
     face.append(bar)
     face.querySelectorAll('.map-scale').forEach((b) => b !== bar && b.remove())

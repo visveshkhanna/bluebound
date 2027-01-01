@@ -4,7 +4,9 @@ import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
 import { LIE_DOWN, REACH } from '../sim/step'
 import { el } from './dom'
+import type { RaceReading } from '../game/races'
 import { Compass, type Point } from './compass'
+import { RaceDisplay } from './race'
 import { DepthGauge, Fading, Meters } from './vitals'
 
 type Hint = [key: string, does: string]
@@ -73,6 +75,7 @@ export class Hud {
   readonly compass = new Compass()
   readonly gauge = new DepthGauge()
   private readonly meters = new Meters()
+  private readonly racing = new RaceDisplay()
   private readonly hints = el('p', { className: 'hints' })
   private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
@@ -112,7 +115,7 @@ export class Hud {
       this.arcs.push(arc)
     }
     this.root.append(
-      this.compass.root, this.goal, this.toasts, this.gauge.root, this.ring, this.kit, this.rate,
+      this.compass.root, this.goal, this.racing.root, this.toasts, this.gauge.root, this.ring, this.kit, this.rate,
       el('div', { className: 'hud-foot' }, this.captions, this.notice, this.action, this.guide.root, this.hints, this.meters.root),
     )
   }
@@ -204,6 +207,12 @@ export class Hud {
   outfit(activity: string, gear: string): void {
     this.kit.replaceChildren(el('strong', {}, activity), ...(gear ? [el('span', {}, gear)] : []))
     this.kitting.show(performance.now() / 1000, 6)
+  }
+
+  /** How a race stands, until called with nothing. */
+  race(reading?: RaceReading): void {
+    this.racing.show(reading, this.settings.units)
+    if (reading) this.compass.keep()
   }
 
   follow(goal: { name: string; progress: number } | undefined): void {

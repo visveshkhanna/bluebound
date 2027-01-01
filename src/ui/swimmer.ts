@@ -1,4 +1,5 @@
 import { gearList, type GearItem } from '../game/gear'
+import { goals, swimwearColours } from '../game/goals'
 import type { Look, Profile } from '../game/profile'
 import type { Gear } from '../sim/types'
 import type { Sex } from '../people/manner'
@@ -6,7 +7,6 @@ import { HAIRS, PATTERNS, SKINS, SWIMWEAR } from '../view/character/looks'
 import { el } from './dom'
 import { explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
-import { sources } from './sources'
 
 interface SwimmerActions {
   profile(): Profile
@@ -15,7 +15,9 @@ interface SwimmerActions {
   become(sex: Sex): Promise<void>
   /** Shows the look on the body. */
   wear(look: Look): void
-  equip(gear: Gear): void
+  /** Shows what is worn and carried, with the board in hand or left on the sand. */
+  equip(gear: Gear, board: boolean): void
+  save(): void
   /** Turns the body, in radians. */
   turn(by: number): void
   /** Frames the body, or lets go of it. */
@@ -23,9 +25,10 @@ interface SwimmerActions {
   back(): void
 }
 
-const COLOURS = [
+const COLOURS: readonly { id: string; name: string; colour: string; unlock?: string }[] = [
   { id: 'navy', name: 'Navy', colour: '#1f3f66' }, { id: 'teal', name: 'Teal', colour: '#1d6f78' }, { id: 'black', name: 'Black', colour: '#22262b' },
-  { id: 'coral', name: 'Coral', colour: '#c2503d' }, { id: 'sand', name: 'Sand', colour: '#c8b083' }, { id: 'leaf', name: 'Leaf', colour: '#3f6b45' },
+  { id: 'brick', name: 'Brick', colour: '#9c3b2c' }, { id: 'sand', name: 'Sand', colour: '#c8b083' },
+  ...swimwearColours,
 ]
 
 const SLOTS: readonly { slot: keyof Gear; name: string; help: string }[] = [
@@ -38,10 +41,16 @@ const SLOTS: readonly { slot: keyof Gear; name: string; help: string }[] = [
   { slot: 'board', name: 'Board', help: 'For surfing.' },
 ]
 
+/** Where the lines for gear begin. */
+const GEAR = 6
+
 /** Who swims, how they look and what they carry, beside the swimmer. */
 export class SwimmerScreen implements Screen {
   readonly root = el('section', { className: 'swimmer' })
   readonly reach = 0.52
+  readonly binding = 'gear'
+  /** Set to begin at the gear the next time it opens. */
+  gearFirst = false
   private readonly list = el('div', { className: 'lines' })
   private readonly name = el('h3')
   private readonly text = el('div', { className: 'explain-text' })
@@ -69,6 +78,7 @@ export class SwimmerScreen implements Screen {
 
   open(): void {
     this.actions.frame(true)
+    this.actions.equip(this.actions.profile().gear, false)
     this.fill()
   }
 
@@ -85,9 +95,10 @@ export class SwimmerScreen implements Screen {
     const wear = (change: Partial<Look>) => {
       Object.assign(look, change)
       actions.wear(look)
+      actions.save()
     }
-    const colours = (sources.swimwear ?? COLOURS).filter(won)
-    const more = (sources.swimwear ?? COLOURS).length - colours.length
+    const colours = COLOURS.filter(won)
+    const more = COLOURS.length - colours.length
     const rows: Row[] = [
       pick<Sex>({
         name: 'Body', help: 'Both swim equally well.',
@@ -107,22 +118,26 @@ export class SwimmerScreen implements Screen {
       ...SLOTS.map(({ slot, name, help }) => {
         const all = gearList.filter((g) => g.slot === slot)
         const own = all.filter(won)
-        const locked = all.filter((g) => !own.includes(g)).map((g) => g.name)
-        return pick<string>({
+        const locked = all.filter((g) => !own.includes(g)).map((g) => `${g.name}: reach the goal “${goals.find((o) => o.id === g.unlock)?.name}”.`)
+        const row = pick<string>({
           name,
-          help: locked.length ? `${help} Still to win: ${locked.join(', ')}.` : help,
+          help: [help, ...locked].join(' '),
           options: [{ value: '', label: 'None', none: true }, ...own.map((g) => ({ value: g.id, label: g.name, help: `${g.description}${effectsOf(g)}` }))],
           read: () => profile.gear[slot] ?? '',
           write: (id) => {
             if (id) profile.gear[slot] = id
             else delete profile.gear[slot]
-            actions.equip(profile.gear)
+            actions.equip(profile.gear, slot === 'board')
+            actions.save()
           },
         })
+        row.root.addEventListener('focus', () => actions.equip(profile.gear, slot === 'board'))
+        return row
       }),
     ]
-    rows[6]!.root.classList.add('apart')
-    const at = [...this.list.children].indexOf(document.activeElement as Element)
+    rows[GEAR]!.root.classList.add('apart')
+    const at = this.gearFirst ? GEAR : [...this.list.children].indexOf(document.activeElement as Element)
+    this.gearFirst = false
     this.list.replaceChildren(...rows.map((r) => r.root))
     ;(this.list.children[Math.max(0, at)] as HTMLElement).focus({ preventScroll: true })
   }

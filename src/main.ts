@@ -16,7 +16,7 @@ import { honu } from './life/large/honu'
 import { FISH, LARGE, placeOf } from './life/catalogue'
 import { Attention, LINGER, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
-import type { Environment, Intent, Vec3, World } from './sim/types'
+import type { Environment, Gear, Intent, Vec3, World } from './sim/types'
 import { Atlas, type Sight } from './ui/atlas'
 import { el } from './ui/dom'
 import { SHARED } from './ui/credits'
@@ -34,7 +34,8 @@ import { loadSettings, saveSettings, type Settings } from './ui/settings'
 import { sources, trial } from './ui/sources'
 import { SwimmerScreen } from './ui/swimmer'
 import { entryOf } from './ui/traits'
-import { loadVisit, saveVisit } from './ui/visit'
+import { leaveFor, takeTrip } from './ui/visit'
+import { lastVisit } from './game/store'
 import './ui/style.css'
 import './ui/hud.css'
 import { skies } from './view/weather'
@@ -63,13 +64,12 @@ const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
 const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
-const screens = new Screens()
-const lastVisit = loadVisit()
-const { place: asked, unknown } = placeIn(location.search)
-const place = asked ?? PLACES.find((p) => p.id === lastVisit?.site) ?? PLACES[0]!
+const screens = new Screens(settings)
 /** Set when this page was opened to swim at once, by choosing the place on another. */
-const WALK = 'walk'
-const walking = new URLSearchParams(location.search).has(WALK)
+const trip = takeTrip()
+const before = trip ?? await lastVisit()
+const { place: asked, unknown } = placeIn(location.search)
+const place = asked ?? PLACES.find((p) => p.id === before?.site) ?? PLACES[0]!
 const loading = new Loading(place)
 show(settings)
 app.append(screens.root)
@@ -113,13 +113,13 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const debug = new DebugOverlay()
   const added: Feature[] = []
   const clock = new FixedClock()
-  const last_ = lastVisit?.site === site.info.id ? lastVisit : undefined
+  const again = before?.site === site.info.id ? before : undefined
   const choices: Choices = {
-    sea: Math.min(last_?.sea ?? 0, site.info.otherSeas?.length ?? 0),
-    entry: (site.info.entries.find((e) => e.id === last_?.entry) ?? site.info.entries[0]!).id,
-    activity: 'swim', character: first.sex, hour: last_?.hour ?? 12,
+    sea: Math.min(again?.sea ?? 0, site.info.otherSeas?.length ?? 0),
+    entry: (site.info.entries.find((e) => e.id === again?.entry) ?? site.info.entries[0]!).id,
+    activity: again?.activity ?? 'swim', character: first.sex, hour: again?.hour ?? 12,
   }
-  if (last_) stage.weather.choice = skies[last_.sky]!
+  stage.weather.choice = skies[again?.sky ?? 0] ?? skies[0]!
   let world: World = createWorld()
   const droneLight = new DaylightControls(() => world.day, stage.weather)
   const benchLight = new DaylightControls(() => world.day, stage.weather)
@@ -142,7 +142,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.setGraphics(settings)
     panel.showKeys(settings.keys, settings.hints)
     photo.showKeys(settings.keys)
-    notebook.key = settings.keys.notebook
     sound.volume()
     controls.look = settings
     cameras.reducedMotion = settings.reducedMotion
@@ -295,14 +294,16 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
     }),
   )
-  const notebook = new Notebook(site.info.id, site.info.name)
+  const notebook = new Notebook(site.info.id)
   const met = new Set(animalSights.map((s) => s.species ?? s.name))
   notebook.include([...met].flatMap((id) => (LARGE[id] ? [{ id, ...LARGE[id] }] : [])))
-  notebook.onClose = () => screens.front || setPlaying(true)
-  const read = () => {
-    if (mode === 'play') setPlaying(false)
-    notebook.show()
+  notebook.back = () => screens.back()
+  const open = (screen: Screen) => {
+    if (mode !== 'play') return screens.push(screen)
+    setPlaying(false)
+    screens.only(screen)
   }
+  const read = () => open(notebook)
 
   /** The camera in the player's hands while the world is held still. */
   const tripod = new Drone(cameras.camera, site.terrain)
@@ -375,6 +376,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const sees = (c: Vec3) => {
     const eye = cameras.camera.position
+    if (!cameras.insideHead && behindMe(c, eye)) return false
     const solid = fish?.shoals.bed
     for (let t = 0.1; t < 0.9; t += 0.11) {
       const x = eye.x + (c.x - eye.x) * t, z = eye.z + (c.z - eye.z) * t
@@ -393,10 +395,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       if (spot.applyMatrix4(camera.matrixWorldInverse).z > -0.2) return
       spot.applyMatrix4(camera.projectionMatrix)
       return { u: spot.x, v: spot.y, away }
-    }, (c) => {
-      if (!cameras.insideHead && behindMe(c, eye)) return false
-      return sees(c)
-    })
+    }, sees)
   }
   /** Notes any animal the player is looking at, with a picture cut from what has just been drawn. */
   const notice = (seconds: number) => {
@@ -426,7 +425,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     setPlaying(true)
   }
   const back = () => screens.back()
-  const remember = () => saveVisit({ site: site.info.id, entry: choices.entry, sea: choices.sea, hour: world.day.hour, sky: skies.indexOf(stage.weather.choice) })
+  screens.leave = () => mode === 'pause' && resume()
   const home = () => {
     fly(false)
     choices.hour = world.day.hour
@@ -437,16 +436,18 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const swim = (by = false) => {
     if (by) fly(true)
     enter()
-    remember()
   }
   /** Opens what another part of the game keeps, or says that there is nothing yet. */
-  const ask = (action: 'goals' | 'gear', otherwise: Screen) => {
+  const ask = (action: 'goals', otherwise: Screen) => {
     if (!added.some((f) => f.action?.(action))) screens.push(otherwise)
   }
-  const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = (visit) => {
-    saveVisit(visit)
-    const to = PLACES.find((p) => p.id === visit.site)!
-    location.assign(`${addressOf(to, location.search)}&${WALK}`)
+  const gear = () => {
+    swimmer.gearFirst = true
+    open(swimmer)
+  }
+  const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = (to, plan) => {
+    leaveFor({ site: to, activity: 'swim', ...plan })
+    location.assign(addressOf(PLACES.find((p) => p.id === to)!, location.search))
   }
   const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
   const explore = new ExploreScreen(site, {
@@ -479,13 +480,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     back,
   })
   /** How far the body is turned for a look at it, and whether it is being looked at. */
-  const model = { turn: 0, on: false }
+  const model: { turn: number; on: boolean; gear: Gear } = { turn: 0, on: false, gear: {} }
   const swimmer = new SwimmerScreen({
     profile: () => game.profile,
     sex: () => choices.character,
     become: (sex) => change(sex),
     wear: (look) => human.wear(look),
-    equip: (gear) => (game.swimmer.gear = { ...gear }),
+    equip(gear, board) {
+      const { board: held, tank, ...rest } = gear
+      model.gear = { ...rest, ...(board ? held && { board: held } : tank && { tank }) }
+    },
+    save: () => game.save(),
     turn: (by) => (model.turn += by),
     frame(on) {
       model.on = on
@@ -520,7 +525,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   const main = new Menu(0.37, 'Main menu', heading, [
-    { name: last_ ? 'Continue' : 'Walk in', note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
+    { name: again ? 'Continue' : 'Walk in', note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
     { name: 'Explore', note: () => 'Places, tides and times', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
@@ -534,7 +539,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     { name: 'Map', go: () => screens.push(map) },
     shared.notebook,
     shared.goals,
-    { name: 'Gear', go: () => ask('gear', swimmer) },
+    { name: 'Gear', go: gear },
     shared.settings,
     { name: 'Change activity', note: () => activities.find((a) => a.id === controls.activity)?.name ?? '', go: () => screens.push(doing) },
     { name: 'Change entry', note: entryName, go: () => {
@@ -550,7 +555,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   app.prepend(hud.root, atlas.root, panel.root, photo.root, debug.root)
   app.prepend(canvas)
-  app.append(notebook.root)
 
   const entry = () => site.info.entries.find((e) => e.id === choices.entry)!
 
@@ -625,7 +629,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       if (!document.hidden) return controls.start()
     }
     setPlaying(false)
-    remember()
     screens.only(pause)
   }
   controls.onZoom = (steps) => mode === 'photo' ? (tripod.fov = Math.min(75, Math.max(12, tripod.fov * 1.08 ** steps))) : (flying ? drone.zoom(steps) : cameras.zoom(steps))
@@ -641,6 +644,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }
     if (flying) return
     if (added.some((f) => f.action?.(action))) return
+    if (action === 'gear') return gear()
     if (action === 'torch') {
       torch = !torch
       hud.say(torch ? 'Dive torch on' : 'Dive torch off')
@@ -712,9 +716,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
     const { yaw } = drawn.now
+    const { gear } = drawn.now
     drawn.now.yaw += model.turn
+    if (model.on) drawn.now.gear = model.gear
     human.pose(drawn.now, around)
     drawn.now.yaw = yaw
+    if (gear) drawn.now.gear = gear
     if (mode !== 'photo') human.object.visible = mode !== 'menu' || !screens.front?.scenery
     if (model.on) model.turn += settings.reducedMotion ? 0 : seconds * 0.22
     if (mode === 'menu' || model.on) cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around, model.on)
@@ -778,12 +785,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     arrive,
     /** Opens or closes a dialog that holds the world still, which any screen behind it does already. */
     halt: (on) => screens.front || setPlaying(!on),
+    open,
+    back,
+    play: () => (mode === 'menu' ? swim() : resume()),
+    save() {},
   }
   const shown = new Interface(game)
   added.push(shown)
-  const speaker: BaySound & { ui?(cue: 'focus' | 'confirm'): void; onCaption?(say: (text: string) => void): void } = sound
-  screens.cue = (cue) => speaker.ui?.(cue)
-  speaker.onCaption?.((text) => hud.caption(text))
+  screens.cue = (cue) => sound.ui(cue)
+  sound.onCaption((text) => hud.caption(text))
 
   const resize = () => {
     stage.resize(window.innerWidth, window.innerHeight)
@@ -863,8 +873,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       ],
     })
     screens.picture()
-    if (walking) {
-      history.replaceState(null, '', location.pathname + location.search.replace(new RegExp(`&${WALK}=?`), ''))
+    if (trip) {
       loading.arrived(() => swim())
     } else screens.only(main)
   })

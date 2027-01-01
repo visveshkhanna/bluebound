@@ -1,9 +1,9 @@
 import type { Creature } from '../sim/types'
 import { el } from './dom'
 import type { Settings } from './settings'
-import { ALL, advice, known, LEARNED, moodOf, seemsTo, type Line } from './study'
+import { ALL, advice, factsOf, known, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
 import { entryOf, type Traits } from './traits'
-import { lengthIn, speedIn, weightIn } from './units'
+import { speedIn } from './units'
 
 export interface Subject {
   species: string
@@ -24,12 +24,8 @@ export interface Box {
   h: number
 }
 
-const DANGERS = ['Harmless', 'Can hurt if handled', 'Give it room', 'Dangerous'] as const
 const SVG = 'http://www.w3.org/2000/svg'
-const LINES: readonly (readonly [Line, string])[] = [
-  ['size', 'Length'], ['weight', 'Weight'], ['speed', 'Speed now'], ['topSpeed', 'Top speed'],
-  ['temperament', 'Temperament'], ['diet', 'Eats'], ['danger', 'Danger'], ['tolerance', 'Lets you come'], ['status', 'In the wild'],
-]
+const LINES = Object.keys(LABELS) as Fact[]
 
 /** A bracket round an animal, and beside it a page that fills in the longer it is watched. */
 export class CreaturePanel {
@@ -44,7 +40,7 @@ export class CreaturePanel {
   private readonly latin = el('p', { className: 'latin' })
   private readonly mood = el('p', { className: 'study-mood' })
   private readonly advice = el('p', { className: 'study-advice' })
-  private readonly values = new Map<Line, HTMLElement>()
+  private readonly values = new Map<Fact, HTMLElement>()
   private readonly bars: Record<'health' | 'stamina', { root: HTMLElement; bar: HTMLElement }>
   private readonly facts = el('div', { className: 'study-facts' })
   private readonly progress = el('div', { className: 'study-progress' })
@@ -64,10 +60,10 @@ export class CreaturePanel {
     }
     this.bars = { health: bar('Health'), stamina: bar('Strength') }
     const list = el('dl')
-    for (const [line, label] of LINES) {
+    for (const line of LINES) {
       const value = el('dd')
       this.values.set(line, value)
-      list.append(el('dt', {}, label), value)
+      list.append(el('dt', {}, LABELS[line]), value)
     }
     this.learned.style.setProperty('--parts', '12')
     this.progress.append(el('span', {}, 'Keep watching to learn more'), this.learned)
@@ -101,22 +97,13 @@ export class CreaturePanel {
     say(this.mood, creature ? moodOf(creature, this.me) : seemsTo(speed, length, away, traits.tolerance))
     this.mood.classList.toggle('bad', !!creature && creature.target === this.me && ['warn', 'stalk', 'charge', 'bite'].includes(creature.mood))
     say(this.advice, known('tolerance', seconds) ? advice(away, traits.tolerance) : '')
-    const texts: Record<Exclude<Line, 'health' | 'stamina' | 'facts'>, string> = {
-      size: lengthIn(length, units, length < 1 && units === 'metric' ? 2 : 1),
-      weight: `about ${weightIn(traits.weight(length), units)}`,
-      speed: speedIn(speed, units),
-      topSpeed: speedIn(traits.topSpeed, units),
-      temperament: traits.temperament,
-      diet: traits.diet,
-      danger: DANGERS[traits.danger],
-      tolerance: `to ${lengthIn(traits.tolerance, units, 1)}`,
-      status: traits.status,
-    }
-    for (const [line] of LINES) {
+    this.advice.classList.toggle('bad', away < traits.tolerance * 0.7)
+    const texts: Record<Fact, string> = { ...factsOf(traits, length, units), speed: speedIn(speed, units) }
+    for (const line of LINES) {
       const value = this.values.get(line)!
       const open = known(line, seconds)
       value.classList.toggle('unknown', !open)
-      say(value, open ? texts[line as keyof typeof texts] : 'Not seen yet')
+      say(value, open ? texts[line] : 'Not seen yet')
     }
     this.values.get('danger')!.classList.toggle('bad', traits.danger === 3 && known('danger', seconds))
     for (const key of ['health', 'stamina'] as const) {

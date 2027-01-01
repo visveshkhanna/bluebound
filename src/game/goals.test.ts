@@ -68,7 +68,7 @@ test('a race needs a countdown, turn and return, without skipping water', () => 
   const course = races[site.info.id]![0]!
   const race = new Race(course, 35)
   Object.assign(s.position, course.marks[0])
-  expect(race.status(s.position, s.yaw)).toContain('Start in 3')
+  expect(race.reading(s.position).countdown).toBe(3)
   for (let i = 0; i <= 180; i++) expect(race.tick(s)).toBeUndefined()
   const swim = (dz: number) => {
     for (let i = 0; i < 1000; i++) {
@@ -78,7 +78,8 @@ test('a race needs a countdown, turn and return, without skipping water', () => 
     }
   }
   expect(swim(0.03)).toBe('split')
-  expect(race.status(s.position, 0)).toContain('ahead')
+  expect(race.reading(s.position)).toMatchObject({ countdown: 0, next: 'Finish' })
+  expect(race.reading(s.position).lead).toBeGreaterThan(0)
   expect(swim(-0.03)).toBe('finish')
   expect(race.splits).toHaveLength(2)
   const skip = new Race(course)

@@ -7,6 +7,7 @@ import type { Sight } from '../ui/atlas'
 import type { Hud } from '../ui/hud'
 import type { Choices } from '../ui/menus'
 import type { Notebook } from '../ui/notebook'
+import type { Screen } from '../ui/screens'
 import type { Settings } from '../ui/settings'
 import type { CameraRig } from '../view/cameras'
 import type { Avatar } from '../view/character/avatar'
@@ -55,6 +56,14 @@ export interface Game {
   arrive(): void
   /** Holds the world still while a dialog is open. */
   halt(on: boolean): void
+  /** Shows a full screen over the game, which waits meanwhile. */
+  open(screen: Screen): void
+  /** Leaves the screen in front, for the one behind it or for the game. */
+  back(): void
+  /** Goes into the water, or back into it, from any screen. */
+  play(): void
+  /** Writes the profile down before long. Whatever keeps it fills this in. */
+  save(): void
 }
 
 /** A part of the game that plugs into the loop. Every method is optional. */

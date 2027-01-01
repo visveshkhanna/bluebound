@@ -1004,7 +1004,7 @@ h1 + .where {
   font-size: 0.9rem;
 }
 
-.map-key .pin {
+.map-key li.pin {
   position: static;
   color: var(--foam);
   transform: none;
@@ -1031,6 +1031,10 @@ h1 + .where {
 .pin.left {
   flex-direction: row-reverse;
   transform: translate(calc(0.5rem - 100%), -50%);
+}
+
+.pin.above b {
+  translate: -0.9rem -1.45rem;
 }
 
 .pin i {
@@ -1062,10 +1066,6 @@ h1 + .where {
 /* The tick a navigator puts on a place that has been sounded. */
 .pin.visited {
   transform: translate(-50%, -2.1rem);
-}
-
-.map-key .pin.visited {
-  transform: none;
 }
 
 .pin.visited i {
@@ -1115,6 +1115,10 @@ h1 + .where {
   background-color: var(--mark);
 }
 
+.map-key .pin.boat i {
+  background: var(--foam);
+}
+
 .map-key .pin.way i {
   background-color: var(--land);
 }
@@ -1162,43 +1166,386 @@ h1 + .where {
   user-select: text;
 }
 
-/* Dialogs of other parts, on the same water as every screen */
-
-.panel {
-  width: 73vw;
-  max-width: none;
-  height: 100vh;
-  max-height: none;
-  margin: 0;
-  padding: 3.2rem 3vw 1.6rem 4.4vw;
-  border: 0;
-  background: none;
-  color: var(--foam);
+/* What goes on below fades out rather than being cut. */
+.options .lines,
+.book > .lines,
+.credits-text,
+.page,
+.species,
+.prints,
+.log {
+  padding-bottom: 1.4rem;
+  mask-image: linear-gradient(#000 calc(100% - 1.6rem), transparent);
 }
 
-.panel[open] {
+/* Goals and notebook: a list, and a page about the line that is chosen */
+
+.goals > header,
+.notebook > header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   gap: 1rem;
-  overflow: auto;
-  animation: surface 0.3s 0.1s backwards;
+  height: 6.9rem;
+  align-content: start;
 }
 
-.panel::backdrop {
-  background: none;
+.book {
+  display: grid;
+  grid-template-columns: 25rem minmax(0, 1fr);
+  gap: 2.6vw;
+  width: 71vw;
+  height: 100%;
 }
 
-.screens > .screen {
-  transition: opacity 0.2s;
+.goals .book,
+.book-body {
+  height: calc(100% - 9.6rem);
 }
 
-.screens.under > .screen {
-  opacity: 0;
+.book > .lines,
+.shelf .lines {
+  margin-left: -1rem;
 }
 
-.panel > button {
-  justify-self: start;
+.book > .lines {
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  min-height: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1px 1px 1.4rem;
+  text-wrap: pretty;
+}
+
+.page > * {
+  flex: none;
+}
+
+.page h3 {
+  font-family: var(--water-type);
+  font-size: 1.75rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.page .sheet {
+  width: min(100%, 42vh * var(--ratio));
+  margin-bottom: 0.4rem;
+}
+
+.page .story {
+  max-width: 62ch;
+  color: var(--dim);
+}
+
+.page dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1.6rem;
+}
+
+.page dt,
+.sums dt {
+  color: var(--dim);
+}
+
+.page dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.page dd.unknown {
+  font-style: italic;
+  color: var(--dim);
+}
+
+.goal-line {
+  grid-template-columns: 1fr auto;
+  row-gap: 0.4rem;
+  padding-block: 0.6rem 0.75rem;
+}
+
+.goal-line small {
+  font-size: 0.9rem;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-line:focus .line-name {
+  font-weight: 600;
+  color: var(--land);
+}
+
+.goal-line .scale {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  cursor: inherit;
+}
+
+.race-line .scale {
+  display: none;
+}
+
+.steps {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0 0 0 1.7rem;
+}
+
+.steps li::marker {
+  font-weight: 600;
+  color: var(--dim);
+}
+
+.steps .done {
+  color: var(--dim);
+}
+
+.steps .done::marker {
+  content: '✓  ';
+}
+
+.steps .now,
+.steps .now::marker {
+  font-weight: 600;
+  color: var(--land);
+}
+
+.reward {
+  color: var(--land);
+}
+
+.step-mark {
+  position: absolute;
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--foam);
+  border-radius: 1rem;
+  background: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4rem;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.step-mark.now {
+  z-index: 1;
+  border-color: var(--ink);
+  background: var(--land);
+  color: var(--ink);
+}
+
+.step-mark.done {
+  opacity: 0.75;
+}
+
+.course {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.course polyline {
+  fill: none;
+  stroke: #b21f74;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Notebook */
+
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-height: 0;
+}
+
+.shelf .line:not(.act) {
+  grid-template-columns: 4rem 1fr;
+}
+
+.shelf .line .pips {
+  display: none;
+}
+
+.species,
+.prints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.7rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 3px;
+  margin: 0 -3px;
+}
+
+.prints {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 71vw;
+  max-height: 100%;
+}
+
+.tile {
+  display: grid;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--sunk);
+  font-size: 0.92rem;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.tile:hover {
+  background: var(--sunk);
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.tile span {
+  padding: 0.35rem 0.6rem 0.45rem;
+}
+
+.tile.unmet {
+  color: var(--dim);
+}
+
+.tile:focus {
+  outline: 2px solid var(--land);
+  outline-offset: 0;
+  color: var(--land);
+}
+
+.notebook .page > img {
+  width: min(100%, 30vw);
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.print {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 2rem;
+  width: 71vw;
+  height: 100%;
+}
+
+.print > img {
+  width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: 0 0;
+}
+
+.print .lines {
+  margin: 0.4rem 0 0 -1rem;
+}
+
+input[type='text'] {
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--dim);
+  border-radius: 2px;
+  background: var(--sunk);
+}
+
+input[type='text']:focus {
+  outline: none;
+  border-color: var(--land);
+}
+
+input::placeholder {
+  color: var(--dim);
+}
+
+.sums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 0.55rem 1rem;
+}
+
+.sums dd {
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Each dive as a line let down from the surface. */
+.soundings {
+  display: flex;
+  align-items: flex-start;
+  gap: 3px;
+  height: 8.5rem;
+  border-top: 1px solid var(--foam);
+}
+
+.soundings i {
+  flex: 1 1 0;
+  max-width: 3rem;
+  min-height: 2px;
+  background: var(--breath);
+}
+
+.page.dives {
+  overflow: hidden;
+}
+
+.log {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.log:focus {
+  outline: none;
+}
+
+.log table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.log th,
+.log td {
+  padding: 0.35rem 0.8rem 0.35rem 0;
+  text-align: left;
+  font-weight: inherit;
+}
+
+.log th {
+  position: sticky;
+  top: 0;
+  background: #0a2530;
+  color: var(--dim);
+}
+
+.log :is(th, td):nth-last-child(-n + 2) {
+  text-align: right;
+}
+
+.line.sure {
+  border-left-color: var(--mark);
+  color: var(--mark);
 }
 
 .actions {
@@ -1263,57 +1610,6 @@ h1 + .where {
 }
 
 
-.notebook header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.notebook .later {
-  margin-top: 0.5rem;
-  font-size: 1.6rem;
-}
-
-.notebook ul {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
-  gap: 1.4rem 2rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.notebook li {
-  display: grid;
-  grid-template-columns: 9.5rem 1fr;
-  gap: 1rem;
-  align-items: start;
-}
-
-.notebook li.unmet {
-  grid-template-columns: 3.5rem 1fr;
-}
-
-.notebook img,
-.notebook .blank {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-}
-
-.notebook .blank {
-  border: 1px dashed var(--dim);
-}
-
-.notebook h3 {
-  font-size: 1.05rem;
-  line-height: 1.3;
-}
-
-.notebook li p {
-  font-size: 0.9rem;
-  line-height: 1.45;
-}
-
 @media (max-width: 1150px) {
   .screen {
     padding-inline: 3vw;
@@ -1331,6 +1627,11 @@ h1 + .where {
     grid-template-columns: 17.5rem minmax(0, 1fr);
     gap: 1.6vw;
     width: 72vw;
+  }
+
+  .book {
+    grid-template-columns: 19rem minmax(0, 1fr);
+    width: 73vw;
   }
 }
 

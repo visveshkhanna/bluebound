@@ -113,18 +113,15 @@
   stroke-dasharray: 4 3;
 }
 
-.breath-left {
-  position: absolute;
-  left: 50%;
-  top: -1.5rem;
-  font-size: 1.25rem;
+.meter .breath-left {
+  font-size: 21px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  translate: -50% 0;
 }
 
-.breath-left.low {
-  color: var(--mark);
+.low .breath-left {
+  fill: var(--mark);
+  transform-origin: 335px 10px;
   animation: beat 1s infinite;
 }
 
@@ -338,14 +335,72 @@
   left: 1.8rem;
   display: grid;
   gap: 0.35rem;
-  width: 15rem;
+  width: 19rem;
   font-size: 1.05rem;
   font-weight: 500;
   background: var(--plate);
 }
 
 .goal .scale {
+  width: 15rem;
   background-color: rgb(6 32 43 / 0.6);
+}
+
+.race {
+  position: absolute;
+  top: 1.4rem;
+  left: 1.8rem;
+}
+
+/* The race takes the place of the goal while it lasts. */
+.race:not([hidden]) ~ .goal,
+.goal:has(~ .race:not([hidden])) {
+  display: none;
+}
+
+.race-plate {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  width: 17rem;
+  padding: 0.7rem 1rem 0.8rem;
+  border-radius: 2px;
+  background: rgb(6 32 43 / 0.82);
+  text-shadow: none;
+}
+
+.race-clock {
+  font-size: 2.1rem;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-lead {
+  color: var(--breath);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.race-lead.bad {
+  color: var(--mark);
+}
+
+.race .scale,
+.race-next {
+  grid-column: 1 / -1;
+}
+
+.race-count {
+  position: fixed;
+  top: 32%;
+  left: 50%;
+  font-family: var(--water-type);
+  font-size: 9rem;
+  font-style: italic;
+  line-height: 1;
+  translate: -50% -50%;
 }
 
 .kit {
@@ -377,8 +432,8 @@
   display: flex;
   align-items: center;
   gap: 1rem;
-  min-height: 4.8rem;
-  padding-right: 1rem;
+  min-height: 4.4rem;
+  padding: 0.5rem 1rem 0.5rem 0.5rem;
   border-radius: 2px;
   background: var(--ink);
   text-shadow: none;
@@ -495,19 +550,30 @@
   right: 22.6rem;
 }
 
+.hud:has(.study:not([hidden])) .toasts {
+  top: 6rem;
+}
+
+.hud:has(.study:not([hidden])) .gauge {
+  top: auto;
+  bottom: 1.8rem;
+  translate: none;
+}
+
 .study-page > * {
   margin-inline: 1.1rem;
 }
 
 .study-page canvas {
   display: block;
-  width: 100%;
-  margin: 0;
+  width: calc(100% - 1.2rem);
+  margin: 0.6rem 0.6rem 0;
   background: var(--deep);
 }
 
 .study-page canvas:not(.taken) {
-  height: 0;
+  visibility: hidden;
+  height: 0.2rem;
 }
 
 .study-head h2 {
@@ -521,7 +587,7 @@
 }
 
 .study-mood.bad,
-.study-advice {
+.study-advice.bad {
   color: var(--mark);
 }
 
@@ -706,7 +772,7 @@ button.quiet {
 }
 
 .drone .tabs {
-  margin: -0.3rem 0 0 -0.75rem;
+  margin-top: -0.3rem;
 }
 
 .drone button:not(.tab) {

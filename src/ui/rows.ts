@@ -146,10 +146,25 @@ export function slide(spec: Value<number> & { from: number; to: number; step: nu
   return { root, refresh }
 }
 
-export function act(name: string, help: string, go: () => void, className = ''): Row {
-  const root = el('button', { type: 'button', className: `line act ${className}` }, el('span', { className: 'line-name' }, name))
+/** `sure` is what it asks for before something that cannot be undone: it then takes a second press. */
+export function act(name: string, help: string, go: () => void, className = '', sure = ''): Row {
+  const label = el('span', { className: 'line-name' }, name)
+  const root = el('button', { type: 'button', className: `line act ${className}` }, label)
   root.dataset.item = ''
-  root.onclick = go
+  const calm = () => {
+    label.textContent = name
+    root.classList.remove('sure')
+  }
+  root.onclick = () => {
+    if (sure && !root.classList.contains('sure')) {
+      root.classList.add('sure')
+      label.textContent = sure
+      return
+    }
+    calm()
+    go()
+  }
+  root.onblur = calm
   describe.set(root, () => ({ name, text: help }))
   return { root, refresh() {} }
 }

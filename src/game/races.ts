@@ -37,10 +37,19 @@ export const races: Record<string, Course[]> = {
     'Point La Jolla', { x: -715, z: 109 }, [{ x: -730, z: -48 }, { x: -480, z: -210 }, { x: -431, z: 110 }], [{ x: -609, z: 97 }]),
 }
 
-export function direction(p: Mark, to: Mark, yaw: number) {
-  const angle = yaw - Math.atan2(p.x - to.x, p.z - to.z)
-  const delta = Math.atan2(Math.sin(angle), Math.cos(angle))
-  return Math.abs(delta) < 0.12 ? '↑' : Math.abs(delta) > 2.75 ? '↶' : delta > 0 ? '→' : '←'
+/** How a race stands, for the display. */
+export interface RaceReading {
+  /** Whole seconds until the start, or 0 once under way. */
+  countdown: number
+  seconds: number
+  /** The buoy to make for, as in "Buoy 2 of 3". */
+  next: string
+  /** Metres to it. */
+  away: number
+  /** Share of the course that is behind. */
+  done: number
+  /** Seconds ahead of the best time so far, negative when behind. */
+  lead?: number | undefined
 }
 
 export class Race {
@@ -72,15 +81,25 @@ export class Race {
     return ++this.next === marks.length ? 'finish' : 'split'
   }
 
-  status(p: Mark, yaw: number) {
-    if (this.seconds < 0) return 'Start in ' + Math.ceil(-this.seconds)
+  reading(p: Mark): RaceReading {
     const { marks, metres } = this.course
     const to = marks[this.next]!
     const away = distance(p, to)
     const covered = this.passed + Math.max(0, distance(marks[this.next - 1]!, to) - away)
-    const delta = this.best && this.seconds - this.best * covered / metres
-    const pace = delta === undefined ? '' : ' · ' + Math.abs(delta).toFixed(1) + (delta > 0 ? ' s behind' : ' s ahead')
-    const name = this.next === marks.length - 1 ? 'Finish' : 'Buoy ' + this.next
-    return name + ' ' + direction(p, to, yaw) + ' ' + Math.ceil(away) + ' m · ' + this.seconds.toFixed(1) + ' s' + pace
+    const last = marks.length - 1
+    return {
+      countdown: Math.max(0, Math.ceil(-this.seconds)),
+      seconds: Math.max(0, this.seconds),
+      next: this.next === last ? 'Finish' : `Buoy ${this.next} of ${last - 1}`,
+      away,
+      done: covered / metres,
+      lead: this.best && this.seconds > 0 ? this.best * covered / metres - this.seconds : undefined,
+    }
   }
+}
+
+/** Minutes, seconds and tenths, as on a stopwatch. */
+export function stopwatch(seconds: number): string {
+  const tenths = Math.round(seconds * 10)
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`
 }

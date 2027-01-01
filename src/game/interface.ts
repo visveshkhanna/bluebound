@@ -11,7 +11,9 @@ import { warmthAt } from '../ui/vitals'
 import { physical } from '../input/keys'
 import { activities } from './activities'
 import type { Feature, Game } from './game'
+import { diveData } from './dive'
 import { gearList } from './gear'
+import { nextBuoy, trackedGoal } from './progress'
 
 /** An animal that can be followed with the eye. */
 interface Watched {
@@ -59,7 +61,10 @@ export class Interface implements Feature {
     const { hud, events } = game
     events.on('goal', ({ name }) => hud.toast({ title: name, text: 'Goal reached' }))
     events.on('unlocked', ({ name }) => hud.toast({ title: name, text: 'You can wear this now. Open Gear.' }))
-    events.on('skill', ({ id, level }) => hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice: ${Math.round(level * 100)}% of the best there is` }))
+    events.on('skill', ({ id, level }) => {
+      const points = Math.round(level * 100)
+      if (points % 5 === 0) hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice, now ${points} of 100` })
+    })
     events.on('seen', ({ species }) => this.met(species))
     window.addEventListener('keyup', (e) => {
       if (physical(e.code) === game.settings.keys.inspect && this.studying && performance.now() - this.pressedAt > HOLD) this.stop()
@@ -70,8 +75,6 @@ export class Interface implements Feature {
     this.stop()
     this.activity = ''
     this.region = undefined
-    const { profile, swimmer } = this.game
-    swimmer.gear ??= { ...profile.gear }
   }
 
   action(action: string): boolean {
@@ -117,8 +120,10 @@ export class Interface implements Feature {
   drawn(): void {
     const { game, panel, watched } = this
     // A better look replaces the last one.
-    if (!this.studying || !watched || game.mode !== 'play' || this.width < 24 || this.width < this.drawnWidth * 1.25) return
+    if (!this.studying || !watched || game.mode !== 'play' || this.width < 36 || this.width < this.drawnWidth * 1.25) return
     if (!this.project(watched)) return
+    watched.where(this.spot)
+    if (!game.sees(this.spot)) return
     this.drawnWidth = this.width
     const { canvas } = this
     const sharp = canvas.width / window.innerWidth
@@ -170,8 +175,11 @@ export class Interface implements Feature {
     }
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
-    hud.follow(sources.goal?.())
-    hud.gauge.read(drawn.activity === 'scuba' ? sources.dive?.() : undefined, game.settings.units)
+    const goal = trackedGoal(), buoy = nextBuoy()
+    if (buoy) add('Next buoy', 'goal', buoy)
+    else if (goal?.at) add(goal.name, 'goal', goal.at)
+    hud.follow(goal)
+    hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
     if (region && region !== this.region) {

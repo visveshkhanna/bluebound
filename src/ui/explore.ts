@@ -6,7 +6,6 @@ import { el } from './dom'
 import { act, pick, slide, type Row } from './rows'
 import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
-import type { Visit } from './visit'
 
 interface ExploreActions {
   choices: Choices
@@ -17,11 +16,11 @@ interface ExploreActions {
   /** Goes in at the place that is already there. */
   enter(): void
   /** Leaves for another place. */
-  travel(visit: Visit): void
+  travel(site: string, plan: Plan): void
   back(): void
 }
 
-type Plan = Pick<Choices, 'entry' | 'sea' | 'hour'> & { sky: number }
+export type Plan = Pick<Choices, 'entry' | 'sea' | 'hour'> & { sky: number }
 
 /** Where to swim, where to walk in, and on what kind of day. */
 export class ExploreScreen implements Screen {
@@ -141,6 +140,6 @@ export class ExploreScreen implements Screen {
 
   private leave(): void {
     if (this.here) this.actions.enter()
-    else this.actions.travel({ site: this.place.id, ...this.plan })
+    else this.actions.travel(this.place.id, this.plan)
   }
 }

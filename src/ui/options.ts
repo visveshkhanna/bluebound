@@ -2,6 +2,7 @@ import { allowed, assign, bindings, nameOf, physical, type Binding } from '../in
 import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
 import { foot, type Screen } from './screens'
+import { Tabs } from './tabs'
 import { createSettings, FRAME_LIMITS, presetOf, type Demand, type Graphics, type Settings } from './settings'
 
 export const KEY_NAMES: Record<Binding, string> = {
@@ -51,47 +52,35 @@ interface OptionActions {
 export class Options implements Screen {
   readonly root = el('section', { className: 'options' })
   readonly reach = 0.58
-  private readonly tabs: Tab[]
+  private readonly parts: Tab[]
+  private readonly tabs: Tabs
   private readonly list = el('div', { className: 'lines' })
-  private readonly bar = el('div', { className: 'tabs' })
   private readonly name = el('h3')
   private readonly text = el('div', { className: 'explain-text' })
   private readonly rate = el('p', { className: 'rate' })
   private readonly keyRows = new Map<Binding, { button: HTMLButtonElement; note: HTMLElement; root: HTMLElement }>()
-  private at = 0
   private timer = 0
   private waiting: Binding | undefined
   private clash: { code: string; other: Binding } | undefined
 
   constructor(private readonly settings: Settings, private readonly actions: OptionActions) {
-    this.tabs = this.build()
-    this.bar.setAttribute('role', 'tablist')
-    this.bar.append(
-      el('kbd', {}, 'Q'),
-      ...this.tabs.map(({ name }, i) => {
-        const b = el('button', { type: 'button', className: 'tab' }, name)
-        b.setAttribute('role', 'tab')
-        b.onclick = () => this.go(i)
-        b.tabIndex = -1
-        return b
-      }),
-      el('kbd', {}, 'E'),
-    )
+    this.parts = this.build()
+    this.tabs = new Tabs(this.parts.map((p) => p.name), (to, byHand) => this.turn(to, byHand))
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Settings')
     this.root.append(
-      el('header', {}, el('h2', {}, 'Settings'), this.bar),
+      el('header', {}, el('h2', {}, 'Settings'), this.tabs.root),
       this.list,
       el('aside', { className: 'plate explain' }, this.name, this.text, this.rate),
       foot([['↑ ↓', 'Choose'], ['← →', 'Change'], ['Q E', 'Tab']], { label: 'Back', go: actions.back }),
     )
     this.text.setAttribute('aria-live', 'polite')
     explain(this.list, (help) => this.tell(help))
-    this.go(0, false)
+    this.tabs.go(0, false)
   }
 
   open(): void {
-    for (const row of this.tabs[this.at]!.rows) row.refresh()
+    for (const row of this.parts[this.tabs.at]!.rows) row.refresh()
     this.timer = window.setInterval(() => this.measure(), 500)
     this.measure()
   }
@@ -103,24 +92,17 @@ export class Options implements Screen {
 
   /** Reads every key and value again, as when the keyboard layout turns out to be another. */
   refresh(): void {
-    for (const tab of this.tabs) for (const row of tab.rows) row.refresh()
+    for (const tab of this.parts) for (const row of tab.rows) row.refresh()
   }
 
   key(e: KeyboardEvent): boolean | void {
     if (this.waiting) return this.capture(e)
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.code === 'KeyQ' || e.code === 'KeyE') {
-      const n = this.tabs.length
-      this.go((this.at + (e.code === 'KeyE' ? 1 : n - 1)) % n)
-      return true
-    }
+    return this.tabs.key(e)
   }
 
-  private go(n: number, focus = true): void {
+  private turn(n: number, focus: boolean): void {
     this.listen(undefined)
-    this.at = n
-    const tab = this.tabs[n]!
-    ;[...this.bar.querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-selected', String(i === n)))
+    const tab = this.parts[n]!
     for (const row of tab.rows) row.refresh()
     this.list.replaceChildren(...tab.rows.map((r) => r.root))
     this.list.scrollTop = 0
@@ -135,7 +117,7 @@ export class Options implements Screen {
   }
 
   private measure(): void {
-    this.rate.hidden = this.tabs[this.at]!.id !== 'graphics'
+    this.rate.hidden = this.parts[this.tabs.at]!.id !== 'graphics'
     if (this.rate.hidden) return
     const { width, height, fps } = this.actions.measure()
     this.rate.replaceChildren(el('strong', {}, fps ? `${Math.round(fps)} frames a second` : 'Measuring…'), ` at ${width} × ${height}`)
@@ -263,7 +245,7 @@ export class Options implements Screen {
     if (!this.waiting && !k) return
     this.waiting = k
     this.clash = undefined
-    for (const row of this.tabs.find((t) => t.id === 'controls')?.rows ?? []) row.refresh()
+    for (const row of this.parts.find((t) => t.id === 'controls')?.rows ?? []) row.refresh()
   }
 
   /** Every key belongs to the line that waits for one. */
@@ -286,7 +268,7 @@ export class Options implements Screen {
     const other = bindings.find((b) => keys[b] === code && b !== k)
     if (other) {
       this.clash = { code, other }
-      for (const row of this.tabs[this.at]!.rows) row.refresh()
+      for (const row of this.parts[this.tabs.at]!.rows) row.refresh()
       this.keyRows.get(other)!.root.scrollIntoView({ block: 'nearest' })
       return true
     }
