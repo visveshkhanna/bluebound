@@ -1,3 +1,4 @@
+import { autopilot, type Pickup } from './pickup'
 import { LIE_DOWN } from './step'
 import { TICK as dt, type Environment, type Intent, type Swimmer, type Vec3, type World } from './types'
 
@@ -17,6 +18,7 @@ export interface Boat extends Mooring {
   slap: number
   heave: number
   pilot?: string
+  pickup?: Pickup
   splash?: Vec3 & { time: number; power: number }
 }
 
@@ -85,17 +87,18 @@ function water(b: Mooring, env: Environment) {
   return depth
 }
 
-function drive(b: Boat, world: World, env: Environment, input?: Intent) {
+function drive(b: Boat, world: World, env: Environment, input?: Pick<Intent, 'forward' | 'strafe'>) {
+  const depth = water(b, env)
+  const limit = 1.6 + 8 * clamp((depth - 0.45) / 1.65)
+  if (b.pickup) input = autopilot(b, world, env, limit)
   const thrust = min(1, max(-1, input?.forward || 0))
   b.engine = !!input && (!!thrust || abs(b.speed) > 0.1)
   b.throttle = mix(b.throttle, thrust, dt * 4)
   b.steer = mix(b.steer, min(1, max(-1, input?.strafe || 0)), dt * 5)
-  const depth = water(b, env)
-  const limit = 1.6 + 8 * clamp((depth - 0.45) / 1.65)
   const target = b.throttle * (b.throttle < 0 ? min(3, limit) : limit)
   b.speed = mix(b.speed, target, dt * (abs(target) < abs(b.speed) ? 2 : 0.8))
   if (!thrust && abs(b.speed) < 0.015) b.speed = 0
-  const yaw = b.yaw - dt * b.steer * Math.tanh(b.speed * 0.8) * 0.72
+  const yaw = b.yaw - dt * b.steer * (b.pickup ? 1 : Math.tanh(b.speed * 0.8)) * 0.72
   const next = { ...point({ ...b, yaw }, 0, -b.speed * dt), yaw }
   let safe = water(next, env) >= 0.28
   for (const id in world.swimmers) {
@@ -134,7 +137,9 @@ export function boatsStep(world: World, intents: Readonly<Record<string, Intent>
   for (const b of world.boats ?? []) {
     const pilot = b.pilot && world.swimmers[b.pilot]
     if (!pilot || !pilot.passage) b.pilot = undefined
-    drive(b, world, env, pilot && pilot.passage?.phase === 'helm' ? intents[pilot.id] : undefined)
+    if (pilot) b.pickup = undefined
+    const controls = pilot && pilot.passage?.phase === 'helm' ? intents[pilot.id] : undefined
+    drive(b, world, env, controls)
   }
 }
 

@@ -14,6 +14,7 @@ import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
 import { nextBuoy, trackedGoal } from './progress'
+import { requestBoat } from './travel'
 import { trial } from './trial'
 
 /** An animal that can be followed with the eye. */
@@ -54,6 +55,7 @@ export class Interface implements Feature {
   private drawnWidth = 0
   private activity = ''
   private region: Region | undefined
+  private coming = false
   private lastRegion = -Infinity
 
   constructor(private readonly game: Game) {
@@ -61,7 +63,7 @@ export class Interface implements Feature {
     game.hud.root.append(this.panel.root)
     const { hud, events } = game
     events.on('goal', ({ name }) => hud.toast({ title: name, text: 'Goal reached' }))
-    events.on('unlocked', ({ name }) => hud.toast({ title: name, text: 'You can wear this now. Open Gear.' }))
+    events.on('unlocked', ({ name }) => hud.toast({ title: name, text: 'Now available in Swimmer.' }))
     events.on('skill', ({ id, level }) => {
       const points = Math.round(level * 100)
       if (points % 5 === 0) hud.toast({ title: SKILLS[id] ?? id, text: `Better with practice, now ${points} of 100` })
@@ -85,9 +87,15 @@ export class Interface implements Feature {
     this.alarms.clear()
     this.activity = ''
     this.region = undefined
+    this.coming = false
   }
 
   action(action: string): boolean {
+    if (action === 'call') {
+      this.coming = false
+      requestBoat(this.game)
+      return true
+    }
     if (action !== 'inspect') return false
     if (this.studying) this.stop()
     else {
@@ -174,7 +182,14 @@ export class Interface implements Feature {
     const away = (at: { x: number; z: number }) => Math.hypot(at.x - me.x, at.z - me.z)
     const way = [...site.info.entries].sort((a, b) => away(a) - away(b))[0]!
     if (drawn.mode !== 'walk') add(way.name, 'way', way)
-    for (const b of world.boats ?? []) if (away(b) < 600 && !drawn.passage) add('Boat', 'boat', b)
+    const boat = world.boats?.[0]
+    if (boat && !drawn.passage && (away(boat) < 600 || boat.pickup)) {
+      add(boat.pickup ? 'Boat on its way' : 'Boat', boat.pickup && !nextBuoy() ? 'goal' : 'boat', boat)
+    }
+    if (this.coming && boat && !boat.pickup && !drawn.passage && away(boat) < 12) hud.say('Boat nearby. Swim to the ladder.', 4)
+    this.coming = !!boat?.pickup
+    hud.boatCall = !boat || drawn.passage || drawn.ride || nextBuoy() ? '' : this.coming ? 'stop boat'
+      : away(way) > 90 && away(boat) > 20 && drawn.prone > 0.5 ? 'call boat' : ''
     for (const r of site.info.regions) if (away(r) < 320 && away(r) > r.radius) add(r.name, 'water', r)
     threats.length = 0
     for (const id in world.creatures) {
@@ -187,9 +202,16 @@ export class Interface implements Feature {
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
+    const search = !this.coming && !buoy && game.notebook.habitat.area()
     if (buoy) add('Next buoy', 'goal', buoy)
-    else if (goal?.at) add(goal.name, 'goal', goal.at)
-    hud.follow(goal)
+    else if (search) {
+      if (!search.inside) {
+        points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
+          away: away(search), radius: search.radius })
+      }
+    } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
+    if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
+    else hud.follow(this.coming ? undefined : goal)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)

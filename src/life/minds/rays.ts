@@ -24,7 +24,8 @@ export function thinkEagle(a: Animal, s: Scene): void {
     a.aim.yaw += clamp(turnTo(a.aim.yaw, a.yaw), -0.7, 0.7)
     a.aim.speed = 3.1
   } else {
-    round(a, 7)
+    if (a.plan === 'travel' && s.time < a.until) head(a, a.goal.x, a.goal.z)
+    else round(a, 7)
     a.aim.speed = a.build.cruise
     feel(a, press > 0.5 ? 'wary' : 'cruise', s.time, press > 0.5 ? person?.id : undefined)
     // Gives way early, and comes round again behind whoever it was.

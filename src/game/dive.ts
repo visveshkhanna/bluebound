@@ -1,6 +1,7 @@
 import { logDive, newDive, type DiveData } from '../sim/scuba'
 import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
+import { nextBuoy } from './progress'
 import { activities } from './activities'
 import type { CreateFeature } from './game'
 
@@ -19,6 +20,7 @@ export function equipped(gear: Gear, activity: Activity): Gear {
     worn.tank = 'tank'
     worn.fins ??= 'short-fins'
   } else if (activity === 'surf') {
+    delete worn.scooter
     delete worn.mask
     delete worn.fins
     delete worn.belt
@@ -34,16 +36,19 @@ export const dive: CreateFeature = (game) => {
   if (!style.filter) style.filter = 'var(--dive-filter, none)'
   let blurred = false
   let previous: Activity | undefined
+  let racing = false
   let selected: Gear = {}
   function dress(activity: Activity) {
     const { swimmer, profile: { gear } } = game
     swimmer.activity = activity
-    if (previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
+    if (racing === !!nextBuoy() && selected.scooter === gear.scooter && previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
       selected.suit === gear.suit && selected.tank === gear.tank && selected.wrist === gear.wrist &&
       selected.belt === gear.belt && selected.board === gear.board) return
     selected = { ...gear }
     previous = activity
     swimmer.gear = equipped(gear, activity)
+    racing = !!nextBuoy()
+    if (racing) delete swimmer.gear.scooter
   }
 
   return {
@@ -92,6 +97,7 @@ export const dive: CreateFeature = (game) => {
       const { swimmer: s, world, environment, settings, hud } = game
       if (game.mode === 'menu') dress(game.choices.activity)
       else if (game.flying) dress(game.controls.activity)
+      if (s.powered && !s.charge) hud.say('Scooter empty. Recharge on shore or aboard the boat.', 5)
       const scuba = s.activity === 'scuba'
       const { x, z } = s.position
       const before = log.tank

@@ -51,7 +51,7 @@ export class Swim {
     const delta = Math.hypot(x - this.x, z - this.z)
     this.x = x
     this.z = z
-    if (!swimming(s) || delta > 0.5) this.distance = 0
+    if (s.powered || !swimming(s) || delta > 0.5) this.distance = 0
     else if (s.effort > 0.15 && delta > 0.001) {
       this.rest = 0
       this.distance += delta

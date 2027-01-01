@@ -133,6 +133,7 @@ export const progress: CreateFeature = async game => {
   const begin = (course?: Course) => {
     end()
     if (!course) return
+    for (const boat of game.world.boats ?? []) boat.pickup = undefined
     const to = course.marks[1]!
     controls.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
@@ -159,7 +160,10 @@ export const progress: CreateFeature = async game => {
       begin(course)
     },
     stop: () => end(),
-    save: () => store.save(),
+    save() {
+      game.notebook.habitat.stop()
+      store.save()
+    },
     back: () => game.back(),
   })
   const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))

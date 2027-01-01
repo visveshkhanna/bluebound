@@ -58,9 +58,6 @@ export function readProfile(raw: unknown): Profile {
     if (number(value)) p.skills[k] = Math.min(1, value)
   }
   if (Array.isArray(unlocked)) p.unlocked = [...new Set(unlocked.filter(id))]
-  for (const item of gearList) {
-    if (object(gear) && gear[item.slot] === item.id && (!item.unlock || p.unlocked.includes(item.id))) p.gear[item.slot] = item.id
-  }
   for (const k of ['skin', 'hair', 'hairColour', 'swimwear', 'swimwearColour', 'swimwearPattern'] as const) {
     if (object(look) && id(look[k])) p.look[k] = look[k]
   }
@@ -72,6 +69,10 @@ export function readProfile(raw: unknown): Profile {
   for (const [k, v] of entries(raw.goals)) {
     if (object(v) && number(v.progress) && v.progress <= 1)
       p.goals[k] = { progress: v.progress, done: v.progress === 1 && time(v.done) ? v.done : undefined }
+  }
+  for (const item of gearList) {
+    const owned = !item.unlock || p.unlocked.includes(item.id) || p.goals[item.unlock]?.done
+    if (owned && object(gear) && gear[item.slot] === item.id) p.gear[item.slot] = item.id
   }
   for (const [k, v] of entries(raw.records)) {
     if (object(v) && number(v.value) && time(v.at) && site(v.site))
