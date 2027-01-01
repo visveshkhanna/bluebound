@@ -166,7 +166,8 @@ export class Rig {
     this.clear(target, BONE.chest, out, floor, 0.035, 0)
     const way = pole.copy(target).sub(rest).normalize()
     const up = Math.max(0, way.y + 0.35) / 1.35
-    const raise = 0.62 * up * up * (3 - 2 * up)
+    // Overhead, the shoulder comes right up beside the ear.
+    const raise = (0.62 + 0.24 * Math.max(0, way.y * 5 - 4)) * up * up * (3 - 2 * up)
     const ahead = -0.34 * way.z * (1 - 0.5 * Math.abs(way.y))
     const clav = a.setFromAxisAngle(Z, raise * sign).multiply(b.setFromAxisAngle(Y, ahead * sign))
     put(side.clav, clav)

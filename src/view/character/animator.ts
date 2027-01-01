@@ -40,7 +40,7 @@ export class Animator {
   /** Eases every change, so that no state starts or ends with a jump. */
   readonly ease = {
     speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, effort: 0, hard: 0, coast: 0, lag: 0, duck: 0,
-    step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0, launch: 0, tuck: 0, wade: 0, load: 0,
+    step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0, launch: 0, tuck: 0, trail: 0, wade: 0, load: 0,
   }
   private readonly written: Posture
   private readonly paced = new Float32Array(BONE_COUNT * 4)
@@ -200,11 +200,13 @@ export class Animator {
     const rising = s.prone < this.last.prone ? sin(PI * s.prone) : 0
     towards('tuck', rising, rising > e.tuck ? 14 : 5)
 
+    const trailing = s.activity === 'freedive' && e.under > 0.9 && e.moving > 0.6 && e.duck < 0.05 ? 1 : 0
+    e.trail = max(0, min(1, e.trail + (trailing ? dt / 2.2 : -dt / 0.9)))
     clips.idle(p, time)
     const fold = max(-0.22, min(1.25, (e.lag - s.pitch) * 1.35)) * swim * (1 - e.upright)
-    // Arms press down past the hips as the body folds, and only then reach ahead again.
+    // The arms lead a dive: they reach ahead as the body folds.
     const ducking = between(0.25, 0.7, fold)
-    e.duck = ducking > e.duck ? e.duck + (ducking - e.duck) * settle(5) : max(ducking, e.duck - dt / 0.9)
+    e.duck = ducking > e.duck ? e.duck + (ducking - e.duck) * settle(9) : max(ducking, e.duck - dt / 0.9)
     if (swim > 0) {
       this.swimPose(s, time, along)
       if (lazy) this.lazyPose(act, time, e.moving)
@@ -502,7 +504,7 @@ export class Animator {
         limb.handZ = -0.14
         limb.elbowX = 1
         limb.elbowZ = -0.1
-        limb.curl = 0.2
+        limb.curl = -0.25
         clips.facing(limb, 0, -0.3, -1)
       }
       other.trunk.nod = -0.3
@@ -519,7 +521,7 @@ export class Animator {
         limb.handX = 0.35 + 0.04 * sin(time * 0.7 + offset)
         limb.handY = -0.34
         limb.handZ = 0.07
-        limb.curl = 0.3
+        limb.curl = -0.1
         clips.facing(limb, -0.2, 0, -1)
         limb.footX = 0.05
         limb.kneeX = 0.3
@@ -572,6 +574,8 @@ export class Animator {
         // Arms held out ahead would hang motionless across the view.
         for (const limb of [other.right, other.left]) Object.assign(limb, { handX: 0.05, handY: -0.52, handZ: -0.03, elbowX: 0.5, elbowZ: 0.8 })
       }
+      // Once well under way, a freediver lays the arms back along the body.
+      if (e.trail > 0 && !this.inside) clips.trail(other, between(0, 1, e.trail))
       clips.underwaterBreaststroke(stroke, s.phase, feel)
       mixPose(other, stroke, e.breast)
       mixPose(water, other, e.under * e.moving)
@@ -581,8 +585,7 @@ export class Animator {
       water.trunk.flex -= 0.12 * up
     }
     if (e.duck > 0) {
-      const gone = 1 - e.duck
-      clips.duck(other, between(0, 0.35, gone))
+      clips.glide(other)
       const legs = { ...water.right }
       const left = { ...water.left }
       mixPose(water, other, between(0, 0.7, e.duck) * (1 - e.breast * 0.6))
@@ -619,7 +622,12 @@ function hands(posture: Posture, pose: Pose, more: number): void {
     q.toArray(posture.local, BONE[`fingers${side}`] * 4)
     q.setFromAxisAngle(CURL, -curl * sign * 1.1)
     q.toArray(posture.local, BONE[`tips${side}`] * 4)
-    q.setFromAxisAngle(CURL, -curl * sign * 0.2).toArray(posture.local, BONE[`thumb${side}`] * 4)
+    q.setFromAxisAngle(CURL, -max(0, curl) * sign * 0.2)
+    // A flat hand lays the thumb beside the fingers.
+    q.multiply(r.setFromAxisAngle(THUMB[side], sign * min(1, max(0, -curl) * 2.4) * 0.5))
+    q.toArray(posture.local, BONE[`thumb${side}`] * 4)
   }
 }
 const CURL = new Vector3(0, 0, 1)
+/** The way each palm faces as modelled. */
+const THUMB = { R: new Vector3(-0.76, -0.65, 0), L: new Vector3(0.76, -0.65, 0) }
