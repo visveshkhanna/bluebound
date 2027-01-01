@@ -28,6 +28,9 @@ const between = (lo: number, hi: number, v: number) => {
 }
 const wrap = (a: number) => Math.atan2(sin(a), cos(a))
 
+/** Metres from the hip joint out to a hand that swings past it. */
+const CLEAR = 0.15
+
 const CHAIR: Act = 'chair'
 
 /** Turns simulation state into a posture: recorded movement on land, written poses in water. */
@@ -414,7 +417,18 @@ export class Animator {
       const inward = max(-0.1, min(0.13 + 0.4 * still, Math.atan2(out - room, max(0.2, drop)))) * hangs
       const low = (0.075 - 0.012 * breath) * upright
       lean(posture, BONE[`clav${side}`], 0, -low * sign)
-      lean(posture, arm, (0.05 + 0.05 * sin(time * 0.39 + seed * 7 + sign)) * still * hangs, (low - inward) * sign)
+      lean(posture, arm, (0.05 + 0.05 * sin(time * 0.39 + seed * 7 + sign)) * still * hangs, (low - inward - 0.13 * running) * sign)
+      if (running <= 0) continue
+      // The elbow is drawn in, while the hand swings clear of the hip.
+      const fore = BONE[`fore${side}`]
+      const gap = () => {
+        for (let bone = BONE[`clav${side}`]; bone <= hand; bone++) posture.solveBone(bone)
+        return (at(hand, 0) - at(BONE[`thigh${side}`], 0)) * sign
+      }
+      lean(posture, fore, 0, 0.1 * running * sign)
+      const beside = between(0.28, 0.16, at(hand, 1) - at(BONE.hips, 1)) * between(-0.2, -0.1, at(hand, 2) - at(BONE.hips, 2))
+      const short = CLEAR - gap()
+      if (short > 0) lean(posture, arm, 0, (short / max(0.25, at(arm, 1) - at(hand, 1))) * beside * running * sign)
     }
   }
 

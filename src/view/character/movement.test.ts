@@ -169,3 +169,17 @@ test('someone standing about keeps their arms by their sides and their feet stil
     expect(slip, sex).toBeLessThan(0.25)
   }
 })
+
+test.each(SEXES)('running hands swing clear of the hips (%s)', (sex) => {
+  let nearest = Infinity
+  play(sex, { ground: () => 0.5, intent: () => ({ ...go, fast: true }), seconds: 5 }, ({ posture: { at } }, t) => {
+    if (t < 2) return
+    for (const side of ['R', 'L'] as const) {
+      const [hand, hip] = [BONE[`hand${side}`] * 3, BONE[`thigh${side}`] * 3]
+      const level = at[hand + 1]! - at[BONE.hips * 3 + 1]! < 0.16 && at[hand + 2]! - at[BONE.hips * 3 + 2]! > -0.1
+      if (level) nearest = Math.min(nearest, Math.abs(at[hand]!) - Math.abs(at[hip]!))
+    }
+  })
+  expect(nearest).toBeGreaterThan(0.11)
+  expect(nearest).toBeLessThan(0.3)
+})

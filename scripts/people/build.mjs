@@ -12,6 +12,7 @@ import { DRESSED, MEN, MOTIONS, SWIM, WOMEN } from './cast.mjs'
 import { motion } from './clips.mjs'
 import { emboss, enrich, expressions, tailor } from './face.mjs'
 import { CHAINS, hairline, lashes, LINKS, longHair, random, REACH, shortHair, strandTexture, surface } from './hair.mjs'
+import { hollows, relief, sculpt } from './muscle.mjs'
 import { join, pick, readBody, readFbx, readTga, resized, webp } from './lib.mjs'
 
 const [cache, outDir, only] = process.argv.slice(2)
@@ -485,6 +486,7 @@ if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entri
   if (sex === 'woman') mesh = withoutBun(mesh)
   mesh.morph = expressions(path.join(cache, 'face', `${folder}_facial.fbx`), mesh)
   roundEdges(mesh)
+  sculpt(mesh, sex)
   shade(mesh)
   Object.assign(mesh, { reach: REACH.face, tint: thinness(mesh) })
   const picture = (what) => readTga(tga(`${tex}_${what}`))
@@ -508,6 +510,8 @@ if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entri
       bodyDetail.data[j] = 128 + 0.12 * (bodyDetail.data[j] - 128)
     }
   }
+  const muscle = relief(halfMap, mesh.at, sex)
+  for (let i = 0; i < height.length; i++) height[i] += muscle[i] * (1 - 0.7 * worn[i])
   const skinColour = enrich(pad(headColour, headMap), headMap, { at: mesh.at, sex, head: true })
   const img = async (image, o) => pack.blob(await webp(image, o))
   pack.head = {
@@ -515,7 +519,7 @@ if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entri
     eyes: [BONE.eyeR, BONE.eyeL].map((b) => ({ at: eyeball(mesh, b).toArray().map((v) => +v.toFixed(5)) })),
     mesh: putMesh(pack, mesh, [1]),
     textures: {
-      body: await img(enrich(pad(bodyColour, map), map, { at: mesh.at, sex, head: false, cloth }), { quality: 84 }), head: await img(skinColour, { quality: 90 }),
+      body: await img(enrich(hollows(pad(bodyColour, map), map, mesh.at, sex), map, { at: mesh.at, sex, head: false, cloth }), { quality: 84 }), head: await img(skinColour, { quality: 90 }),
       bodyDetail: await img(emboss(bodyDetail, height, halfMap, [1, -1]), { quality: 88, alphaQuality: 80 }),
       headDetail: await img(await resized(headDetail, 1024), { quality: 88, alphaQuality: 85 }),
       mask: await img(mask, { lossless: true }),
