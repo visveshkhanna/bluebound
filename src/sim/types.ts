@@ -42,6 +42,8 @@ export interface Abilities {
   breath: number
   /** Metres. Infinity while depth is unlimited. */
   maxDepth: number
+  /** Net upward acceleration when fully submerged, in m/s². */
+  lift?: number
 }
 
 /** How a body is holding up. Plain numbers, so that any screen can show them. */
@@ -108,6 +110,8 @@ export interface Creature {
 }
 
 export interface Swimmer {
+  /** Litres above or below neutral trim in the buoyancy jacket. */
+  jacket?: number
   vitals?: Vitals
   gear?: Gear
   ride?: Ride

@@ -6,6 +6,9 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
+    "deploy:worker": "wrangler deploy",
+    "check:worker": "pnpm build && wrangler deploy --dry-run",
+    "test:worker": "node scripts/test-worker.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bake": "uv run scripts/bake-site.py"
@@ -19,6 +22,7 @@
     "@types/three": "0.188.0",
     "typescript": "7.1.2",
     "vite": "8.4.6",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
   }
 }

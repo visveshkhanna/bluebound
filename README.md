@@ -1,0 +1,53 @@
+# Bluebound
+
+Walk in from the beach and swim, dive and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, and La Jolla in California. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
+
+Everything runs on the player's own computer. There is no server, account or tracking, and progress is kept in the browser.
+
+## Run it
+
+You need Node 22 or later and pnpm.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Chrome, Edge and Safari draw with WebGPU. Browsers without it fall back to WebGL 2, which `?webgl` in the address forces.
+
+| Command | What it does |
+|---|---|
+| `pnpm build` | Checks types and builds the game into `dist/` |
+| `pnpm preview` | Serves `dist/` |
+| `pnpm test` | Runs the unit tests |
+| `pnpm check:worker` | Builds, and checks what would be sent to Cloudflare without sending it |
+| `pnpm test:worker` | Serves `dist/` with Wrangler and opens every place in Chrome |
+
+## Where things are
+
+| Folder | Part |
+|---|---|
+| `src/sim` | Movement of swimmers, boats and sea, in fixed steps, with no drawing |
+| `src/life`, `src/people` | How animals and people behave |
+| `src/game` | Goals, limits, saves and everything else that plugs into the loop |
+| `src/view` | Drawing |
+| `src/sound`, `src/input`, `src/ui` | Sound, controls and screens |
+| `public/sites` | One folder of data for each place |
+| `scripts` | Turns survey data and models into the files in `public` |
+
+Sources and licences are listed beside the files they cover, and under Credits in the game.
+
+## Publish to Cloudflare Workers
+
+The game is served as static files, described in `wrangler.jsonc`. Cache rules are in `public/_headers`.
+
+From your own computer: `pnpm exec wrangler login`, then `pnpm build && pnpm deploy:worker`.
+
+To publish on every push, connect the repository under Workers Builds in the Cloudflare dashboard:
+
+| Setting | Value |
+|---|---|
+| Root directory | `/` |
+| Build command | `pnpm build` |
+| Deploy command | `npx wrangler deploy` |
+| Deploy command for other branches | `npx wrangler versions upload` |
