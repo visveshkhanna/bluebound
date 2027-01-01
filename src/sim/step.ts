@@ -26,7 +26,7 @@ export function createSwimmer(id: string, entry: Entry, env: Environment): Swimm
       walkSpeed: 1.5,
       runSpeed: 4,
       swimSpeed: 1.3,
-      fastSwimSpeed: 3,
+      fastSwimSpeed: 1.9,
       breath: Infinity,
       maxDepth: Infinity,
     },
@@ -37,7 +37,7 @@ const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
 // Steep enough that a surface swimmer can look at the reef without diving.
 const DIVE_PITCH = -0.6
-const SCULL = 0.1
+const SCULL = 0.2
 const normal = { x: 0, y: 0, z: 0 }
 const flow = { x: 0, z: 0 }
 
@@ -111,6 +111,23 @@ function move(s: Swimmer, env: Environment, floor: number) {
   }
 }
 
+/** Half the length over which a floating body averages the waves, in metres. */
+const SPAN = 0.8
+
+/** Mean height of the sea along a body facing `yaw`, and through `tilt` how far it slopes up ahead. */
+function ride(env: Environment, x: number, z: number, yaw: number, time: number, tilt?: { slope: number }): number {
+  const at = (along: number) => {
+    const ax = x - Math.sin(yaw) * along
+    const az = z - Math.cos(yaw) * along
+    return env.sea.height(ax, az, time, env.terrain.heightAt(ax, az))
+  }
+  const head = at(SPAN)
+  const feet = at(-SPAN)
+  if (tilt) tilt.slope = (head - feet) / (2 * SPAN)
+  return (head + at(0) + feet) / 3
+}
+const tilt = { slope: 0 }
+
 function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: number) {
   const { position: p, velocity: v, abilities: a } = s
   let forward = axis(input?.forward),
@@ -167,25 +184,30 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   dy /= Math.max(1, length)
   dz /= Math.max(1, length)
   s.effort += (effort - s.effort) * 5 * dt
-  const tilt = clamp((p.y - floor - 0.18) / 0.68)
-  s.pitch += (Math.asin(clamp(dy, -tilt, tilt)) * blend - s.pitch) * 5 * dt
+  const room = clamp((p.y - floor - 0.18) / 0.68)
+  const afloat = swim && !under && !diving
+  const level = afloat ? ride(env, p.x, p.z, s.yaw, time, tilt) : surface
+  const lean = afloat ? clamp(0.7 * tilt.slope, -0.2, 0.2) : dy
+  s.pitch += (Math.asin(clamp(lean, -room, room)) * blend - s.pitch) * (afloat ? 2.5 : 5) * dt
 
   const kick = under || diving
-  const breast = !kick && s.stroke === 'breaststroke'
+  const breast = s.stroke === 'breaststroke'
   const walkSpeed = fast ? a.runSpeed * (1 - 0.75 * clamp(depth)) : a.walkSpeed * (1 - 0.58 * clamp(depth))
-  const speed = (fast ? a.fastSwimSpeed : a.swimSpeed) * (breast ? 0.8 : kick && free ? 1.12 : 1)
-  const cadence = kick && free ? 0.49 : breast ? 0.6 : 0.55
+  const speed = (fast ? a.fastSwimSpeed : a.swimSpeed) * (breast ? 0.8 : 1) * (kick && free ? 1.12 : 1)
+  const cadence = breast ? (kick ? 0.42 : 0.6) : kick && free ? 0.49 : 0.55
   s.phase =
     (s.phase + dt * s.effort * (((1 - blend) * walkSpeed) / 1.6 + blend * cadence * (fast ? 1.45 : 1))) % 1
   const cycle = s.phase * 2 * Math.PI
   const pulse =
-    breast || (free && kick)
-      ? 1 + 0.85 * Math.sin(cycle)
-      : 1 + 0.34 * Math.sin(2 * cycle) + 0.1 * Math.sin(6 * cycle)
+    breast
+      ? 1 + 0.5 * Math.sin(cycle)
+      : kick
+        ? 1
+        : 1 + 0.16 * Math.sin(2 * cycle)
 
   const nextX = p.x + dt * v.x,
     nextZ = p.z + dt * v.z
-  const waveRate = (env.sea.height(nextX, nextZ, time + dt, env.terrain.heightAt(nextX, nextZ)) - surface) / dt
+  const waveRate = afloat ? (ride(env, nextX, nextZ, s.yaw, time + dt) - level) / dt : 0
   env.sea.flow(p.x, p.y, p.z, time, floor, flow)
   // Quadratic drag per unit mass, with extra resistance broadside.
   const ux = v.x - flow.x,
@@ -209,7 +231,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const lift = free ? 0.015 : 0.24
   const buoyancy = (9.81 + lift) * s.immersion - 9.81
   // Surface strokes hold the face above the moving waterline.
-  const trim = swim && !under && !diving ? 32 * Math.max(0, surface - p.y - 0.17) + 9 * (waveRate - v.y) : 0
+  const trim = afloat ? 32 * Math.max(0, level - p.y - 0.17) + 9 * (waveRate - v.y) : 0
   v.y += dt * (buoyancy + blend * (dy * thrust - resistance * v.y + trim))
   if (swim && v.y > 0 && s.prone === 1) {
     v.y = Math.min(v.y, Math.max(0.45, 4 * (surface - p.y - 0.12)))

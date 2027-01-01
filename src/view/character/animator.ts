@@ -132,7 +132,7 @@ export class Animator {
     towards('breast', s.stroke === 'breaststroke' ? 1 : 0, 5)
     towards('under', s.mode === 'underwater' ? 1 : 0, 5)
     towards('yawRate', wrap(turned) * rate, 8)
-    towards('dive', s.mode === 'underwater' || s.pitch < -0.05 ? -(s.pitch - this.last.pitch) * rate : 0, 7)
+    towards('dive', s.pitch < -0.3 ? max(0, this.last.pitch - s.pitch) * rate : 0, 7)
     const swim = between(0, 1, s.prone)
     const along = hypot(s.velocity.x, s.velocity.y, s.velocity.z)
     const act = manner?.act ?? 'stand'
@@ -185,7 +185,7 @@ export class Animator {
     const tilt = swim * (lay + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
     p.trunk.turn += e.yawRate * 0.1
     p.trunk.bend += e.yawRate * -0.05 * (1 - swim)
-    p.trunk.pike += min(1.1, max(-0.25, e.dive * 0.34)) * swim
+    p.trunk.pike += min(1.1, e.dive * 0.34) * swim * (1 - 0.7 * e.under)
 
     // Recorded poses give way before the body starts to tilt.
     const dry = (1 - swim) * (1 - between(0, 0.22, e.sand))
@@ -432,7 +432,9 @@ export class Animator {
     if (e.under > 0) {
       clips.glide(other)
       mixPose(water, other, e.under * between(0.25, 0.8, speed))
-      clips.dolphin(other, s.phase, e.effort)
+      clips.flutterKick(other, s.phase, e.effort)
+      clips.underwaterBreaststroke(stroke, s.phase)
+      mixPose(other, stroke, e.breast)
       mixPose(water, other, e.under * e.moving)
     }
   }

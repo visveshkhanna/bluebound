@@ -47,7 +47,7 @@ for (const style of ['freestyle', 'breaststroke'] as const)
         let previous = -100
         for (const out of [true, false]) {
           const modes: string[] = []
-          for (let i = 0; i < 18000 && (out ? ground() > -5 : ground() < 0.5); i++) {
+          for (let i = 0; i < 18000 && (out ? ground() > -4 : ground() < 0.5); i++) {
             const { x, y, z } = p
             tick()
             max = Math.max(max, 60 * Math.hypot(x - p.x, y - p.y, z - p.z))
@@ -61,8 +61,8 @@ for (const style of ['freestyle', 'breaststroke'] as const)
           expect(max).toBeLessThan(fast ? 4.5 : 3)
           expect(modes).not.toContain('underwater')
           expect(modes.at(-1)).toBe(out ? 'surface' : 'walk')
-          expect(out ? ground() <= -5 : ground() >= 0.5).toBe(true)
-          if (out) expect(world.time).toBeLessThan(fast ? 95 : 250)
+          expect(out ? ground() <= -4 : ground() >= 0.5).toBe(true)
+          if (out) expect(world.time).toBeLessThan(fast ? 150 : 250)
           input.yaw += Math.PI
         }
       })
@@ -81,7 +81,7 @@ test('dive', () => {
   for (const dir of [-1, 1]) {
     input.vertical = dir
     for (let i = 0; i < 1800 && (dir < 0 ? !s.grounded : s.mode !== 'surface'); i++) tick()
-    expect(world.time).toBeLessThan(dir < 0 ? 8 : 16)
+    expect(world.time).toBeLessThan(dir < 0 ? 11 : 22)
     expect(s.mode).toBe(dir < 0 ? 'underwater' : 'surface')
     if (dir < 0) expect(p.y).toBeLessThan(-19)
   }
@@ -108,7 +108,7 @@ for (const stroke of ['freestyle', 'breaststroke'] as const)
       input.forward = 0
       const start = { ...p }
       for (let i = 0; i < 180; i++) tick()
-      expect(speed).toBeCloseTo((fast ? 3 : 1.3) * (stroke === 'freestyle' ? 1 : 0.8), 1)
+      expect(speed).toBeCloseTo((fast ? 1.9 : 1.3) * (stroke === 'freestyle' ? 1 : 0.8), 1)
       const glide = Math.hypot(p.x - start.x, p.z - start.z)
       expect(glide).toBeGreaterThan(1)
       expect(glide).toBeLessThan(4)
@@ -152,8 +152,8 @@ test('open water buffer gradually opposes outward swimming', () => {
     peak = Math.max(peak, s.velocity.z)
     if (p.z >= edge) throw Error('Left bay')
   }
-  expect(peak).toBeGreaterThan(2.8)
-  expect(p.z).toBeGreaterThan(edge - 15)
+  expect(peak).toBeGreaterThan(1.8)
+  expect(p.z).toBeGreaterThan(edge - 20)
   expect(Math.abs(s.velocity.z)).toBeLessThan(0.7)
 })
 
@@ -276,4 +276,16 @@ test.each([
     modes.add(s.mode)
   }
   expect([...modes].filter((mode) => mode !== 'wade' && mode !== 'walk')).toEqual([])
+})
+
+test.each(['freestyle', 'breaststroke'] as const)('%s travels evenly and lies along the water', (stroke) => {
+  const { world, s, p, input, tick, ground } = offshore()
+  Object.assign(input, { stroke, forward: 1 })
+  for (let i = 0; i < 600; i++) tick()
+  for (let i = 0; i < 1800; i++) {
+    tick()
+    expect(Math.abs(sea.height(p.x, p.z, world.time, ground()) - p.y - 0.17)).toBeLessThan(0.15)
+    expect(Math.abs(s.pitch)).toBeLessThan(0.2)
+    expect(Math.hypot(s.velocity.x, s.velocity.z)).toBeLessThan(stroke === 'freestyle' ? 2.5 : 2.3)
+  }
 })

@@ -218,9 +218,9 @@ const BREAST_ARMS: Track = [
 const BREAST_LEGS: Track = [
   [0.0, -0.05, -0.835, 0.0, 0, 1.35],
   [0.38, -0.04, -0.832, 0.01, 0.05, 1.3],
-  [0.5, 0.02, -0.6, 0.22, 0.45, 0.9],
-  [0.59, 0.1, -0.43, 0.26, 0.75, -0.25],
-  [0.67, 0.3, -0.5, 0.14, 0.7, -0.35],
+  [0.5, 0.02, -0.6, 0.13, 0.45, 0.9],
+  [0.59, 0.1, -0.43, 0.14, 0.75, -0.25],
+  [0.67, 0.3, -0.5, 0.08, 0.7, -0.35],
   [0.75, 0.25, -0.74, 0.03, 0.35, 0.3],
   [0.83, -0.02, -0.83, -0.02, 0.05, 1.1],
 ]
@@ -234,10 +234,10 @@ export function breaststroke(pose: Pose, phase: number): void {
     foot(limb, BREAST_LEGS, p)
   }
   const rise = max(0, sin(TAU * (p - 0.27))) ** 2
-  pose.trunk.flex = -0.05 - 0.36 * rise
-  pose.trunk.lean = -0.16 * rise
-  pose.trunk.nod = -0.25 - 0.3 * rise + 0.25 * max(0, cos(TAU * (p - 0.9)))
-  pose.trunk.rise = 0.03 * rise
+  pose.trunk.flex = -0.08 - 0.16 * rise
+  pose.trunk.lean = -0.1 - 0.04 * rise
+  pose.trunk.nod = -0.38 - 0.2 * rise + 0.2 * max(0, cos(TAU * (p - 0.9)))
+  pose.trunk.rise = 0.05
 }
 
 /** Arms stretched ahead, body a single line. */
@@ -257,22 +257,42 @@ export function glide(pose: Pose): void {
   pose.trunk.nod = -0.12
 }
 
-/** A wave that starts in the chest and grows towards the feet. */
-export function dolphin(pose: Pose, phase: number, effort: number): void {
+/** Long, loose, alternating kicks from the hips behind a streamlined body. */
+export function flutterKick(pose: Pose, phase: number, effort: number): void {
   glide(pose)
-  const a = TAU * (phase - 0.25)
-  const k = 0.45 + 0.55 * effort
-  pose.trunk.lean = 0.07 * k * sin(a + 1.9)
-  pose.trunk.flex = -0.13 * k * sin(a + 1.3)
-  pose.trunk.pike = 0.2 * k * sin(a + 0.3)
-  pose.trunk.nod = -0.1 - 0.08 * k * sin(a + 2.3)
+  const a = TAU * 2 * phase
+  const size = 0.08 + 0.05 * effort
+  flutter(pose.right, a, size)
+  flutter(pose.left, a + PI, size)
+  // The hips give a little to each leg while the hands stay on line.
+  pose.trunk.roll = 0.05 * sin(a)
+  pose.trunk.twist = -0.04 * sin(a)
+}
+
+// phase, hand x y z, elbow x y z, wrist
+const PULL: Track = [
+  [0.0, -0.115, 0.56, -0.03, 1, 0.1, 0.2, 0],
+  [0.1, 0.03, 0.55, -0.06, 1, 0.1, 0.2, 0],
+  [0.22, 0.31, 0.35, -0.14, 1, 0.4, 0.2, 0.15],
+  [0.32, 0.3, -0.06, -0.24, 1, 0.4, 0.3, 0.1],
+  [0.42, 0.08, -0.45, -0.07, 1, 0, 0.6, 0],
+  [0.51, 0.02, -0.5, -0.06, 0.9, 0, 0.7, 0],
+  [0.6, -0.03, -0.2, -0.2, 1, -0.3, 0.3, 0],
+  [0.69, -0.09, 0.2, -0.2, 0.9, -0.5, 0.1, 0],
+  [0.79, -0.115, 0.5, -0.07, 1, 0, 0.2, 0],
+  [0.9, -0.115, 0.56, -0.03, 1, 0.1, 0.2, 0],
+]
+
+/** Breaststroke below the surface: a pull right down to the thighs, and no lift to breathe. */
+export function underwaterBreaststroke(pose: Pose, phase: number): void {
+  rest(pose)
+  const p = phase + 0.36
   for (const limb of [pose.right, pose.left]) {
-    const beat = sin(a - 0.7)
-    limb.footZ = k * (0.05 - 0.17 * beat)
-    limb.footY = -0.838 + k * 0.024 * (1 + sin(a - 2.1))
-    limb.toe = 1.25 - 0.3 * k * cos(a - 0.7)
-    limb.handZ = -0.02 - 0.05 * k * sin(a + 1.9)
+    hand(limb, PULL, p)
+    foot(limb, BREAST_LEGS, p)
   }
+  pose.trunk.nod = -0.16
+  pose.trunk.flex = -0.03
 }
 
 /** Hanging in mid-water. */

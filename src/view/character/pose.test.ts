@@ -26,12 +26,28 @@ test('an arm hanging straight down matches the modelled body', () => {
   expect(solved.upper.angleTo(new Quaternion())).toBeLessThan(0.1)
 })
 
+const strokes = {
+  freestyle: (p: Pose, t: number) => clips.freestyle(p, t, 1),
+  breaststroke: clips.breaststroke,
+  'flutter kick': (p: Pose, t: number) => clips.flutterKick(p, t, 1),
+  'underwater breaststroke': clips.underwaterBreaststroke,
+}
+test.each(Object.entries(strokes))('%s moves the limbs, not the body, up and down', (_, clip) => {
+  const pose = createPose()
+  const bends = Array.from({ length: 120 }, (_, i) => {
+    clip(pose, i / 120)
+    return pose.trunk.lean + pose.trunk.flex + pose.trunk.pike
+  })
+  expect(Math.max(...bends) - Math.min(...bends)).toBeLessThan(0.25)
+})
+
 const cyclic: [string, (pose: Pose, phase: number) => void][] = [
   ['walk', (p, t) => clips.walk(p, t, 1.3)],
   ['run', (p, t) => clips.run(p, t, 2.5)],
   ['freestyle', (p, t) => clips.freestyle(p, t, 1)],
   ['breaststroke', clips.breaststroke],
-  ['dolphin', (p, t) => clips.dolphin(p, t, 1)],
+  ['flutter kick', (p, t) => clips.flutterKick(p, t, 1)],
+  ['underwater breaststroke', clips.underwaterBreaststroke],
 ]
 
 test.each(cyclic)('%s moves smoothly, including where its cycle repeats', (_, clip) => {
