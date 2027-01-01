@@ -702,7 +702,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     } else around.dt = 0
     around.time = drawn.time
     for (const f of added) f.frame?.(around.dt, drawn.time)
-    stage.weather.advance(seconds)
+    if (mode === 'photo') stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
     const { yaw } = drawn.now
     const { gear } = drawn.now
