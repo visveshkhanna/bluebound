@@ -611,7 +611,7 @@ summary { cursor: pointer; color: var(--sand); }
   .start-column { margin-inline: 1rem; width: calc(100vw - 2rem); }
 }
 
-@media (max-height: 800px) {
+@media (max-height: 960px) {
   .start-column, .start-body, .start form { gap: 0.48rem; }
   .start button { padding-block: 0.36rem; }
   .start .quiet { padding-block: 0; }

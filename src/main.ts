@@ -133,9 +133,9 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
     controls.yaw = yaw
     controls.pitch = Math.max(-1.5, -Math.atan2(up, away))
   }
-  /** Straight down on every region, in the part of the window the panel leaves free. */
-  const overview = () => {
-    const regions = site.info.regions.filter((r) => !r.offshore)
+  /** Straight down on every region near the shore, or out at sea, in the part of the window the panel leaves free. */
+  const overview = (offshore = false) => {
+    const regions = site.info.regions.filter((r) => !!r.offshore === offshore)
     const west = Math.min(...regions.map((r) => r.x - r.radius))
     const east = Math.max(...regions.map((r) => r.x + r.radius))
     const north = Math.min(...regions.map((r) => r.z - r.radius))
@@ -150,7 +150,8 @@ function run(start: StartScreen, site: Site, stage: Stage, canvas: HTMLCanvasEle
   const places = (): DronePlace[] => {
     const { entries } = site.info
     return [
-      { name: 'Top view', go: overview },
+      { name: 'Top view', go: () => overview() },
+      ...(site.info.regions.some((r) => r.offshore) ? [{ name: 'Deep water', go: () => overview(true) }] : []),
       ...entries.map((e) => ({
         name: e.name,
         // From over the water, looking back at the beach.
