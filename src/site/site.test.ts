@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { DAYS, readSite } from './fixture'
-import { addressOf, placeIn, PLACES } from './places'
+import { addressOf, pictureOf, placeIn, PLACES } from './places'
 import { unpack } from './site'
 
 test('the bay keeps its surveyed depths', () => {
@@ -31,7 +31,8 @@ describe.each(PLACES)('$name', (place) => {
 
   test('is described the same way before and after it is loaded, and has a picture', () => {
     expect([info.id, info.name, info.region]).toEqual([place.id, place.name, place.region])
-    for (const file of ['card.webp', 'fish.json']) expect(existsSync(`${root}/${file}`)).toBe(true)
+    expect(existsSync('public' + pictureOf(place))).toBe(true)
+    expect(existsSync(`${root}/fish.json`)).toBe(true)
   })
 
   test('has two or more entries, all on dry, walkable ground', () => {
