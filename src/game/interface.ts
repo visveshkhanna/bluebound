@@ -123,6 +123,7 @@ export class Interface implements Feature {
       this.look()
     }
     this.readings(dt)
+    if (this.studying && nextBuoy()) this.stop()
     if (this.studying) this.study(dt, due)
   }
 
