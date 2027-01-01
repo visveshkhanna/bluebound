@@ -847,8 +847,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     fly(false)
     drop(e.x, e.z)
   }
-  void filled.then(() => {
+  void filled.then(async () => {
     human.wear(game.profile.look)
+    await stage.rehearse(cameras.camera).catch(without('graphics'))
     panel.equip({
       animals: kinds,
       summon: (species) => !!call(species),

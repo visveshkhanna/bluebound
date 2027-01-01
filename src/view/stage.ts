@@ -75,6 +75,24 @@ const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> 
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
 
+/** Does something while nothing in `object` is hidden or left out for being out of view. */
+function exposed<T>(object: Object3D, act: () => T): T {
+  const hidden: Object3D[] = []
+  const culled: Object3D[] = []
+  object.traverse((o) => {
+    if (!o.visible) hidden.push(o)
+    if (o.frustumCulled) culled.push(o)
+    o.visible = true
+    o.frustumCulled = false
+  })
+  try {
+    return act()
+  } finally {
+    for (const o of hidden) o.visible = false
+    for (const o of culled) o.frustumCulled = true
+  }
+}
+
 /** Owns the renderer and everything in the picture that is not a person. */
 export class Stage {
   readonly weather = new Weather()
@@ -204,16 +222,21 @@ export class Stage {
 
   /** Builds the shaders of something new before it is shown, so that no frame waits for them. */
   async prepare(object: Object3D, camera: PerspectiveCamera): Promise<void> {
-    const hidden: Object3D[] = []
-    object.traverse((o) => {
-      if (!o.visible) hidden.push(o)
-      o.visible = true
+    await exposed(object, () => {
+      this.renderer.setRenderTarget(this.lens.gathering)
+      const ready = this.renderer.compileAsync(object, camera, this.scene)
+      this.renderer.setRenderTarget(null)
+      return ready
     })
-    this.renderer.setRenderTarget(this.lens.gathering)
-    const ready = this.renderer.compileAsync(object, camera, this.scene)
-    this.renderer.setRenderTarget(null)
-    for (const o of hidden) o.visible = false
-    await ready
+  }
+
+  /** Draws everything there is once, in view or not, so that turning round never waits for the graphics card to get to know something. */
+  async rehearse(camera: PerspectiveCamera): Promise<void> {
+    await this.prepare(this.scene, camera)
+    exposed(this.scene, () => {
+      this.shadows.rehearse()
+      this.lens.render(this.renderer, this.scene, camera)
+    })
   }
 
   get backend(): string {

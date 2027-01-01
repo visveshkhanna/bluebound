@@ -163,6 +163,11 @@ export class Shadows {
     this.drawn.x = Infinity
   }
 
+  /** Has every map drawn with the next frame. */
+  rehearse(): void {
+    if (this.on) for (const { lamp } of this.maps) lamp.shadow.needsUpdate = true
+  }
+
   /** Marks an object and everything in it as never moving. */
   static keepStill(object: Object3D): void {
     object.traverse((o) => o.layers.set(STILL))
