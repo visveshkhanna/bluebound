@@ -312,7 +312,8 @@ export class Stage {
     const slope = { x: (this.waterAt(x + d, z) - level) / d, z: (this.waterAt(x, z + d) - level) / d }
     if (this.weather.rain > 0 && !this.rain) {
       this.rain = new Rain(this.ground, this.medium)
-      this.scene.add(this.rain.object)
+      const { object } = this.rain
+      void this.prepare(object, camera).then(() => this.scene.add(object))
     }
     if (this.rain) this.rain.object.visible = this.weather.rain > 0 && y > level - 0.2
     this.medium.update(this.time, camera, level, ground, slope)
