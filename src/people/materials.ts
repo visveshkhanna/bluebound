@@ -296,7 +296,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     material.specularIntensityNode = float(loose ? 0.1 : 0.03)
     material.aoNode = shade
     // Light finds its way between strands, so hair never falls wholly into its own shadow.
-    if (loose) material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
+    material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
     if (stuff === 'fringe') {
       // What is too thin to hide what lies behind it, laid over the picture after the water.
       material.transparent = true
