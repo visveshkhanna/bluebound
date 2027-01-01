@@ -60,8 +60,8 @@ export class Bubbles {
     const away = length(centre.sub(cameraPosition)).toVar()
     const shown = age.greaterThanEqual(0).and(age.lessThan(kind.y)).and(away.lessThan(FAR))
     // Never thinner than a pixel, only fainter.
-    const size = max(radius, away.mul(0.00075)).toVar()
-    const faint = radius.div(size)
+    const size = max(radius, away.mul(mix(float(0.00075), float(0.0012), air))).toVar()
+    const faint = mix(radius.div(size), radius.div(size).sqrt(), air)
     const small = varying(smoothstep(0.008, 0.001, radius.div(max(0.05, away))).mul(air))
     const life = smoothstep(kind.y, kind.y.mul(mix(float(0.85), float(0.15), sand)), age).mul(smoothstep(0, mix(float(0.03), float(0.3), sand), age))
     // Let the plume pass around the line of sight in chase view. At the eyes it can skim the mask.
@@ -72,7 +72,8 @@ export class Bubbles {
     const offAxis = length(centre.sub(cameraPosition).sub(line.mul(t)))
     const trail = mix(float(1), max(clear, smoothstep(0.08, 0.55, offAxis)), chase)
     const near = mix(smoothstep(0.4, 1.35, away), smoothstep(0.1, 0.38, away), air.sub(chase))
-    const murk = exp(away.mul(-0.105)).mul(near).mul(trail).mul(mix(smoothstep(0.0, 0.012, kind.x.sub(centre.y)), float(1), sand))
+    // Breath is a bright mirror, and shows through the water further than a splash or sand does.
+    const murk = exp(away.mul(mix(float(-0.105), float(-0.035), air))).mul(near).mul(trail).mul(mix(smoothstep(0.0, 0.012, kind.x.sub(centre.y)), float(1), sand))
     const cap = smoothstep(0.006, 0.021, radius).mul(air).toVar()
     const phase = age.mul(10).add(kind.z.mul(89)).toVar()
     const skew = varying(sin(phase).mul(cap).mul(0.26))

@@ -218,11 +218,13 @@
   font-style: italic;
   line-height: 1.2;
   opacity: 0;
-  transition: opacity 0.4s;
+  /* Keeps its place until it has faded, or it would drop onto the meters. */
+  transition: opacity 0.4s, position 0s 0.4s allow-discrete;
 }
 
 .notice.on {
   opacity: 1;
+  transition: opacity 0.4s;
 }
 
 .notice:empty {

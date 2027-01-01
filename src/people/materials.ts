@@ -3,8 +3,8 @@ import {
   CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PhysicalLightingModel, SrcAlphaFactor, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
 } from 'three/webgpu'
 import {
-  abs, attribute, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract, If, int, ivec2, length, max, mix,
-  normalize, normalLocal, normalMap, normalView, normalGeometry, normalViewGeometry, positionGeometry, positionView, positionViewDirection, pow, select, sin, smoothstep, step,
+  abs, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, Fn, fract, fwidth, If, int, ivec2, length, max, mix,
+  normalize, normalLocal, normalMap, normalView, normalGeometry, normalViewGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, pow, select, sin, smoothstep, step,
   texture, textureLoad, uv, varying, varyingProperty, vec2, vec3, vec4, atan,
 } from 'three/tsl'
 import { FIELD, FIRST_BONE, type Field, type Table } from './table'
@@ -32,6 +32,10 @@ export interface Tones {
   dressed?: boolean
   /** Middles of the eyeballs as modelled, right then left, for eyes drawn in depth, and the colour of the iris. */
   eyes?: { at: readonly (readonly number[])[]; iris: readonly [number, number, number] }
+  /** 1 while the view is from these eyes and the body lies behind them. */
+  behind?: Node<'float'>
+  /** Height of the water around loose hair. */
+  level?: Node<'float'>
   /** Metres that the mesh's extra shape spans: a smile on skin, clinging when wet on hair. */
   reach?: number
   /** One of the crowd, whose eyes, build and clothes are in the table. */
@@ -282,12 +286,17 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     // Sun-lightened ends.
     const ends = loose ? mix(vec3(1), vec3(1.35, 1.22, 1.1), smoothstep(0.3, 1, s.b).mul(s.g.mul(0.7).add(0.3)).mul(float(1).sub(short))) : vec3(1)
     const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.44), damp)).mul(loose ? shade.mul(0.7).add(0.3) : shade.mul(0.4).add(0.6)).toVar() as Vec3
-    material.colorNode = vec4(colour, s.a)
+    // A strand about a pixel wide would be cut into steps, so it stays blended up to nearly full cover.
+    // The surface of the water hides everything blended behind it.
+    const level = tones.level ?? float(0)
+    const seen = step(0, cameraPosition.y.sub(level).mul(positionWorld.y.sub(level).sub(0.01)))
+    const solid = mix(float(SOLID), float(0.94), clamp(fwidth(s.a).mul(4)).mul(seen)).toVar()
+    material.colorNode = vec4(colour, stuff === 'fringe' ? s.a.div(solid) : s.a)
     material.roughnessNode = mix(float(0.62), float(0.3), damp)
     material.specularIntensityNode = float(loose ? 0.1 : 0.03)
     material.aoNode = shade
     // Light finds its way between strands, so hair never falls wholly into its own shadow.
-    if (loose) material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
+    material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
     if (stuff === 'fringe') {
       // What is too thin to hide what lies behind it, laid over the picture after the water.
       material.transparent = true
@@ -295,7 +304,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
       material.depthWrite = false
       material.alphaTest = 0.03
       // The solid pass has already drawn the rest.
-      material.maskNode = s.a.lessThan(SOLID) as never
+      material.maskNode = s.a.lessThan(solid) as never
       material.blending = CustomBlending
       material.blendSrc = SrcAlphaFactor
       material.blendDst = OneMinusSrcAlphaFactor
@@ -304,7 +313,8 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     } else {
       // Long and short hair get their soft edge from the fringe, which coverage dots would spoil.
       // Being solid, it also leaves its true height for the water to read.
-      material.alphaTest = loose ? SOLID : 0.42
+      if (loose) material.maskNode = s.a.greaterThanEqual(solid) as never
+      else material.alphaTest = 0.42
       material.alphaToCoverage = !loose
     }
     if (stuff === 'cards') {
@@ -482,6 +492,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const specular = mix(mix(strength, float(0.22), fabric), float(0.08), hairy)
   material.specularIntensityNode = mix(specular, ball ? ball.a : float(0.6), eye).mul(sunk.mul(-0.6).add(1)).mul(smoothstep(0.1, 0.7, shade))
   material.aoNode = shade
+  if (tones.behind) {
+    // A chest level with the eyes would only graze the view, as long slivers of skin.
+    const trunk = step(abs(model.x), 0.24).mul(step(0.8, model.y)).mul(step(length(positionView), 0.5))
+    material.maskNode = tones.behind.mul(trunk).lessThan(0.5) as never
+  }
   material.side = FrontSide
   material.extra = { flesh: isSkin, soft: normalViewGeometry as unknown as Vec3, ...(tones.eyes ? { thin: rim.mul(isSkin) as Float } : {}) }
   return material

@@ -8,6 +8,8 @@ export interface Traits {
   diet: string
   /** Usual length of grown animals, and weight. Whales and sharks nose to tail, turtles along the shell, rays across the wings. */
   length: readonly [number, number]
+  /** What that length is called, where it is not from nose to tail. */
+  measure?: string
   mass: readonly [number, number]
   /** Years. */
   lifespan: number
@@ -29,22 +31,22 @@ export interface Traits {
 /** By the names in the catalogue: large animals by their own, fish by their short ones. */
 export const TRAITS = {
   'Green turtle': {
-    temperament: 'calm', diet: 'Algae and seagrass', length: [0.8, 1.2], mass: [110, 190], lifespan: 70, cruise: 0.55, burst: 3.5,
+    temperament: 'calm', diet: 'Algae and seagrass', length: [0.8, 1.2], measure: 'Shell length', mass: [110, 190], lifespan: 70, cruise: 0.55, burst: 3.5,
     senses: { sight: 18, hearing: 8, smell: 6 }, space: 2.6, danger: 0, bite: 0, fears: 'Tiger sharks, and being crowded', status: 'Least concern',
     facts: ['Returns to nest on the beach where it hatched, often after swimming more than a thousand kilometres.', 'Can rest under water for hours, but comes up every few minutes while it is active.', 'Named for the colour of its fat, not its shell.'],
   },
   'Hawksbill turtle': {
-    temperament: 'timid', diet: 'Sponges', length: [0.65, 0.95], mass: [45, 75], lifespan: 50, cruise: 0.5, burst: 3,
+    temperament: 'timid', diet: 'Sponges', length: [0.65, 0.95], measure: 'Shell length', mass: [45, 75], lifespan: 50, cruise: 0.5, burst: 3,
     senses: { sight: 18, hearing: 8, smell: 6 }, space: 3, danger: 0, bite: 0, fears: 'Sharks, and being crowded', status: 'Critically endangered',
     facts: ['Eats sponges that are poisonous to most other animals.', 'Hunted for centuries for its patterned shell.', 'Its shell glows under blue light, the first reptile in which this was seen.'],
   },
   'Eagle ray': {
-    temperament: 'timid', diet: 'Clams, sea snails and crabs', length: [1.4, 2.3], mass: [60, 200], lifespan: 25, cruise: 0.83, burst: 5,
-    senses: { sight: 22, hearing: 14, smell: 12 }, space: 4.5, danger: 1, bite: 0, fears: 'Sharks and sudden movement', status: 'Endangered',
+    temperament: 'timid', diet: 'Clams, sea snails and crabs', length: [1.4, 2.3], measure: 'Width', mass: [60, 200], lifespan: 25, cruise: 0.83, burst: 5,
+    senses: { sight: 22, hearing: 14, smell: 12 }, space: 4.5, danger: 1, bite: 0, fears: 'Sharks and sudden movement', status: 'Vulnerable',
     facts: ['Crushes shells between flat plates of fused teeth.', 'Sometimes leaps clear of the water.', 'The spots on each back differ enough to tell animals apart.'],
   },
   'Southern stingray': {
-    temperament: 'calm', diet: 'Crabs, shrimps and small fish', length: [0.7, 1.5], mass: [20, 95], lifespan: 20, cruise: 0.55, burst: 3.5,
+    temperament: 'calm', diet: 'Crabs, shrimps and small fish', length: [0.7, 1.5], measure: 'Width', mass: [20, 95], lifespan: 20, cruise: 0.55, burst: 3.5,
     senses: { sight: 12, hearing: 9, smell: 14 }, space: 1.9, danger: 2, bite: 0, fears: 'Hammerhead sharks and heavy feet', status: 'Near threatened',
     facts: ['Finds buried prey by the faint electricity it gives off.', 'Breathes through holes behind its eyes while it lies in the sand.', 'The spine on its tail is only for defence. Shuffle your feet and it will move away.'],
   },
@@ -60,7 +62,7 @@ export const TRAITS = {
   },
   'Humpback whale': {
     temperament: 'calm', diet: 'Krill and small fish, and nothing at all in winter', length: [12, 15.5], mass: [25000, 36000], lifespan: 80, cruise: 1.5, burst: 7.5,
-    senses: { sight: 20, hearing: 400, smell: 0 }, space: 30, danger: 1, bite: 0, fears: 'Killer whales, and boats that come close to a calf', status: 'Least concern',
+    senses: { sight: 20, hearing: 400, smell: 0 }, space: 20, danger: 2, bite: 0, fears: 'Killer whales, and boats that come close to a calf', status: 'Least concern',
     facts: ['All the males of one ocean sing the same song, which changes a little every year.', 'Mothers fast for months while the calf drinks some 200 litres of milk a day.', 'The flippers are a third as long as the body, the longest arms of any animal.'],
   },
   'Spinner dolphin': {

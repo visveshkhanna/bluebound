@@ -33,6 +33,8 @@ const REACH = { guard: 190, friend: 45 }
 /** Seconds after the trouble began in which help still counts. */
 const IN_TIME = 75
 const BESIDE = 9
+/** Health below which an injury brings help. */
+const WEAK = 0.87
 
 /** Runs the tower: the watch, the signals, and going in after someone in trouble. */
 export class Lifeguard {
@@ -73,7 +75,8 @@ export class Lifeguard {
     for (const g of guests) {
       const { out, hurt } = g.vitals ?? {}
       if (out && time - out.at < 30) this.call(g.id, out.at)
-      else if (hurt && time - hurt.at < 15 && g.position.y < 0.2) this.call(g.id, hurt.at)
+      // A scrape, a sting or a shiver is not worth leaving everyone else for.
+      else if (hurt && g.vitals!.health < WEAK && time - hurt.at < 15 && g.position.y < 0.2) this.call(g.id, hurt.at)
       const called = this.trouble.get(g.id)
       if (called === undefined || time - called > IN_TIME || g.position.y > 0.3) {
         this.trouble.delete(g.id)

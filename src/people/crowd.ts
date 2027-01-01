@@ -512,9 +512,9 @@ export class Crowd {
 
     lookouts.length = 0
     for (const { id, body, member, away, lifted, duty } of this.people) {
-      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && (body.position.y < -0.3 || (!!body.ride && body.ride.phase !== 'carry')), guard: member.guard && !!duty })
+      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && (immersed(body) || (!!body.ride && body.ride.phase !== 'carry')), guard: member.guard && !!duty })
     }
-    for (const { id, position } of this.guests) if (position.y < -0.3) lookouts.push({ id, x: position.x, z: position.z, wet: true, guard: false })
+    for (const guest of this.guests) if (immersed(guest)) lookouts.push({ id: guest.id, x: guest.position.x, z: guest.position.z, wet: true, guard: false })
     const was = alarm.phase
     const by = alarm.look(time, LOOK_ROUND * TICK, world.creatures, this.dangerOf, lookouts, (x, z) => this.beach.toShore(x, z), chance)
     if (alarm.phase === 'alarm' && was !== 'alarm') this.warn(by)
@@ -589,7 +589,7 @@ export class Crowd {
       if (this.time - this.shouted < 0.8) return
       this.shouted = this.time
     } else if (kind === 'laugh') {
-      if (this.time - this.laughed < 4) return
+      if (this.alarm.phase !== 'calm' || this.time - this.laughed < 4) return
       this.laughed = this.time
     }
     const { x, y, z } = p.body.position
@@ -1284,7 +1284,8 @@ export class Crowd {
     }
     if (time > p.habitUntil) {
       const fits: Habits = {}
-      for (const k in t.habits) if (k === 'none' || suits(k as Gesture, p.act)) fits[k as Gesture] = t.habits[k as Gesture]!
+      const loud = this.alarm.phase === 'alarm'
+      for (const k in t.habits) if (k === 'none' || (suits(k as Gesture, p.act) && (k !== 'shout' || loud))) fits[k as Gesture] = t.habits[k as Gesture]!
       const next = chance.weigh(fits as Record<Gesture | 'none', number>)
       p.habit = next === 'none' ? undefined : next
       p.habitUntil = time + (next === 'read' ? chance.between(40, 150) : next === 'lotion' ? chance.between(9, 18) : next === 'shout' ? 1.5 : chance.between(3, t.vigil ? 9 : 14))
@@ -1557,6 +1558,9 @@ export class Crowd {
 
 const isUmbrella = (of: unknown) => (of as Partial<Prop>).kind === 'umbrella'
 const stands = (of: unknown) => typeof of === 'object' && isUmbrella(of) && (of as Prop).out
+
+/** In the water, where a swimmer at the surface may ride above its mean level. */
+const immersed = ({ mode, position }: Readonly<Swimmer>) => mode === 'surface' || mode === 'underwater' || position.y < -0.3
 
 /** Where to look to meet someone's eyes. */
 const face = ({ position: { x, y, z }, prone, height }: Readonly<Swimmer>) => ({ x, y: y + (prone > 0.5 ? 0.15 : 0.92 * height), z })

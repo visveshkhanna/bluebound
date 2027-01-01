@@ -28,7 +28,7 @@ async function scene(species: string) {
     position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 1 }, mood: 'cruise', health: 1, stamina: 1,
   }
   const light = { ambient: uniform(new Vector3(1, 1, 1)) } as Stage['light']
-  const layer = await sharks({ noise: new Texture(), light } as Stage, () => [animal])
+  const layer = await sharks({ noise: new Texture(), light, waterAt: () => 0 } as Stage, () => [animal])
   const camera = new PerspectiveCamera()
   const focus = new Vector3()
   const mesh = layer.object.getObjectByName('near') as SkinnedMesh

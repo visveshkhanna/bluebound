@@ -1,5 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
+import { fresh, injure } from '../../sim/vitals'
+import { TRAITS } from '../traits'
 import type { Animal } from './animal'
 import { bay, day } from './fixture'
 import { FIRST } from './whale'
@@ -94,6 +96,19 @@ test('whales turn from a boat that runs at them, the calf behind its mother', ()
   expect(alarmed).toBe(true)
   expect(apart(mother.position, boat)).toBeGreaterThan(45)
   expect(behind / ticks).toBeGreaterThan(0.6)
+})
+
+test('a whale minds a swimmer no further off than its page says, and the page says whom it minds', () => {
+  const { space } = TRAITS['Humpback whale']
+  const minds = (gap: number) => {
+    const { herd, live, float } = bay(day('waimea-bay'))
+    const whale = herd.animals.find((a) => a.role === 'singer')!
+    const me = float(whale.position.x + gap, -3, whale.position.z)
+    live(1, () => void Object.assign(me.position, { x: whale.position.x + gap, z: whale.position.z }))
+    return whale
+  }
+  expect(minds(space * 0.5)).toMatchObject({ mood: 'wary', target: 'me' })
+  expect(minds(space * 1.1).mood).toBe('rest')
 })
 
 test('a whale at the surface goes down before a boat can run over it', () => {
@@ -238,4 +253,42 @@ test('predators come by themselves only now and then, and go again', () => {
   expect(visits).toBeGreaterThan(0)
   expect(visits).toBeLessThan(8)
   expect(present / 7200).toBeLessThan(0.5)
+})
+
+test('animals smell blood from a cut, and nothing from a shove, a sting or the cold', () => {
+  const nerve = (cut: boolean) => {
+    const { world, herd, live, float } = bay(day('hanauma-bay'))
+    const me = float(-150, -0.2, -150)
+    herd.animals.length = 0
+    const shark = herd.summon(world, 'Tiger shark', { x: -150, z: -150, yaw: 0 })!
+    me.vitals = fresh()
+    live(6)
+    injure(me.vitals, 0.03, 'something', world.time, 3, cut)
+    live(5, () => void Object.assign(me.position, { x: -150, y: -0.2, z: -150 }))
+    return shark.nerve
+  }
+  expect(nerve(false)).toBeLessThan(0.1)
+  expect(nerve(true)).toBeGreaterThan(nerve(false) + 0.2)
+})
+
+test('a shark that is far from somebody does not threaten them', () => {
+  for (const seed of SEEDS) {
+    const { world, herd, live, float } = bay(day('hanauma-bay'), seed)
+    const entry = day('hanauma-bay').info.entries[0]!
+    const from = { x: entry.x + 60, z: entry.z + 60 }
+    const me = float(from.x, -0.2, from.z)
+    herd.animals.length = 0
+    const shark = herd.summon(world, 'Tiger shark', { ...from, yaw: 0 })
+    if (!shark) continue
+    let furthest = 0
+    live(70, () => {
+      // Makes for the beach, splashing and bleeding.
+      const left = Math.max(0, 1 - world.time / 45)
+      Object.assign(me.position, { x: entry.x + 60 * left + 6, z: entry.z + 60 * left + 6 })
+      me.effort = 1
+      me.vitals = { ...fresh(), bled: world.time }
+      for (const n of herd.news) if (n.mood === 'warn' || n.mood === 'stalk') furthest = Math.max(furthest, apart(shark.position, me.position))
+    })
+    expect(furthest).toBeLessThan(30)
+  }
 })

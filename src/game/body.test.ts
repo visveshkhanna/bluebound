@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { createSwimmer } from '../sim/step'
 import { fresh } from '../sim/vitals'
 import { DAYS } from '../site/fixture'
-import { body } from './body'
+import { ashore, body } from './body'
 import { Events } from './events'
 import type { Game } from './game'
 import { createProfile } from './profile'
@@ -37,4 +37,12 @@ test('using a tank partway through a freedive makes it a scuba dive even if remo
   world.time = 17
   feature.tick!()
   expect(surfaced).toHaveBeenCalledWith(expect.objectContaining({ seconds: 17, activity: 'scuba' }))
+})
+
+test('someone who blacks out wakes where the lifeguard is, unless another beach is far nearer', () => {
+  const bay = DAYS.find((d) => d.info.id === 'hanauma-bay')!.info.entries
+  expect(ashore(bay, { x: 300, z: 200 }, 'north-beach').id).toBe('north-beach')
+  expect(ashore(bay, { x: 300, z: 200 }).id).toBe('west-beach')
+  const cove = DAYS.find((d) => d.info.id === 'la-jolla')!.info.entries
+  expect(ashore(cove, { x: 560, z: -290 }, 'cove').id).toBe('shores')
 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { FISH, LARGE } from '../life/catalogue'
-import { advice, ALL, defence, factsOf, known, LEARNED, moodOf } from './study'
+import { advice, ALL, defence, factsOf, known, labelOf, LEARNED, moodOf } from './study'
 import { pageOf } from './traits'
 
 test('an animal gives away more the longer it is watched', () => {
@@ -31,4 +31,11 @@ test('the swimmer hears what to do about an animal that turns on them, and nothi
   expect(defence('rest', 'H')).toBe('')
   expect(advice(1, 3)).toContain('Too close')
   expect(advice(10, 3)).toBe('')
+})
+
+test('a ray is measured across its wings and a turtle along its shell', () => {
+  expect(labelOf(pageOf('Eagle ray'), 'size')).toBe('Width')
+  expect(labelOf(pageOf('Green turtle'), 'size')).toBe('Shell length')
+  expect(labelOf(pageOf('Tiger shark'), 'size')).toBe('Length')
+  expect(labelOf(pageOf('Eagle ray'), 'weight')).toBe('Weight')
 })

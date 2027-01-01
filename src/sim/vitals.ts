@@ -46,10 +46,12 @@ export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffect
   }
 }
 
-export function injure(v: Vitals, harm: number, by: string, time: number, demand: Demand) {
+/** `cut` is for what breaks the skin, which animals can smell. */
+export function injure(v: Vitals, harm: number, by: string, time: number, demand: Demand, cut = false) {
   if (demand === 1 || v.out || harm <= 0) return
   v.health = unit(v.health - harm * load[demand])
   v.hurt = { at: time, by }
+  if (cut) v.bled = time
 }
 
 export interface Exertion {
@@ -64,7 +66,7 @@ export function breathe(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects,
   if (demand === 1) {
     v.health = v.stamina = 1
     v.air = v.airFull
-    v.hurt = v.out = undefined
+    v.hurt = v.out = v.bled = undefined
     return
   }
   if (v.out) return
@@ -98,7 +100,7 @@ export function breathe(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects,
 }
 
 export function revive(v: Vitals) {
-  v.out = v.hurt = undefined
+  v.out = v.hurt = v.bled = undefined
   v.health = Math.max(0.75, v.health)
   v.stamina = 1
   v.air = v.airFull

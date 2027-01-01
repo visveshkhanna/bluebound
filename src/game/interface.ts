@@ -70,12 +70,16 @@ export class Interface implements Feature {
     })
     events.on('seen', ({ species }) => this.met(species))
     events.on('noticed', ({ creature, species, mood }) => {
-      const name = (entryOf(species)?.name ?? species).toLowerCase(), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
+      const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
       if (mood === 'curious') return
-      if (mood === 'gone') return this.alarms.delete(creature) && hud.say(`The ${name} has turned away.`, 4)
+      if (mood === 'gone') {
+        const { hurt } = game.swimmer.vitals ?? {}
+        // Somebody who has just been bitten is being told what to do about that.
+        return this.alarms.delete(creature) && !(hurt && game.world.time - hurt.at < 8) && hud.say(`The ${name} has turned away.`, 4, true)
+      }
       this.alarms.add(creature)
       const does = { warn: 'wants you to leave.', stalk: 'is following you.', charge: 'is coming straight at you!' }[mood]
-      hud.say(`${one} ${does} ${defence(mood, nameOf(game.settings.keys.defend))}`, mood === 'charge' ? 4 : 6)
+      hud.say(`${one} ${does} ${defence(mood, nameOf(game.settings.keys.defend))}`, mood === 'charge' ? 4 : 6, true)
     })
     window.addEventListener('keyup', (e) => {
       if (physical(e.code) === game.settings.keys.inspect && this.studying && performance.now() - this.pressedAt > HOLD) this.stop()
@@ -118,6 +122,7 @@ export class Interface implements Feature {
       vitals.health = 1
       delete vitals.out
       delete vitals.hurt
+      delete vitals.bled
     }
   }
 
@@ -274,7 +279,7 @@ export class Interface implements Feature {
     const eye = this.game.cameras.camera.position
     w.where(this.spot)
     const wet = eye.y < 0.1 || this.spot.y < -0.3
-    return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 6) * ease
+    return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 5) * ease
   }
 
   private *all(): Iterable<Watched> {
@@ -368,4 +373,6 @@ export class Interface implements Feature {
 }
 
 const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', calm: 'Calm' }
+/** An animal's name inside a sentence, where only names of places keep their capital. */
+const spoken = (name: string) => (/^Cali|^Carib/.test(name) ? name : name.toLowerCase())
 const speedOf = ({ x, y, z }: Vec3) => Math.hypot(x, y, z)

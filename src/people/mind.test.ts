@@ -64,8 +64,10 @@ describe('a player among people', () => {
 
   test('who walks straight at someone is let past', () => {
     const { crowd, world, me, go, env } = beach(5)
+    const standing = () => crowd.people.find((o) => o.body.position.y > 0.5 && (o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && !o.tasks[0].ball && o.act === 'stand' && !o.lifted)))
     go(1)
-    const p = crowd.people.find((o) => o.body.position.y > 0.5 && (o.doing === 'photo' || (o.tasks[0]?.kind === 'do' && !o.tasks[0].ball && o.act === 'stand' && !o.lifted)))!
+    for (let i = 0; i < 120 && !standing(); i++) go(1)
+    const p = standing()!
     const { x, z } = p.body.position
     const yaw = 1.1
     Object.assign(me.position, { x: x + 4 * Math.sin(yaw), z: z + 4 * Math.cos(yaw) })
@@ -115,6 +117,7 @@ describe('danger in the water', () => {
     go(6)
     expect(heard.some((c) => c.kind === 'whistle')).toBe(true)
     expect(heard.some((c) => c.kind === 'shout')).toBe(true)
+    expect(heard.some((c) => c.kind === 'laugh' && c.time > began)).toBe(false)
     const guard = crowd.people.find((p) => p.member.guard)!
     expect(guard.act).toBe('stand')
     expect(crowd.people.filter((p) => p.doing === 'gather' || p.doing === 'flee').length).toBeGreaterThan(8)
@@ -125,10 +128,35 @@ describe('danger in the water', () => {
       early += wet().length
     })
     expect(early).toBe(0)
+    go(25, () => crowd.alarm.phase === 'clear')
+    const cleared = world.time
     go(25)
+    expect(heard.some((c) => c.kind === 'shout' && c.time > cleared)).toBe(false)
     expect(crowd.alarm.phase).toBe('calm')
     go(260, () => wet().length > 1)
     expect(wet().length).toBeGreaterThan(1)
+  })
+
+  test('is not over while a shark is beside a player at the surface, and is over once it has gone', () => {
+    const { world, crowd, me, go } = beach()
+    go(1)
+    const spot = crowd.beach.find(crowd.entry, (h, d) => h < -2 && d < -60)[0]!
+    Object.assign(me.position, { ...spot, y: -0.1 })
+    Object.assign(me, { prone: 1, mode: 'surface', grounded: false })
+    const shark = creature('White shark', spot.x + 10, -0.6, spot.z)
+    world.creatures = { shark }
+    go(25, () => crowd.alarm.phase === 'alarm')
+    expect(crowd.alarm.phase).toBe('alarm')
+    const beside = () => {
+      me.position.y = -0.1
+      Object.assign(shark.position, { x: me.position.x + 10, z: me.position.z })
+      return crowd.alarm.phase !== 'alarm'
+    }
+    go(110, beside)
+    expect(crowd.alarm.phase).toBe('alarm')
+    delete world.creatures.shark
+    go(70, () => crowd.alarm.phase === 'clear')
+    expect(crowd.alarm.phase).toBe('clear')
   })
 
   test('is not seen in animals that do no harm', () => {

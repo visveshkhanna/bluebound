@@ -54,9 +54,9 @@ features = {
 }
 
 coats = {
-    'white': ((68, 78, 86), (120, 131, 139)),
-    'tiger': ((76, 85, 84), (154, 159, 154)),
-    'reef': ((82, 90, 92), (155, 155, 144)),
+    'white': ((48, 52, 54), (84, 90, 93)),
+    'tiger': ((43, 50, 48), (92, 98, 92)),
+    'reef': ((48, 51, 49), (96, 95, 85)),
     'leopard': ((123, 113, 94), (175, 163, 139)),
 }
 
@@ -95,7 +95,7 @@ def paint(kind):
     height = v + .038*cloud + .018*mottle + .009*grit
     pos = t + 1.9*cloud + .8*mottle
     back, side = map(np.array, coats[kind])
-    skin = back + (side-back)*smooth(1, -.37, height)[..., None]
+    skin = back + (side-back)*smooth(1 if kind == 'leopard' else .78, -.37, height)[..., None]
     line = -.30 + .17*np.cos(t*.025)*np.exp(-t*.003)
     width = .42
     alpha = np.ones_like(height)
@@ -124,7 +124,8 @@ def paint(kind):
         skin *= 1-(ink*smooth(38, 107, t))[..., None]
     skin += (np.array([225, 222, 212])-skin)*smooth(line+width, line-width, height)[..., None]
     skin = side + (skin-side)*smooth(0, 5, t)[..., None]
-    skin += (7*cloud + 5*mottle + 5*grit + rng.normal(0, 3.6, height.shape))[..., None]
+    # Blotches on a dark coat stand out less than on a sandy one.
+    skin += (min(1, back.mean()/80)*(7*cloud + 5*mottle + 5*grit + rng.normal(0, 3.6, height.shape)))[..., None]
     # Shallow hollows around the orbit and in the branchial folds.
     orbit = ((t-eye)/(radius*2.6))**2 + ((angle-polar)/.21)**2
     skin *= (1-.29*np.exp(-orbit) + .05*np.exp(-orbit*.5))[..., None]
@@ -414,7 +415,7 @@ class Shark:
         forward = unit(self.surface(t-1, a)-self.surface(t+1, a))
         normal = unit(np.cross(forward, self.surface(t, a+.01)-self.surface(t, a-.01)))
         down = np.cross(normal, forward)
-        iris = {'white': [14, 16, 17], 'tiger': [60, 57, 48], 'reef': [118, 113, 90],
+        iris = {'white': [14, 16, 17], 'tiger': [60, 57, 48], 'reef': [42, 38, 27],
                 'leopard': [139, 133, 96]}[self.kind]
         pupil = {'white': .99, 'tiger': .78, 'reef': .71, 'leopard': .39}[self.kind]
         rows = []

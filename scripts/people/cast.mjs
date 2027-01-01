@@ -1,6 +1,6 @@
 /** Which Rocketbox adults are used, by their folder and texture prefix. No children. */
 export const MEN = {
-  Male_Adult_01: 'm002', Male_Adult_03: 'm004', Male_Adult_04: 'm006', Male_Adult_12: 'm007', Male_Adult_14: 'm012',
+  Male_Adult_01: 'm002', Male_Adult_04: 'm006', Male_Adult_12: 'm007', Male_Adult_14: 'm012',
   Male_Adult_08: 'm014', Business_Male_05: 'm016', Male_Adult_09: 'm017', Business_Male_07: 'm018', Male_Adult_16: 'm019',
   Male_Adult_10: 'm024', Sports_Male_04: 'm026', Sports_Male_03: 'm300',
 }

@@ -1,5 +1,5 @@
 import { Group, MathUtils, MeshStandardNodeMaterial, Sphere, Vector3, type MeshStandardMaterial, type SkinnedMesh } from 'three/webgpu'
-import { mix, normalGeometry, normalView, normalize, positionGeometry, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
+import { mix, normalGeometry, normalView, normalize, positionGeometry, positionWorld, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { TICK, type Creature } from '../../../sim/types'
@@ -41,9 +41,13 @@ async function model(stage: Stage, file: string) {
     const margin = smoothstep(0.952, 0.965, uv().x)
     const cavity = margin.mul(smoothstep(0.04, 0.5, uv().y).oneMinus())
     material.aoNode = cavity.oneMinus()
-    material.roughnessNode = mix(grain.b.mul(0.27).add(mottling.a.mul(0.13)).add(0.245), 0.14, eye).add(cavity.mul(0.42))
+    // Water bends light about as much as skin does, so a back shines only where it is out in the air.
+    const level = uniform(0)
+    const under = smoothstep(0.02, -0.06, positionWorld.y.sub(level))
+    const gloss = mix(grain.b.mul(0.27).add(mottling.a.mul(0.13)).add(0.245), 0.95, under)
+    material.roughnessNode = mix(gloss, 0.14, eye).add(cavity.mul(0.42))
     const gleam = smoothstep(0.64, 0.99, reflectVector.y).pow(3)
-    material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(0.23))
+    material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(mix(0.23, 0.07, under)))
     mesh.material = material
     mesh.boundingSphere = new Sphere(new Vector3(), 0.62)
     mesh.layers.set(CLOSE)
@@ -78,6 +82,7 @@ async function model(stage: Stage, file: string) {
         const f = 1 - (step + 1 - at) / span
         const a = before.position, b = now.position
         object.position.set(lerp(a.x, b.x, f), lerp(a.y, b.y, f), lerp(a.z, b.z, f))
+        level.value = stage.waterAt(object.position.x, object.position.z)
         const distance = camera.position.distanceToSquared(object.position)
         object.visible = distance < (object.position.y > -1.4 ? 78 : 40) ** 2
         if (!object.visible) return

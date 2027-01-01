@@ -8,6 +8,7 @@ import { el } from './dom'
 import { surfHints } from '../game/surfHints'
 import type { RaceReading } from '../game/races'
 import { Compass, type Point } from './compass'
+import { Floor } from './notice'
 import { RaceDisplay } from './race'
 import { DepthGauge, Fading, Meters } from './vitals'
 
@@ -103,6 +104,7 @@ export class Hud {
   private readonly ring = document.createElementNS(SVG, 'svg')
   private readonly arcs: SVGPathElement[] = []
   private readonly waiting: Toast[] = []
+  private readonly floor = new Floor()
   private shown = ''
   private prompted = ''
   private mode = ''
@@ -178,6 +180,7 @@ export class Hud {
 
   clear(): void {
     clearTimeout(this.timer)
+    this.floor.clear()
     this.notice.classList.remove('on')
     this.notice.textContent = ''
     this.toasts.replaceChildren()
@@ -188,7 +191,9 @@ export class Hud {
     this.gauge.reset()
   }
 
-  say(text: string, seconds = 1.8): void {
+  /** A `pressing` warning is not replaced by anything less until it has been read. */
+  say(text: string, seconds = 1.8, pressing = false): void {
+    if (!this.floor.take(performance.now() / 1000, seconds, pressing)) return
     this.notice.textContent = text
     this.notice.classList.add('on')
     clearTimeout(this.timer)
@@ -260,7 +265,9 @@ export class Hud {
     this.arcs.forEach((arc, i) => {
       const threat = from[i]
       arc.style.opacity = threat ? String(0.25 + 0.75 * threat.press) : '0'
-      if (threat) arc.style.transform = `rotate(${threat.angle}rad)`
+      if (!threat) return
+      arc.style.transform = `rotate(${threat.angle}rad)`
+      arc.style.strokeWidth = String(1.5 + 1.5 * threat.press)
     })
   }
 

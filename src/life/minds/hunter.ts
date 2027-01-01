@@ -157,9 +157,10 @@ export function thinkHunter(a: Animal, s: Scene): void {
     head(a, it.x + sin(round) * wide, it.z + cos(round) * wide)
     a.aim.speed = a.build.cruise * (a.plan === 'close' ? 1.5 : 1.15) + smooth(wide, wide * 2.2, gap) * 1.2
     a.aim.y = ((a.plan === 'close' || sin(s.time * 0.3 + a.rank) > 0.1) && shallow) || cruiseAt(a, s, max(0.9, -it.y + (a.plan === 'close' ? 0.4 : 1.6)), a.length * 0.24)
-    if (a.plan === 'circle' && a.nerve > 0.45) become(a, s, 'close', 'stalk', 40)
-    else if (a.plan === 'close' && a.nerve < 0.33) become(a, s, 'circle', 'curious', among(a, 14, 24))
-    else if (a.plan === 'close' && a.nerve > BLUFF && s.time - a.began > 5) become(a, s, 'pass', 'warn', 9)
+    // Somebody it cannot get at, such as in the shallows, is not followed or warned, however tempting.
+    if (a.plan === 'circle' && a.nerve > 0.45 && gap < edge * 2) become(a, s, 'close', 'stalk', 40)
+    else if (a.plan === 'close' && (a.nerve < 0.33 || gap > edge * 2.6)) become(a, s, 'circle', 'curious', among(a, 14, 24))
+    else if (a.plan === 'close' && a.nerve > BLUFF && s.time - a.began > 5 && gap < edge * 1.5) become(a, s, 'pass', 'warn', 9)
     else if (a.plan === 'circle' && s.time > a.until) {
       // Nothing came of it.
       drop(a, s)

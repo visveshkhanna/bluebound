@@ -7,6 +7,18 @@ import type { Feature, Game } from './game'
 import { gearEffects } from './gear'
 import type { Skill } from './profile'
 
+/** Harm up to this is a shove and not a bite. */
+const NUDGE = 0.05
+
+/** Metres further that somebody is brought for the sake of a beach with a lifeguard on it. */
+const WATCHED = 400
+
+/** The beach that a swimmer who blacked out is brought to: the nearest, or one not much further that is `guarded`. */
+export function ashore<T extends { id: string; x: number; z: number }>(entries: readonly T[], from: { x: number; z: number }, guarded?: string): T {
+  const way = (e: T) => Math.hypot(e.x - from.x, e.z - from.z) - (e.id === guarded ? WATCHED : 0)
+  return entries.reduce((a, b) => (way(b) < way(a) ? b : a))
+}
+
 interface Dive {
   since: number
   depth: number
@@ -32,8 +44,9 @@ export function body(game: Game): Feature {
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
     if (swimmer !== game.me || !v || v.out || settings.demand < 3 || harm <= 0) return
-    injure(v, harm, by, game.world.time, settings.demand)
+    injure(v, harm, by, game.world.time, settings.demand, harm > NUDGE)
     senses.hit(at, game.world.time)
+    if (!v.out) hud.say(harm > NUDGE ? 'You’ve been bitten, and blood draws them back. Make for the shore or a boat.' : 'It bumped you to find out what you are. Face it and back away.', harm > NUDGE ? 7 : 4, true)
   })
 
   function train(id: Skill, seconds: number) {
@@ -58,11 +71,11 @@ export function body(game: Game): Feature {
       }
       if (!dive.ears && work.depth > s.abilities.maxDepth * 0.9) {
         dive.ears = true
-        hud.say('Pressure in your ears. Ease back up.', 3)
+        hud.say('Pressure in your ears. Ease back up.', 3, true)
       }
       if (!urged && v.air < v.airFull * 0.38) {
         urged = true
-        hud.say('You need a breath. Head up for air.', 3)
+        hud.say('You need a breath. Head up for air.', 3, true)
       }
     } else if (dive) {
       const { since, depth, activity, calm, held } = dive
@@ -81,8 +94,7 @@ export function body(game: Game): Feature {
   function rescue(v: Vitals, time: number) {
     const s = game.swimmer
     const { x, z } = s.position
-    const distance = (p: { x: number; z: number }) => (p.x - x) ** 2 + (p.z - z) ** 2
-    const beach = site.info.entries.reduce((a, b) => distance(a) < distance(b) ? a : b)
+    const beach = ashore(site.info.entries, { x, z }, game.company?.crowd?.entry.id)
     revive(v)
     danger = exposure()
     waking = time
@@ -93,7 +105,7 @@ export function body(game: Game): Feature {
     controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
     game.drop(beach.x, beach.z)
     events.send('rescued', { by: 'lifeguard' })
-    hud.say('You’re safe on the beach. Take a moment to breathe.', 5)
+    hud.say('You’re safe on the beach. Take a moment to breathe.', 5, true)
   }
 
   return {
@@ -139,7 +151,7 @@ export function body(game: Game): Feature {
       const kit = gearEffects(s.gear)
       abilities(s, v, game.profile.skills, kit, demand, work.depth)
       const warning = hazards(danger, s, v, kit, demand, time, water)
-      if (warning) hud.say(warning, 3)
+      if (warning) hud.say(warning, 3, true)
       breathe(s, v, game.profile.skills, kit, demand, time, work)
       if (v.out) {
         dive = undefined

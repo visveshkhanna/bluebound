@@ -44,7 +44,7 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
 export const LARGE: Readonly<Record<string, Entry>> = {
   'Green turtle': { name: 'Green turtle', latin: 'Chelonia mydas', note: 'Adults feed mostly on seagrass and algae. Keep a few metres away and let it pass.', where: 'Near its feeding ground in shallow water.' },
   'Hawksbill turtle': { name: 'Hawksbill turtle', latin: 'Eretmochelys imbricata', note: 'Uses its narrow beak to pull sponges out of the reef. It is critically endangered.', where: 'Along the coral, close to the bottom.' },
-  'Eagle ray': { name: 'Spotted eagle ray', latin: 'Aetobatus', note: 'Flies through the water on wide wings and digs for shellfish in the sand.', where: 'Cruising over sand in deeper water.' },
+  'Eagle ray': { name: 'Spotted eagle ray', latin: 'Aetobatus ocellatus', note: 'Flies through the water on wide wings and digs for shellfish in the sand.', where: 'Cruising over sand in deeper water.' },
   'Southern stingray': { name: 'Southern stingray', latin: 'Hypanus americanus', note: 'Settles on the sand and digs out prey. It is calm if you leave it room.', where: 'On open sand.' },
   'California sea lion': { name: 'California sea lion', latin: 'Zalophus californianus', note: 'Unlike true seals, it has small outer ears and can walk on its flippers.', where: 'On the ledges by the cove, and in the water below them.' },
   'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },

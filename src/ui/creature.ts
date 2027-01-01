@@ -1,7 +1,7 @@
 import type { Creature } from '../sim/types'
 import { el } from './dom'
 import type { Settings } from './settings'
-import { ALL, advice, DEADLY, defence, factsOf, known, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
+import { ALL, advice, DEADLY, defence, factsOf, known, labelOf, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
 import { entryOf, type Page } from './traits'
 import { nameOf } from '../input/keys'
 import { speedIn } from './units'
@@ -105,6 +105,7 @@ export class CreaturePanel {
     const texts: Record<Fact, string | undefined> = { ...factsOf(page, length, units), speed: speedIn(speed, units) }
     for (const line of LINES) {
       const value = this.values.get(line)!
+      say(this.names.get(line)!, labelOf(page, line))
       const open = known(line, seconds), text = texts[line]
       this.names.get(line)!.hidden = value.hidden = text === undefined
       if (text === undefined) continue

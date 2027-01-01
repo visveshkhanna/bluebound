@@ -161,10 +161,18 @@ export class Medium {
       const { sun, night } = this.sky.light
       const towards = max(dot(direction, sun).mul(night.mul(-2).add(1)), 0)
       const lean = direction.y.mul(0.8).add(1).add(pow(towards, 4).mul(0.5))
+      const shade = vec3(1).toVar()
+      if (this.ground.site.caves) {
+        const sunny = open ?? float(1)
+        If(this.eyeOpen.mul(sunny).lessThan(0.999), () => {
+          // A cave too far off to be seen does not darken the water in front of it.
+          shade.assign(this.dim(this.eyeOpen.mul(mix(sunny, max(sunny, this.eyeOpen), reach)).sqrt()))
+        })
+      }
       // Little of the glow leaves the water again, so from the air the deep looks dark.
       const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
+        .mul(shade)
         // Under plants the water is dim, and the light that is left has come through brown leaves.
-        .mul(this.ground.site.caves ? this.dim(this.eyeOpen.mul(open ?? 1).sqrt()) : vec3(1).toVar())
         .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
       const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
@@ -196,7 +204,8 @@ export class Medium {
       const open = float(1).toVar()
       if (this.ground.site.caves) {
         // For each corner and not each pixel, which would take one texture too many on people.
-        open.assign(varying(this.ground.daylight(positionWorld)))
+        // At the rim of a triangle that can overshoot, and a power of less than 0 is no colour at all.
+        open.assign(varying(this.ground.daylight(positionWorld)).clamp(0, 1))
         If(open.lessThan(0.999), () => {
           const lit = this.dim(open).toVar()
           if (this.torch) {
