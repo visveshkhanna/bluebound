@@ -121,6 +121,22 @@ export class BaySound {
     }
   }
 
+  regulator(phase: 'in' | 'out' | 'clear', level: number): void {
+    const m = this.mix
+    if (!m || !this.playing) return
+    if (phase === 'in') {
+      m.rush(m.master, 3100, 0.085 * level, 1.6, 0, 0.24, 1.7)
+      m.rush(m.master, 1100, 0.09 * level, 1.9, 0, 0.33)
+    } else if (phase === 'out') {
+      m.rush(m.master, 155, 0.48 * level, 1.55)
+      m.rush(m.master, 310, 0.25 * level, 1.15, 0.2)
+      m.bubbles(m.master, 1.4 * level, 1.5)
+    } else {
+      m.rush(m.master, 1450, 0.29 * level, 0.38, 0, 0.045)
+      m.bubbles(m.master, level, 0.25)
+    }
+  }
+
   splash(size: number): void {
     if (this.playing) this.mix?.splash(size)
   }
@@ -152,7 +168,7 @@ export class BaySound {
     if (reset || below !== (this.submerged >= 0)) {
       m.target(m.air.frequency, below ? 370 : 18000, below ? 0.009 : 0.022)
       m.target(m.reef.gain, below ? this.settings.nature : 0, 0.022)
-      if (!drone && !below && this.submerged >= 0 && time - this.submerged > 7) {
+      if (!drone && s.activity !== 'scuba' && !below && this.submerged >= 0 && time - this.submerged > 7) {
         m.rush(m.air, 920, 0.34, 1.05, 0, 0.15, 2)
         m.rush(m.air, 2250, 0.11, 0.7)
         this.breath = time + 1.5
@@ -253,11 +269,11 @@ export class BaySound {
         }
       }
       if (s.prone > 0.5 && s.effort > 0.08) {
-        if (s.mode === 'surface' && handEntry(this.phase, s.phase, s.stroke)) m.splash(0.62 * s.effort)
+        if (s.mode === 'surface' && s.activity !== 'snorkel' && s.activity !== 'scuba' && handEntry(this.phase, s.phase, s.stroke)) m.splash(0.62 * s.effort)
         const kicks = s.stroke === 'breaststroke' ? [0.39] : below ? [0, 0.25, 0.5, 0.75] : [0.05, 0.22, 0.38, 0.55, 0.72, 0.88]
         if (kicks.some(k => crossed(this.phase, s.phase, k))) m.rush(m.air, 245, 0.18 * s.effort, 0.39)
       }
-      if (time >= this.breath) {
+      if (s.activity !== 'scuba' && time >= this.breath) {
         this.breath = time + between(3.9, 4.8) - 2.1 * s.effort
         if (below) m.bubbles(m.master, 1, 0.84)
         else {

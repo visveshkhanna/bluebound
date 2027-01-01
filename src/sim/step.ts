@@ -1,3 +1,4 @@
+import { trim as scubaTrim } from './scuba'
 import { shift } from './day'
 import { aboard, boatsStep } from './boat'
 import { pressure } from './vitals'
@@ -216,13 +217,14 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const pitch = clamp(Number.isFinite(input?.pitch) ? input!.pitch : 0, -Math.PI / 2, Math.PI / 2)
   const fast = input?.fast === true
   if (input?.stroke === 'freestyle' || input?.stroke === 'breaststroke') s.stroke = input.stroke
-  if (input?.activity === 'swim' || input?.activity === 'freedive') s.activity = input.activity
+  if (input?.activity) s.activity = input.activity
+  const scuba = s.activity === 'scuba'
   const free = s.activity === 'freedive'
   const floor = env.terrain.heightAt(p.x, p.z)
   const surface = env.sea.height(p.x, p.z, time, floor)
   const depth = surface - floor
   const wasSwimming = s.mode === 'surface' || s.mode === 'underwater'
-  const diving = vertical < -0.1 || (forward > 0 && pitch < DIVE_PITCH)
+  const diving = vertical < -0.1 || (s.activity !== 'snorkel' && forward > 0 && pitch < DIVE_PITCH)
   const standing = vertical > 0.5
   const lying = vertical < -0.1
   const moving = forward !== 0 || side !== 0
@@ -262,7 +264,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   let dx = side * Math.cos(yaw) - ahead * Math.sin(yaw)
   let dz = -side * Math.sin(yaw) - ahead * Math.cos(yaw)
   const length = Math.hypot(dx, dy, dz)
-  const effort = Math.min(1, length)
+  const effort = Math.min(1, scuba && swim ? Math.hypot(forward, side) : length)
   dx /= Math.max(1, length)
   dy /= Math.max(1, length)
   dz /= Math.max(1, length)
@@ -270,7 +272,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const room = clamp((p.y - floor - 0.18) / 0.68)
   const afloat = swim && !under && !diving
   const level = afloat ? ride(env, p.x, p.z, s.yaw, time, tilt) : surface
-  const lean = afloat ? clamp(0.7 * tilt.slope, -0.2, 0.2) : dy
+  const lean = afloat ? clamp(0.7 * tilt.slope, -0.2, 0.2) : scuba ? 0.46 * forward * Math.sin(look) : dy
   s.pitch += (Math.asin(clamp(lean, -room, room)) * blend - s.pitch) * (afloat ? 2.5 : 5) * dt
 
   const kick = under || diving
@@ -320,7 +322,11 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const buoyancy = (9.81 + lift) * s.immersion - 9.81
   // Surface strokes hold the face above the moving waterline.
   const trim = afloat ? 32 * Math.max(0, level - p.y - 0.17) + 9 * (waveRate - v.y) : 0
-  v.y += dt * (buoyancy + blend * (dy * thrust - resistance * v.y + trim))
+  if (scuba && s.prone === 1 && swim && !afloat) scubaTrim(s, vertical, forward, look, fast)
+  else {
+    if (s.jacket !== undefined) s.jacket = 0
+    v.y += dt * (buoyancy + blend * (dy * thrust - resistance * v.y + trim))
+  }
   if (swim && v.y > 0 && s.prone === 1) {
     v.y = Math.min(v.y, Math.max(0.45, 4 * (surface - p.y - 0.12)))
   }

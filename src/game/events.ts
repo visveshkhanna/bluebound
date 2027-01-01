@@ -12,6 +12,7 @@ export interface Happenings {
   defended: { creature: string; species: string }
   blackout: { by: string }
   rescued: { by: 'lifeguard' | 'friend' | 'boat' }
+  regulator: { at: Vec3; phase: 'in' | 'out' | 'clear'; swimmer: string }
   submerged: Record<string, never>
   /** Back at the surface after a dive. */
   surfaced: { seconds: number; depth: number; activity: string }

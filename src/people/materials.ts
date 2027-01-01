@@ -1,3 +1,4 @@
+import { neoprene } from '../view/character/gearSuit'
 import {
   CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PhysicalLightingModel, SrcAlphaFactor, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
 } from 'three/webgpu'
@@ -364,6 +365,11 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
       colour = mix(colour, worn.mul(float(1).sub(seam.mul(tones.eyes ? 0.1 : 0.3))).mul(folds).mul(weave), smoothstep(0.3, 0.6, fabric)) as Vec3
       fabric = smoothstep(0.3, 0.6, fabric)
     }
+  }
+  if (tones.eyes) {
+    const suit = neoprene(model, layers.y, abs(layers.z), step(layers.z, 0))
+    colour = mix(colour, suit.colour.mul(fuzz.b.mul(0.14).add(0.93)), suit.cover) as Vec3
+    fabric = max(fabric, suit.cover)
   }
   const isSkin = clamp(float(1).sub(fabric).sub(hairy).sub(eye)).toVar()
   const darker = mix(mix(float(0.55), float(0.72), fabric), float(0.89), isSkin)

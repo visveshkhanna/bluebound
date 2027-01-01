@@ -1,0 +1,118 @@
+import { logDive, newDive, type DiveData } from '../sim/scuba'
+import type { Activity, Gear } from '../sim/types'
+import { Breath } from '../view/breath'
+import { activities } from './activities'
+import type { CreateFeature } from './game'
+
+const log = newDive()
+export const diveData: Readonly<DiveData> = log
+
+export function equipped(gear: Gear, activity: Activity): Gear {
+  const worn = { ...gear }
+  if (activity !== 'surf') delete worn.board
+  if (activity !== 'scuba') delete worn.tank
+  if (activity === 'snorkel') {
+    worn.mask = 'snorkel'
+    worn.fins ??= 'short-fins'
+  } else if (activity === 'scuba') {
+    worn.mask = 'mask'
+    worn.tank = 'tank'
+    worn.fins ??= 'short-fins'
+  } else if (activity === 'surf') {
+    delete worn.mask
+    delete worn.fins
+    delete worn.belt
+    worn.board ??= 'softtop'
+  }
+  return worn
+}
+
+export const dive: CreateFeature = (game) => {
+  const breath = new Breath(game.stage, game.events)
+  game.stage.add(breath)
+  game.events.on('regulator', ({ phase, at }) => {
+    const distance = game.cameras.camera.position.distanceTo(at)
+    game.sound.regulator(phase, 1 / (1 + 0.5 * distance ** 2))
+  })
+  const { style } = game.stage.renderer.domElement
+  if (!style.filter) style.filter = 'var(--dive-filter, none)'
+  let blurred = false
+  let previous: Activity | undefined
+  let selected: Gear = {}
+  function dress(activity: Activity) {
+    const { swimmer, profile: { gear } } = game
+    swimmer.activity = activity
+    if (previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
+      selected.suit === gear.suit && selected.tank === gear.tank && selected.wrist === gear.wrist &&
+      selected.belt === gear.belt && selected.board === gear.board) return
+    selected = { ...gear }
+    previous = activity
+    swimmer.gear = equipped(gear, activity)
+  }
+
+  return {
+    arrive() {
+      Object.assign(log, newDive())
+      previous = undefined
+      breath.reset()
+      dress(game.choices.activity)
+    },
+    frame() {
+      const { cameras, settings, swimmer, stage } = game
+      const { x, y, z } = cameras.camera.position
+      const blur = settings.demand >= 3 && !swimmer.gear?.mask && game.mode === 'play' &&
+        !game.flying && cameras.insideHead && y < stage.waterAt(x, z)
+      if (blurred === blur) return
+      blurred = blur
+      if (blurred) style.setProperty('--dive-filter', 'blur(1.25px)')
+      else style.removeProperty('--dive-filter')
+    },
+    action(action) {
+      if (action === 'stroke' && game.swimmer.activity === 'scuba') {
+        game.controls.stroke = game.controls.stroke === 'freestyle' ? 'breaststroke' : 'freestyle'
+        game.hud.say(game.controls.stroke === 'freestyle' ? 'Flutter kick' : 'Frog kick')
+        return true
+      }
+      if (action !== 'activity') return false
+      const index = activities.findIndex(a => a.id === game.controls.activity)
+      for (let i = 1; i <= activities.length; i++) {
+        const next = activities[(index + i) % activities.length]!
+        if (!next.allowed(game)) continue
+        game.controls.activity = next.id
+        dress(next.id)
+        game.hud.say(next.name)
+        break
+      }
+      return true
+    },
+    intent(mine) {
+      dress(mine.activity)
+      if (mine.activity === 'scuba' && game.swimmer.passage?.phase === 'helm') {
+        return { ...mine, pitch: 0, dive: false, vertical: Math.max(0, mine.vertical) }
+      }
+      return mine
+    },
+    tick() {
+      const { swimmer: s, world, environment, settings, hud } = game
+      if (game.mode === 'menu') dress(game.choices.activity)
+      else if (game.flying) dress(game.controls.activity)
+      const scuba = s.activity === 'scuba'
+      const { x, z } = s.position
+      const before = log.tank
+      const warned = log.tooFast
+      const stop = log.safetyStop
+      const left = log.noStop
+      const water = environment.sea.height(x, z, world.time, environment.terrain.heightAt(x, z))
+      if (scuba || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1)
+      if (s.vitals) s.vitals.tank = scuba ? log.tank : undefined
+      if (!scuba || game.mode !== 'play' || game.flying) return
+      if (log.tooFast && !warned) hud.say('Rising too fast · ease off and hover')
+      else if (before > 0 && !log.tank) hud.say('Tank empty · return to the surface')
+      else if (before > 0.2 && log.tank <= 0.2) hud.say('Low air · begin your ascent')
+      else if (left > 180 && log.noStop <= 180) hud.say('Less than three minutes left at this depth · start up')
+      else if (left > 0 && !log.noStop) hud.say('Time at depth used up · ascend slowly')
+      else if (stop === 180 && log.safetyStop < 180 && log.safetyStop > 0) hud.say('Safety stop · hover between 3 and 6 m')
+      else if (stop > 0 && !log.safetyStop && log.depth > 0) hud.say('Safety stop complete')
+    },
+  }
+}
