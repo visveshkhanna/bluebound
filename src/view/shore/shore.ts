@@ -18,7 +18,7 @@ import { diffuseColor, positionLocal, positionGeometry, uniform, sin, vec3, uv }
 import type { Area, Plants } from '../../site/site'
 import type { Ground } from '../ground'
 import type { Frame, Layer, Quality } from '../stage'
-import { seaGrape } from './seaGrape'
+import { broadleaf } from './seaGrape'
 import { randomAt } from '../reef/reef'
 
 const transform = new Object3D()
@@ -27,12 +27,15 @@ const tint = new Color()
 /** Most trees in a wood. Each takes its share of the stems and leaves, so none is left without a trunk. */
 const TREES = 2000
 const STEMS = 4
-const LEAVES = 9
-const LYING = -1.45
+const TOP = 6
+const LEAVES = TOP + 3 * (STEMS - 1)
+const SHRUB = 8
+const gold = new Color(0xb2b567)
+const lime = new Color(0xd3d68d)
 
 function foliage(name: string, wind: ReturnType<typeof clock>, light: Node<'vec3'>) {
-  const map = name === 'sea-grape'
-    ? seaGrape(randomAt(87, 346))
+  const map = name === 'sea-grape' || name === 'naupaka'
+    ? broadleaf(randomAt(87, 346), name === 'sea-grape')
     : new TextureLoader().load(import.meta.env.BASE_URL + 'ground/' + name + '.webp')
   map.colorSpace = SRGBColorSpace
   const frond = name === 'frond'
@@ -60,26 +63,28 @@ function stand(group: Group, g: BufferGeometry, m: MeshLambertNodeMaterial, capa
   mesh.receiveShadow = true
   group.add(mesh)
   return (x: number, y: number, z: number, w: number, h: number, yaw: number, lean: number, c: number, pitch = 0) => {
-    if (mesh.count >= capacity) return
+    if (mesh.count >= capacity) return false
     transform.position.set(x, y, z)
     transform.rotation.set(pitch, yaw, lean, 'YXZ')
     transform.scale.set(w, h, w)
     transform.updateMatrix()
     mesh.setMatrixAt(mesh.count, transform.matrix)
     mesh.setColorAt(mesh.count++, tint.setHex(c))
+    return true
   }
 }
 
 function crown(fallback: boolean) {
-  const g = new PlaneGeometry(1, 1, fallback ? 2 : 4, fallback ? 1 : 3)
+  const g = new PlaneGeometry(1, 1, 2, fallback ? 2 : 3)
   const p = g.getAttribute('position')
   const normal = g.getAttribute('normal')
   const n = new Vector3()
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
-      y = p.getY(i)
-    p.setXYZ(i, x, y + 0.5, 0.26 - 0.62 * x * x - 0.48 * y * y)
-    n.set(x * 1.4, y + 0.93, 0.48).normalize()
+      t = p.getY(i) + 0.5
+    const arch = Math.sin(t * Math.PI)
+    p.setXYZ(i, x * (0.54 + 0.6 * arch), t, 0.18 * arch - 0.84 * x * x * t)
+    n.set(x * 1.52, t * 1.48 - 0.52, 0.77).normalize()
     normal.setXYZ(i, n.x, n.y, n.z)
   }
   return g
@@ -108,6 +113,31 @@ function leaf() {
   return g
 }
 
+function uplands(group: Group, ground: Ground, leaves: MeshLambertNodeMaterial, wood: Area) {
+  const rand = randomAt(461, 37)
+  const g = new PlaneGeometry(1, 1, 2, 1).translate(0, 0.5, 0)
+  const p = g.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i)
+    p.setZ(i, -0.9 * x * x * p.getY(i))
+  }
+  g.computeVertexNormals()
+  // Beyond the detailed wood, two folded sprays share one root and cast no shadows.
+  const crown = stand(group, g, leaves, 112000, false)
+  for (let z = -1500; z < 1500; z += 9) {
+    for (let x = -1500; x < 1500; x += 9) {
+      const X = x + rand() * 9, Z = z + rand() * 9
+      const y = ground.heightAt(X, Z)
+      const inside = Math.min(X - wood.west, wood.east - X, Z - wood.north, wood.south - Z)
+      if (y < 9 + rand() * 12 || inside > rand() * 184) continue
+      const a = rand() * 6.28
+      const size = 9 + 7 * rand()
+      const colour = tint.setHex(0x697b46).lerp(gold, rand() * 0.78).getHex()
+      for (let k = 0; k < 2; k++) crown(X, y - 1.6, Z, size * 1.57, size, a + k * 1.8, 0, colour, -0.41)
+    }
+  }
+}
+
 export class Shore implements Layer {
   readonly object = new Group()
   private wind = clock()
@@ -122,7 +152,7 @@ export class Shore implements Layer {
     const more = Math.max(1, Math.min(2, Math.ceil(wood.tries / 46000)))
     const stem = stand(
       this.object,
-      new CylinderGeometry(0.72, 1, 1, 8).translate(0, 0.5, 0),
+      new CylinderGeometry(0.43, 1, 1, 6).translate(0, 0.5, 0),
       new MeshLambertNodeMaterial(),
       TREES * STEMS * more,
     )
@@ -133,42 +163,46 @@ export class Shore implements Layer {
     const coconut = stand(this.object, trunk(), new MeshLambertNodeMaterial({ map: bark }), 300)
     const palm = stand(this.object, leaf(), foliage('frond', this.wind, light), 7200)
     const plane = new PlaneGeometry(1, 1).translate(0, 0.5, 0)
-    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 22500 * more, !fallback)
-    const beach = bush && stand(this.object, crown(fallback), foliage(bush, this.wind, light), 11500, !fallback)
-    const kiawe = stand(this.object, crown(fallback), foliage('kiawe', this.wind, light), TREES * LEAVES * more)
+    const shrub = stand(this.object, crown(fallback), foliage('naupaka', this.wind, light), 4500 * SHRUB * more, !fallback)
+    const beach = bush && stand(this.object, crown(fallback), foliage(bush, this.wind, light), 2300 * SHRUB, !fallback)
+    const leaves = foliage('kiawe', this.wind, light)
+    const kiawe = stand(this.object, crown(fallback), leaves, TREES * LEAVES * more)
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
+    if (wood.uplands) uplands(this.object, ground, leaves, wood)
     const site = ground.site
-    const shade = (x: number, z: number, r: number) => ground.shade(x, z, r)
     const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {
-      const h = tree ? r * 0.81 : 0
-      shade(x, z, r * 1.18)
-      if (tree) {
-        stem(x, y - 0.51, z, r * 0.064, h * 0.83 + 0.57, x, 0.14, 0x675641)
-        for (let k = 0; k < 3; k++) stem(x, y + h * 0.39, z, r * 0.037, r * 0.87, k * 2.1 + x, 0.75, 0x75604b)
-      }
       const leaf = tree ? kiawe : beach && y < from + 4 && r < 2.1 ? beach : shrub
-      const colour = tree ? (rand() < 0.42 ? 0xb1b66b : 0x83935a) : rand() < 0.54 ? 0xc9d495 : 0x9eb776
-      const count = tree ? LEAVES - 2 : 4
-      for (let k = 0; k < count; k++) {
-        const a = (k * 6.28) / count + rand() * 0.37
-        const d = tree ? r * (0.22 + rand() * 0.73) : 0
-        leaf(
-          x + d * Math.sin(a),
-          y + h - r * (tree ? 0.57 * rand() : 0.17),
-          z + d * Math.cos(a),
-          r * (tree ? 1.6 : 1.52),
-          r * (0.65 + rand() * 0.84),
-          a,
-          rand() * 0.37 - 0.19,
-          colour,
-        )
+      const colour = tree ? tint.setHex(0x78884c).lerp(gold, rand()) : tint.setHex(0x84a15e).lerp(lime, rand())
+      const base = colour.getHex()
+      const yaw = rand() * 6.28
+      const height = r * (0.72 + rand() * 0.47)
+      const spread = 0.83 + rand() * 0.32
+      const spray = (X: number, Y: number, Z: number, angle: number, pitch: number, length: number) => {
+        const w = length * (0.84 + rand() * 0.46)
+        leaf(X, Y, Z, w, length, angle, rand() * 0.66 - 0.33, tint.setHex(base).multiplyScalar(0.79 + rand() * 0.41).getHex(), -pitch)
       }
-      // The rest stand upright, so from above the middle would be a hole.
-      for (let k = 0; k < (tree ? 2 : 1); k++) {
-        const a = x + z + k * 2.5
-        const w = r * (tree ? 1.45 : 1.15)
-        leaf(x + 0.5 * w * Math.sin(a), y + h + r * (tree ? 0.12 + 0.16 * k : 0.25), z + 0.5 * w * Math.cos(a), w, w, a, 0, colour, LYING)
+      if (tree) {
+        if (!stem(x, y - 0.62, z, r * 0.06, height + 0.62, yaw, 0, 0x675641)) return
+        for (let i = 0; i < STEMS - 1; i++) {
+          const a = yaw + i * 2.09 + rand() * 0.46
+          const pitch = 0.61 + rand() * 0.53
+          const length = r * (0.57 + rand() * 0.27) * spread
+          const start = y + height * (0.34 + rand() * 0.23)
+          stem(x, start, z, r * 0.032, length, a, 0, 0x75604b, -pitch)
+          const d = length * Math.sin(pitch) * 0.92
+          for (let j = -1; j <= 1; j++) {
+            spray(x - d * Math.sin(a), start + length * Math.cos(pitch) * 0.92, z - d * Math.cos(a),
+              a + j * 1.12, 0.49 + rand() * 1.18, r * (0.78 + 0.43 * rand()))
+          }
+        }
       }
+      const count = tree ? TOP : SHRUB
+      for (let i = 0; i < count; i++) {
+        const a = yaw + i * 2.4
+        const pitch = (0.17 + i / count * 1.21) * spread
+        spray(x, tree ? y + height * 0.92 : y - 0.16, z, a, pitch, r * (0.93 + rand() * 0.49))
+      }
+      ground.shade(x, z, r * 1.18)
     }
     const within = (a: Area) => [a.west + rand() * (a.east - a.west), a.north + rand() * (a.south - a.north)] as const
     for (let i = 0; i < wood.tries; i++) {
@@ -182,8 +216,8 @@ export class Shore implements Layer {
         const h = 7 + rand() * 8,
           yaw = rand() * 6.28,
           lean = rand() * 0.52 - 0.26
-        shade(x, z, 1.8)
-        coconut(x, y - 0.6, z, 0.18 + rand() * 0.065, h + 0.6, yaw, lean, 0xd4c6ac)
+        if (!coconut(x, y - 0.6, z, 0.18 + rand() * 0.065, h + 0.6, yaw, lean, 0xd4c6ac)) continue
+        ground.shade(x, z, 1.8)
         const bend = -(h + 0.6) * Math.sin(lean)
         for (let k = 0; k < 20; k++) {
           const size = 3.2 + rand() * 1.75

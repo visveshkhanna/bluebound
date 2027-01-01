@@ -56,7 +56,7 @@
   "chart": { "west": -560, "east": 560, "north": -520, "south": 500 },
   "surf": { "x": 60, "z": 60, "size": 1400 },
   "sands": [{ "west": -800, "east": 50, "north": -750, "south": 96 }],
-  "reef": { "cover": 1, "corals": ["#ffcf89", "#e6a77c", "#d396ac", "#b88cc5", "#f5e9d7", "#d2be87"] },
+  "reef": { "cover": 1, "corals": ["#d7af68", "#d58f60", "#b98d85", "#a08cac", "#eedfb9", "#b4ad73"] },
   "land": { "grass": [2.9, 5.2], "lush": 0 },
   "plants": {
     "from": 4.25,
