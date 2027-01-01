@@ -113,6 +113,7 @@ export async function eagleRays(): Promise<Kin> {
       object.scale.setScalar(a.length)
       return {
         object,
+        sharedMaterials: true,
         update(p, { camera }) {
           object.position.set(p.position.x, p.position.y, p.position.z)
           object.visible = camera.position.distanceTo(object.position) < 90

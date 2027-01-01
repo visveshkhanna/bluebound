@@ -47,7 +47,8 @@ export const surf: CreateFeature = async (game) => {
     }
   }
   const boards = new Boards(riders, stage.waterAt)
-  await stage.prepare(boards.sample, cameras.camera)
+  const sample = boards.sample
+  await stage.prepare(sample, cameras.camera).finally(() => sample.traverse(o => o.dispose()))
   stage.add(boards)
 
   const spot = () => site.sea.field.peel?.spot
