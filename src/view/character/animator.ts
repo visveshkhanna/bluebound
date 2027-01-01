@@ -158,7 +158,8 @@ export class Animator {
     const easy = (s.stroke === 'breaststroke' ? (s.mode === 'underwater' ? 0.42 : 0.6) : 0.52) * max(0.2, s.effort)
     towards('hard', s.effort > 0.1 && beats < 3 ? between(1.1, 1.4, beats / easy) : 0, 2.5)
     const swim = between(0, 1, s.prone)
-    const along = hypot(s.velocity.x, s.velocity.y, s.velocity.z)
+    // Only way along the body counts: someone resting who floats upwards is not gliding.
+    const along = max(0, ahead * cos(s.pitch) + s.velocity.y * sin(s.pitch))
     const act = manner?.act ?? 'stand'
     const seed = manner?.seed ?? 0
     const time = around.time + seed * 50
@@ -624,10 +625,13 @@ function hands(posture: Posture, pose: Pose, more: number): void {
     q.toArray(posture.local, BONE[`tips${side}`] * 4)
     q.setFromAxisAngle(CURL, -max(0, curl) * sign * 0.2)
     // A flat hand lays the thumb beside the fingers.
-    q.multiply(r.setFromAxisAngle(THUMB[side], sign * min(1, max(0, -curl) * 2.4) * 0.5))
+    const flat = min(1, max(0, -curl) * 3)
+    q.multiply(r.setFromAxisAngle(PALM[side], sign * 0.35 * flat)).multiply(r.setFromAxisAngle(ALONG[side], sign * 0.6 * flat))
     q.toArray(posture.local, BONE[`thumb${side}`] * 4)
   }
 }
 const CURL = new Vector3(0, 0, 1)
 /** The way each palm faces as modelled. */
-const THUMB = { R: new Vector3(-0.76, -0.65, 0), L: new Vector3(0.76, -0.65, 0) }
+const PALM = { R: new Vector3(-0.76, -0.65, 0), L: new Vector3(0.76, -0.65, 0) }
+/** The way the fingers point as modelled. */
+const ALONG = { R: new Vector3(0.65, -0.76, 0), L: new Vector3(-0.65, -0.76, 0) }

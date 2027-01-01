@@ -122,6 +122,38 @@ test.each(Object.entries(SCENES))('%s never snaps a limb or bends a joint the wr
   }
 })
 
+test('hands in the water stay flat, in line with the forearm and turned no further than a wrist can', () => {
+  const swim: Record<string, [Partial<Intent>, number]> = {
+    treading: [{}, -0.17], freestyle: [go, -0.17], sprint: [{ ...go, fast: true }, -0.17], breaststroke: [{ ...go, stroke: 'breaststroke' }, -0.17],
+    diving: [{ ...go, pitch: -1 }, -0.17], 'resting below': [{}, -3], kicking: [go, -3], freediving: [{ ...go, activity: 'freedive' }, -3],
+    'breaststroke below': [{ ...go, stroke: 'breaststroke' }, -3],
+  }
+  const degrees = 180 / Math.PI
+  const q = new Quaternion()
+  for (const sex of SEXES) for (const [name, [intent, y]] of Object.entries(swim)) {
+    let bend = 0
+    let curl = 0
+    let roll = 0
+    const setup = (s: Swimmer) => (afloat(s), (s.position.y = y), (s.mode = y < -1 ? 'underwater' : 'surface'))
+    play(sex, { ground: () => -12, intent: () => intent, seconds: 8, setup }, (a, t) => {
+      if (t < 2) return
+      const { local, build } = a.posture
+      for (const side of ['R', 'L'] as const) {
+        const line = point(a, `hand${side}`).sub(point(a, `fore${side}`))
+        bend = Math.max(bend, line.angleTo(point(a, `fingers${side}`).sub(point(a, `hand${side}`))))
+        for (const part of ['fingers', 'tips'] as const) curl = Math.max(curl, 2 * Math.acos(Math.min(1, Math.abs(local[BONE[`${part}${side}`] * 4 + 3]!))))
+        const axis = new Vector3().fromArray(build.at, BONE[`hand${side}`] * 3).sub(new Vector3().fromArray(build.at, BONE[`fore${side}`] * 3)).normalize()
+        q.fromArray(local, BONE[`hand${side}`] * 4)
+        const turned = 2 * Math.atan2(q.x * axis.x + q.y * axis.y + q.z * axis.z, q.w)
+        roll = Math.max(roll, Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned))))
+      }
+    })
+    expect(bend * degrees, `${sex} ${name} wrist`).toBeLessThan(25)
+    expect(curl * degrees, `${sex} ${name} fingers`).toBeLessThan(25)
+    expect(roll * degrees, `${sex} ${name} forearm`).toBeLessThan(100)
+  }
+})
+
 test('someone standing about keeps their arms by their sides and their feet still', () => {
   for (const sex of SEXES) {
     const feet: Vector3[] = []

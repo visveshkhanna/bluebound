@@ -6,7 +6,7 @@ const { sin, cos, min, max, floor, PI } = Math
 const TAU = 2 * PI
 const scratch: number[] = []
 /** Curl of a hand held flat to press on water. The fingers were modelled at rest, a little closed. */
-const PADDLE = -0.42
+const PADDLE = -0.33
 /** Curl of a hand with nothing to press on. */
 const LOOSE = -0.12
 
@@ -223,7 +223,7 @@ export function tread(pose: Pose, time: number): void {
     limb.elbowZ = 0.35
     limb.curl = PADDLE
     // The palm leans into the way it is going.
-    facing(limb, 0.42 * cos(h), -1, -0.1)
+    facing(limb, 0.3 * cos(h), -1, -0.1)
     limb.footX = 0.08 + 0.08 * cos(a)
     limb.footY = -0.65 + 0.08 * sin(a)
     limb.footZ = 0.02 + 0.14 * sin(a + 0.9)
@@ -331,9 +331,9 @@ const AHEAD = [-0.175, 0.72, -0.06, 1, 0.1, 0.4, 0, 0.1, -0.1, -1, PADDLE] as co
 const BREAST_ARMS = aim([
   [0.0, ...AHEAD],
   [0.07, 0.03, 0.57, -0.08, 1, 0.2, 0.5, 0, 0.6, -0.4, -0.7, PADDLE],
-  [0.15, 0.22, 0.47, -0.12, 1, 0.4, 0.5, -0.05, 0.3, -0.8, -0.6, PADDLE],
-  [0.22, 0.25, 0.29, -0.22, 1, 0.3, 0.4, -0.05, -0.2, -1, -0.3, PADDLE],
-  [0.29, 0.1, 0.16, -0.28, 1, -0.4, 0.3, 0, -0.7, -0.6, -0.1, PADDLE],
+  [0.15, 0.22, 0.49, -0.1, 1, 0.1, 0.4, -0.03, 0.3, -0.7, -0.8, PADDLE],
+  [0.22, 0.27, 0.35, -0.16, 1, -0.1, 0.2, -0.03, -0.2, -0.9, -0.5, PADDLE],
+  [0.29, 0.12, 0.2, -0.25, 1, -0.6, 0.2, 0, -0.7, -0.6, -0.2, PADDLE],
   [0.35, -0.04, 0.2, -0.25, 0.5, -1, 0.2, 0, -0.6, -0.3, -0.6, -0.28],
   [0.43, -0.1, 0.42, -0.15, 0.5, -0.5, 0.2, 0, -0.3, -0.1, -0.9, PADDLE],
   [0.52, ...AHEAD],
@@ -465,15 +465,14 @@ export function hover(pose: Pose, time: number): void {
   pose.trunk.nod = -0.15
   const scull = time * TAU * 0.4
   for (const [limb, side] of [[pose.right, 0], [pose.left, 0.35]] as const) {
-    limb.handX = 0.17 + 0.05 * sin(scull + side)
-    limb.handY = -0.43 + 0.01 * cos(scull)
+    limb.handX = 0.2 + 0.05 * sin(scull + side)
+    limb.handY = -0.46 + 0.01 * cos(scull)
     limb.handZ = -0.13 + 0.02 * cos(scull + side)
-    limb.elbowX = 0.5
-    limb.elbowY = 0
-    limb.elbowZ = 1
-    limb.curl = -0.3
-    // The body hangs tilted forward, so down is also ahead.
-    facing(limb, 0.35 * cos(scull + side), -0.35, -1)
+    limb.elbowX = 1
+    limb.elbowY = -0.3
+    limb.elbowZ = 0.3
+    limb.curl = -0.25
+    facing(limb, -1, -0.15, 0.25 + 0.3 * cos(scull + side))
     limb.footX *= 0.6
     limb.footZ = limb.footZ * 0.6 + 0.06
     limb.footY = -0.76 + 0.3 * (limb.footY + 0.62)
