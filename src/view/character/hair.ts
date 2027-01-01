@@ -26,7 +26,7 @@ export class Hair {
   private readonly head = new Matrix4()
   private readonly lastHead = new Vector3()
   private readonly drift = new Vector3()
-  private readonly balls: Ball[] = Array.from({ length: 6 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
+  private readonly balls: Ball[] = Array.from({ length: 8 }, () => ({ a: new Vector3(), b: new Vector3(), r: 0 }))
   private fresh = true
   private owed = 0
 
@@ -116,14 +116,14 @@ export class Hair {
   }
 
   private shapes(posture: Posture, root: Matrix4, size: number): void {
+    const end = (p: Vector3, bone: number, turned: number, x: number, y: number, z: number) => {
+      turnBy.fromArray(posture.turn, turned * 4)
+      p.fromArray(posture.at, bone * 3).add(delta.set(x, y, z).applyQuaternion(turnBy)).applyMatrix4(root)
+    }
     const put = (i: number, a: number, b: number, r: number, lift = 0, back = 0) => {
       const ball = this.balls[i]!
-      ball.a.fromArray(posture.at, a * 3)
-      ball.b.fromArray(posture.at, b * 3)
-      for (const p of [ball.a, ball.b]) {
-        turnBy.fromArray(posture.turn, a * 4)
-        p.add(delta.set(0, lift, back).applyQuaternion(turnBy)).applyMatrix4(root)
-      }
+      end(ball.a, a, a, 0, lift, back)
+      end(ball.b, b, a, 0, lift, back)
       ball.r = r * size
     }
     put(0, BONE.head, BONE.head, 0.098, 0.1, -0.025)
@@ -132,6 +132,14 @@ export class Hair {
     put(3, BONE.armR, BONE.foreR, 0.052)
     put(4, BONE.armL, BONE.foreL, 0.052)
     put(5, BONE.neck, BONE.head, 0.06, 0, -0.01)
+    const [, , , , , , bust, sight] = this.balls
+    end(bust!.a, BONE.chest, BONE.chest, 0.068, 0.002, -0.052)
+    end(bust!.b, BONE.chest, BONE.chest, -0.068, 0.002, -0.052)
+    bust!.r = 0.078 * size
+    // Reaches out ahead of the eyes, so that floating hair parts around the face.
+    end(sight!.a, BONE.head, BONE.head, 0, 0.075, -0.06)
+    end(sight!.b, BONE.head, BONE.head, 0, 0.06, -0.24)
+    sight!.r = 0.078 * size
   }
 
   /** Writes each point as a bone: how it has turned and moved from where it was modelled. */

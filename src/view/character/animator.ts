@@ -6,6 +6,7 @@ import * as clips from './clips'
 import type { Clip, Motions } from './motion'
 import { createPose, mixPose, type Pose } from './pose'
 import { Posture, type Build } from './posture'
+import { Expression } from './expression'
 import { mixGrounded, onGround } from './rest'
 import type { Rig } from './rig'
 import { BONE } from './skeleton'
@@ -54,6 +55,7 @@ export class Animator {
   private readonly last = { x: 0, z: 0, yaw: 0, pitch: 0 }
   private fresh = true
   inside = false
+  private life: Expression | undefined
   /** Strides walked, driven by distance so that planted feet do not slide. */
   private gait = 0
   private act: Act = 'stand'
@@ -100,6 +102,11 @@ export class Animator {
       fidget: s === 'M' ? get('stretchM', 'idle2M') : get('hairF', 'idle2F'),
     }
     this.clip = this.clipsFor.stand[0]!
+  }
+
+  /** How far the face smiles, 0 to 1. */
+  get smile(): number {
+    return this.life?.smile ?? 0
   }
 
   reset(): void {
@@ -356,14 +363,14 @@ export class Animator {
       twist(posture, BONE.neck, e.lookYaw * e.look * 0.35)
       twist(posture, BONE.head, e.lookYaw * e.look * 0.45, e.lookPitch * e.look * 0.7)
     }
-    const dart = sin(time * 0.9 + seed * 60) > 0.6 ? 0.12 : sin(time * 0.53 + seed * 31) * 0.05
-    const side = max(-0.45, min(0.45, e.lookYaw * e.look * 0.25 + dart))
-    for (const bone of [BONE.eyeR, BONE.eyeL]) set(posture, bone, side, e.lookPitch * e.look * 0.2)
-    const cycle = (time * 0.27 + seed * 7) % 1
-    const blink = between(0, 0.018, cycle) * (1 - between(0.022, 0.05, cycle))
-    const shut = max(blink, this.ease.sand > 0.9 && this.sandWay === 'supine' ? 1 : 0, e.calm * 0.9)
+    const life = (this.life ??= new Expression(seed))
+    life.update(dt, time, max(swim, between(0.5, 2, e.speed)), e.look)
+    twist(posture, BONE.head, life.headYaw, life.headPitch)
+    const side = max(-0.45, min(0.45, e.lookYaw * e.look * 0.25 + life.yaw))
+    for (const bone of [BONE.eyeR, BONE.eyeL]) set(posture, bone, side, e.lookPitch * e.look * 0.2 + life.pitch)
+    const shut = max(life.blink, this.ease.sand > 0.9 && this.sandWay === 'supine' ? 1 : 0, e.calm * 0.9)
     // Half closed against the sun when above water.
-    set(posture, BONE.lids, 0, -0.62 * max(shut, 0.17 * (1 - e.under)))
+    set(posture, BONE.lids, 0, -0.62 * max(shut, 0.1 * (1 - e.under)))
     const speaking = this.act === 'talk' ? max(0, sin(time * 9 + seed * 9) * sin(time * 2.3 + seed * 5) + 0.15) : this.act === 'laugh' ? 0.7 : 0
     set(posture, BONE.jaw, 0, -0.1 * speaking)
   }

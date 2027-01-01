@@ -10,7 +10,8 @@ import * as T from 'three'
 import { BONE, BONES } from '../../src/view/character/skeleton.ts'
 import { DRESSED, MEN, MOTIONS, SWIM, WOMEN } from './cast.mjs'
 import { motion } from './clips.mjs'
-import { CHAINS, LINKS, longHair, random, strandTexture, surface } from './hair.mjs'
+import { emboss, enrich, expressions, tailor } from './face.mjs'
+import { CHAINS, hairline, lashes, LINKS, longHair, random, REACH, shortHair, strandTexture, surface } from './hair.mjs'
 import { join, pick, readBody, readFbx, readTga, resized, webp } from './lib.mjs'
 
 const [cache, outDir, only] = process.argv.slice(2)
@@ -41,6 +42,21 @@ function shade(mesh, solid = mesh, reach = 0.16) {
     return open / dirs.length
   })
   return mesh
+}
+
+/** 1 where light can pass through: ears, nostrils, fingers. */
+function thinness(mesh) {
+  const { bvh } = surface(mesh), ray = new T.Ray()
+  return mesh.position.map((p, i) => {
+    if (mesh.kind[i]) return 0
+    const eye = mesh.at[BONE.eyeR]
+    const ear = Math.abs(p.x) > 0.072 && p.z > eye.z + 0.045, nose = Math.abs(p.x) < 0.022 && p.y < eye.y - 0.022 && p.y > eye.y - 0.05 && p.z < eye.z
+    if (mesh.part[i] === 1 ? !ear && !nose : !/^(hand|thumb|fing|tips)/.test(name(mesh.bones[i][0]))) return 0
+    ray.direction.copy(mesh.normal[i]).negate()
+    ray.origin.copy(p).addScaledVector(ray.direction, 0.0008)
+    const hit = bvh.raycastFirst(ray, T.DoubleSide, 0, 0.03)
+    return hit ? smooth(0.016, 0.005, hit.distance) : 0
+  })
 }
 
 /** 1 marks eyeballs, 0 everything else. */
@@ -261,7 +277,7 @@ function dressedMask(img, map, tone, waist) {
 }
 
 /** Packs a normal map with a picture of where hair grows, which shines differently from skin. */
-function detail(normal, colour, isHead, dark, scalp) {
+function detail(normal, colour, isHead, dark, shine) {
   const { width, height } = normal, d = Buffer.from(normal.data)
   for (let i = 0; i < width * height; i++) {
     const u = (i % width) / width, v = Math.floor(i / width) / height
@@ -272,11 +288,9 @@ function detail(normal, colour, isHead, dark, scalp) {
       const l = linear(lum(colour.data, i * 4))
       const warm = (colour.data[i * 4] - colour.data[i * 4 + 2]) / (colour.data[i * 4] + 1)
       hair = up * Math.max(smooth(dark * 0.75, dark * 0.5, l), smooth(0.44, 0.52, warm) * 0.9)
-      // Under long hair the parting must not show as bare skin.
-      if (scalp) hair = Math.max(hair, smooth(1.676, 1.69, scalp.pos[(Math.floor((v * scalp.size)) * scalp.size + Math.floor(u * scalp.size)) * 3 + 1] || 0))
     }
     d[i * 4 + 2] = 255 * hair
-    d[i * 4 + 3] = 255
+    d[i * 4 + 3] = shine ? Math.min(255, 30 + 2.6 * shine.data[i * 4 + 1]) : 255
   }
   return { data: d, width, height }
 }
@@ -343,6 +357,8 @@ function putMesh(pack, mesh, ratios, lods) {
   const n = mesh.part.length
   if (n > 65535) throw new Error('too many vertices')
   const P = new Int16Array(n * 4), N = new Int8Array(n * 4), U = new Uint16Array(n * 2), B = new Uint8Array(n * 4), W = new Uint8Array(n * 4), K = new Uint8Array(n * 4)
+  // Players alone carry one more shape: a smile, or hair clinging when wet.
+  const M = mesh.morph && new Int8Array(n * 4)
   for (let i = 0; i < n; i++) {
     const p = mesh.position[i], m = mesh.normal[i]
     P.set([s16(p.x, 1.2), s16(p.y - 0.95, 1.2), s16(p.z, 1.2), 32767], i * 4)
@@ -351,6 +367,7 @@ function putMesh(pack, mesh, ratios, lods) {
     B.set(mesh.bones[i], i * 4)
     const w = mesh.weights[i].map((v) => Math.round(v * 255)); w[0] += 255 - w.reduce((a, b) => a + b)
     W.set(w, i * 4)
+    if (M) M.set(mesh.morph[i].toArray().map((v) => Math.max(-127, Math.min(127, Math.round((v / mesh.reach) * 127)))), i * 4)
     K.set([mesh.part[i], mesh.kind[i] * 255, (mesh.ao?.[i] ?? 1) * 255, (mesh.tint?.[i] ?? 0) * 255], i * 4)
   }
   lods ??= ratios.map((r) => {
@@ -362,8 +379,8 @@ function putMesh(pack, mesh, ratios, lods) {
     return [...ix]
   })
   const index = new Uint16Array(lods.flat())
-  const bytes = Buffer.concat([P, N, U, B, W, K, index].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))
-  return { vertices: n, lods: lods.map((l) => l.length), data: pack.blob(gzipSync(bytes, { level: 9 })) }
+  const bytes = Buffer.concat([P, N, U, B, W, K, ...(M ? [M] : []), index].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)))
+  return { vertices: n, ...(M ? { reach: mesh.reach } : {}), lods: lods.map((l) => l.length), data: pack.blob(gzipSync(bytes, { level: 9 })) }
 }
 const flatten = (at) => at.flatMap((p) => p.toArray().map((x) => +x.toFixed(4)))
 
@@ -371,9 +388,22 @@ const size = { head: 512, body: 1024 }
 const swim = {}
 for (const [sex, [folder]] of Object.entries(SWIM)) swim[sex] = mark(readBody(fbx(folder)))
 
+/** Middle of the ball that an eye's surface lies on. */
+function eyeball(mesh, bone) {
+  const points = mesh.position.filter((_, i) => mesh.kind[i] && mesh.bones[i].includes(bone))
+  const c = mesh.at[bone].clone()
+  for (let k = 0; k < 400; k++) {
+    const r = points.reduce((a, p) => a + p.distanceTo(c), 0) / points.length
+    const step = new T.Vector3()
+    for (const p of points) { const d = p.clone().sub(c); step.addScaledVector(d, (1 - r / d.length()) / points.length) }
+    c.addScaledVector(step, 1.5)
+  }
+  return c
+}
+
 /** Her tied-back hair is a separate lump, which long hair replaces. */
 function withoutBun(mesh) {
-  const bun = mesh.part.map((p, i) => p === 1 && mesh.position[i].z > 0.02 && mesh.position[i].y > 1.45 && mesh.uv[i][1] > 0.6 && mesh.uv[i][0] > 0.42)
+  const bun = mesh.part.map((p, i) => p === 1 && mesh.position[i].z > 0.02 && mesh.position[i].y > 1.45 && mesh.uv[i][1] > 0.6 && mesh.uv[i][0] > 0.42 && (mesh.position[i].y > 1.5 || mesh.uv[i][1] > 0.76))
   const out = pick(mesh, (t) => !t.every((i) => bun[i]))
   // Close the gap it leaves in the back of the head.
   const key = out.position.map((p) => p.toArray().map((x) => x.toFixed(4)).join())
@@ -395,33 +425,63 @@ function withoutBun(mesh) {
   return out
 }
 
+/** Reads one channel of a picture at a place given from 0 to 1. */
+const reader = ({ data, width, height }, value) => ([u, v]) => value((Math.min(height - 1, Math.floor(v * height)) * width + Math.min(width - 1, Math.floor(u * width))) * 4, data)
+
 // The two people you can be.
-if (!only || only === 'players') for (const [sex, [, tex]] of Object.entries(SWIM)) {
+if (!only || only === 'players') for (const [sex, [folder, tex]] of Object.entries(SWIM)) {
   const pack = new Pack()
   let mesh = swim[sex]
   if (sex === 'woman') mesh = withoutBun(mesh)
+  const smile = expressions(path.join(cache, 'face', `${folder}_facial.fbx`), mesh)
   shade(mesh)
-  const bodyColour = readTga(tga(`${tex}_body_color`)), headColour = readTga(tga(`${tex}_head_color`))
+  Object.assign(mesh, { morph: smile, reach: REACH.face, tint: thinness(mesh) })
+  const picture = (what) => readTga(tga(`${tex}_${what}`))
+  const bodyColour = picture('body_color'), headColour = picture('head_color')
   const map = atlas(mesh, 0, 2048), headMap = atlas(mesh, 1, 2048)
-  const small = await resized(bodyColour, 512), smallMap = atlas(mesh, 0, 512)
-  const mask = suitMask(small, smallMap, sex)
-  const tone = average(small, (i) => smallMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && smallMap.arm[i] > 0.5)
+  const half = await resized(bodyColour, 1024), halfMap = atlas(mesh, 0, 1024)
+  const mask = suitMask(half, halfMap, sex)
+  const tone = average(half, (i) => halfMap.pos[i * 3 + 1] > 1.05 && mask.data[i * 4] < 5 && halfMap.arm[i] > 0.5)
+  const worn = Float32Array.from({ length: 1024 * 1024 }, (_, i) => mask.data[i * 4 + (sex === 'woman' ? 0 : 1)] / 255)
+  const { height, tone: folds } = tailor(worn, halfMap, sex)
+  for (let i = 0; i < folds.length; i++) mask.data[i * 4 + 3] = Math.max(0, Math.min(255, 200 * folds[i]))
+  const wide = (await resized(mask, 2048)).data
+  const cloth = Float32Array.from({ length: 2048 * 2048 }, (_, i) => wide[i * 4 + (sex === 'woman' ? 0 : 1)] / 255)
+  const headDetail = detail(picture('head_normal'), headColour, true, linear(190), picture('head_specular'))
+  const bodyDetail = detail(picture('body_normal'), bodyColour, false, 0, picture('body_specular'))
+  const skinColour = enrich(pad(headColour, headMap), headMap, { at: mesh.at, sex, head: true })
   const img = async (image, o) => pack.blob(await webp(image, o))
   pack.head = {
     sex, joints: flatten(mesh.at), tone,
-    mesh: putMesh(pack, mesh, [1, 0.5]),
+    eyes: [BONE.eyeR, BONE.eyeL].map((b) => ({ at: eyeball(mesh, b).toArray().map((v) => +v.toFixed(5)) })),
+    mesh: putMesh(pack, mesh, [1]),
     textures: {
-      body: await img(pad(bodyColour, map), { quality: 86 }), head: await img(pad(headColour, headMap), { quality: 88 }),
-      bodyDetail: await img(await resized(detail(readTga(tga(`${tex}_body_normal`)), bodyColour, false), 1024), { quality: 86 }),
-      headDetail: await img(await resized(detail(readTga(tga(`${tex}_head_normal`)), headColour, true, linear(190), sex === 'woman' ? headMap : undefined), 1024), { quality: 86 }),
-      mask: await img(mask, { quality: 90 }),
+      body: await img(enrich(pad(bodyColour, map), map, { at: mesh.at, sex, head: false, cloth }), { quality: 84 }), head: await img(skinColour, { quality: 90 }),
+      bodyDetail: await img(emboss(await resized(bodyDetail, 1024), height, halfMap, [1, -1]), { quality: 88, alphaQuality: 80 }),
+      headDetail: await img(await resized(headDetail, 1024), { quality: 88, alphaQuality: 85 }),
+      mask: await img(mask, { quality: 90, alphaQuality: 85 }),
     },
   }
+  const painted = reader(headDetail, (o, d) => d[o + 2] / 255)
+  const light = reader(await resized(headColour, 1024), (o, d) => lum(d, o))
+  let hair, strips
   if (sex === 'woman') {
-    const { mesh: hair, chains } = longHair(mesh, mesh.at)
-    pack.head.hair = { mesh: putMesh(pack, hair, null, hair.lods), chains, count: CHAINS, links: LINKS }
-    pack.head.textures.strands = await img(strandTexture(), { quality: 82, alphaQuality: 90 })
+    const long = longHair(mesh, mesh.at, painted)
+    hairline(long.mesh, long)
+    hair = long.mesh
+    strips = long.strips
+    pack.head.chains = { points: long.chains, links: LINKS }
+    if (long.chains.length !== CHAINS) throw new Error('guides')
+  } else {
+    hair = shortHair(mesh, mesh.at, painted)
+    const tuft = 12
+    strips = [hair.index, hair.index.filter((_, i) => Math.floor(i / tuft) % 2)]
+    hair.index = []
   }
+  console.log(sex, 'brow hairs', lashes(hair, mesh, mesh.at, sex, light), 'points of hair', hair.part.length, 'triangles', strips.map((s) => (s.length + hair.index.length) / 3).join(' + '))
+  hair.reach = REACH.hair
+  pack.head.hair = putMesh(pack, hair, null, strips.map((s) => [...s, ...hair.index]))
+  pack.head.textures.strands = await img(strandTexture(), { quality: 78, alphaQuality: 88 })
   pack.write(path.join(outDir, `${sex}.bin`))
 }
 
