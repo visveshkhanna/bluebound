@@ -50,6 +50,7 @@ export function body(game: Game): Feature {
         dive = { since: time, activity: s.activity, depth: 0, calm: 0, held: 0, ears: false }
         events.send('submerged', {})
       }
+      if (s.activity === 'scuba') dive.activity = 'scuba'
       dive.depth = Math.max(dive.depth, work.depth)
       if (s.activity !== 'scuba' || !v.tank) {
         dive.held += TICK
