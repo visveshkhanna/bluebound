@@ -29,7 +29,7 @@ interface AvatarPack {
 /** Standing heights of the two modelled bodies. */
 export const TALL: Record<Sex, number> = { man: 1.8, woman: 1.72 }
 
-const IRIS: Record<Sex, readonly [number, number, number]> = { man: [0.075, 0.085, 0.05], woman: [0.06, 0.1, 0.12] }
+const IRIS: Record<Sex, readonly [number, number, number]> = { man: [0.075, 0.085, 0.05], woman: [0.063, 0.059, 0.038] }
 
 /** The player's own realistic body. */
 export class Avatar implements Character {
@@ -101,7 +101,7 @@ export class Avatar implements Character {
       table.set(0, 'bottom', 0.012, 0.035, 0.065, 3)
       table.set(0, 'hat', 0.03, 0.09, 0.16, 0)
     } else {
-      table.set(0, 'hair', 0.105, 0.05, 0.026, 0.85)
+      table.set(0, 'hair', 0.092, 0.046, 0.027, 0.85)
       table.set(0, 'top', 0.012, 0.11, 0.12, 0)
       table.set(0, 'bottom', 0.012, 0.11, 0.12, 0)
       table.set(0, 'hat', 0.6, 0.5, 0.36, 0)

@@ -4,10 +4,7 @@ import { BONE, BONE_COUNT } from '../../src/view/character/skeleton.ts'
 
 export const CHAINS = 16
 export const LINKS = 6
-const STEPS = 36
-const LENGTH = 0.6
-/** Locks nearer the head than this share need no soft edge, since others cover them. */
-const SOFT = 0.66
+const STEPS = 44
 /** Share of the strand picture, from the top, that holds full locks. Below it are short hairs. */
 const LOCKS = 0.75
 /** Longest step a shape or wet hair can take, which is what one byte spans. */
@@ -100,155 +97,121 @@ function combed(d, side) {
   return new T.Vector3(d.x * (0.9 * front + 0.2), 0.3 * front, 1).multiplyScalar(1 - down).add(new T.Vector3(side * 0.06, -1, 0.15).multiplyScalar(down))
 }
 
-/** Long wavy hair as strips of strands, grown from the scalp and laid over the head and back. */
+/** Sweep from a side part, round the skull, then down over the shoulders. */
 export function longHair(skin, at, painted) {
   const rnd = random(77)
   const solid = surface(skin)
-  const centre = at[BONE.head].clone().add(new T.Vector3(0, 0.115, -0.022))
+  const centre = at[BONE.head].clone().add(new T.Vector3(0, 0.11, -0.015))
   const root = rooter(skin, solid, centre, painted)
-  const neck = at[BONE.neck]
-  const strands = []
-  const count = 400
-  for (let tries = 0; strands.length < count && tries < 12000; tries++) {
-    const d = spot(tries, -0.45)
-    const r = root(d)
-    if (!r || r.hair < 0.5) continue
-    const front = Math.max(0, -d.z)
-    const side = d.x + 0.05 * (rnd() - 0.5) >= 0.03 ? 1 : -1
-    const layer = rnd()
-    const top = smooth(-0.1, 0.7, d.y)
-    const lift = 0.003 + (0.004 + 0.013 * layer) * top
-    // Some locks from the temples fall before the shoulder, the rest go behind it.
-    const ahead = front > 0.05 && Math.abs(d.x) > 0.5 && d.y < 0.62 && rnd() < 0.5
-    const dir = flatTo(combed(d, side), r.normal).addScaledVector(r.normal, 0.35 * top).normalize()
-    const p = r.point.clone().addScaledVector(r.normal, 0.0008)
-    const path = [p.clone()], out = [r.normal.clone()]
-    const length = LENGTH * (0.82 + 0.24 * rnd())
-    const step = length / STEPS
-    const fall = new T.Vector3(), here = new T.Vector3()
-    for (let i = 1; i <= STEPS; i++) {
-      here.copy(p).sub(centre).normalize()
-      const low = smooth(centre.y - 0.01, centre.y - 0.13, p.y)
-      const back = ahead ? -0.34 : 0.45 * smooth(0.06, -0.06, p.z - neck.z + 0.02)
-      const tuck = ahead ? 0.5 * smooth(0.055, 0.1, Math.abs(p.x)) : 0.5 * smooth(0.045, 0.15, Math.abs(p.x))
-      fall.set(-Math.sign(p.x) * tuck * low, -1, back * low).normalize()
-      const want = ahead ? new T.Vector3(side * 0.1, -1, -0.12 + 0.5 * smooth(0.5, 0.2, Math.abs(here.x))) : combed(here, side)
-      dir.lerp(want.normalize(), 0.32 * (1 - low)).lerp(fall, 0.05 + 0.3 * low).normalize()
-      p.addScaledVector(dir, step)
-      const widest = 0.08 + 0.022 * layer
-      if (low > 0.3 && Math.abs(p.x) > widest) p.x += (Math.sign(p.x) * widest - p.x) * 0.6 * low
-      const rise = smooth(0, 4, i)
-      const gap = 0.0015 + (lift + 0.007 * low + 0.012 * layer * low) * rise
-      for (let k = 0; k < 2; k++) {
-        const c = solid.near(p)
-        // Lies on the head until it falls past the jaw, then only keeps clear of the body.
-        const most = gap + 0.002 + 0.25 * low
-        if (c.distance < gap) p.addScaledVector(c.normal, Math.min(0.03, gap - c.distance))
-        else if (c.distance > most) p.addScaledVector(c.normal, Math.max(-0.02, most - c.distance))
-      }
-      const moved = p.clone().sub(path.at(-1))
-      p.copy(path.at(-1)).addScaledVector(moved.normalize(), step)
-      dir.lerp(moved, 0.6).normalize()
-      path.push(p.clone())
-      out.push(solid.near(p).normal.clone().lerp(new T.Vector3(p.x, 0, p.z - neck.z + 0.02).normalize(), 0.5 + 0.3 * low).normalize())
-    }
-    strands.push({ path, out, layer, ahead, side, length, seed: rnd(), root: d })
-  }
-
-  const spread = (items, far, count) => {
-    const picked = [0]
-    while (picked.length < count) {
-      let best = 0, most = -1
-      items.forEach((a, i) => { const d = Math.min(...picked.map((g) => far(a, items[g]))); if (d > most) { most = d; best = i } })
-      picked.push(best)
-    }
-    return picked
-  }
-  // Neighbouring strands gather into locks, which wave together and close up towards their ends.
-  const apart = (a, b) => a.root.distanceTo(b.root) + 2 * a.path[18].distanceTo(b.path[18]) + (a.ahead === b.ahead ? 0 : 1)
-  const centres = spread(strands, apart, 78)
-  const locks = centres.map((c) => {
-    const { path, out, root, ahead } = strands[c]
-    const round = Math.atan2(root.x, root.z)
-    return { path, out, phase: 2.2 * Math.sin(round * 2.3) + 1.3 * Math.sin(round * 5.1 + 2) + 1.1 * rnd(), wave: (ahead ? 0.115 : 0.135) + 0.03 * rnd(), big: 0.0125 + 0.008 * rnd(), hue: rnd(), turn: root.x > 0 ? 1 : -1 }
-  })
-  // Guides are the strands furthest from one another, so that they spread around the head.
-  const guides = spread(strands, (a, b) => a.path[26].distanceTo(b.path[26]), CHAINS)
-  const node = (i) => 4 + ((STEPS - 4) * i) / (LINKS - 1)
-  const chains = guides.map((g) => Array.from({ length: LINKS }, (_, i) => strands[g].path[Math.round(node(i))].toArray()))
-
   const mesh = empty(at)
-  const solidStrips = [], softStrips = []
-  const order = strands.map((_, i) => i).sort((a, b) => strands[a].layer - strands[b].layer)
-  for (const s of order) {
-    const strand = strands[s]
-    const { path, out, layer, seed, length } = strand
-    const lock = locks[centres.map((c, k) => [apart(strand, strands[c]), k]).sort((a, b) => a[0] - b[0])[0][1]]
-    const near = guides.map((g, k) => [k, path.reduce((a, p, i) => a + (i > 6 ? p.distanceTo(strands[g].path[i]) : 0), 0)]).sort((a, b) => a[1] - b[1])
-    const wa = 1 / (near[0][1] + 0.02) ** 2, wb = 1 / (near[1][1] + 0.02) ** 2
-    const share = wa / (wa + wb)
-    // Loose strands lie outermost, where they soften the outline.
-    const loose = layer > 0.84 || seed < 0.07
-    const column = loose ? 3 : Math.floor(seed * 2.999)
-    const base = mesh.part.length
-    const across = new T.Vector3(), along = new T.Vector3(), off = new T.Vector3()
-    // First the line it follows, then the strip around that.
-    const line = path.map((p, i) => {
-      const t = i / STEPS
-      const gather = 0.72 * smooth(0.12, 0.6, t) * (loose ? 0.55 : 1)
-      off.copy(p).sub(lock.path[i])
-      const middle = lock.path[i].clone().addScaledVector(off, 1 - gather)
-      along.copy(path[Math.min(STEPS, i + 1)]).sub(path[Math.max(0, i - 1)]).normalize()
-      across.crossVectors(along, out[i]).normalize()
-      const a = ((i * length) / STEPS / lock.wave) * Math.PI * 2 * lock.turn + lock.phase + (seed - 0.5) * (loose ? 1.6 : 0.7)
-      const big = lock.big * smooth(0.06, 0.34, t) * (loose ? 1.25 : 1)
-      middle.addScaledVector(across, Math.sin(a) * big).addScaledVector(out[i], (0.55 + 0.45 * Math.cos(a)) * big)
-      if (i > 1) {
-        const c = solid.near(middle)
-        if (c.distance < 0.006) middle.addScaledVector(c.normal, 0.006 - c.distance)
-      }
-      // Wet, the strand loses its wave and joins the middle of its lock.
-      const wet = lock.path[i].clone().addScaledVector(off, 0.5 - 0.3 * smooth(0.1, 0.7, t)).sub(middle).multiplyScalar(smooth(0.03, 0.3, t))
-      return { p: middle, wet, a }
+  const opaque = [], soft = []
+  const crown = 14
+  const start = centre.y - 0.037, fall = 0.114
+  const rear = CHAINS - 2
+  const curtain = (u, y, depth) => {
+    const front = Math.abs(u) > 1
+    const side = Math.sign(u)
+    const around = Math.min(1, Math.abs(u))
+    const low = smooth(start, 1.412, y)
+    const tip = smooth(1.38, 1.02, y)
+    const angle = around * 1.82
+    const x = Math.sin(angle) * (0.083 + depth)
+    const z = 0.043 + Math.cos(angle) * (0.098 + depth)
+    const spread = front ? 0.087 - 0.033 * tip : around * (0.108 - 0.04 * tip)
+    const back = front ? -0.046 - depth - 0.055 * smooth(1.45, 1.3, y)
+      : 0.157 + depth - 0.016 * around ** 2 - 0.044 * smooth(1.35, 1.09, y)
+    return new T.Vector3(side * (x + (spread - x) * low), y, z + (back - z) * low)
+  }
+  const chains = Array.from({ length: CHAINS }, (_, j) => {
+    const u = j < rear ? (2 * j) / (rear - 1) - 1 : j === rear ? -1.1 : 1.1
+    return Array.from({ length: LINKS }, (_, i) => curtain(u, start - i * fall, 0.015).toArray())
+  })
+  const attach = (u, y) => {
+    if (y >= start) return onHead
+    const q = Math.min(LINKS - 1, (start - y) / fall)
+    const k = Math.min(LINKS - 2, Math.floor(q)), f = q - k
+    const j = Math.abs(u) > 1 ? (u < 0 ? rear : rear + 1) : (u + 1) * 0.5 * (rear - 1)
+    const a = Math.floor(j), g = j - a
+    const b = Math.min(a + 1, CHAINS - 1)
+    const id = (chain) => BONE_COUNT + chain * LINKS + k
+    return { bones: [id(a), id(a) + 1, id(b), id(b) + 1], weights: [(1 - f) * (1 - g), f * (1 - g), (1 - f) * g, f * g] }
+  }
+  const groups = 68
+  for (let layer = 0; layer < 8; layer++) for (let j = 0; j < groups; j++) {
+    const front = j < 5
+    const centreU = front ? (j < 3 ? -1.1 : 1.1) : (j - 4.5) * 2 / (groups - 5) - 1
+    const u = centreU + (rnd() - 0.5) * 0.025
+    const side = Math.sign(u)
+    const loose = layer >= 6
+    const column = front ? (layer < 6 ? 2 : 3) : layer < 3 ? 0 : layer < 5 ? 1 : layer < 7 ? 2 : 3
+    const height = (layer + rnd()) / 8
+    const depth = 0.004 + height * 0.031
+    const angle = Math.min(1, Math.abs(u)) * 1.82
+    const startAngle = 0.68 - 1.36 * Math.abs(u) + (rnd() - 0.5) * 0.205
+    const part = new T.Vector3(0.085 + 0.045 * Math.sin(j) + side * rnd() * 0.075, Math.cos(startAngle), Math.sin(startAngle)).normalize()
+    const end = new T.Vector3(side * Math.sin(angle), -0.35, Math.cos(angle)).normalize()
+    const points = []
+    for (let i = 0; i <= crown; i++) {
+      const t = i / crown
+      const d = part.clone().lerp(end, t).normalize()
+      const r = root(d)
+      const p = r?.point ?? centre.clone().addScaledVector(d, 0.09)
+      const lift = (0.004 + depth * 0.55 + 0.003 * Math.sin(j * 0.73 + t * 5)) * smooth(0, 0.35, t)
+      p.addScaledVector(d, lift - 0.001)
+      p.lerp(curtain(u, start + (1 - t) * 0.19, depth), smooth(0.63, 1, t))
+      points.push(p)
+    }
+    const bottom = front ? 1.298 + 0.106 * rnd() + (u > 0 ? 0.085 : 0)
+      : 1.01 + 0.046 * Math.abs(u) + 0.09 * Math.sin(j * 0.65 + 0.25 * layer) ** 2 + 0.058 * rnd()
+    for (let i = crown + 1; i <= STEPS; i++) {
+      const y = start + (bottom - start) * (i - crown) / (STEPS - crown)
+      points.push(curtain(u, y, depth))
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const copy = points.map((p) => p.clone())
+      for (let i = 1; i <= crown + 2; i++) points[i].lerp(copy[i - 1].lerp(copy[i + 1], 0.5), 0.6)
+    }
+    const phase = 0.86 * Math.sin(j * 0.71) + 2.5 * Math.sin(centreU * 5) + 0.34 * layer + 0.5 * rnd()
+    const wave = 30 + 2.5 * Math.sin(j * 0.5) + rnd() * 1.8
+    const amplitude = (0.012 + 0.006 * rnd()) * (front ? 0.78 : loose ? 1.35 : 1)
+    const hue = 0.5 + 0.23 * Math.sin(0.83 * j) + (rnd() - 0.5) * 0.44
+    const width = (0.0035 + 0.002 * rnd()) * (front ? 1.25 : layer < 3 ? 1.85 : 1)
+    const line = points.map((p, i) => {
+      const low = smooth(1.64, 1.42, p.y)
+      const n = p.clone().sub(centre).normalize().lerp(new T.Vector3(u * 0.55, 0, front ? -1 : 1).normalize(), low).normalize()
+      const a = (start - p.y) * wave + phase
+      const offset = new T.Vector3(Math.sin(a) * amplitude, 0, 0.64 * Math.cos(a) * amplitude)
+      offset.multiplyScalar(smooth(1.68, 1.47, p.y))
+      if (loose) offset.addScaledVector(n, 0.006 * Math.sin(a * 1.3 + j) * smooth(0, 7, i))
+      const wet = offset.clone().multiplyScalar(-0.61).addScaledVector(n, -depth * 0.34 * smooth(0, crown, i))
+      return { p: p.add(offset), n, wet, a }
     })
+    const base = mesh.part.length
+    const strip = []
     for (let i = 0; i <= STEPS; i++) {
+      const { p, n, wet, a } = line[i]
       const t = i / STEPS
-      const { p: c, wet, a } = line[i]
-      along.copy(line[Math.min(STEPS, i + 1)].p).sub(line[Math.max(0, i - 1)].p).normalize()
-      across.crossVectors(along, out[i]).normalize()
-      const width = (0.0113 + 0.004 * Math.sin(t * Math.PI)) * (1 - 0.35 * t) * (0.8 + 0.5 * seed) * (loose ? 1.25 : 1)
-      const tilt = Math.cos(a) * 0.35 * smooth(0.15, 0.5, t) + (seed - 0.5) * 0.3
-      const edge = across.clone().addScaledVector(out[i], tilt).normalize()
-      // Shaded mostly as one soft volume, or every strip would show as a ribbon.
-      const round = c.y > centre.y - 0.08 ? c.clone().sub(centre) : new T.Vector3(c.x, 0, c.z - neck.z + 0.03)
-      const n = out[i].clone().addScaledVector(across, -tilt * 0.6).addScaledVector(along, Math.sin(a) * 0.3 * smooth(0.15, 0.5, t)).normalize().lerp(round.normalize(), 0.45)
-      const depth = (0.55 + 0.45 * smooth(0, 0.6, layer)) * (1 - 0.3 * smooth(centre.y, centre.y - 0.16, c.y) * (1 - layer)) * (1 - (0.24 - 0.24 * Math.cos(a)) * smooth(0.12, 0.4, t))
-      const q = Math.max(0, ((i - 4) / (STEPS - 4)) * (LINKS - 1))
-      const k = Math.min(LINKS - 2, Math.floor(q)), f = q - k
-      const held = 1 - smooth(1, 5, i)
-      const id = (chain, link) => BONE_COUNT + chain * LINKS + link
-      const [A, B] = [near[0][0], near[1][0]]
-      const skinned = held > 0.5 ? onHead : { bones: [id(A, k), id(A, k + 1), id(B, k), id(B, k + 1)], weights: [share * (1 - f), share * f, (1 - share) * (1 - f), (1 - share) * f] }
-      for (const e of [-1, 0, 1]) {
+      const along = line[Math.min(STEPS, i + 1)].p.clone().sub(line[Math.max(0, i - 1)].p).normalize()
+      const across = new T.Vector3().crossVectors(n, along).normalize()
+      const edge = across.clone().addScaledVector(n, 0.27 * Math.cos(a)).normalize()
+      const radius = width * (0.45 + 0.55 * smooth(0, 0.18, t)) * (1 - 0.88 * smooth(0.54, 1, t))
+      const shade = (0.49 + 0.51 * height) * (1 - smooth(0.19, 0.48, t) * 0.19 * (1 - Math.cos(a)))
+      const skinned = attach(u, p.y)
+      for (const e of [-1, 1]) {
         put(mesh, {
-          p: c.clone().addScaledVector(edge, e * width).addScaledVector(out[i], e === 0 ? 0.0018 : 0), n: n.clone().addScaledVector(edge, e * 0.3),
-          uv: [(column + 0.5 + e * 0.48) / 4, t * LOCKS * 0.99], along, ao: depth, tint: 0.5 + 0.5 * (lock.hue - 0.5) + 0.2 * (((seed * 7.3) % 1) - 0.5),
-          ...skinned, morph: wet.clone().addScaledVector(edge, -e * width * 0.45 * smooth(0.1, 0.4, t)),
+          p: p.clone().addScaledVector(edge, e * radius), n: n.clone().addScaledVector(across, e * 0.16),
+          uv: [(column + 0.5 + e * 0.49) / 4, t * LOCKS * 0.99], along, ao: shade, tint: hue,
+          ...skinned, morph: wet.clone().addScaledVector(edge, -e * radius * 0.22 * smooth(0.2, 0.5, t)),
         })
       }
+      if (!i) continue
+      const k = base + 2 * (i - 1)
+      strip.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
     }
-    const strip = []
-    // Locks that others cover bend in fewer places.
-    const jump = layer < 0.4 ? 2 : 1
-    for (let i = 0; i < STEPS; i += jump) for (const e of [0, 1]) {
-      const a = base + i * 3 + e, b = a + jump * 3
-      strip.push(a, b, a + 1, a + 1, b, b + 1)
-    }
-    // Outermost first, so that what it hides costs little.
-    if (!loose) solidStrips.unshift(strip)
-    if (loose || layer > SOFT) softStrips.push(strip)
+    if (column < 2) opaque.unshift(strip)
+    soft.push(column === 0 ? strip.slice(6 * Math.floor(STEPS * 0.53)) : strip)
   }
-  return { mesh, chains, solid, root, centre, strips: [solidStrips.flat(), softStrips.flat()] }
+  return { mesh, chains, root, strips: [opaque.flat(), soft.flat()] }
 }
 
 /** One short strip lying on the skin: from `p`, running `dir`, bending back towards the surface. */
@@ -269,7 +232,7 @@ function wisp(mesh, { p, n, dir, length, width, rings, lift, kind, ao, tint, ski
 }
 
 /** Fine hairs along the edge of long hair, so that it does not start at a line. */
-export function hairline(mesh, { root, centre }) {
+export function hairline(mesh, { root }) {
   const rnd = random(31)
   for (let tries = 0, n = 0; n < 330 && tries < 30000; tries++) {
     const d = spot(tries, -0.1)
@@ -279,9 +242,8 @@ export function hairline(mesh, { root, centre }) {
     n++
     const side = d.x >= 0.03 ? 1 : -1
     const dir = flatTo(combed(d, side).add(new T.Vector3(rnd() - 0.5, rnd() - 0.5, 0).multiplyScalar(0.35)), r.normal)
-    wisp(mesh, { p: r.point, n: r.normal, dir, length: 0.022 + 0.03 * rnd(), width: 0.0045 + 0.003 * rnd(), rings: 4, lift: 0.18, kind: 3, ao: 1, tint: 0.35 + 0.4 * rnd() })
+    wisp(mesh, { p: r.point, n: r.normal, dir, length: 0.022 + 0.03 * rnd(), width: 0.003 + 0.002 * rnd(), rings: 4, lift: 0.32, kind: 3, ao: 1, tint: 0.35 + 0.4 * rnd() })
   }
-  void centre
 }
 
 /** Cropped hair as thousands of small tufts, longer on top. Every other one has a soft edge. */
@@ -391,7 +353,7 @@ export function lashes(mesh, skin, at, sex, colour) {
       hairs++
       const out = smooth(0.012, 0.03, f.x)
       const dir = flatTo(new T.Vector3(f.side * (0.35 + 0.65 * out), 0.75 - 0.95 * out + (rnd() - 0.5) * 0.3, 0.1), f.n)
-      wisp(mesh, { p: f.p.addScaledVector(dir, -0.002), n: f.n, dir, length: 0.0065 + 0.003 * rnd(), width: 0.0015 + 0.0006 * rnd(), rings: 2, lift: 0.12, kind: 1, ao: 1, tint: 0.2 + 0.4 * rnd(), skinned: skinOf(f.p) })
+      wisp(mesh, { p: f.p.addScaledVector(dir, -0.002), n: f.n, dir, length: 0.0065 + 0.003 * rnd(), width: 0.0015 + 0.0006 * rnd(), rings: 2, lift: 0.12, kind: 1, ao: 1, tint: 0.4 + 0.4 * rnd(), skinned: skinOf(f.p) })
     }
   }
   return hairs
@@ -426,11 +388,25 @@ export function strandTexture(width = 1024, height = 1024) {
   }
   const long = Math.floor(height * LOCKS) - 4, short = height - long - 8
   const even = (s) => { const e = ((s * 0.618 + rnd() * 0.2) % 1) * 2 - 1; return 0.5 + 0.5 * Math.sign(e) * Math.abs(e) ** 1.15 }
-  for (let c = 0; c < 3; c++) draw(c * w, 0, long, { strands: 210, u: even, lean: 26, bow: 30, thick: () => 1.3 + rnd() * 1.6, end: (u) => Math.min(1, 0.62 + 0.34 * rnd() + 0.1 * Math.min(u, 1 - u)), pinch: (t) => 1 - 0.7 * t * t })
-  draw(3 * w, 0, long, { strands: 26, u: () => rnd(), lean: 90, bow: 70, thick: () => 0.9 + rnd() * 0.9, end: () => 0.5 + 0.5 * rnd(), pinch: (t) => 1 - 0.25 * t })
+  for (let c = 0; c < 4; c++) draw(c * w, 0, long, {
+    strands: [190, 145, 65, 12][c], u: even, lean: 21, bow: 36,
+    thick: () => 2 + 2 * rnd(), end: () => 0.72 + 0.28 * rnd(), pinch: (t) => 1 - 0.18 * t,
+  })
+  // Dense roots, soft edges and increasingly isolated fibres near the tips.
+  for (let y = 0; y < long; y++) for (let x = 0; x < width; x++) {
+    const o = (y * width + x) * 4, c = Math.floor(x / w), t = y / long
+    const u = Math.abs((x % w) / w - 0.5) * 2
+    const core = smooth(0.97, 0.42, u + 0.45 * smooth(0.53, 0.82, t))
+    const root = smooth(0, 0.028, t)
+    const tip = smooth(1, 0.57, t)
+    const fibre = colour[o + 3]
+    const group = 0.12 * Math.sin(x * 0.17 + 2 * Math.sin(7 * t)) + 0.08 * Math.sin(x * 0.38 + t * 7)
+    colour[o] = Math.min(1, Math.max(0.05, (fibre ? colour[o] : 0.47) + group))
+    colour[o + 3] = root * tip * (c < 2 ? Math.max(core, fibre * (0.47 + 0.51 * core)) : fibre * 0.58 * smooth(1, 0.8, u))
+  }
   const low = long + 8
   draw(0, low, short, { strands: 34, u: () => rnd(), lean: 70, bow: 20, thick: () => 3.5 + rnd() * 4, end: () => 0.55 + 0.45 * rnd(), pinch: (t) => 1 - 0.3 * t, edge: 0.14 })
-  draw(w, low, short, { strands: 7, u: () => rnd(), lean: 60, bow: 30, thick: () => 9 + rnd() * 8, end: () => 0.7 + 0.3 * rnd(), pinch: () => 1, edge: 0.15 })
+  draw(w, low, short, { strands: 7, u: () => rnd(), lean: 60, bow: 30, thick: () => 6 + rnd() * 5, end: () => 0.7 + 0.3 * rnd(), pinch: () => 1, edge: 0.15 })
   draw(2 * w, low, short, { strands: 74, u: (s) => s / 73, lean: 14, bow: 10, thick: () => 1.3 + rnd() * 1.2, end: () => 0.45 + 0.55 * rnd(), pinch: () => 1, edge: 0.01, shade: () => 0.3 })
   // The lid's own edge, where lashes are too close together to tell apart.
   for (let y = 0; y < short * 0.1; y++) for (let i = 1; i < w - 1; i++) {
