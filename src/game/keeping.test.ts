@@ -48,6 +48,7 @@ test('a guest finds nothing, and leaves nothing behind', async () => {
   expect(guest.moment.lastMoment()).toBeUndefined()
   guest.store.profile.totals.metres = 40
   guest.store.profile.records.swim = { value: 9999, at: 1, site: 'la-jolla' }
+  guest.store.put({ id: 'guest-photo', blob: new Blob(['reef'], { type: 'image/jpeg' }), at: 1, site: 'la-jolla', depth: 2, activity: 'swim', species: [], caption: 'A ray' })
   await guest.store.flush()
   guest.settings.saveSettings({ ...guest.set, volume: 0 })
   guest.moment.keepMoment({ version: 1 } as never)
@@ -55,6 +56,14 @@ test('a guest finds nothing, and leaves nothing behind', async () => {
   const further = await page()
   expect(further.store.profile.totals.metres).toBe(40)
   expect(further.set.volume).toBe(0)
+  expect(await further.store.photos.get('guest-photo')?.blob.text()).toBe('reef')
+  further.store.caption('guest-photo', 'A spotted ray')
+  await further.store.flush()
+  const next = await page()
+  expect(next.store.photos.get('guest-photo')?.caption).toBe('A spotted ray')
+  next.store.delete('guest-photo')
+  await next.store.flush()
+  expect((await page()).store.photos.size).toBe(0)
   await further.store.replace()
   further.store.profile.totals.metres = 60
   further.keeping.seeGuestOff()
@@ -66,6 +75,7 @@ test('a guest finds nothing, and leaves nothing behind', async () => {
   expect(back.keeping.keeping()).toBe('all')
   expect(back.store.profile.totals.metres).toBe(500)
   expect(back.store.profile.records).toEqual({})
+  expect(back.store.photos.size).toBe(0)
   expect(back.set.volume).toBe(owner.set.volume)
 })
 

@@ -27,6 +27,9 @@ test('what does not go is explained', () => {
   expect(starts(info, 'scuba', 0, false).every((s) => !s.why)).toBe(true)
   expect(starts(info, 'scuba', 0, true).find((s) => s.id === 'boat')!.why).toMatch(/deep/)
   expect(starts(at('fifty-metre-pool').info, 'swim', 0, false).map((s) => s.id)).toEqual(['shore', 'afloat'])
+  const waves = at('waimea-bay').info
+  expect(starts(waves, 'surf', 0, true).every(s => s.why)).toBe(true)
+  expect(starts(waves, 'surf', 0, false)[0]!.why).toBe('')
   const polar = at('neko-harbour').info
   expect(entryFor(polar, 'landing', 'boat').id).toBe('inflatable')
   expect(entryFor(polar, 'inflatable', 'shore').id).toBe('landing')

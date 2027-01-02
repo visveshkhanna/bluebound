@@ -39,11 +39,17 @@ export const brief = {
     }
   },
   write(key: string, text: string): void {
-    if (over) return
+    brief.tryWrite(key, text)
+  },
+  tryWrite(key: string, text: string): boolean {
+    if (over) return false
     try {
-      session()?.setItem((guest ? GUEST : SHORT) + key, text)
+      const storage = session()
+      if (!storage) return false
+      storage.setItem((guest ? GUEST : SHORT) + key, text)
+      return true
     } catch {
-      // It then lasts for as long as the page does.
+      return false
     }
   },
   remove(key: string): void {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { goals, goalsAt } from '../game/goals'
+import { destination, goals, goalsAt } from '../game/goals'
 import { Herd } from '../life/minds/herd'
 import { DAYS } from '../site/fixture'
 import { REFUGE } from '../site/refuge'
@@ -26,6 +26,21 @@ function swimmer(x: number, y: number, z: number, more: Partial<Swimmer> = {}) {
   }
   return { s, run, wait }
 }
+
+test('following the compass uphill reaches Penguin rocks on foot before the steep ground', () => {
+  const goal = goals.find(g => g.id === 'colony')!
+  const rocks = destination(goal.steps[0]!, info)!
+  const world = createWorld()
+  const s = world.swimmers.me = createSwimmer('me', info.entries[0]!, env)
+  const p = s.position
+  const yaw = Math.atan2(p.x - rocks.x, p.z - rocks.z)
+  const forward = intent({ forward: 1, yaw, fast: true })
+  for (let i = 0; i < 60 * 60 && Math.hypot(p.x - rocks.x, p.z - rocks.z) > rocks.radius; i++) {
+    step(world, { me: forward }, env)
+  }
+  expect(s.mode).toBe('walk')
+  expect(Math.hypot(p.x - rocks.x, p.z - rocks.z)).toBeLessThanOrEqual(rocks.radius)
+})
 
 describe('the sea beneath the ice', () => {
   ice.sea = env.sea

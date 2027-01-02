@@ -1,3 +1,4 @@
+import { DEEP_SURF } from './activities'
 import type { Surfing, Tally } from '../sim/surf'
 import { el } from '../ui/dom'
 import { plainScreen } from '../ui/menus'
@@ -32,7 +33,7 @@ export function surfHeat(game: Game, tow: () => void) {
   let end = 0, last = -1
   const scores: Score[] = []
   const record = () => (game.profile.records[id]?.value ?? 0).toFixed(2)
-  const reason = () => !game.site.sea.field.peel ? 'Choose a day with breaking waves in Explore.' :
+  const reason = () => game.settings?.shallow ? DEEP_SURF : !game.site.sea.field.peel ? 'Choose a day with breaking waves in Explore.' :
     game.flying ? 'Land the drone first.' : game.swimmer.ride?.phase === 'paddle' || game.swimmer.ride?.phase === 'carry' ? '' : held(game)
   function stop() {
     if (!end) return

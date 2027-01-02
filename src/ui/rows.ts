@@ -152,6 +152,7 @@ export function act(name: string, help: string, go: () => void, className = '', 
   const root = el('button', { type: 'button', className: `line act ${className}` }, label)
   root.dataset.item = ''
   const calm = () => {
+    if (!sure) return
     label.textContent = name
     root.classList.remove('sure')
   }

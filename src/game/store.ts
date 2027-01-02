@@ -382,6 +382,24 @@ export async function unpack(file: Blob): Promise<Save> {
   return { profile, photos }
 }
 
+async function encodePhoto({ blob, ...meta }: Photo) {
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  let data = ''
+  for (let i = 0; i < bytes.length; i += 16384) data += String.fromCharCode(...bytes.subarray(i, i + 16384))
+  return { ...meta, data: btoa(data) }
+}
+
+function guestPhotos(): Photo[] {
+  try {
+    const saved = JSON.parse(brief.read('album') ?? '[]')
+    return saved.map(({ data, ...meta }: Awaited<ReturnType<typeof encodePhoto>>) => ({
+      ...meta, blob: new Blob([Uint8Array.from(atob(data), ch => ch.charCodeAt(0))], { type: 'image/jpeg' }),
+    })).filter(picture)
+  } catch {
+    return []
+  }
+}
+
 export class Store {
   readonly photos = new Map<string, Photo>()
   private db?: IDBDatabase
@@ -391,6 +409,7 @@ export class Store {
   private changed = new Set<string>()
   private captions = new Set<string>()
   private writes = 0
+  private album?: Promise<void>
   onReplace = () => {}
   onLook = () => {}
   onHide = () => {}
@@ -408,6 +427,7 @@ export class Store {
         this.fallback()
       }
     }
+    if (keeping() === 'guest') for (const p of guestPhotos()) this.photos.set(p.id, p)
     const since = briefly()
     if (since) this.apply({ profile: since, photos: [...this.photos.values()] }, this.generation)
     const hide = () => {
@@ -501,7 +521,20 @@ export class Store {
   async flush(): Promise<void> {
     clearTimeout(this.timer)
     this.timer = undefined
-    if (keeping() !== 'all') return brief.write('profile', JSON.stringify(this.profile))
+    if (keeping() !== 'all') {
+      brief.write('profile', JSON.stringify(this.profile))
+      if (keeping() === 'guest' && (this.changed.size || this.captions.size)) {
+        this.changed.clear()
+        this.captions.clear()
+        const photos = [...this.photos.values()]
+        this.album = Promise.all(photos.map(encodePhoto)).then(saved => {
+          if (this.album !== writing) return
+          if (!brief.tryWrite('album', JSON.stringify(saved))) this.notice('Tab storage full. New photos may be lost on travel.')
+        })
+        const writing = this.album
+      }
+      return this.album
+    }
     if (!this.db) return
     const now = structuredClone(this.profile)
     const before = this.before
@@ -602,6 +635,11 @@ export class Store {
     this.changed.clear()
     this.captions.clear()
     brief.remove('profile')
+    if (keeping() === 'guest') {
+      this.album = undefined
+      brief.remove('album')
+      for (const p of save.photos) this.changed.add(p.id)
+    }
     this.apply(save, generation)
     forgetMoment()
   }

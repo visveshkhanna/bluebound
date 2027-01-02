@@ -102,7 +102,8 @@ export class ExploreScreen implements Screen {
     const by = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0
     const ways = [this.go.root, ...this.chart.querySelectorAll<HTMLElement>('.explore-how .line, .entry[aria-pressed=true]')]
     const at = ways.indexOf(document.activeElement as HTMLElement)
-    const next = by && at > 0 && ways[at + by]
+    const across = e.code === 'ArrowRight' && (at === 0 || document.activeElement?.matches('.destination > button:last-child'))
+    const next = across ? ways[1] : by && at > 0 && ways[at + by]
     if (!next) return
     next.focus({ preventScroll: true })
     next.scrollIntoView({ block: 'nearest' })
