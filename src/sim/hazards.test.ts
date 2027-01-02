@@ -30,7 +30,7 @@ function shore(site: string) {
   const { info, env } = DAYS.find(day => day.info.id === site)!
   const s = createSwimmer('me', info.entries[0]!, env)
   const state = exposure(), v = fresh()
-  const water = { shoreBreak: info.shoreBreak, warmth: watersOf(info).warmth.top, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(info, 10986) }
+  const water = { running: false, shoreBreak: info.shoreBreak, warmth: watersOf(info).warmth.top, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(info, 10986) }
   s.mode = 'wade'
   s.position.y = -1
   s.effort = 1
@@ -59,10 +59,14 @@ test('a breaking Waimea crest can knock over a wader after a warning', () => {
   expect(s.prone).toBeGreaterThan(0.7)
 })
 
-test('only sustained bare contact with broken reef causes a scrape or sting', () => {
+test('walking carefully over broken reef is safe, running barefoot can hurt', () => {
   for (const broken of [0, 0.6, 0.9]) {
     const { s, v, tick, water } = shore('trunk-bay')
     water.broken = broken
+    for (let i = 0; i < 300; i++) tick()
+    expect(v.health).toBe(1)
+    expect(v.unsafe).toBeFalsy()
+    water.running = true
     s.gear = { fins: 'short-fins' }
     for (let i = 0; i < 120; i++) tick()
     expect(v.health).toBe(1)

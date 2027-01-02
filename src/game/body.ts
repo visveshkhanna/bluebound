@@ -73,7 +73,7 @@ export function body(game: Game): Feature {
   let rest = 0
   const work = { fast: false, treading: false, against: 0, depth: 0 }
   const flow = { x: 0, z: 0 }
-  const water = { shoreBreak: site.info.shoreBreak, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
+  const water = { running: false, shoreBreak: site.info.shoreBreak, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
 
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
@@ -246,6 +246,7 @@ export function body(game: Game): Feature {
       const { x, y, z } = s.position
       water.floor = layer(environment, s.position).terrain.heightAt(x, z)
       water.surface = sea.height(x, z, time, water.floor)
+      water.running = work.fast && s.effort > 0.25
       water.broken = game.stage.ground.brokenAt(x, z)
       sea.flow(x, y, z, time, water.floor, flow)
       work.against = Math.max(0, flow.x * Math.sin(s.yaw) + flow.z * Math.cos(s.yaw))

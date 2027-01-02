@@ -38,7 +38,7 @@ export class Ground {
 
   constructor(
     readonly site: HeightGrid,
-    private readonly look: Pick<SiteInfo, 'sands' | 'reef' | 'woods'> = { sands: [], reef: { cover: 1, corals: ['#ffcf89'] } },
+    private readonly look: Pick<SiteInfo, 'sands' | 'reef' | 'woods'> & { entries?: SiteInfo['entries'] } = { sands: [], reef: { cover: 1, corals: ['#ffcf89'] } },
     readonly river?: River,
   ) {
     const { grid, far } = site
@@ -82,6 +82,22 @@ export class Ground {
           const a = (j * grid.width + i) * 4 + 2
           const patch = 1 - ((i - u) ** 2 + (j - v) ** 2) / (r * r)
           near[a] = Math.max(near[a]!, patch * (190 + 49 * Math.cos(i * 2.11 + j * 1.34)))
+        }
+      }
+    }
+    for (const e of look.entries ?? []) {
+      if (!e.sandChannel) continue
+      const yaw = Math.atan2(e.facing[0] - e.x, e.facing[1] - e.z)
+      const dx = Math.sin(yaw), dz = Math.cos(yaw)
+      const r = e.sandChannel + 2
+      for (let j = Math.max(0, Math.floor((e.z - r - grid.z) / grid.cell)); j < grid.height && grid.z + j * grid.cell <= e.z + r; j++) {
+        for (let i = Math.max(0, Math.floor((e.x - r - grid.x) / grid.cell)); i < grid.width && grid.x + i * grid.cell <= e.x + r; i++) {
+          const x = grid.x + i * grid.cell - e.x, z = grid.z + j * grid.cell - e.z
+          const along = dx * x + dz * z
+          if (along < 0 || along > r) continue
+          const outside = Math.abs(dz * x - dx * z) - (1.5 + 0.1 * along)
+          const a = (j * grid.width + i) * 4 + 2
+          near[a] = near[a]! * Math.min(1, Math.max(0, outside / 2, (along - e.sandChannel) / 2))
         }
       }
     }
