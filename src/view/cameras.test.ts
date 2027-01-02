@@ -62,6 +62,8 @@ test('a release at depth comes into view beside the swimmer and the camera retur
   const frame = () => rig.update(s, { centre, eye: centre } as Character, 0, -0.4, { dt: 1 / 60, time: 0, groundAt: () => -8, waterAt: () => 0 })
   frame()
   rig.watch(turtle, 2, 3.8, 0)
+  frame()
+  expect(rig.camera.position.y).toBeLessThan(-0.5)
   for (let i = 0; i < 90; i++) frame()
   expect(rig.camera.position.x).toBeGreaterThan(turtle.x + 3)
   expect(rig.camera.position.distanceTo(turtle)).toBeCloseTo(3.8, 1)

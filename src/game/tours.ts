@@ -58,10 +58,10 @@ export function tours(game: Game, buddy: () => Buddy) {
     const key = earned ? 'passage' : 'tour/' + game.site.info.id + '/' + id
     const allowed = () => earned && !game.profile.goals.homecoming?.done ? 'Finish Homecoming first.' : !route ? 'No open trail here.' : !game.company?.buddy ? 'Wait for your buddy to arrive.' :
       game.flying ? 'Land the drone first.' : held(game) || (!activities.find(a => a.id === id)?.allowed(game) ? 'This activity is unavailable here.' :
-        game.settings.shallow && route.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail leaves the shallows.' : '')
+        game.settings.shallow && route.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail goes deeper than 4 m. Turn off Avoid deep water in Comfort.' : '')
     ;(game.outings ??= []).push({
       id: key, name: earned ? 'Turtle Passage' : id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
-      state: () => joined() ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
+      state: () => joined() ? 'Leave tour' : allowed() ? 'Blocked' : game.profile.totals[key] ? 'Again' : 'Join',
       story: () => joined() ? 'Leave the guide and continue swimming.' : allowed() || route!.name + ' · Follow your buddy to ' + route!.stops.length + (earned ? ' stops. ' : ' stops in ' + (!polar ? '5–8' : id === 'scuba' ? '6–9' : '3–5') + ' minutes. ') + (id === 'scuba' ? 'Descend together, follow the ' + ground + ' and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + (loan() ? (polar ? ' The boat takes you out warm, in a heated vest on loan' : ' Full wetsuit on loan') + ' until you come ashore.' : '') + ' Return here to leave.',
       go() {
         if (joined()) { leave(); game.play(); say('Tour ended.'); return }

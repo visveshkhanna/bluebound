@@ -20,7 +20,7 @@ export function sample(run: Run, s: Swimmer, seconds: number, sea = 0) {
   for (const n of [x, y - sea, z, s.yaw, s.prone]) run.path.push(Math.round(n * 100))
 }
 
-export function replay(run: Run, seconds: number) {
+export function replay(run: Run, seconds: number, pool = false) {
   if (seconds < 0 || seconds > run.seconds) return
   const t = Math.min(run.path.length / stride - 1, seconds / run.step)
   const i = Math.floor(t), f = t - i
@@ -30,7 +30,9 @@ export function replay(run: Run, seconds: number) {
     const d = run.path[(i + 1) * stride + k]! / 100 - a
     return a + f * (k === 3 ? Math.atan2(Math.sin(d), Math.cos(d)) : d)
   }
-  return { x: read(0), y: read(1), z: read(2), yaw: read(3), prone: read(4) }
+  // Earlier pool races started at the shallow wall.
+  const reverse = pool && run.path[2]! > 0
+  return { x: read(0), y: read(1), z: reverse ? -read(2) : read(2), yaw: reverse ? Math.PI - read(3) : read(3), prone: read(4) }
 }
 
 export function keepRun(p: Profile, id: string, run: Run) {
