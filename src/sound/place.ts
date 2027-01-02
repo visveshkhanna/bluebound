@@ -4,7 +4,7 @@ import type { SiteInfo } from '../site/site'
 import type { Ground } from '../view/ground'
 import type { Body } from '../site/waters'
 import { between, limit, type Mixer } from './mixer'
-import { PolarAir } from './polar'
+import { PolarAir, seafowl } from './polar'
 
 export function breaker(sea: Sea, ear: Vec3, time: number) {
   const field = sea.fieldAt(ear.x, ear.z)
@@ -263,6 +263,7 @@ export class Place {
     if (site?.waters?.body === 'lake') return this.forest(site, ear)
     if (river) return this.swamp()
     if (site?.waters?.body === 'pool') return this.garden()
+    if (site?.polar && seafowl(m, ear, site)) return
     const gull = site?.birds?.find(b => b.kind === 'gull' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 120)
     m.heard?.('Birds')
     const to = m.stereo(m.field.Birds, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))

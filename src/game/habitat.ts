@@ -18,11 +18,12 @@ export function searchArea(at: Watcher, from: Watcher, large: boolean) {
 
 function clue(home: Resident, units: Units, body: Body = 'sea') {
   const kind = KINDS[home.id]
-  const what = kind.manner === 'guard' ? 'Guarding a patch' : kind.habit === 'graze' ? 'Grazing' :
+  const what = 'perches' in kind && kind.perches ? 'Resting' : kind.manner === 'guard' ? 'Guarding a patch' : kind.habit === 'graze' ? 'Grazing' :
     kind.habit === 'hover' ? 'Hovering' : 'Roaming'
+  if (home.ground === 'ice') return 'Hovering just under the sea ice.'
   const ground = {
     reef: { lake: 'among the boulders', river: 'by the ledges', sea: 'by the reef', pool: '' }[body], sand: 'over sand',
-    edge: { lake: 'beside the boulders', river: 'along the ledges', sea: 'along the reef edge', pool: '' }[body], any: 'above the bottom',
+    edge: { lake: 'beside the boulders', river: 'along the ledges', sea: 'along the reef edge', pool: '' }[body], any: 'perches' in kind && kind.perches ? 'on the bottom' : 'above the bottom',
   }
   const [low, high] = home.depth
   return `${what} ${ground[home.ground]}, ${lengthIn(low, units, low % 1 ? 1 : 0)} to ${lengthIn(high, units, 0)} down.`

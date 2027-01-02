@@ -2,7 +2,7 @@ import {
   Bone, Float32BufferAttribute, Group, MathUtils, Mesh, MeshStandardNodeMaterial, Skeleton,
   SkinnedMesh, Uint16BufferAttribute, type BufferGeometry, type MeshStandardMaterial,
 } from 'three/webgpu'
-import { length, mix, positionGeometry, positionWorld, smoothstep, texture, uniform, uv, vec2 } from 'three/tsl'
+import { length, mix, positionGeometry, positionWorld, sin as wave, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Animal } from '../../../life/minds/animal'
 import type { Site } from '../../../site/site'
@@ -72,7 +72,27 @@ function grayShape(g: BufferGeometry) {
   g.computeBoundingBox()
 }
 
-async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater, gray = false) {
+/** Slender and pointed, with short plain flippers and a hooked fin far down the back. */
+function minkeShape(g: BufferGeometry) {
+  const p = g.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const arm = smooth(z, -1, 0.5) * smooth(abs(x), 1.12, 1.84)
+    x -= Math.sign(x) * max(0, abs(x) - 1.1) * arm * 0.64
+    z -= arm * (z - 1.5) * 0.3
+    // The low hump of the model goes, and a fin rises behind it.
+    if (z > -1.6 && z < 1.4) y = min(y, 1.27 + (z + 1.6) * 0.07)
+    const snout = smooth(z, 2.6, 6.8)
+    const back = -(z + 2.5)
+    const ridge = smooth(y, 0.45, 0.8) * (1 - smooth(abs(x), 0.02, 0.3))
+    const fin = smooth(back, -0.85, 0.25) * (1 - smooth(back, 0.3, 0.72)) * ridge
+    p.setXYZ(i, x * (1 - snout * 0.42) * (arm > 0 ? 1 : 0.9), y * (1 - snout * 0.24) * 0.94 + fin * 0.8, z - fin * 0.46)
+  }
+  g.computeVertexNormals()
+  g.computeBoundingBox()
+}
+
+async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater, like?: 'gray' | 'minke') {
   const file = dolphin ? 'spinner' : 'humpback'
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/' + file + '.glb')
   const part = (name: string) => scene.getObjectByName(name) as Mesh<BufferGeometry, MeshStandardMaterial>
@@ -99,7 +119,18 @@ async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater, gray = 
     scrape(near)
     scrape(far)
   }
-  if (gray) {
+  if (like === 'minke') {
+    minkeShape(near)
+    minkeShape(far)
+    material.normalScale.setScalar(0.25)
+    const { x, y, z } = positionGeometry
+    const mottle = texture(stage.noise, vec2(z.mul(0.11), y.mul(0.17))).r.sub(0.5)
+    const belly = smoothstep(-0.15, -0.62, y.add(x.abs().sub(1.15).max(0).mul(-0.1)).add(mottle.mul(0.5)).add(wave(z.mul(0.9)).mul(0.12))).mul(smoothstep(1.5, 1.2, x.abs().add(z.sub(4).abs().mul(0.02))))
+    const flank = smoothstep(0.35, -0.3, y.add(mottle).add(wave(z.mul(1.1).add(0.8)).mul(0.22)))
+    const skin = mix(mix(vec3(0.045, 0.052, 0.06), vec3(0.13, 0.145, 0.155), flank), vec3(0.62, 0.64, 0.64), belly)
+    material.colorNode = mix(skin, vec3(0.4, 0.42, 0.43), smoothstep(1.32, 1.42, x.abs()).mul(smoothstep(1.72, 1.6, x.abs())).mul(smoothstep(-1.5, -0.5, z)))
+  }
+  if (like === 'gray') {
     grayShape(near)
     grayShape(far)
     const patch = texture(stage.noise, positionGeometry.zy.add(positionGeometry.xz.mul(0.36)).mul(0.21)).r
@@ -220,11 +251,12 @@ function disturb(stage: Stage, p: Animal, impact: number, dt: number) {
   }
 }
 
-export const grayWhales = (site: Site, stage: Stage) => humpbacks(site, stage, true)
+export const grayWhales = (site: Site, stage: Stage) => humpbacks(site, stage, 'gray')
+export const minkeWhales = (site: Site, stage: Stage) => humpbacks(site, stage, 'minke')
 
-export async function humpbacks(_: Site, stage: Stage, gray = false): Promise<Kin> {
+export async function humpbacks(_: Site, stage: Stage, like?: 'gray' | 'minke'): Promise<Kin> {
   const spray = new WhaleWater(stage.noise, stage.light.ambient)
-  const body = await model(false, stage, spray, gray)
+  const body = await model(false, stage, spray, like)
   return { body, object: spray.object, begin: () => spray.begin(), end: () => spray.end() }
 }
 

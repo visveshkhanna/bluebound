@@ -2,13 +2,14 @@ import {
   BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CustomBlending, CylinderGeometry, OneFactor, SphereGeometry, ZeroFactor, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TubeGeometry, Vector3, type Node, type Texture,
 } from 'three/webgpu'
-import { abs, attribute, clamp, float, Fn, fract, max, mix, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vec4, floor, dot } from 'three/tsl'
+import { abs, attribute, cameraPosition, clamp, float, Fn, max, mix, normalize, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vec4, dot } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Ice } from '../../sim/ice'
 import type { Medium } from '../medium'
 import type { Frame, Layer } from '../stage'
 import type { Daylight } from '../water/sun'
-import { ICE } from './snow'
+import type { SwellNodes } from '../water/swell'
+import { crust, ICE } from './snow'
 
 const CELL = 0.8
 
@@ -85,8 +86,12 @@ function slab(ice: Ice): BufferGeometry {
   return g
 }
 
-function slabMaterial(noise: Texture, light: Daylight): MeshPhysicalNodeMaterial {
+/** Lifts whatever is fast to the ice as the sea lifts that. */
+const afloat = (swell: SwellNodes) => positionLocal.add(vec3(0, swell.lift(positionLocal.xz), 0)) as Node<'vec3'>
+
+function slabMaterial(noise: Texture, light: Daylight, swell: SwellNodes): MeshPhysicalNodeMaterial {
   const m = new MeshPhysicalNodeMaterial({ side: DoubleSide })
+  m.positionNode = afloat(swell)
   const p = positionWorld
   const face = varying(attribute<'vec2'>('face', 'vec2')) as unknown as Node<'vec2'>
   const look = (at: Node<'vec2'>) => texture(noise, at) as unknown as Node<'vec4'>
@@ -94,16 +99,16 @@ function slabMaterial(noise: Texture, light: Daylight): MeshPhysicalNodeMaterial
   const broad = look(p.xz.div(23)).toVar()
   const wind = look(vec2(p.x.mul(0.5).add(p.z.mul(0.17)), p.z.mul(1.5).sub(p.x.mul(0.5))).div(17)).toVar()
   const up = smoothstep(0.3, 0.9, face.x)
+  const skin = crust(noise, p.xz as never, p.sub(cameraPosition).length() as never)
   const down = smoothstep(-0.3, -0.9, face.x)
   // Plates of new ice hang from below, each at its own angle.
   const plates = look(p.xz.div(0.62)).toVar()
   const thin = smoothstep(0.42, 0.66, broad.b.mul(0.7).add(fine.a.mul(0.3))).toVar()
   m.colorNode = Fn(() => {
     const white = mix(vec3(0.8, 0.87, 0.95), vec3(0.93, 0.945, 0.96), smoothstep(0.3, 0.7, broad.a)).mul(wind.b.sub(0.5).mul(0.1).add(1))
-    const spark = smoothstep(0.985, 0.999, fract(sin(dot(floor(p.xz.mul(90)), vec2(12.99, 78.23))).mul(43758.5))).mul(0.3)
     const wet = smoothstep(1.3, 0.2, face.y.add(fine.b.sub(0.5))).mul(0.55)
-    const snow = mix(white.add(spark), vec3(0.5, 0.72, 0.8), wet)
-    const side = mix(vec3(...ICE.pale), vec3(...ICE.blue), smoothstep(0.2, -0.5, p.y.add(fine.b.mul(0.3)))).mul(0.85)
+    const snow = mix(white.mul(skin.shade).add(skin.spark.mul(0.6)), vec3(0.5, 0.72, 0.8), wet)
+    const side = mix(vec3(...ICE.pale), vec3(...ICE.blue), smoothstep(0.2, -0.5, p.y.sub(swell.level).add(fine.b.mul(0.3)))).mul(0.85)
     // Algae live in the lowest finger's breadth and stain it amber.
     const algae = smoothstep(0.45, 0.72, broad.g.mul(0.5).add(broad.a.mul(0.5)))
     const below = mix(vec3(0.3, 0.5, 0.52), vec3(0.34, 0.3, 0.14), algae.mul(0.5)).mul(plates.b.mul(0.9).add(0.5))
@@ -111,7 +116,7 @@ function slabMaterial(noise: Texture, light: Daylight): MeshPhysicalNodeMaterial
   })()
   m.normalNode = Fn(() => {
     const n = normalWorldGeometry
-    const snow = vec3(wind.b.sub(0.5).mul(0.35).add(fine.r.sub(0.5).mul(0.3)), 0, wind.b.sub(0.5).mul(-0.6).add(fine.g.sub(0.5).mul(0.3)))
+    const snow = vec3(wind.b.sub(0.5).mul(0.35).add(fine.r.sub(0.5).mul(0.2)).add(skin.bump.x), 0, wind.b.sub(0.5).mul(-0.6).add(fine.g.sub(0.5).mul(0.2)).add(skin.bump.y))
     const under = vec3(plates.r.sub(0.5).mul(1.1), 0, plates.g.sub(0.5).mul(1.1))
     return transformNormalToView(normalize(n.add(snow.mul(up)).add(under.mul(down))))
   })() as never
@@ -125,7 +130,7 @@ function slabMaterial(noise: Texture, light: Daylight): MeshPhysicalNodeMaterial
   return m
 }
 
-function painted(parts: [BufferGeometry, number][]): Mesh {
+function painted(parts: [BufferGeometry, number][], swell: SwellNodes): Mesh {
   const all = parts.map(([g, colour]) => {
     const made = g.index ? g.toNonIndexed() : g
     for (const name of Object.keys(made.attributes)) if (name !== 'position' && name !== 'normal') made.deleteAttribute(name)
@@ -135,7 +140,10 @@ function painted(parts: [BufferGeometry, number][]): Mesh {
     made.setAttribute('color', new Float32BufferAttribute(rgb, 3))
     return made
   })
-  const mesh = new Mesh(mergeGeometries(all), new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75 }))
+  const material = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75 })
+  material.positionNode = afloat(swell)
+  const mesh = new Mesh(mergeGeometries(all), material)
+  mesh.frustumCulled = false
   mesh.castShadow = mesh.receiveShadow = true
   return mesh
 }
@@ -143,11 +151,11 @@ function painted(parts: [BufferGeometry, number][]): Mesh {
 /** The sheet of sea ice, its hole, and the line that leads to it. */
 export class Sheet implements Layer {
   readonly object = new Group()
-  private readonly beam: Mesh
+  private readonly beams: Mesh[]
 
   constructor(private readonly ice: Ice, private readonly medium: Medium, noise: Texture, private readonly light: Daylight) {
-    const { sheet: { hole, line, top } } = ice
-    const body = new Mesh(slab(ice), slabMaterial(noise, light))
+    const { sheet: { hole, halfway, line, top } } = ice
+    const body = new Mesh(slab(ice), slabMaterial(noise, light, medium.swell))
     body.castShadow = body.receiveShadow = true
     body.frustumCulled = false
 
@@ -173,9 +181,9 @@ export class Sheet implements Layer {
     parts.push([new SphereGeometry(0.21, 20, 14).translate(bx, 0.07, bz), 0xe4572e])
     parts.push([new CylinderGeometry(0.212, 0.212, 0.05, 20).translate(bx, 0.07, bz), 0xf3efe2])
     parts.push([new CylinderGeometry(0.03, 0.04, 0.1, 10).translate(bx, 0.3, bz), 0x23282b])
-    for (const a of [0.7, 2.6, 4.9]) {
-      const r = hole.r + 0.75
-      const x = hole.x + Math.cos(a) * r, z = hole.z + Math.sin(a) * r
+    for (const [h, a] of [[hole, 0.7], [hole, 2.6], [hole, 4.9], [halfway, 1.2], [halfway, 4.4]] as const) {
+      const r = h.r + 0.75
+      const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r
       parts.push([new CylinderGeometry(0.014, 0.018, 1.7, 7).translate(x, top + 0.8, z), 0xc9a468])
       const flag = new BufferGeometry()
       flag.setAttribute('position', new Float32BufferAttribute([x, top + 1.62, z, x, top + 1.3, z, x + 0.42, top + 1.47, z + 0.06, x, top + 1.3, z - 0.002, x, top + 1.62, z - 0.002, x + 0.42, top + 1.47, z + 0.058], 3))
@@ -194,23 +202,29 @@ export class Sheet implements Layer {
     const thick = smoothstep(0.02, 0.75, abs(dot(normalWorldGeometry, towards as never)))
     const glow = thick.mul(0.3).mul(clamp(v, 0, 1).pow(1.6).mul(streak.mul(0.6).add(0.4)))
     shaft.outputNode = vec4(vec3(0.2, 0.75, 0.85).mul(light.water).mul(glow).mul(medium.lensHeight(towards as never).lessThan(0).select(float(1), float(0))), 0)
-    this.beam = new Mesh(new CylinderGeometry(hole.r * 0.95, hole.r * 1.9, 1, 48, 1, true).translate(0, -0.5, 0), shaft)
-    this.beam.position.set(hole.x, -0.7, hole.z)
-    this.beam.renderOrder = 3
-    this.beam.frustumCulled = false
-    this.object.add(body, painted(parts), this.beam)
+    this.beams = [hole, halfway].map(({ x, z, r }) => {
+      const beam = new Mesh(new CylinderGeometry(r * 0.95, r * 1.9, 1, 48, 1, true).translate(0, -0.5, 0), shaft)
+      beam.position.set(x, -0.7, z)
+      beam.renderOrder = 3
+      beam.frustumCulled = false
+      return beam
+    })
+    this.object.add(body, painted(parts, medium.swell), ...this.beams)
   }
 
   update({ camera: { position: eye } }: Frame): void {
-    const { beam, ice, light, medium } = this
+    const { beams, ice, light, medium } = this
+    const sea = medium.swell.level.value
     const inside = ice.cover(eye.x, eye.z)
-    const below = eye.y < -0.3
+    const below = eye.y < sea - 0.3
     // Dim under the sheet, and brighter towards its edge and the hole.
     medium.iced.value = below ? Math.min(1, Math.max(0, (inside + 3) / 9)) : 0
-    beam.visible = below
     const { x, y, z } = light.below.value
-    const deep = 11
-    beam.scale.set(1, deep, 1)
-    beam.rotation.set(Math.atan2(-z, -y) * 0.8, 0, Math.atan2(x, -y) * 0.8)
+    for (const beam of beams) {
+      beam.visible = below
+      beam.position.y = ice.lift(beam.position.x, beam.position.z) - 0.7
+      beam.scale.set(1, 11, 1)
+      beam.rotation.set(Math.atan2(-z, -y) * 0.8, 0, Math.atan2(x, -y) * 0.8)
+    }
   }
 }
