@@ -34,6 +34,8 @@ export class CameraRig {
   gathering?: { target: Vector3; weight: number }
   private wildlife?: Readonly<{ x: number; y: number; z: number }>
   private watching = 0
+  private closeUp = Infinity
+  private flank: number | undefined
   private attention = 0
   private glance = 0
   private readonly target = new Vector3()
@@ -54,7 +56,9 @@ export class CameraRig {
   /** No room behind the swimmer, in a passage hardly wider than they are. */
   private tight = false
 
-  watch(at: { x: number; y: number; z: number }, seconds: number) {
+  watch(at: { x: number; y: number; z: number }, seconds: number, closeUp = Infinity, flank?: number) {
+    this.flank = flank
+    this.closeUp = closeUp
     this.wildlife = at
     this.watching = seconds
   }
@@ -197,6 +201,13 @@ export class CameraRig {
       eye.z -= sin(yaw) * side
       const water = around.waterAt(eye.x, eye.z)
       if (s.mode === 'surface' && at.y < water) eye.y += (water - 1 - eye.y) * focus
+      if (this.flank !== undefined) {
+        eye.x += (at.x + cos(this.flank) * this.closeUp - eye.x) * focus
+        eye.z += (at.z - sin(this.flank) * this.closeUp - eye.z) * focus
+        eye.y += (Math.min(at.y + 0.75, water - 0.4) - eye.y) * focus
+      }
+      const gap = eye.distanceTo(at)
+      if (gap > this.closeUp) eye.lerp(at, focus * (1 - this.closeUp / gap))
       eye.y = max(around.groundAt(eye.x, eye.z) + CLEARANCE, min(eye.y, roofAt(eye.x, eye.z) - CLEARANCE))
       const dx = eye.x - at.x, dz = eye.z - at.z
       const turn = Math.atan2(dx, dz) - way

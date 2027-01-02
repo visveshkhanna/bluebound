@@ -116,7 +116,9 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
   for (const [key, run] of Object.entries(now.ghosts ?? {})) {
     if ((saved.ghosts?.[key]?.seconds ?? Infinity) > run.seconds) (saved.ghosts ??= {})[key] = run
   }
-  if (JSON.stringify(now.guests) !== JSON.stringify(before.guests)) saved.guests = now.guests
+  for (const [key, run] of Object.entries(now.guests ?? {})) {
+    if (JSON.stringify(run) !== JSON.stringify(before.guests?.[key])) (saved.guests ??= {})[key] = run
+  }
   for (const [key, note] of Object.entries(now.familiar ?? {})) {
     const old = before.familiar?.[key], current = saved.familiar?.[key]
     if (!current) (saved.familiar ??= {})[key] = note
@@ -126,7 +128,9 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
       if (note.name !== old?.name) current.name = note.name
     }
   }
-  if (JSON.stringify(before.stowed) !== JSON.stringify(now.stowed)) saved.stowed = now.stowed
+  for (const tool of ['bag', 'recorder'] as const) {
+    if (!!before.stowed?.[tool] !== !!now.stowed?.[tool]) (saved.stowed ??= {})[tool] = !!now.stowed?.[tool]
+  }
   for (const [key, note] of Object.entries(now.finds ?? {})) {
     if (before.finds?.[key]?.at !== note.at && (saved.finds?.[key]?.at ?? -1) <= note.at) (saved.finds ??= {})[key] = note
   }
@@ -484,7 +488,6 @@ export class Store {
 
   async replace(save: Save = { profile: createProfile(), photos: [] }): Promise<void> {
     const generation = crypto.randomUUID()
-    forgetMoment()
     this.writes++
     if (this.db) {
       const tx = this.db.transaction(['profile', 'photos', 'pending'], 'readwrite')
@@ -499,6 +502,7 @@ export class Store {
     }
     this.changed.clear()
     this.captions.clear()
+    forgetMoment()
     this.apply(save, generation)
   }
 }

@@ -344,6 +344,8 @@ export class Notebook implements Screen {
           spell(letters, name, 'Done', () => {}, () => { rename(); row.focus() })
         }
         const rename = name.onchange = () => {
+          const note = this.game.profile.familiar?.[key]
+          if (!note) return
           const chosen = name.value.trim()
           if (chosen && !(chosen in Object.prototype)) note.name = chosen
           name.value = note.name

@@ -384,3 +384,7 @@ export class Boards implements Layer {
     at.needsUpdate = normal.needsUpdate = true
   }
 }
+
+export function rescueBoard() {
+  return make(BOARDS.longboard!).root
+}

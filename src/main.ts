@@ -279,6 +279,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < level) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
+    s.tube = undefined
+    s.haul = undefined
     dropCraft(world, s)
     const frozen = y > -0.8 && !!site.terrain.ice && site.terrain.ice.cover(x, z) > 0
     const floor = frozen ? site.terrain.ice!.sheet.top : site.terrain.heightAt(x, z)

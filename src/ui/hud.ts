@@ -29,6 +29,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
     return [...helm, ['V', 'view']]
   }
   if (s.passage) return []
+  if (s.tube) return [['W A S D', 'paddle'], ['C', 'slip out'], ['V', 'view'], ...KEEP, PAUSE]
   if (s.ride) return surfHints(s.ride)
   if (s.crew) return craftHints(s.crew, racing)
   if (s.ladder) return [['V', 'view']]

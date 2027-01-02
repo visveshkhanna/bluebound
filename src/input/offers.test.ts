@@ -93,3 +93,10 @@ test('one hand can choose, go back and take a photo with buttons it reaches', ()
   scene.hands = 'both'
   expect(standsFor('lt', 'menu')).toBe('lt')
 })
+
+test('floating in a tube offers a way out instead of running and jumping', () => {
+  const buttons = labels({ mode: 'walk', tube: {} })
+  expect(buttons).toContain('Slip out')
+  expect(buttons).not.toContain('Run')
+  expect(buttons).not.toContain('Jump')
+})

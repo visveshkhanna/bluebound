@@ -68,3 +68,16 @@ test('changing activity with the keyboard survives a change of entry', async () 
   feature.arrive!()
   expect(game.swimmer.activity).toBe('freedive')
 })
+
+test('resuming applies gear chosen after the swim was saved', async () => {
+  const game = {
+    site: { info: {} }, stage: { add() {}, renderer: { domElement: { style: {} } } },
+    profile: createProfile(), choices: { activity: 'swim' }, swimmer: { activity: 'swim', gear: {} },
+  }
+  game.profile.gear.mask = 'mask'
+  const feature = await dive(game as unknown as Game)
+  feature.arrive!()
+  game.swimmer.gear = {}
+  feature.resume!({})
+  expect(game.swimmer.gear).toEqual({ mask: 'mask' })
+})

@@ -687,6 +687,7 @@ export function takeCraft(world: World, s: Swimmer, i: number, env: Environment,
   }
   c.rider = s.id
   s.crew = crew
+  s.tube = undefined
   s.ride = undefined
   s.activity = c.kind
   if (seated) {

@@ -137,7 +137,7 @@ export class Senses {
       const d = a + Math.round((along - a) / 15) * 15
       const x = r.x + d * r.dx + side * r.dz
       const z = r.z + d * r.dz - side * r.dx
-      const speed = offshore(r, x, 0, z, time, this.stage.groundAt(x, z))
+      const speed = offshore(r, x, this.sea.level, z, time, this.stage.groundAt(x, z), this.sea.level)
       if (speed > 0.1) this.stage.wakes.touch(x, z, 0.18 + 0.06 * Math.sin(i * 5), 0, 3 * dt * speed)
     }
   }
@@ -146,7 +146,7 @@ export class Senses {
     this.drift(s, dt, time)
     if (dt) this.streaks(s, time, dt)
     const v = s.vitals!
-    const squeeze = s.mode === 'underwater' ? pressure(-s.position.y, s.abilities.maxDepth) : 0
+    const squeeze = s.mode === 'underwater' ? pressure(this.sea.level - s.position.y, s.abilities.maxDepth) : 0
     const stress = Math.max(strain(v), squeeze * 0.54, (v.ears ?? 0) * 0.21, (v.narcosis ?? 0) * 0.48, v.resting ? 0.55 : 0)
     this.dim += (stress - this.dim) * (1 - Math.exp(-dt * 5))
     const dim = play && this.dim > 0.005 ? this.dim : 0

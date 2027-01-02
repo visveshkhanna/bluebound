@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { practice } from '../sim/vitals'
 import { createProfile } from './profile'
@@ -93,4 +93,34 @@ test('a visibility refresh cannot roll back a save while replaying queued edits'
   await a.flush()
   expect(a.profile.totals.metres).toBe(125)
   expect((await unpack(await a.export())).profile.totals.metres).toBe(125)
+})
+
+test('two tabs can import different friends and stow different tools', async () => {
+  const a = await tab(), b = await tab()
+  const run = { activity: 'swim' as const, step: 0.2, seconds: 0.2, path: [0, 0, 0, 0, 100] }
+  a.profile.guests = { 'race/a': run }
+  a.profile.stowed = { bag: true }
+  b.profile.guests = { 'race/b': run }
+  b.profile.stowed = { recorder: true }
+  await a.flush()
+  await b.flush()
+  const { profile } = await tab()
+  expect(profile.guests).toEqual({ 'race/a': run, 'race/b': run })
+  expect(profile.stowed).toEqual({ bag: true, recorder: true })
+})
+
+test('a failed replacement leaves the saved swim intact', async () => {
+  const store = await tab()
+  const removeItem = vi.fn()
+  vi.stubGlobal('localStorage', { removeItem })
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore) {
+    this.transaction.abort()
+    throw new DOMException('Full', 'QuotaExceededError')
+  })
+  try {
+    await expect(store.replace()).rejects.toThrow()
+    expect(removeItem).not.toHaveBeenCalled()
+  } finally {
+    put.mockRestore()
+  }
 })

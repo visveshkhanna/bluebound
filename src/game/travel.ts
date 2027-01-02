@@ -24,7 +24,7 @@ export function requestBoat(game: Game) {
 
 export function danger({ world, environment, me }: Journey, at: Point) {
   const { sea, terrain } = environment
-  if (sea.rip && offshore(sea.rip, at.x, 0, at.z, world.time, terrain.heightAt(at.x, at.z)) > 0.24) return true
+  if (sea.rip && offshore(sea.rip, at.x, sea.level, at.z, world.time, terrain.heightAt(at.x, at.z), sea.level) > 0.24) return true
   for (const id in world.creatures) {
     const a = world.creatures[id]!
     // A seal scolding somebody else along the beach is no danger here.
@@ -40,7 +40,11 @@ export function held(game: Journey) {
   if (s.passage || s.ride || s.crew) return 'Leave the boat or board to travel.'
   if (s.mode === 'underwater') return 'Surface to travel.'
   const v = s.vitals
-  if (v?.out || v?.unsafe || (v?.hurt && world.time - v.hurt.at < 12) || danger(game, s.position)) return 'Move clear of danger to travel.'
+  if (v?.out || v?.unsafe || danger(game, s.position)) return 'Move clear of danger to travel.'
+  if (v?.hurt && world.time - v.hurt.at < 12) {
+    if (v.hurt.by === 'cold') return 'Too cold. Warm up ashore or try a wetsuit in Swimmer.'
+    return 'Move clear of danger to travel.'
+  }
   return ''
 }
 
