@@ -152,3 +152,13 @@ test('a last breath or a bite is not where anybody has to start', () => {
   expect(enoughToRise(30, 180)).toBeGreaterThan(enoughToRise(10, 0))
   expect(enoughToRise(30, 180)).toBeLessThan(0.5)
 })
+
+test('a timed breath hold ends when carrying on at the surface', () => {
+  const world = anew()
+  const s = world.swimmers.me!
+  s.mode = 'surface'
+  s.vitals!.holding = true
+  const back = anew()
+  putBack(back, 'me', onPaper(momentOf(world))!, env)
+  expect(back.swimmers.me!.vitals!.holding).toBeFalsy()
+})

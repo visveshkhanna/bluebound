@@ -109,6 +109,7 @@ export function putBack(world: World, me: string, { swimmer, boats, crafts }: Mo
   const { height } = s
   // A place may begin aboard a boat.
   Object.assign(s, { passage: undefined, crew: undefined, haul: undefined, ride: undefined }, structuredClone(swimmer), { id: me, height })
+  if (s.vitals) delete s.vitals.holding
   world.boats?.forEach((b, i) => Object.assign(b, { pilot: undefined }, boats[i]))
   // Other people keep theirs further on in the list.
   if (crafts.length) (world.crafts ??= []).splice(0, CRAFTS.length, ...structuredClone(crafts))
