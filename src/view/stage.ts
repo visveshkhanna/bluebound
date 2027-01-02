@@ -142,6 +142,8 @@ export class Stage {
   private readonly shadows: Shadows
   private readonly layers: Layer[] = []
   private graphics: Graphics = { resolution: 1, shadows: 'high', density: 'high', distance: 'high', water: 'high' }
+  /** Set while the next frame is to draw everything. */
+  private rehearsed: (() => void) | undefined
   private time = 0
 
   constructor(site: Site, canvas: HTMLCanvasElement, forceWebGL: boolean) {
@@ -233,10 +235,7 @@ export class Stage {
   /** Draws everything there is once, in view or not, so that turning round never waits for the graphics card to get to know something. */
   async rehearse(camera: PerspectiveCamera): Promise<void> {
     await this.prepare(this.scene, camera)
-    exposed(this.scene, () => {
-      this.shadows.rehearse()
-      this.lens.render(this.renderer, this.scene, camera)
-    })
+    await new Promise<void>((done) => (this.rehearsed = done))
   }
 
   get backend(): string {
@@ -387,6 +386,11 @@ export class Stage {
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)
-    this.lens.render(renderer, this.scene, camera)
+    const render = () => this.lens.render(renderer, this.scene, camera)
+    if (!this.rehearsed) return render()
+    this.shadows.rehearse()
+    exposed(this.scene, render)
+    this.rehearsed()
+    this.rehearsed = undefined
   }
 }
