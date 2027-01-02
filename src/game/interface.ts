@@ -222,7 +222,7 @@ export class Interface implements Feature {
     else hud.follow(this.coming ? undefined : goal, !!game.guidance)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
-    const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
+    const region = drawn.mode === 'walk' && !this.game.swimmer.tube ? undefined : site.info.regions.find((r) => away(r) < r.radius)
     if (region && region !== this.region) {
       profile.totals[visitKey(site.info.id, region.name)] = 1
       // Drifting along an edge should not name the same water again and again.

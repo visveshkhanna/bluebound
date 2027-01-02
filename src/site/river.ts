@@ -82,6 +82,50 @@ export class River {
     out.z -= s.dz * u
   }
 
+  /** Keeps something `room` wide off the trunks that lie in the water. True when it touched one. */
+  keepOff(at: Flow, v: Flow, room: number): boolean {
+    for (const [ax, az, bx, bz, thick] of this.info.logs) {
+      const dx = bx - ax, dz = bz - az
+      const t = min(1, max(0, ((at.x - ax) * dx + (at.z - az) * dz) / (dx * dx + dz * dz)))
+      const ox = at.x - ax - t * dx, oz = at.z - az - t * dz
+      const away = hypot(ox, oz)
+      const over = room + thick - away
+      if (over <= 0 || away < 1e-4) continue
+      const nx = ox / away, nz = oz / away
+      const push = min(0.03, over)
+      at.x += nx * push
+      at.z += nz * push
+      const into = min(0, v.x * nx + v.z * nz)
+      v.x -= nx * into
+      v.z -= nz * into
+      return true
+    }
+    return false
+  }
+
+  /** Places down the middle of the river where it runs fastest, from upstream down, `gap` metres apart. */
+  channel(gap: number): Flow[] {
+    const { width, height, cell, x, z } = this.info
+    const out: Flow[] = []
+    const last = width * height
+    for (let i = width - 8; i > 8; i--) {
+      let best = 0, row = -1
+      for (let j = 3; j < height - 3; j++) {
+        const a = j * width + i
+        const speed = hypot(this.speed[a]!, this.speed[last + a]!) * (this.brown[a]! > 128 ? 1 : 0)
+        if (speed > best) {
+          best = speed
+          row = j
+        }
+      }
+      if (row < 0) continue
+      const at = { x: x + i * cell, z: z + row * cell }
+      const before = out.at(-1)
+      if (!before || hypot(before.x - at.x, before.z - at.z) >= gap) out.push(at)
+    }
+    return out
+  }
+
   /** Nearest spring, for its sound. */
   springNear(x: number, z: number): { x: number; z: number; away: number; amount: number } | undefined {
     let best: { x: number; z: number; away: number; amount: number } | undefined

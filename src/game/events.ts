@@ -23,6 +23,8 @@ export interface Happenings {
   /** Something done with a kayak, a board or a dinghy, and how a trip on one goes. */
   craft: { what: 'launched' | 'landed' | 'anchored' | 'left' | 'fell' | 'tacked' | 'gybed'; kind: CraftKind }
   trip: { kind: CraftKind; metres: number; speed: number; standing: number }
+  /** A long float down a river in a tube. */
+  floated: { metres: number }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }
   unlocked: { id: string; name: string }

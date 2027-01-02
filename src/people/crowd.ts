@@ -8,6 +8,7 @@ import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
 import { launches } from '../sim/launch'
+import { Tubers, tubersOf } from './tubers'
 import { Paddlers, paddlersOf, roundTrip, type Outing } from './paddlers'
 import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
@@ -199,6 +200,7 @@ export class Crowd {
   private readonly lifeguard: Lifeguard
   private readonly lineup: Lineup | undefined
   private readonly paddlers: Paddlers | undefined
+  private readonly tubers: Tubers | undefined
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
   private laughed = -Infinity
@@ -233,7 +235,8 @@ export class Crowd {
     const surfers = surfersOf(cast, entry, env, seed)
     const trip = roundTrip(env, entry)
     const paddlers = trip ? paddlersOf(cast.filter((m) => !surfers.includes(m)), seed) : []
-    this.settleParties(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m)))
+    const tubers = env.sea.river ? tubersOf(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m)), seed) : []
+    this.settleParties(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m) && !tubers.includes(m)))
     if (beach.level !== env.sea.level) beach.rise(env.sea.level)
     this.chart()
     this.begin()
@@ -241,6 +244,11 @@ export class Crowd {
       this.paddlers = new Paddlers(this, env, trip, seed)
       const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
       for (const m of paddlers) this.paddlers.join(this.person(m, party, undefined))
+    }
+    if (tubers.length) {
+      this.tubers = new Tubers(this, env, seed)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of tubers) this.tubers.join(this.person(m, party, undefined))
     }
     if (surfers.length) {
       this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
@@ -508,6 +516,7 @@ export class Crowd {
     this.paddlers?.begin(world, this.guests, jumped)
     this.people.forEach((p, i) => {
       if (p.surf) this.lineup!.think(p, world, this.guests, i % THINK)
+      else if (this.tubers?.holds(p)) this.tubers.think(p, world, this.guests)
       else if (p.outing) this.paddlers!.think(p, world, this.guests, i % THINK)
       else if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.lifeguard.climb(p)

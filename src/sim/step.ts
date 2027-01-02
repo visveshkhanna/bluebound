@@ -4,6 +4,7 @@ import { flood } from './tide'
 import { aboard, boatsStep } from './boat'
 import { crafting, craftsStep } from './craft'
 import { surfing } from './surf'
+import { tubing } from './tube'
 import { hauling } from './ledge'
 import { heavier } from '../site/waters'
 import { pressure } from './vitals'
@@ -233,6 +234,8 @@ function move(s: Swimmer, env: Environment, floor: number) {
   p.x = x
   p.z = z
   lane(s, env, fromX)
+  // One can dive under a fallen tree, or hold on behind it.
+  if (p.y < 0.4 && p.y > -0.6) env.sea.river?.keepOff(p, v, 0.3)
   x = p.x
   skirt(s, terrain, bounds.maxLandHeight, fromX, fromZ)
   if (p.x !== x || p.z !== z) next = terrain.heightAt(p.x, p.z)
@@ -410,7 +413,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
       s.charge = Math.min(1, s.charge + dt / 60)
     }
     const here = layer(env, s.position)
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], here, world.time)
+    if (!tubing(s, intents?.[id], world, env) && !aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], here, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

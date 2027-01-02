@@ -3,6 +3,7 @@ import type { Boat, Passage } from './boat'
 import type { Craft, Crew } from './craft'
 import type { Surfing } from './surf'
 import type { Tide } from './tide'
+import type { Tube } from './tube'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
@@ -151,6 +152,8 @@ export interface Swimmer {
   passage?: Passage
   /** On or getting on a kayak, paddleboard or dinghy. */
   crew?: Crew
+  /** Sitting in an inflated ring. */
+  tube?: Tube
   craftHeld?: boolean
   anchorHeld?: boolean
   /** Climbing out over an edge, as of a pool. */
