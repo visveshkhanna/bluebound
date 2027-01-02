@@ -1,7 +1,10 @@
 import {
   DirectionalLight,
   HemisphereLight,
+  InstancedBufferGeometry,
+  InstancedMesh,
   LinearSRGBColorSpace,
+  Mesh,
   Scene,
   SpotLight,
   Vector3,
@@ -80,11 +83,20 @@ const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> 
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
 
-/** Does something while nothing in `object` is hidden or left out for being out of view. */
+/** Does something while nothing in `object` is hidden, empty or left out for being out of view. */
 function exposed<T>(object: Object3D, act: () => T): T {
   const hidden: Object3D[] = []
   const culled: Object3D[] = []
+  const sparse: InstancedMesh[] = []
+  const empty: InstancedBufferGeometry[] = []
   object.traverse((o) => {
+    if (o instanceof InstancedMesh && !o.count) {
+      o.count = 1
+      sparse.push(o)
+    } else if (o instanceof Mesh && o.geometry instanceof InstancedBufferGeometry && !o.geometry.instanceCount) {
+      o.geometry.instanceCount = 1
+      empty.push(o.geometry)
+    }
     if (!o.visible) hidden.push(o)
     if (o.frustumCulled) culled.push(o)
     o.visible = true
@@ -95,6 +107,8 @@ function exposed<T>(object: Object3D, act: () => T): T {
   } finally {
     for (const o of hidden) o.visible = false
     for (const o of culled) o.frustumCulled = true
+    for (const o of sparse) o.count = 0
+    for (const g of empty) g.instanceCount = 0
   }
 }
 
