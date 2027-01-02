@@ -163,7 +163,7 @@ export class Hud {
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
     this.offered = s.vitals?.resting || typeof this.use === 'string' ? undefined : this.use ?? promptFor(s) ?? this.extra
-    const prompt = s.vitals?.resting ? undefined : this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : this.offered)
+    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (!captured ? (['Click', 'to look around'] as Hint) : undefined)
     const button = Array.isArray(prompt) ? describe(this.settings.keys, prompt[0]) : ''
     const message = typeof prompt === 'string' ? prompt : prompt?.[1] ?? ''
     const text = button + message
@@ -171,7 +171,7 @@ export class Hud {
       const meter = /[▮·]{10}/
       const changed = cueOf(text.replace(meter, '')) !== cueOf(this.prompted.replace(meter, ''))
       this.prompted = text
-      if (changed && prompt && (captured || this.use) && this.settings.hints && this.guide.root.hidden) {
+      if (changed && prompt && (this.offered || this.use) && this.settings.hints && this.guide.root.hidden) {
         speak(this.settings, button ? instruction(button, message.replace(meter, '')) : message)
       }
       this.action.hidden = !prompt
