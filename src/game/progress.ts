@@ -65,6 +65,8 @@ export const progress: CreateFeature = async game => {
   store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
+  game.keepNow = () => store.flush()
+  game.settingsOnly = (on) => store.settingsOnly(on)
   const local = goalsAt(info)
   const quiet = local.map(gentle)
   const stories = () => game.settings.calmAnimals ? quiet : local

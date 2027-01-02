@@ -41,6 +41,14 @@ export interface Game {
   ahead?(at?: Vec3): void
   /** A guide is bringing the swimmer out of a cave, at a pace that is safe. */
   led?: boolean
+  /** Starts out where the waves break, on a board. False on a flat day. */
+  rideOut?(): boolean
+  /** Starts at the top of the river, in a tube. */
+  floatOff?(): boolean
+  /** Writes the progress down at once. */
+  keepNow?(): Promise<void>
+  /** Stops keeping progress, or takes up again what was kept. */
+  settingsOnly?(on: boolean): Promise<void>
   /** Has someone led out of the cave they are in. False when they are in none. */
   leadOut?(): boolean
   readonly site: Site

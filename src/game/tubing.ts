@@ -58,6 +58,11 @@ export function tubing(game: Game): Feature {
     const { keys } = settings
     hud.say(`The river does the work. ${nameOf(keys.forward)} paddles with your hands, ${nameOf(keys.dive)} slips out.`, 6)
   }
+  game.floatOff = () => {
+    const next = channel[3]!
+    start(top, atan2(top.x - next.x, top.z - next.z))
+    return true
+  }
   const busy = () => game.flying ? 'Land the drone first.' : held(game)
 
   ;(game.outings ??= []).push({

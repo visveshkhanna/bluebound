@@ -39,10 +39,11 @@ import { ExploreScreen } from './ui/explore'
 import { MapScreen } from './ui/map'
 import { ActivityScreen, CreditsScreen, Loading, Menu, plainScreen, type Choices } from './ui/menus'
 import { Notebook } from './ui/notebook'
+import { FamilyScreen } from './ui/family'
 import { Options } from './ui/options'
 import { PhotoPanel } from './ui/photo'
 import { foot, Screens, type Screen } from './ui/screens'
-import { loadSettings, saveSettings, type Settings } from './ui/settings'
+import { hold, loadSettings, saveSettings, type Settings } from './ui/settings'
 import { trial } from './game/trial'
 import { Sketch, SHAPE } from './ui/sketch'
 import { SwimmerScreen } from './ui/swimmer'
@@ -68,6 +69,9 @@ import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
 import { activities } from './game/activities'
+import { guest, inviteGuest, keeping, keepSettingsOnly, seeGuestOff } from './game/keeping'
+import { setAfloat } from './game/begin'
+import { activityOf, type Begin } from './game/doing'
 import { Handling } from './game/handling'
 import { Interface } from './game/interface'
 import { createProfile } from './game/profile'
@@ -79,6 +83,7 @@ const PEOPLE = `${import.meta.env.BASE_URL}people/`
 
 const app = document.querySelector<HTMLElement>('#app')!
 const settings = loadSettings()
+keepSettingsOnly(settings.keep === 'settings')
 const screens = new Screens(settings)
 /** Set when this page was opened to swim at once, by choosing the place on another. */
 const trip = takeTrip()
@@ -174,6 +179,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.scene.add(human.object)
 
   const applySettings = () => {
+    hold(settings)
     if (herd.calm !== settings.calmAnimals) {
       herd.calm = settings.calmAnimals
       herd.enter(world)
@@ -222,6 +228,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const fly = (on: boolean) => {
     if (flying === on) return
+    if (on && settings.family) return hud.say('Dev mode is off with the family settings.', 4)
     if (on) note()
     flying = on
     controls.setFree(on)
@@ -501,9 +508,19 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     arrange()
     screens.only(main)
   }
-  const swim = (by = false) => {
+  const swim = (by = false, begin?: Begin) => {
     if (by) fly(true)
     enter()
+    if (!begin || begin.start === 'shore') return
+    if (begin.start === 'afloat') {
+      if (!setAfloat(game, begin)) hud.say('The water is not safe to begin in just now. Starting from shore.', 5)
+      return
+    }
+    if (entry().aboard || !world.boats?.length) return
+    const s = world.swimmers[ME]!
+    atHelm(s, world, 0)
+    controls.yaw = s.yaw
+    place()
   }
   /** Writes down where everything stands, to carry on from. Not from the air, where the swimmer only waits. */
   let swimGeneration = profileGeneration
@@ -561,10 +578,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     open(swimmer)
   }
   const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = (to, plan) => {
-    leaveFor({ site: to, activity: 'swim', ...plan })
+    const { doing, start, ...visit } = plan
+    leaveFor({ site: to, activity: activityOf(doing), ...visit, begin: { doing, start } })
     location.assign(addressOf(placeBy(to)!, location.search))
   }
-  const planning = { calendar, choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back, units: () => settings.units }
+  const planning = { calendar, choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back, units: () => settings.units, shallow: () => settings.shallow }
   const explore = new ExploreScreen(site, {
     ...planning,
     player: () => game,
@@ -575,16 +593,20 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         arrive()
       }
     },
-    enter: () => swim(),
+    enter: (begin) => swim(false, begin),
   })
   const otherEntry = new ExploreScreen(site, {
     ...planning,
-    enter() {
+    enter(begin) {
       raise()
       arrive()
-      swim()
+      swim(false, begin)
     },
   }, false)
+  const family = new FamilyScreen(settings, () => {
+    applySettings()
+    options.refresh()
+  }, back)
   const options = new Options(settings, {
     body: environment.waters?.body ?? 'sea',
     changed: () => applySettings(),
@@ -593,6 +615,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       if (mode === 'pause') resume()
     },
     tilt: () => handling.tilting(),
+    family: () => screens.push(family),
+    keeping(what) {
+      note()
+      void game.settingsOnly?.(what === 'settings').then(() => heading.classList.toggle('brief', what === 'settings'))
+    },
     measure: () => ({ width: canvas.width, height: canvas.height, fps: debug.stats.fps }),
     back,
   })
@@ -661,8 +688,27 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     notebook: { name: 'Notebook', go: read },
   }
   const rough = () => (site.info.approximate ? [el('p', { className: 'rough' }, 'Approximate scene')] : [])
-  const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
+  const unkept = guest ? 'Guest outing · Nothing is kept' : 'Only settings are kept'
+  const marks = () => el('p', { className: 'unkept' }, unkept)
+  const heading = el('header', {}, el('h1', {}, 'Bluebound'), marks(), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
+  heading.classList.toggle('brief', keeping() !== 'all')
+  if (guest) app.append(el('p', { className: 'guest-mark' }, 'Guest outing'))
   if (supported) void updateNotice(heading)
+  let ending = false
+  /** Hands the game to a guest, or back. The page starts again, so that neither finds anything of the other's. */
+  const swap = async () => {
+    if (guest && !ending) {
+      ending = true
+      main.refresh()
+      return
+    }
+    if (guest) seeGuestOff()
+    else {
+      await game.keepNow?.()
+      if (!inviteGuest({ ...settings, guided: false, hints: true })) return hud.say('This browser keeps nothing, so every visit is like a guest’s.', 5)
+    }
+    location.assign(addressOf(placeBy(site.info.id)!, location.search))
+  }
   const main = new Menu(0.37, 'Main menu', heading, [
     { name: () => (moment() || again ? 'Continue' : 'Walk in'), note() {
       const m = moment()
@@ -678,15 +724,16 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       drop(at.x, at.z)
     } },
     { name: 'Walk in again', hidden: () => !moment(), note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
-    { name: 'Explore', note: () => 'Places, conditions and times', go: () => screens.push(explore) },
+    { name: 'Explore', note: () => 'Places, activities and conditions', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
     shared.notebook,
     shared.settings,
-    { name: 'Dev mode', note: () => 'Fly over the place', go: () => swim(true) },
+    { name: () => (guest ? ending ? 'End it? Press again' : 'End guest outing' : 'Guest outing'), note: () => (guest ? 'All of it is forgotten' : 'Your own journal stays as it is'), go: () => void swap() },
+    { name: 'Dev mode', hidden: () => !!settings.family, note: () => 'Fly over the place', go: () => swim(true) },
     { name: 'Credits', go: () => screens.push(credits) },
   ], foot([['↑ ↓', 'Choose'], ['Enter', 'Open']]))
-  const pause = new Menu(0.34, 'Paused', el('header', {}, el('h2', {}, 'Paused'), el('p', { className: 'where' }, el('strong', {}, site.info.name)), ...rough()), [
+  const pause = new Menu(0.34, 'Paused', el('header', {}, el('h2', {}, 'Paused'), ...(guest ? [marks()] : []), el('p', { className: 'where' }, el('strong', {}, site.info.name)), ...rough()), [
     { name: 'Resume', go: resume },
     { name: 'Map', go: () => screens.push(map) },
     shared.notebook,
@@ -1112,7 +1159,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     })
     screens.picture()
     if (trip) {
-      loading.arrived(() => swim())
+      const { begin } = trip
+      loading.arrived(() => swim(false, begin), begin && begin.start !== 'shore' ? 'Start' : 'Walk in')
     } else screens.only(main)
   })
 

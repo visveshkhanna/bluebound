@@ -133,6 +133,12 @@ export const surf: CreateFeature = async (game) => {
     told = ''
   }
 
+  game.rideOut = () => {
+    if (!spot()) return false
+    towOut()
+    return true
+  }
+
   const heat = surfHeat(game, towOut)
   const advise = (r: Surfing) => {
     const line = spot()

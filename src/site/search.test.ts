@@ -22,3 +22,17 @@ test('missing countries and regions use a geographic reference and explain it', 
     expect(match.results).toEqual(search(PLACES, coordinates).results)
   }
 })
+
+test('an activity lists every place that offers it, by all of its names', () => {
+  const ids = (q: string) => search(PLACES, q).results.map(p => p.id)
+  const paddled = ['hanauma-bay', 'waimea-bay', 'la-jolla', 'trunk-bay', 'sand-harbor', 'ginnie-springs', 'neko-harbour']
+  for (const q of ['kayak', 'Kayaking', 'kayakin', 'SUP', 'paddleboard', 'paddle boarding', 'stand up paddleboarding']) expect(ids(q), q).toEqual(paddled)
+  for (const q of ['sail', 'sailing', 'dinghy', 'sailng']) expect(ids(q), q).toEqual(paddled.slice(0, 5))
+  for (const q of ['surf', 'surfing']) expect(ids(q), q).toEqual(['waimea-bay', 'la-jolla'])
+  for (const q of ['tubing', 'tube']) expect(ids(q), q).toEqual(['ginnie-springs'])
+  expect(ids('boat')).toEqual(['hanauma-bay', 'waimea-bay', 'la-jolla', 'trunk-bay', 'sand-harbor', 'neko-harbour'])
+  for (const q of ['freediving', 'free diving', 'scuba', 'scuba diving', 'snorkel', 'snorkeling']) expect(ids(q), q).toHaveLength(PLACES.length)
+  expect(ids('kayak lake')).toEqual(['sand-harbor'])
+  expect(search(PLACES, 'kayak')).toMatchObject({ label: 'Places for kayaking', doing: ['kayak'] })
+  expect(search(PLACES.filter((p) => p.id === 'fifty-metre-pool'), 'kayak')).toMatchObject({ results: [], label: 'None of these has kayaking.' })
+})
