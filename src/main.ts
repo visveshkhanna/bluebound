@@ -125,9 +125,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const hud = new Hud(settings, !!site.info.moorings?.length)
   const sound = new BaySound(settings, stage.ground, site.sea, !!site.info.offshore)
   controls.onLook = () => { if (!flying) hud.guide.look() }
-  canvas.addEventListener('click', () => {
-    if (!flying && !hud.guide.root.hidden && document.pointerLockElement === canvas) hud.guide.skip()
-  })
   const debug = new DebugOverlay()
   const added: Feature[] = []
   const clock = new FixedClock()
