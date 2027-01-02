@@ -81,6 +81,9 @@ test('a press just before the last pull is over still counts, and one in the mid
 
 test('holding rise or dive still goes up or down, slowly', () => {
   expect(swim({ depth: 4, vertical: 1 }, 1, [], [], 10).s.position.y).toBeGreaterThan(env.sea.level - 1)
+  // Strokes go the way that is held, even with the eyes still on the bottom.
+  const up = swim({ depth: 6, vertical: 1, pitch: -0.25, activity: 'freedive' }, 1.4, [0], [0.7], 5)
+  expect(up.s.position.y - up.from.y).toBeGreaterThan(3)
   expect(swim({ vertical: -1 }, 1, [], [], 6).s.mode).toBe('underwater')
   expect(swim({ pitch: -1.2 }, 1, [0], [0.1], 6).s.position.y).toBeLessThan(env.sea.level - 3)
 })

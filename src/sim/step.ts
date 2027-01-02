@@ -296,8 +296,8 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const turn = yaw - s.yaw
   s.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * 7 * dt
   const look = swim && (diving || under) ? pitch : 0
-  // Hands that scull do little next to a stroke, but always something.
-  const scull = own && under ? 0.35 * vertical : vertical
+  // Rise and dive steer a stroke. Between strokes the hands scull, which does little, but always something.
+  const scull = own && under && idle(s.own!) >= 1.2 ? 0.35 * vertical : vertical
   let dy = swim ? scull + forward * Math.sin(look) : 0
   if (!under && dy > 0) dy = 0
   const ahead = forward * Math.cos(look)
