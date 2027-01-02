@@ -758,7 +758,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
 
   const dress = () => {
     human.wear(game.profile.look)
-    world.swimmers[ME]!.height = human.height
+    // Nothing moves on behind a screen, so the copy that is drawn is told as well.
+    drawn.now.height = world.swimmers[ME]!.height = human.height
+    redraw()
   }
   const become = (sex: Sex) => {
     const next = avatars[sex]
