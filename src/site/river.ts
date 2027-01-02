@@ -55,9 +55,9 @@ export class River {
     return north + (south - north) * (v - j)
   }
 
-  /** Share of brown river water, 0 in a spring and 1 in the river above it. */
-  brownAt(x: number, z: number): number {
-    return this.at(this.brown, 0, x, z) / 255
+  /** Share of brown river water, 0 in a spring and 1 in the river above it. Shafts and caves hold spring water only. */
+  brownAt(x: number, z: number, y = 0): number {
+    return (this.at(this.brown, 0, x, z) / 255) * min(1, max(0, (y + 7) / 2))
   }
 
   /** Adds the speed of the water at a point. It is slower near the bottom, where there is something to hide behind. */

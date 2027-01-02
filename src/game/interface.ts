@@ -251,7 +251,13 @@ export class Interface implements Feature {
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - stage.groundAt(x, z), warmthAt(this.waters, depth, game.herd.season?.temperature), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - stage.groundAt(x, z), warmthAt(this.waters, depth, this.seasonal(x, y, z)), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+  }
+
+  /** Degrees that the season adds to the water. A spring keeps the same all year. */
+  private seasonal(x: number, y: number, z: number): number {
+    const { herd, environment } = this.game
+    return (herd.season?.temperature ?? 0) * (environment.sea.river?.brownAt(x, z, y) ?? 1)
   }
 
   private stop(): void {

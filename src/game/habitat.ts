@@ -1,6 +1,7 @@
 import { KINDS, type Resident } from '../life/fish/species'
 import type { Watcher } from '../life/fish/shoals'
 import { within } from '../sim/step'
+import type { Body } from '../site/waters'
 import type { Page } from '../ui/notebook'
 import { lengthIn, type Units } from '../ui/units'
 import type { Game } from './game'
@@ -15,13 +16,13 @@ export function searchArea(at: Watcher, from: Watcher, large: boolean) {
   return { x, z, radius, inside: away <= radius }
 }
 
-function clue(home: Resident, units: Units, lake: boolean) {
+function clue(home: Resident, units: Units, body: Body = 'sea') {
   const kind = KINDS[home.id]
   const what = kind.manner === 'guard' ? 'Guarding a patch' : kind.habit === 'graze' ? 'Grazing' :
     kind.habit === 'hover' ? 'Hovering' : 'Roaming'
   const ground = {
-    reef: lake ? 'among the boulders' : 'by the reef', sand: 'over sand',
-    edge: lake ? 'beside the boulders' : 'along the reef edge', any: 'above the bottom',
+    reef: { lake: 'among the boulders', river: 'by the ledges', sea: 'by the reef', pool: '' }[body], sand: 'over sand',
+    edge: { lake: 'beside the boulders', river: 'along the ledges', sea: 'along the reef edge', pool: '' }[body], any: 'above the bottom',
   }
   const [low, high] = home.depth
   return `${what} ${ground[home.ground]}, ${lengthIn(low, units, low % 1 ? 1 : 0)} to ${lengthIn(high, units, 0)} down.`
@@ -70,7 +71,7 @@ export class Habitat {
     const at = this.home ? fish?.shoals.nearest(id, position) ?? this.home : this.large(id)
     if (!at) return
     const resident = fish?.residents.find(h => h.id === id)
-    const hint = resident ? clue(resident, settings.units, site.info.waters?.body === 'lake') : where
+    const hint = resident ? clue(resident, settings.units, site.info.waters?.body) : where
     return { ...searchArea(at, position, !this.home), name, hint }
   }
 }

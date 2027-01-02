@@ -24,7 +24,9 @@ export function markSkin(root: Object3D, id: string) {
   const u = (disc ? p.x : p.z).sub(uniform(offset)).mul(16)
   const v = (disc ? p.z : p.y).sub(turtle ? -0.15 : disc ? 0.09 : -0.04).mul(turtle ? 11 : 7).sub(u.mul(uniform(slant)))
   const index = floor(u.add(0.5)).clamp(-1, uniform(count - 2))
-  const d = length(vec2(u.sub(index), v.add(abs(index).mul(0.11))))
-  const mask = smoothstep(0.24, 0.44, d).oneMinus().mul(turtle ? 0.88 : 0.68)
-  material.colorNode = mix((material.colorNode as Node<'vec3'> | null) ?? materialColor.rgb, vec3(uniform(pale ? 0.54 : 0.012)), mask)
+  // Boats leave manatees with rows of cuts.
+  const cuts = id.startsWith('manatee')
+  const d = cuts ? length(vec2(u.sub(index).mul(2.6), v.add(abs(index).mul(0.11)).mul(0.42))) : length(vec2(u.sub(index), v.add(abs(index).mul(0.11))))
+  const mask = smoothstep(0.24, 0.44, d).oneMinus().mul(turtle ? 0.88 : cuts ? 0.5 : 0.68)
+  material.colorNode = mix((material.colorNode as Node<'vec3'> | null) ?? materialColor.rgb, vec3(uniform(pale || cuts ? 0.54 : 0.012)), mask)
 }

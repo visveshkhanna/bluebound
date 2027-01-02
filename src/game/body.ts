@@ -186,7 +186,7 @@ export function body(game: Game): Feature {
       sea.flow(x, y, z, time, water.floor, flow)
       work.against = Math.max(0, flow.x * Math.sin(s.yaw) + flow.z * Math.cos(s.yaw))
       work.depth = Math.max(0, water.surface - y)
-      water.warmth = warmthAt(waters, work.depth, game.herd.season?.temperature)
+      water.warmth = warmthAt(waters, work.depth, (game.herd.season?.temperature ?? 0) * (sea.river?.brownAt(x, z, y) ?? 1))
       const kit = gearEffects(s.gear)
       abilities(s, v, game.profile.skills, kit, demand, work.depth, air)
       const warning = hazards(danger, s, v, kit, demand, time, water)

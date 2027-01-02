@@ -10,11 +10,15 @@ import { release, type Body, type Kin, type LoadKin } from './kin'
 import { eagleRays } from './ray'
 import { sharks } from './sharks'
 import { stingrays } from './stingrays'
+import { cooters } from './cooters'
+import { manatees } from './manatees'
 import { greenTurtles, hawksbills } from './turtles'
 
 const KIN: Readonly<Record<string, LoadKin>> = {
   'Green turtle': greenTurtles,
   'Hawksbill turtle': hawksbills,
+  Manatee: manatees,
+  'Suwannee cooter': cooters,
   'Eagle ray': eagleRays,
   'Southern stingray': stingrays,
   'California sea lion': seaLions,
@@ -40,7 +44,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     const loaded = kin.get(species)
     if (!a || !loaded || loaded === 'coming') return
     const body = loaded.body(a)
-    markSkin(body.object, id)
+    if (species !== 'Suwannee cooter') markSkin(body.object, id)
     bodies.set(id, body)
     return body
   }

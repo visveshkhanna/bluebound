@@ -40,6 +40,7 @@ async function residents(site: string): Promise<Page[]> {
   const large = new Set<string>()
   if (info.hunter) large.add(info.hunter)
   for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
+  for (const { species } of info.grazers ?? []) large.add(species)
   if (info.eagleRay) large.add('Eagle ray')
   if (info.stingrays?.length) large.add('Southern stingray')
   if (info.seaLions?.length) large.add('California sea lion')
@@ -47,7 +48,7 @@ async function residents(site: string): Promise<Page[]> {
   if (info.grayWhale) large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
   const small = [...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
-  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body === 'lake') }))]
+  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))]
 }
 
 function jpeg(data: string) {

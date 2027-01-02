@@ -38,6 +38,13 @@ const HERE: Readonly<Record<string, readonly string[]>> = {
     'In summer the warm layer of the lake is only some ten metres deep. Below it the water is as cold as a fridge.',
     'Kokanee are salmon that never go to sea. Each autumn they turn red and swim up the creeks.',
   ],
+  'ginnie-springs': [
+    'The springs along the Santa Fe stay at 22 °C all year. In January they feel warm, and in July they feel cold.',
+    'The brown of the river is only tea: tannin from leaves in the swamps upstream. A glass of it looks almost clear.',
+    'Cave divers keep two thirds of their air for the way out, one to swim back on and one for a friend.',
+    'In a current, stay near the bottom or behind a log. The water there moves much more slowly.',
+    'Manatees cannot live long in water below 20 °C, so in winter they crowd into the springs.',
+  ],
   'fifty-metre-pool': [
     'In a 50 metre pool two lengths make a hundred. Count strokes, and try to use fewer on the way back.',
     'The bright net of lines on the floor of a pool is sunlight, bent and gathered by the ripples above it.',

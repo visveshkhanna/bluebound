@@ -111,7 +111,7 @@ export class Medium {
     this.near.value = camera.near
     this.eyeOpen.value = this.ground.site.caves?.openAt(camera.position.x, camera.position.y, camera.position.z) ?? 1
     this.time.value = time % 1000
-    if (this.ground.river) this.eyeBrown.value = this.ground.river.brownAt(camera.position.x, camera.position.z) * Math.min(1, Math.max(0, (camera.position.y + 7) / 2))
+    if (this.ground.river) this.eyeBrown.value = this.ground.river.brownAt(camera.position.x, camera.position.z, camera.position.y)
     camera.getWorldDirection(this.forward.value)
   }
 
@@ -180,7 +180,8 @@ export class Medium {
       const wet = distance.mul(eyeDepth.add(endDepth)).div(max(abs(eye).add(abs(end)), 1e-4)).toVar()
 
       // From the air only the water at the far end is looked through, from below all there is on the way.
-      const brown = there && mix(there, mix(this.eyeBrown, there, 0.5), step(eye, 0)).toVar()
+      // Far off, the water near the eye has the last word.
+      const brown = there && mix(there, mix(this.eyeBrown, there, smoothstep(12, 46, distance).oneMinus().mul(0.5)), step(eye, 0)).toVar()
       const byEye = exp(max(eye, 0).negate()).toVar()
       const visibility = mix(this.clear(ground, brown), this.clear(this.eyeGround, brown), byEye.mul(0.5)).toVar()
       // Seen from the air, scattered light still carries the shape of the bottom.
@@ -251,7 +252,7 @@ export class Medium {
       // Sand the last wave reached is darker, and shines until it dries.
       const view = normalize(cameraPosition.sub(positionWorld)).toVar()
       const low = smoothstep(0.07, 0.02, positionWorld.y.sub(ground)).mul(smoothstep(1.6, 1, positionWorld.y.sub(this.swell.level)))
-      const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).mul(open).toVar()
+      const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).mul(open).mul(this.ground.river ? 0.3 : 1).toVar()
       colour.mulAssign(mix(vec3(1), vec3(0.5, 0.46, 0.44), smoothstep(0, 0.45, wet)))
       If(wet.greaterThan(0.35), () => {
         const normal = normalize(mix(vec3(0, 1, 0), normalWorld, 0.35)).toVar()

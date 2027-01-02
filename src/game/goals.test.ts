@@ -129,7 +129,8 @@ for (const [id, courses] of Object.entries(races)) {
         // Somewhere to climb to, and not to swim to.
         if (g.id === 'platform') continue
         expect(within(info.bounds, to.x, to.z).x).toBe(to.x)
-        expect(terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)
+        // A deep cave lies under dry land.
+        expect(terrain.deep?.caves?.section(to.x, to.z)?.floor ?? terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)
         marks.push(to)
       }
       if (g.id === 'circle' || g.id === 'trail') check(g.name, marks, -0.9)

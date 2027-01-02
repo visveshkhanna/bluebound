@@ -1,5 +1,5 @@
 import type { KindId } from '../life/fish/species'
-import type { Gathering, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
+import type { Gathering, Grazer, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
 import type { RipInfo } from '../sim/currents'
 import type { Species } from '../life/traits'
@@ -89,7 +89,8 @@ export interface ReefLook {
   stones?: Rgb
   garden?: 'caribbean'
   outcrops?: [number, number, number][]
-  meadows?: { x: number; z: number; radius: number }[]
+  /** Beds of seagrass or eelgrass, `tall` times the height of turtle grass. */
+  meadows?: { x: number; z: number; radius: number; tall?: number }[]
   trail?: { x: number; z: number; title: string; lines: string[] }[]
 }
 
@@ -189,6 +190,8 @@ export interface SiteInfo {
   keepsakes?: string[]
   crayfish?: true
   honu?: HonuHome[]
+  /** Manatees and river turtles. */
+  grazers?: Grazer[]
   eagleRay?: RayRange
   stingrays?: StingrayHome[]
   offshore?: Offshore

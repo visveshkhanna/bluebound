@@ -76,6 +76,39 @@ export class Place {
     if (Math.random() < 0.6) m.tone(to, between(330, 460), between(520, 760), 0.018 * near, 0.09, between(0.05, 0.3), 0.3)
   }
 
+  /** Water on its way past banks and trunks, and the push of a spring from below. */
+  private river(ear: Vec3, floor: number, below: boolean) {
+    const river = this.sea.river!
+    const m = this.m
+    const flow = { x: 0, y: 0, z: 0 }
+    river.add(ear.x, Math.min(ear.y, -0.2), ear.z, floor, flow)
+    const pace = limit(Math.hypot(flow.x, flow.z) / 0.9)
+    const near = 1 / (1 + Math.max(0, ear.y - 2) * 0.2)
+    if (below) {
+      m.rush(m.reef, 165, 0.1 + 0.5 * pace, 2.4, 0, 0.3, 0.7)
+      m.rush(m.reef, 720, 0.1 * pace, 1.6, 0, 0.35, 0.9)
+    } else {
+      m.rush(m.nature, 380, (0.02 + 0.06 * pace) * near, 2.8, 0, 0.4, 0.6)
+      m.rush(m.nature, 1250, (0.006 + 0.022 * pace) * near, 2.2, 0, 0.4, 0.8)
+    }
+    const spring = river.springNear(ear.x, ear.z)
+    if (!spring || spring.away > 26) return
+    const level = limit(spring.amount / 3) * (1 - spring.away / 26) ** 2 * near
+    const to = m.stereo(below ? m.reef : m.nature, m.pan(spring.x, spring.z) * 0.7)
+    m.rush(to, below ? 96 : 240, (below ? 0.8 : 0.09) * level, 3, 0, 0.3, 0.7)
+    if (below && Math.random() < 0.5 * level) m.caption('Water rising from a spring')
+  }
+
+  /** A flooded passage: no drips and no waves, only the push of the water and the sound of your own breath coming back. */
+  private passage(now: number) {
+    const m = this.m
+    m.rush(m.close, 62, 0.34, 3.4, 0, 0.4, 0.8)
+    if (now < this.boom) return
+    this.boom = now + between(7, 16)
+    m.tone(m.reef, between(52, 64), between(46, 52), 0.06, 2.8, 0, 0.9)
+    m.caption('Water moving through the rock')
+  }
+
   private cave(now: number, level: number) {
     const m = this.m
     if (now >= this.drip) {
@@ -141,6 +174,51 @@ export class Place {
     }
   }
 
+  /** A wren that sings out of proportion to its size, a limpkin or heron at the edge, and cicadas in the heat. */
+  private swamp() {
+    const m = this.m
+    m.heard?.('Birds')
+    const to = m.stereo(m.field.Birds, between(-0.8, 0.8))
+    const which = Math.random()
+    if (which < 0.5) {
+      m.caption('A wren singing')
+      const f = between(2300, 2900)
+      for (let i = 0; i < 4; i++) {
+        const t = i * 0.34
+        m.tone(to, f * 1.3, f * 0.84, 0.026, 0.1, t, 0.15)
+        m.tone(to, f * 0.9, f * 1.36, 0.022, 0.09, t + 0.11, 0.15)
+        m.tone(to, f * 1.1, f * 1.02, 0.018, 0.08, t + 0.21, 0.15)
+      }
+    } else if (which < 0.7) {
+      m.caption('A heron croaking')
+      const rasp = m.filter(to, 'bandpass', between(620, 800), 2.4)
+      for (let i = 0; i < 2; i++) {
+        m.tone(rasp, 182, 138, 0.11, 0.36, i * 0.55, 0.1, 'sawtooth')
+        m.rush(rasp, 760, 0.12, 0.34, i * 0.55, 0.1, 2)
+      }
+    } else {
+      m.caption('Cicadas buzzing')
+      const buzz = m.filter(to, 'bandpass', between(4300, 5200), 5)
+      m.tone(buzz, 172, 168, 0.035, 5.5, 0, 0.45, 'sawtooth')
+      m.rush(buzz, 4700, 0.045, 5.5, 0, 0.45, 4)
+    }
+  }
+
+  /** The eight notes of a barred owl, or a pond of frogs. */
+  private swampNight() {
+    const m = this.m
+    const to = m.stereo(m.nature, between(-0.8, 0.8))
+    if (Math.random() < 0.4) {
+      m.caption('A barred owl calling')
+      const notes = [0, 0.26, 0.5, 0.98, 1.9, 2.16, 2.4, 2.86]
+      notes.forEach((t, i) => m.tone(to, i % 4 === 3 ? 330 : 290, i === 7 ? 205 : 285, 0.05, i % 4 === 3 ? 0.46 : 0.17, t, 0.2))
+      return
+    }
+    m.caption('Frogs calling')
+    const f = between(2300, 2900)
+    for (let i = 0; i < 9; i++) m.tone(to, f, f * 1.12, 0.008, 0.06, i * 0.19 + Math.random() * 0.03, 0.3)
+  }
+
   private garden() {
     const m = this.m
     const to = m.stereo(m.nature, between(-0.8, 0.8))
@@ -172,9 +250,15 @@ export class Place {
       for (let i = 0; i < 5; i++) m.tone(m.nature, pitch, pitch * 1.045, level, 0.045, i * 0.074)
     }
     if (m.listening === 'Birds' && this.bird > now + 4) this.bird = now
+    const river = site?.waters?.body === 'river'
+    if (river && night > 0.45 && now >= this.bird) {
+      this.bird = now + between(7, 22)
+      return this.swampNight()
+    }
     if (night > 0.45 || now < this.bird || floor < -4) return
     this.bird = now + (m.listening === 'Birds' ? 3 : between(13, 35))
     if (site?.waters?.body === 'lake') return this.forest(site, ear)
+    if (river) return this.swamp()
     if (site?.waters?.body === 'pool') return this.garden()
     const gull = site?.birds?.find(b => b.kind === 'gull' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 120)
     m.heard?.('Birds')
@@ -220,7 +304,8 @@ export class Place {
       }
       if (Math.abs(floor) < 1) m.rush(m.nature, 3200, 0.046 * (1 - Math.abs(floor)), 2.3, 0, 0.27)
     }
-    if (this.inside) this.cave(now, b.level)
+    if (this.sea.river) this.river(ear, floor, below)
+    if (this.inside) below && this.sea.river ? this.passage(now) : this.cave(now, b.level)
     if (below) this.reef(now, ear, floor, depth, body)
     else if (!this.inside) this.shore(now, ear, floor, night, rain, site)
   }

@@ -1,3 +1,4 @@
+import type { Body } from '../site/waters'
 import type { KindId, Resident } from './fish/species'
 
 /** What the notebook says about a kind of animal. */
@@ -43,9 +44,14 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
   brownTrout: { name: 'Brown trout', latin: 'Salmo trutta', note: 'A wary trout from Europe that lies in the shade of a boulder and hunts at dusk.' },
   lakeTrout: { name: 'Lake trout', latin: 'Salvelinus namaycush', note: 'The largest hunter of the lake, called mackinaw here. It keeps to deep water, which is cold all year.' },
   kokanee: { name: 'Kokanee salmon', latin: 'Oncorhynchus nerka', note: 'A sockeye salmon that never goes to sea. Silver in the open lake, it turns red in autumn and swims up a creek to spawn.' },
+  redbreast: { name: 'Redbreast sunfish', latin: 'Lepomis auritus', note: 'Has the longest dark ear flap of the sunfish here. It likes moving water, and will come and look at your mask.' },
+  bluegill: { name: 'Bluegill', latin: 'Lepomis macrochirus', note: 'Fans a round nest in the sand, and the male guards it. In the springs it drifts over the vents as if in air.' },
+  largemouthBass: { name: 'Largemouth bass', latin: 'Micropterus salmoides', note: 'The state freshwater fish of Florida. It waits by a log or in weed, and its jaw reaches back past its eye.' },
+  mullet: { name: 'Striped mullet', latin: 'Mugil cephalus', note: 'Swims a long way up from the sea to graze in the springs, and leaps clear of the water for reasons nobody is sure of.' },
+  gar: { name: 'Florida gar', latin: 'Lepisosteus platyrhincus', note: 'Hangs still just under the surface. It is an ancient kind of fish with scales like tiles, and can gulp air.' },
 }
 
-/** Animals of a lake that are neither fish nor large. */
+/** Animals of fresh water that are neither fish nor large. */
 export const SMALL: Readonly<Record<string, Entry>> = {
   'Signal crayfish': { name: 'Signal crayfish', latin: 'Pacifastacus leniusculus', note: 'Named for the pale patch at the hinge of each claw. Millions live in the lake, and most come out at night.', where: 'Between the boulders, from a few metres down.' },
   Osprey: { name: 'Osprey', latin: 'Pandion haliaetus', note: 'A hawk that lives on fish. It nests on the tops of dead pines near the water.', where: 'Circling over the shore.' },
@@ -55,6 +61,8 @@ export const SMALL: Readonly<Record<string, Entry>> = {
 /** Animals placed one by one, under the names they carry in the drone's view. */
 export const LARGE: Readonly<Record<string, Entry>> = {
   'Green turtle': { name: 'Green turtle', latin: 'Chelonia mydas', note: 'Adults feed mostly on seagrass and algae. Keep a few metres away and let it pass.', where: 'Near its feeding ground in shallow water.' },
+  Manatee: { name: 'Florida manatee', latin: 'Trichechus manatus latirostris', note: 'Comes up the river in the cold months, as the springs never cool below 22 °C. Keep your distance and let it choose. Touching or chasing one is against the law.', where: 'Over the eelgrass at Twin Spring and in the runs, November to March.' },
+  'Suwannee cooter': { name: 'Suwannee cooter', latin: 'Pseudemys suwanniensis', note: 'A large river turtle that eats almost nothing but water plants. It warms itself on logs and slides off when boats come near.', where: 'On fallen trees in the sun, and grazing in the eelgrass.' },
   'Hawksbill turtle': { name: 'Hawksbill turtle', latin: 'Eretmochelys imbricata', note: 'Uses its narrow beak to pull sponges out of the reef. It is critically endangered.', where: 'Along the coral, close to the bottom.' },
   'Eagle ray': { name: 'Spotted eagle ray', latin: 'Aetobatus ocellatus', note: 'Flies through the water on wide wings and digs for shellfish in the sand.', where: 'Cruising over sand in deeper water.' },
   'Southern stingray': { name: 'Southern stingray', latin: 'Hypanus americanus', note: 'Settles on the sand and digs out prey. It is calm if you leave it room.', where: 'On open sand.' },
@@ -72,4 +80,7 @@ const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef m
 
 const LAKE_GROUND = { reef: 'Among the boulders', sand: 'Over sand', edge: 'Where boulders meet sand', any: 'Almost anywhere' } as const
 
-export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>, lake = false) => `${(lake ? LAKE_GROUND : GROUND)[ground]}, ${from} to ${to} m down.`
+const RIVER_GROUND = { reef: 'By the ledges', sand: 'Over sand', edge: 'Along the ledges', any: 'Almost anywhere' } as const
+
+export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>, body: Body = 'sea') =>
+  `${(body === 'lake' ? LAKE_GROUND : body === 'river' ? RIVER_GROUND : GROUND)[ground]}, ${from} to ${to} m down.`

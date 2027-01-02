@@ -942,7 +942,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     loaded.shoals.calm = settings.calmAnimals
     fish = loaded
     herd.bed = loaded.shoals.bed
-    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r, site.info.waters?.body === 'lake') })))
+    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r, site.info.waters?.body) })))
     stage.add(loaded)
   }
   const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)

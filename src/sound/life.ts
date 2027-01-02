@@ -117,11 +117,12 @@ export class Life {
       if (below && now >= this.dolphin && /dolphin/i.test(c.species)) {
         this.pod(p)
         this.dolphin = now + between(4, 11)
-      } else if (distance < 12 && /turtle/i.test(c.species) && c.breathed !== undefined && c.breathed > heard && c.breathed <= time) {
+      } else if (distance < 12 && /turtle|cooter|manatee/i.test(c.species) && c.breathed !== undefined && c.breathed > heard && c.breathed <= time) {
         const to = m.at(m.nature, p, 2.8)
-        m.rush(to, 1550, 0.28, 0.29)
-        m.rush(to, 860, 0.15, 0.61, 0.21, 0.38)
-        m.caption('Turtle taking a breath')
+        const large = c.species === 'Manatee'
+        m.rush(to, large ? 980 : 1550, large ? 0.42 : 0.28, large ? 0.55 : 0.29)
+        m.rush(to, large ? 520 : 860, large ? 0.26 : 0.15, large ? 0.9 : 0.61, large ? 0.45 : 0.21, 0.38)
+        m.caption(large ? 'Manatee taking a breath' : 'Turtle taking a breath')
       }
     }
     if (danger && now >= this.pulse) {

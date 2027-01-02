@@ -29,7 +29,7 @@ function nearest(places: readonly Place[], lat: number, lon: number, name?: stri
 
 function terms(p: Place, calm: boolean) {
   const s = surveys[p.id]!
-  const animals = [...s.life, ...s.fish.map(id => FISH[id as keyof typeof FISH]?.name ?? id), ...(s.turtles ?? []),
+  const animals = [...s.life, ...s.fish.map(id => FISH[id as keyof typeof FISH]?.name ?? id), ...(s.turtles ?? []), ...(s.grazers ?? []),
     s.rays && 'Eagle ray', s.stingrays && 'Southern stingray', s.offshore && 'Spinner dolphin', s.offshore && 'Humpback whale',
     s.grayWhale && 'Gray whale', s.lions && 'California sea lion', s.sharks && 'Leopard shark', s.hunter]
     .filter(a => a && (!calm || !frightening(String(a))))
