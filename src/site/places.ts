@@ -48,6 +48,13 @@ export const PLACES: readonly Place[] = [
     body: 'lake',
   },
   {
+    id: 'ginnie-springs', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'river', 'spring', 'tubing', 'cavern', 'cave diving'],
+    name: 'Ginnie Springs',
+    region: 'Santa Fe River, Florida',
+    line: 'Springs as clear as air meet a river as brown as tea. Drift with the current under cypress trees, or follow a line into a cave.',
+    body: 'river',
+  },
+  {
     id: 'fifty-metre-pool', difficulty: 'easy', activities: ['swimming', 'freediving', 'scuba diving', 'racing', 'practice'],
     name: 'Fifty Metre Pool',
     region: 'A practice pool in the sun',

@@ -19,6 +19,15 @@ export interface HonuHome extends Spot {
   depth: number
 }
 
+/** Where a manatee or a river turtle feeds and rests. */
+export interface Grazer extends Spot {
+  species: 'Manatee' | 'Suwannee cooter'
+  radius: number
+  length: number
+  tone: number
+  depth: number
+}
+
 export interface StingrayHome {
   x: number
   z: number

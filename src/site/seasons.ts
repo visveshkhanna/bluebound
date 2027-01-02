@@ -7,19 +7,7 @@ export interface Cycle {
   visitors: { species: string; first: number; last: number; residents: number; note: string }[]
 }
 
-const honu = { species: 'Green turtle', first: 9, last: 4, residents: 3, note: 'Some green turtles leave to nest in summer.' }
-const cycles: Record<string, Cycle> = {
-  'hanauma-bay': { warmth: 1.5, winterSwell: -0.12, visitors: [honu] },
-  'waimea-bay': { warmth: 1.5, winterSwell: 0.24, visitors: [honu,
-    { species: 'Humpback whale', first: 11, last: 4, residents: 0, note: 'Humpbacks visit November to April.' }] },
-  'la-jolla': { warmth: 3, winterSwell: 0.16, visitors: [
-    { species: 'Gray whale', first: 12, last: 3, residents: 0, note: 'Gray whales pass December to March.' },
-    { species: 'Leopard shark', first: 6, last: 10, residents: 2, note: 'Leopard sharks gather June to October.' }] },
-  'trunk-bay': { warmth: 1.4, winterSwell: 0.13, visitors: [
-    { species: 'Hawksbill turtle', first: 8, last: 11, residents: 0, note: 'Hawksbill nesting peaks August to November.' }] },
-}
-
-export function season(site: string, month: number, cycle = cycles[site]) {
+export function season(month: number, cycle?: Cycle) {
   const winter = Math.cos((month - 1) * Math.PI / 6)
   const warm = Math.cos((month - 8.5) * Math.PI / 6)
   const wave = winter * (cycle?.winterSwell ?? 0)

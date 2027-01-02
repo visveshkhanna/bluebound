@@ -86,7 +86,7 @@ export function breathe(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects,
     // Lift the face for a breath before there is any risk of going out.
     if (v.air < 4) delete v.flooded
     else v.air -= TICK
-  } else if (under && !v.sharing && !(s.activity === 'scuba' && (v.tank ?? 0) > 0)) {
+  } else if ((under || (swimming && v.holding)) && !v.sharing && !(s.activity === 'scuba' && (v.tank ?? 0) > 0)) {
     const panic = unit(1 - v.air / (v.airFull * 0.32)) * (1 - skills.calm)
     const drain = 1 + cost * 0.5 + sprint * 0.45 + push * 0.35 + work.depth * 0.009 + squeeze * 1.6 + panic * 0.35
     v.air = Math.max(0, v.air - TICK * drain)

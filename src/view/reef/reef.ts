@@ -32,7 +32,7 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Afar, grown, type Put } from './afar'
-import { BRAIN, FORMS, GRASS, garden, growth } from './caribbean'
+import { BRAIN, FORMS, GRASS, garden, growth, ribbons } from './caribbean'
 import { boulder, granite } from '../lake/granite'
 import { Standing } from './standing'
 import { trail } from './trail'
@@ -295,6 +295,10 @@ export class Reef implements Layer {
       this.mounds = new Standing(this.object, mound, living, this.afar.view)
     }
     if (ground.reef.trail) this.object.add(trail(ground, ground.reef.trail))
+    if (ground.reef.growth === 'none') {
+      ribbons(add, randomAt(943, 106))
+      return
+    }
     if (ground.reef.garden) {
       garden(add, swell, randomAt(943, 106), fallback, roughNormal, surface)
       return
@@ -361,7 +365,7 @@ export class Reef implements Layer {
     const rand = randomAt(i, j),
       heads: Head[] = []
     const { site, reef: look } = ground
-    if (look.growth === 'none') return heads
+    if (look.growth === 'none' && !look.meadows) return heads
     for (let k = 0; k < 125; k++) {
       const x = (i + rand()) * CELL,
         z = (j + rand()) * CELL
@@ -369,6 +373,7 @@ export class Reef implements Layer {
       if (y > 3.5 || !site.firm(x, z)) continue
       const rough = ground.brokenAt(x, z)
       if (y > -0.38) {
+        if (look.growth === 'none') continue
         // The survey has small pits in the sand, which are no place for a rock.
         if (ground.sandy(x, z) || rough < 0.43 || rand() > 0.22) continue
         const r = 0.12 + rand() ** 2 * 0.92
@@ -388,17 +393,20 @@ export class Reef implements Layer {
         continue
       }
       if (look.trail?.some((s) => (x - s.x) ** 2 + (z - s.z) ** 2 < 2.54)) continue
-      if (look.meadows && rough < 0.27 && look.meadows.some((m) => {
+      let tall = 1
+      if (look.meadows && (rough < 0.27 || look.growth === 'none') && look.meadows.some((m) => {
+        tall = m.tall ?? 1
         const edge = m.radius + 2 * Math.sin(x * 0.43) + 1.5 * Math.sin(z * 0.64)
         return (x - m.x) ** 2 + (z - m.z) ** 2 < edge ** 2
       })) {
         const patch = Math.sin(0.73 * x + 0.21 * z) * Math.cos(0.38 * z)
         if (rand() < 0.78 + patch * 0.45) {
-          heads.push({ x, y, z, r: 0.32 + rand() * 0.24, h: 0.21 + 0.09 * rand(), angle: rand() * 6.28,
+          heads.push({ x, y, z, r: 0.32 + rand() * 0.24, h: (0.21 + 0.09 * rand()) * tall, angle: rand() * 6.28,
             aspect: 1, kind: GRASS, colour: rand() < 0.6 ? 0x90b057 : 0x71944c })
         }
         continue
       }
+      if (look.growth === 'none') continue
       const raised = ground.raisedAt(x, z)
       const reef = Math.max(
         0,

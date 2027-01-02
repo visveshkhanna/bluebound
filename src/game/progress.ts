@@ -6,6 +6,7 @@ import { saveSettings } from '../ui/settings'
 import { sample, keepRun, type Run } from './ghost'
 import { safeSurface } from './return'
 import { TICK } from '../sim/types'
+import { adopt } from './moment'
 import { GoalsScreen } from '../ui/goals'
 import { skies } from '../view/weather'
 import { Buoys } from '../view/buoys'
@@ -14,6 +15,7 @@ import type { CreateFeature } from './game'
 import { advance, gentle, current, destination, goalsAt, rewards, type Observation } from './goals'
 import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, logTrip, Swim, swimming } from './records'
+import { layer } from '../sim/step'
 import { Store } from './store'
 import { held } from './travel'
 
@@ -38,7 +40,7 @@ export const progress: CreateFeature = async game => {
   const site = info.id
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
-  const drop = site === 'waimea-bay' ? { x: 24, z: 556, reach: 32 } : platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 }
+  const drop = info.leap ?? (platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 })
   let rising = false
   let warning = ''
   const store = new Store(profile, text => { warning = text })
@@ -83,7 +85,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
+    const observation = { profile, info, swimmer, watching: game.notebook.watching, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -258,6 +260,14 @@ export const progress: CreateFeature = async game => {
     back: () => game.back(),
   })
   return {
+    name: 'progress',
+    keep: () => ({ race: race?.course.name ?? '', follows: game.notebook.habitat.id ?? '', call: game.herd.animals.find((a) => a.snagged)?.species ?? '' }),
+    resume(kept) {
+      const { race, follows, call } = adopt({ race: '', follows: '', call: '' }, kept)
+      if (follows) game.notebook.follow(follows)
+      if (call) game.startRescue?.(call)
+      if (race) return `The race “${race}” is over. Carry on, or start it again from Goals.`
+    },
     arrive() {
       near = false
       end()

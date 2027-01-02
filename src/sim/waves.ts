@@ -1,5 +1,6 @@
 import { offshore, type Rip } from './currents'
 import { latest, surge, type Fall } from './calving'
+import type { River } from '../site/river'
 import { standing, type Pool } from './pools'
 import type { Grid } from '../site/site'
 
@@ -812,6 +813,7 @@ const pushed = { rise: 0, speed: 0 }
 /** Plain data and lookups for one place. */
 export class Sea {
   rip?: Rip
+  river?: River
   /** Height of still water. The tide moves it, and every height that is asked for includes it. */
   level = 0
   /** Hollows on the shore that keep their water when the tide goes out. */
@@ -995,6 +997,7 @@ export class Sea {
       out.x = this.rip.dx * u
       out.z = this.rip.dz * u
     }
+    this.river?.add(x, y, z, ground, out)
     const depth = max(0.4, -ground)
     for (const n of [0, 1] as const) {
       const gx = at[4 + n * 2]!

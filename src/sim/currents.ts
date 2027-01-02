@@ -8,24 +8,20 @@ export interface Rip {
   speed: number
 }
 
-function channel(x: number, z: number, endX: number, endZ: number, width: number, speed: number): Rip {
-  const length = Math.hypot(endX - x, endZ - z)
-  return { x, z, dx: (endX - x) / length, dz: (endZ - z) / length, width, length, speed }
+/** A narrow current off a beach, in m/s. With `swell` it runs faster the bigger the waves are. */
+export interface RipInfo {
+  from: [number, number]
+  to: [number, number]
+  width: number
+  speed: number
+  swell?: true
 }
 
-// Return flow through Cable Channel, off the river mouth, along Shores and west of the cay.
-const channels: Record<string, Rip> = {
-  'hanauma-bay': channel(-382, -89, -201, -86, 14, 0.55),
-  'waimea-bay': channel(228, 299, 12, 215, 23, 1.35),
-  'la-jolla': channel(683, -340, 490, -357, 18, 0.65),
-  'trunk-bay': channel(-114, 287, -129, 185, 12, 0.33),
-}
-
-export function ripAt(site: string, swell: number): Rip | undefined {
-  const rip = channels[site]
+export function ripAt({ rip }: { rip?: RipInfo }, swell: number): Rip | undefined {
   if (!rip) return
-  const speed = site === 'waimea-bay' ? rip.speed * Math.sqrt(swell) : rip.speed
-  return { ...rip, speed }
+  const { from: [x, z], to: [endX, endZ], width, speed } = rip
+  const length = Math.hypot(endX - x, endZ - z)
+  return { x, z, dx: (endX - x) / length, dz: (endZ - z) / length, width, length, speed: rip.swell ? speed * Math.sqrt(swell) : speed }
 }
 
 const unit = (x: number) => Math.min(1, Math.max(0, x))

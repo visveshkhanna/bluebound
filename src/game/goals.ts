@@ -1,3 +1,4 @@
+import { rideable } from './activities'
 import { counts } from './finds'
 import type { Swimmer } from '../sim/types'
 import type { SiteInfo } from '../site/site'
@@ -15,6 +16,8 @@ export interface Observation {
   /** At the edge of a tide pool, or in it, while the sea is out. */
   pool?: boolean
   seen?: string
+  /** Animals in plain view at the moment. */
+  watching?: ReadonlySet<string>
   photo?: string[]
   jumped?: boolean
   ride?: boolean
@@ -36,6 +39,8 @@ export interface Goal {
   site?: string
   /** Waters it can be done in. Any unless given. */
   waters?: readonly Body[]
+  /** Needs waves that can be ridden. */
+  waves?: true
   name: string
   steps: Step[]
   story?: string
@@ -47,7 +52,7 @@ const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode ==
 const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
 const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.crew && !swimmer.vitals?.out
 const afloat = ({ swimmer }: Observation) => swimming(swimmer)
-const see = (text: string, species: string) => step(text, o => o.seen === species)
+const see = (text: string, species: string) => step(text, o => o.seen === species || !!o.watching?.has(species))
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
 const craft = (text: string, what: Happenings['craft']['what'], ...kinds: Happenings['craft']['kind'][]) =>
   step(text, o => o.craft?.what === what && kinds.includes(o.craft.kind))
@@ -60,16 +65,16 @@ function skill(id: string, name: string, text: string, record: string, target: n
 }
 
 /** A skill that takes more room than a pool has. */
-const aboard = (...of: Parameters<typeof skill>): Goal => ({ ...skill(...of), waters: ['sea', 'lake'] })
+const aboard = (...of: Parameters<typeof skill>): Goal => ({ ...skill(...of), waters: ['sea', 'lake', 'river'] })
 
-const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', pool = 'fifty-metre-pool', neko = 'neko-harbour'
+const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', springs = 'ginnie-springs', pool = 'fifty-metre-pool', neko = 'neko-harbour'
 
 /** What makes no sense among the ice: nobody sunbathes, sails or leaves litter there. */
 const WARM: readonly string[] = ['tidy', 'ring', 'field', 'release', 'listen', 'wind', 'sail', 'ride', 'heat']
 
 /** Goals that can be reached at a place. */
 export const goalsAt = (info: SiteInfo) =>
-  goals.filter(g => !(info.polar && WARM.includes(g.id)) && (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')))
+  goals.filter(g => !(info.polar && WARM.includes(g.id)) && (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [
@@ -77,7 +82,7 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
-  { id: 'heat', name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
+  { id: 'heat', waves: true, name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
     steps: [step('Score in a three-minute heat', o => Object.keys(o.profile.records).some(k => k.startsWith('heat/')))] },
   { id: 'guided', name: 'Follow the guide', story: 'In Goals → Outings, choose a snorkel or scuba tour. Follow the pointing hand and wait at each stop.',
     steps: [step('Complete a guided trail', o => Object.keys(o.profile.totals).some(k => k.startsWith('tour/') && o.profile.totals[k]))] },
@@ -94,9 +99,9 @@ export const goals: Goal[] = [
   },
   { id: 'tidy', name: 'Before the tide turns', story: 'A bottle left beside a towel can be out over the reef by dusk. Start beside the entry and follow the drift.',
     steps: [step('Pick up litter and empty your mesh bag at the blue bin, a guard or a boat', o => counts(o.profile).has('clean'))] },
-  { id: 'ring', waters: ['sea', 'lake'], name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint where the waves turn back near the entry.',
+  { id: 'ring', waters: ['sea', 'lake', 'river'], name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint in the shallows near the entry.',
     steps: [step('Find the ring and bring it to the waiting bather', o => counts(o.profile).has('returned'))] },
-  { id: 'field', waters: ['sea', 'lake'], name: 'A shelf of small things', story: 'What the waves polish tells a story. Look along the waterline and leave fragile things in place.',
+  { id: 'field', waters: ['sea', 'lake', 'river'], name: 'A shelf of small things', story: 'What the water polishes tells a story. Look along the waterline and leave fragile things in place.',
     steps: [step('Log three finds, including distinct sounds', o => counts(o.profile).finds >= 3)] },
   { id: 'listen', waters: ['sea'], name: 'Below the breakers', story: 'Listen up for birds and out to sea for surf. Dip under and aim down over rock for a crackle of shrimp.',
     steps: [step('Record two different sources with the recorder', o => counts(o.profile).sources >= 2)] },
@@ -210,7 +215,7 @@ export const goals: Goal[] = [
       step('Return to the surface', surface),
     ],
   },
-  { id: 'anchor', waters: ['sea', 'lake'], name: 'An island of your own',
+  { id: 'anchor', waters: ['sea', 'lake', 'river'], name: 'An island of your own',
     story: 'A small anchor turns a kayak or a board into an island. Tie up where the water is clear, slip over the side, and come back to it when you are tired.',
     steps: [
       craft('Take a kayak or a paddleboard out from the beach', 'launched', 'kayak', 'paddleboard'),
@@ -252,6 +257,52 @@ export const goals: Goal[] = [
       region('Swim out of Divers Cove', 'Divers Cove'),
       see('Watch a common merganser with her young', 'Common merganser'),
       see('Look up for an osprey over the pines', 'Osprey'),
+    ],
+  },
+  { id: 'drift', site: springs, name: 'Nowhere to hurry',
+    story: 'The river walks at its own pace past cypress knees and sleeping turtles. Sit back in a ring and let it take you.',
+    steps: [
+      region('Sit in a tube at the Upstream landing', 'Upstream landing', o => !!o.swimmer.tube),
+      step('Float for 300 m', o => (o.swimmer.tube?.metres ?? 0) >= 300),
+      step('Slip out and swim', o => afloat(o) && !o.swimmer.tube),
+    ],
+  },
+  { id: 'ballroom', site: springs, name: 'The Ballroom',
+    story: 'Under the east side of the pool the rock opens into a hall. From inside, the way out is a window of blue light.',
+    steps: [
+      region('Wade into Ginnie Spring', 'Ginnie Spring', inWater),
+      region('Dive under the ledge into the Ballroom', 'Ginnie Ballroom', o => under(o) && o.cave),
+      step('Swim back to the blue light and come up', o => surface(o) && !o.cave),
+    ],
+  },
+  { id: 'yellow-line', site: springs, name: 'Along the yellow line',
+    story: 'One third of your air to go in, two thirds to come home. Choose scuba, switch on your torch, and keep the line within reach.',
+    steps: [
+      region('Find the sign at the foot of Devil’s Eye', "Devil's Eye", under),
+      region('Follow the line to Devil’s gallery', "Devil's gallery", o => under(o) && o.cave && o.swimmer.activity === 'scuba'),
+      step('Follow the arrows back to open water', o => afloat(o) && !o.cave),
+    ],
+  },
+  { id: 'meeting', site: springs, name: 'Tea and glass',
+    story: 'Where a spring meets the river, brown water slides over clear. Look up from below and the sun turns amber.',
+    steps: [
+      region('Swim down Ginnie run to the edge of the brown', 'Ginnie run'),
+      region('Cross the river to Twin Spring', 'Twin Spring'),
+      region('Dive at Devil’s Ear and look up', "Devil's Ear", under),
+    ],
+  },
+  { id: 'sunning', site: springs, name: 'A place in the sun',
+    story: 'Turtles stretch their necks to dry on the fallen trees. Drift and they stay. Splash and they slide.',
+    steps: [
+      region('Come quietly to the Turtle logs', 'Turtle logs'),
+      see('Watch a Suwannee cooter', 'Suwannee cooter'),
+    ],
+  },
+  { id: 'winter', site: springs, name: 'Warmer than the river',
+    story: 'From November to March manatees rest in the springs, which never cool. Explore lets you choose the month. Float still and let them decide.',
+    steps: [
+      region('Swim into the quiet bay at Twin Spring', 'Twin Spring'),
+      see('Watch a manatee without following it', 'Manatee'),
     ],
   },
   { id: 'colony', site: neko, name: 'Five metres, please',
@@ -331,10 +382,10 @@ export const goals: Goal[] = [
   skill('blue', 'Into the blue', 'Freedive to 10 m and surface', 'freedive', 10),
   skill('distance', 'Steady strokes', 'Swim 100 m without stopping', 'swim', 100),
   skill('practice', 'Finding a rhythm', 'Build your swimming skill to 10% through practice', 'swimming', 0.1),
-  skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3),
+  { ...skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3), waves: true },
   aboard('paddle', 'Easy strokes', 'Paddle a kayak or a board for 250 m in one trip', 'paddle', 250),
   aboard('stand', 'Steady as she goes', 'Stand on a paddleboard for a minute', 'stand', 60),
-  aboard('sail', 'Over the horizon', 'Sail for 500 m in one trip', 'sail', 500),
+  { ...skill('sail', 'Over the horizon', 'Sail for 500 m in one trip', 'sail', 500), waters: ['sea', 'lake'] },
 ]
 
 export const swimwearColours = [

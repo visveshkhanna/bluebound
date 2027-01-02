@@ -1,6 +1,7 @@
 import { PAD_BUTTONS, type PadButton, type PadUse } from '../input/actions'
 import { device, handheld } from '../input/device'
 import { allowed, assign, bindings, capOf, layOut, padCap, physical, type Binding } from '../input/keys'
+import { WORDS, type Body } from '../site/waters'
 import { quiet, speak, voices } from './speech'
 import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
@@ -17,7 +18,7 @@ export const KEY_NAMES: Record<Binding, string> = {
   use: 'Use nearest / hold to record', recorder: 'Take out recorder',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
   care: 'Equalise, clear or untangle', buddy: 'Buddy OK / hold for signals',
-  auto: 'Keep moving forward', more: 'Quick menu',
+  auto: 'Keep moving forward', level: 'Level the view', more: 'Quick menu',
   lookLeft: 'Look left', lookRight: 'Look right', lookUp: 'Look up', lookDown: 'Look down',
 }
 
@@ -25,14 +26,14 @@ const PAD_USES: readonly { value: PadUse; label: string }[] = [
   { value: 'act', label: 'What is offered' }, ...bindings.filter((b) => !['forward', 'left', 'back', 'right'].includes(b)).map((value) => ({ value, label: KEY_NAMES[value] })),
   { value: 'pause', label: 'Pause' }, { value: 'none', label: 'Nothing' },
 ]
-const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen'] as const
+const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen', 'tilt', 'tiltLook'] as const
 
-const DEMANDS: readonly { value: Demand; label: string; help: string }[] = [
+const demands = (words: (typeof WORDS)[Body]): { value: Demand; label: string; help: string }[] => [
   { value: 1, label: '1  Drift', help: 'Your breath never runs out, you never tire, and nothing attacks.' },
   { value: 2, label: '2  Easy', help: 'Gentle limits. Ears and masks clear automatically. Animals may warn you off, but never bite.' },
   { value: 3, label: '3  Real', help: 'Beginner limits. Equalise on descent and clear water from your mask or snorkel. Dangerous animals rarely attack.' },
   { value: 4, label: '4  Hard', help: 'Breath and strength run down faster, and animals lose patience sooner.' },
-  { value: 5, label: '5  The sea', help: 'Real human limits, cold and bold predators. Watch your depth and know your way out.' },
+  { value: 5, label: '5  ' + words.full, help: 'Real human limits, cold water and bold predators. Watch your depth and know your way out.' },
 ]
 
 const LEVELS = [
@@ -52,10 +53,14 @@ interface Tab {
 }
 
 interface OptionActions {
+  /** The water of the place, for how to speak of it. */
+  body: Body
   /** Something was changed, and has to take effect and be saved. */
   changed(): void
   /** Shows the guide again. Only while there is a swim to go back to. */
   replay?: (() => void) | undefined
+  /** Starts looking by tilt and returns what became of it, for the player to read. */
+  tilt?(): Promise<string>
   /** Pixels that the picture is drawn with, and frames shown in the last second. */
   measure(): { width: number; height: number; fps: number }
   back(): void
@@ -143,6 +148,7 @@ export class Options implements Screen {
 
   private build(): Tab[] {
     const { settings, actions } = this
+    const words = WORDS[actions.body]
     const keep = <K extends keyof Settings>(key: K) => ({
       read: () => settings[key],
       write: (value: Settings[K]) => {
@@ -178,8 +184,8 @@ export class Options implements Screen {
     graphics.push(
       slide({ name: 'Resolution', help: 'How sharply the picture is drawn. Lower it first if the game is not smooth.', from: 0.35, to: 1, step: 0.05, text: percent, parts: 13, ...part('resolution') }),
       pick({ name: 'Shadows', help: 'Sharpness of the shadows that the sun throws.', options: [{ value: 'off', label: 'Off', none: true }, ...LEVELS], ...part('shadows') }),
-      pick({ name: 'Life on the reef', help: 'How many fish there are, and how thickly coral and weed grow.', options: LEVELS, ...part('density') }),
-      pick({ name: 'View distance', help: 'How far away rocks, reef, kelp and fish are still drawn in full.', options: LEVELS, ...part('distance') }),
+      pick({ name: words.life, help: `How many fish there are, and how thickly ${words.plants}.`, options: LEVELS, ...part('density') }),
+      pick({ name: 'View distance', help: 'How far away rocks, plants and fish are still drawn in full.', options: LEVELS, ...part('distance') }),
       pick({ name: 'Water detail', help: 'Fineness of waves and foam. Low also leaves out wakes, bubbles and glints on the lens.', options: LEVELS, ...part('water') }),
     )
     const resets = (name: string, keys: readonly (keyof Settings)[]) =>
@@ -205,11 +211,12 @@ export class Options implements Screen {
     const heading = (text: string): Row => ({ root: el('h3', { className: 'lines-heading' }, text), refresh() {} })
 
     return [
-      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
-        pick({ name: 'Demand', help: 'How much the sea asks of you.', options: DEMANDS, ...keep('demand') }),
+      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'strokes', 'byHand'], [
+        pick({ name: 'Demand', help: `How much the ${words.water} asks of you.`, options: demands(words), ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
+        pick({ name: 'Swimming strokes', help: 'Manual lets you time every pull and kick when swimming, snorkelling or freediving. Good rhythm glides far and saves breath.', options: [{ value: 'assisted', label: 'Assisted' }, { value: 'manual', label: 'Manual' }], ...keep('strokes') }),
         flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false
@@ -229,9 +236,9 @@ export class Options implements Screen {
       ]),
       tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
-        slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
+        slide({ name: 'Nature', help: words.sounds, from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
         slide({ name: 'Music', help: 'Quiet music follows discoveries, danger and night. Set to zero for silence.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
-        slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
+        slide({ name: 'Voices', help: `People on the ${words.shore} and in the water.`, from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
         flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
         pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
           { value: '', label: voices().length ? 'Automatic' : 'No voices' },
@@ -279,6 +286,20 @@ export class Options implements Screen {
           pick({ name: 'Stick side', help: 'Where the stick is. The buttons are on the other side.', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }], ...keep('stickSide') }),
           flip({ name: 'Full screen', help: 'Fills the whole screen while you play, where the browser allows it.', ...keep('fullScreen') }),
         ].map((row) => only(row, touched)),
+        ...[
+          flip({
+            name: 'Tilt to look', help: 'Turn or tip the phone or tablet to look round, from however you hold it. “Centre” levels the view again. Dragging works as before. Your browser may ask for permission.', read: () => settings.tilt,
+            write: (on) => {
+              settings.tilt = on
+              actions.changed()
+              if (on) void actions.tilt?.().then((text) => {
+                this.refresh()
+                this.tell({ name: 'Tilt to look', text })
+              })
+            },
+          }),
+          slide({ name: 'Tilt sensitivity', help: 'How far the view turns as you tilt. At 1.0 it turns as far as the device does.', from: 0.5, to: 3, step: 0.1, text: (n) => n.toFixed(1), parts: 10, ...keep('tiltLook') }),
+        ].map((row) => only(row, () => touched() && 'DeviceOrientationEvent' in window)),
         heading('Keys'),
         ...bindings.map((k) => this.keyRow(k)),
       ]),

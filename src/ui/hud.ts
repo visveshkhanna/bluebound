@@ -38,11 +38,13 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   if (s.haul) return [['V', 'view']]
   if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], ['C', s.mode === 'wade' ? 'lean in and swim' : 'dive'], ['V', 'view'], ...KEEP, PAUSE]
+  if (s.atRope && s.mode === 'surface') return [['C', 'duck under the rope'], ['V', 'view'], ...KEEP, PAUSE]
   const ears: Hint[] = demand >= 3 ? [['Y', 'hold to equalise']] : []
   const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'OK / hold to signal']] : []
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
   const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
   const stroke = s.stroke === 'freestyle' ? frog : flutter
+  const own: Hint[] = s.own ? [['W', 'pull'], ['Shift', 'kick']] : []
   switch (s.mode) {
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
@@ -52,8 +54,8 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
         : [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
     case 'surface':
       return [
-        ['C', 'dive'], ...diving,
-        depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', 'faster'],
+        ...own, ['C', 'dive'], ...diving,
+        depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', s.own ? 'kick' : 'faster'],
         ['Q', stroke],
         ['V', 'view'],
         ...KEEP,
@@ -61,7 +63,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
       ]
     case 'underwater':
       return [
-        ['W', 'swim where you look'],
+        ...(own.length ? own : ([['W', 'swim where you look']] satisfies Hint[])),
         ['Space', 'rise'],
         ['C', 'deeper'], ...ears, ...diving,
         ['T', 'torch'],
@@ -191,7 +193,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${!!this.raceTarget}${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${s.crew?.phase ?? ''}${s.crew?.byHand ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.gear?.scooter}${this.boatCall}`
+    const mode = `${!!this.raceTarget}${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${s.crew?.phase ?? ''}${s.crew?.byHand ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.own}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) {
       this.hinting.show(now, HINTS)
       if (!this.use && this.settings.hints && this.guide.root.hidden) speak(this.settings, named.slice(0, 3).map(([k, action]) => instruction(k, action)).join('. '))

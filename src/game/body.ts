@@ -1,7 +1,10 @@
 import { dropCraft } from '../sim/craft'
 import { ripAt } from '../sim/currents'
+import { entryOf } from '../ui/traits'
+import { adopt } from './moment'
 import { drift, exposure, hazards, jellies } from '../sim/hazards'
-import { TICK, type Activity, type Vitals } from '../sim/types'
+import { layer } from '../sim/step'
+import { TICK, type Activity, type Swimmer, type Vitals } from '../sim/types'
 import { abilities, breathe, fresh, injure, practice, revive } from '../sim/vitals'
 import { Senses } from '../view/senses'
 import type { Feature, Game } from './game'
@@ -22,6 +25,30 @@ export function ashore<T extends { id: string; x: number; z: number }>(entries: 
   return entries.reduce((a, b) => (way(b) < way(a) ? b : a))
 }
 
+/** Gives someone who stopped in the middle of trouble a way out of it, and says so. */
+export function fairStart(s: Pick<Swimmer, 'mode' | 'activity' | 'passage' | 'position'>, v: Vitals, depth: number, time: number, hunter?: string, roofed = false): string | undefined {
+  const words: string[] = []
+  if (hunter || (v.hurt && time - v.hurt.at < 20)) {
+    v.hurt = v.bled = undefined
+    v.health = Math.max(0.7, v.health)
+    words.push(hunter ? `The ${hunter.toLowerCase()} has gone.` : 'You have got over the knock.')
+  }
+  v.health = Math.max(0.35, v.health)
+  if (s.mode === 'underwater' && !s.passage && !(s.activity === 'scuba' && (v.tank ?? 0) > 0)) {
+    const need = 10 + depth * 1.6
+    if (roofed && v.air < v.airFull / 2) {
+      v.air = v.airFull
+      words.push('You were short of breath, and have a full one again for the way out.')
+    } else if (v.air < Math.min(need, v.airFull)) {
+      v.air = Math.min(need, v.airFull)
+      // From further down even a full breath might not be enough.
+      if (need > v.airFull && !roofed) s.position.y += depth - Math.max(1, (v.airFull - 10) / 1.6)
+      words.push('You were nearly out of breath, and have enough again for the way up.')
+    }
+  } else if (v.air < v.airFull * 0.4) v.air = v.airFull * 0.4
+  return words.join(' ') || undefined
+}
+
 interface Dive {
   since: number
   depth: number
@@ -33,8 +60,8 @@ interface Dive {
 
 export function body(game: Game): Feature {
   const { site, environment, events, settings, hud, controls } = game
-  const { sea, terrain } = environment
-  const visitors = jellies(site.info.id, Date.now() / 86400000)
+  const { sea } = environment
+  const visitors = jellies(site.info, Date.now() / 86400000)
   const none: typeof visitors = []
   const senses = new Senses(game.stage, sea, visitors)
   const waters = watersOf(site.info)
@@ -46,7 +73,7 @@ export function body(game: Game): Feature {
   let rest = 0
   const work = { fast: false, treading: false, against: 0, depth: 0 }
   const flow = { x: 0, z: 0 }
-  const water = { site: site.info.id, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
+  const water = { shoreBreak: site.info.shoreBreak, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
 
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
@@ -124,13 +151,51 @@ export function body(game: Game): Feature {
       friend ? 'Your buddy helped bring you ashore. Take a moment to breathe.' : `You’re safe on the ${shore}. ${site.info.polar ? 'The ship’s boat crew saw you and brought you in.' : 'Take a moment to breathe.'}`, rest, true)
   }
 
+  /** What is after the swimmer, if anything. */
+  function hunter(): string | undefined {
+    for (const id in game.world.creatures) {
+      const { target, mood, species } = game.world.creatures[id]!
+      if (target === game.me && (mood === 'stalk' || mood === 'charge' || mood === 'bite')) return species
+    }
+  }
+
   return {
+    name: 'body',
+    keep: () => ({ cold: danger.cold, hunter: hunter(), dive: dive && { ...dive, since: game.world.time - dive.since } }),
+    resume(kept) {
+      const { cold, hunter, dive: under } = (kept ?? {}) as { cold?: unknown; hunter?: unknown; dive?: unknown }
+      const s = game.swimmer
+      const v = s.vitals!
+      const { time } = game.world
+      danger.cold = adopt({ cold: 0 }, { cold }).cold
+      if (under && s.mode === 'underwater' && !s.passage) {
+        const since = adopt({ since: 0 }, under).since
+        dive = { ...adopt({ since: 0, activity: s.activity, depth: 0, calm: 0, held: 0, warned: false }, under), since: time - since }
+      }
+      if (v.out || v.resting) {
+        const ashoreNow = !!v.resting && !v.out
+        dive = undefined
+        revive(v)
+        v.resting = v.sharing = false
+        delete v.flooded
+        if (ashoreNow) return
+        const beach = ashore(site.info.entries, s.position)
+        s.passage = undefined
+        dropCraft(game.world, s)
+        s.pitch = s.effort = s.immersion = 0
+        controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
+        controls.pitch = -0.08
+        game.drop(beach.x, beach.z)
+        return `You had blacked out. You start rested on the ${WORDS[waters.body].shore}.`
+      }
+      return fairStart(s, v, sea.level - s.position.y, time, typeof hunter === 'string' ? entryOf(hunter)?.name ?? hunter : undefined, (layer(environment, s.position).terrain.roofAt?.(s.position.x, s.position.z) ?? Infinity) < Infinity)
+    },
     arrive() {
       const s = game.swimmer
       s.gear ??= game.profile.gear
       const v = s.vitals ??= fresh()
       abilities(s, v, game.profile.skills, gearEffects(s.gear), settings.demand, 0, air)
-      sea.rip = ripAt(site.info.id, sea.field.swells[0].amplitude)
+      sea.rip = ripAt(site.info, sea.field.swells[0].amplitude)
       dive = undefined
       danger = exposure()
       waking = -Infinity
@@ -179,13 +244,13 @@ export function body(game: Game): Feature {
       }
 
       const { x, y, z } = s.position
-      water.floor = terrain.heightAt(x, z)
+      water.floor = layer(environment, s.position).terrain.heightAt(x, z)
       water.surface = sea.height(x, z, time, water.floor)
       water.broken = game.stage.ground.brokenAt(x, z)
       sea.flow(x, y, z, time, water.floor, flow)
       work.against = Math.max(0, flow.x * Math.sin(s.yaw) + flow.z * Math.cos(s.yaw))
       work.depth = Math.max(0, water.surface - y)
-      water.warmth = warmthAt(waters, work.depth)
+      water.warmth = warmthAt(waters, work.depth, (game.herd.season?.temperature ?? 0) * (sea.river?.brownAt(x, z, y) ?? 1))
       const kit = gearEffects(s.gear)
       abilities(s, v, game.profile.skills, kit, demand, work.depth, air)
       const warning = hazards(danger, s, v, kit, demand, time, water)

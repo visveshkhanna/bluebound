@@ -32,6 +32,13 @@ export function trim(s: Swimmer, vertical: number, forward: number, pitch: numbe
   s.velocity.y += (rise - s.velocity.y) * 2.4 * TICK
 }
 
+/** A guide who sets the pace also sees to the stops on the way up. */
+export function paced(d: ReturnType<typeof newDive>): void {
+  d.tooFast = d.over = false
+  d.rushed = d.safetyStop = 0
+  d.exposure = Math.min(d.exposure, 0.8)
+}
+
 // Metric Recreational Dive Planner, table 1. Only the single-depth times are tabulated.
 // Mixed depths and repeat dives below are game approximations, never a dive plan.
 const limits = [[10, 219], [12, 147], [14, 98], [16, 72], [18, 56], [20, 45], [22, 37], [25, 29], [30, 20], [35, 14], [40, 9], [42, 8]] as const

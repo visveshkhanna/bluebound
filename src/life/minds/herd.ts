@@ -4,7 +4,7 @@ import { TICK, type Bounds, type Terrain, type Vec3, type World } from '../../si
 import type { Sea } from '../../sim/waves'
 import type { Ice } from '../../sim/ice'
 import type { SiteInfo } from '../../site/site'
-import { traitsOf, VISITORS, type Species } from '../traits'
+import { traitsOf, type Species } from '../traits'
 import {
   abs, among, atan2, clamp, cos, hypot, max, min, mix, PI, plan, POSE, sin, smooth, still, TURN, turnTo,
   type Animal, type Build, type Kind, type News, type Person, type Scene,
@@ -53,17 +53,23 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
 }
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
-  'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
+  'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', Manatee: 'turtle', 'Suwannee cooter': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
   'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Antarctic minke whale': 'whale', 'Spinner dolphin': 'dolphin',
   'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
+}
+
+/** Where a species is built unlike the rest of its kind. */
+const OWN: Readonly<Partial<Record<Species, Partial<Build>>>> = {
+  Manatee: { push: 0.6, turn: 0.4, deep: 0.12, wide: 0.16, draft: 1.15, stride: 1.9, bank: 0.3 },
+  'Suwannee cooter': { turn: 1.1, deep: 0.16, draft: 0.45, idle: 1.6, stride: 7, bank: 0.3 },
 }
 
 /** Minutes between the visits of a dangerous animal, by demand. */
 const VISITS = [[14, 26], [12, 24], [9, 20], [5, 11], [2.5, 6]] as const
 
 export interface Place {
-  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'polar'>
+  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'grazers' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'hunter' | 'grayWhale' | 'polar'>
   terrain: Pick<Terrain, 'heightAt' | 'roofAt'> & { ice?: Ice }
   sea: Pick<Sea, 'height' | 'level'>
 }
@@ -158,6 +164,13 @@ export class Herd {
       a.until = among(a, 4, 60)
       a.air = among(a, 40, 120)
     }
+    for (const [rank, h] of (info.grazers ?? []).entries()) {
+      const a = this.add(world, h.species, { ...h, yaw: h.heading, rank, home: h })
+      a.tone = h.tone
+      a.plan = rank % 2 ? 'rest' : 'graze'
+      a.until = among(a, 4, 60)
+      a.air = among(a, 40, 120)
+    }
     for (const [rank, h] of (info.stingrays ?? []).entries()) {
       const a = this.add(world, 'Southern stingray', { x: h.x, z: h.z, yaw: h.offset, length: h.width, rank, home: { radius: h.radius } })
       a.plan = 'rest'
@@ -191,9 +204,9 @@ export class Herd {
         a.tone = 0.94 + 0.17 * sin(rank)
       }
     }
-    if (info.id === 'la-jolla') {
-      const a = this.add(world, 'Gray whale', { x: -1390, z: -120, y: -9, yaw: 0, length: 13.8,
-        home: { heading: 0, radius: 45, run: 950, depth: 9 } })
+    if (info.grayWhale) {
+      const { x, z, run, depth } = info.grayWhale
+      const a = this.add(world, 'Gray whale', { x, z, y: -depth, yaw: 0, length: 13.8, home: { heading: 0, radius: 45, run, depth } })
       a.role = 'traveller'
       a.pose.lift = a.home.depth
       a.build.draft = a.length * 1.05
@@ -331,7 +344,7 @@ export class Herd {
     const n = this.made++
     const luck = { dice: (Math.imul(this.seed + 11, 83492791) ^ Math.imul(n + 1, 73856093)) | 0 }
     const length = start.length ?? among(luck, ...(traits.length as [number, number]))
-    const build: Build = { ...BUILDS[kind], cruise: traits.cruise, burst: traits.burst }
+    const build: Build = { ...BUILDS[kind], ...OWN[species], cruise: traits.cruise, burst: traits.burst }
     if (kind === 'hunter') build.draft = 0.9 + length * 0.24
     const { x, z } = start
     const a: Animal = {
@@ -520,7 +533,7 @@ export class Herd {
   /** Dangerous animals come by on their own now and then, and are gone again once nobody can see them. */
   private call(world: World, { demand, player }: Moment): void {
     const { visit, scene } = this
-    const species = VISITORS[this.place.info.id]
+    const species = this.place.info.hunter
     if (demand !== this.demand) {
       this.demand = demand
       const first = demand >= 3 && !this.animals.some(a => a.kind === 'hunter') ? among(visit, 90, 180) / (demand - 2) : 60 * gap(visit, demand)

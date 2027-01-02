@@ -300,7 +300,7 @@ test('a barracuda hangs off a diver and follows at a distance', () => {
 test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('notebook grounds have every resident even at low detail in $label', ({ info, env }) => {
   const homes: FishInfo = JSON.parse(readFileSync('public/sites/' + info.id + '/fish.json', 'utf8'))
   const floor = new ReefBed(new Ground(env.terrain), noiseTexture())
-  const shoals = new Shoals(7, homes, floor, env.terrain, env.sea)
+  const shoals = new Shoals(7, homes, floor, env.terrain, env.sea, (x, z) => env.ice?.underAt(x, z) ?? Infinity)
   shoals.setRoom(0.25, 15)
   for (const { id } of homes.species) {
     const beach = info.entries[0]!

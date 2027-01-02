@@ -34,7 +34,7 @@ test('turning away pauses study without choosing the next animal in view', () =>
     site: { info: { entries: [position], regions: [] }, sea: { level: 0 }, terrain: { heightAt: () => -5 } },
     profile: { totals: {} }, settings: {}, controls: { yaw: 0 }, world: {}, herd: {}, mode: 'play', events: new Events(),
     drawn: { position }, swimmer: { position }, human: { centre: position }, cameras: { camera },
-    stage: { waterAt: () => 0 }, notebook: { habitat: { area() {} } },
+    stage: { waterAt: () => 0, groundAt: () => -5 }, environment: { sea: {} }, notebook: { habitat: { area() {} } },
     hud: { root: document.body, gauge: { read() {}, update() {} }, point() {}, follow() {}, warn() {} },
     murk: 20, sees: () => true, sights: [
       { name: 'Green turtle', where: () => new Vector3(0, 0, -5) },

@@ -15,6 +15,7 @@ import { saveSettings } from '../ui/settings'
 import { activities } from './activities'
 import { CALLED } from './crafts'
 import type { CreateFeature } from './game'
+import { adopt } from './moment'
 import { trial } from './trial'
 import { nextBuoy, raceCraft } from './progress'
 import { held as busy } from './travel'
@@ -277,6 +278,22 @@ export const craft: CreateFeature = async (game) => {
   }
 
   return {
+    name: 'craft',
+    keep: () => ({ after, trip, still, began: game.world.time - began }),
+    resume(kept) {
+      const { swimmer: s, world: { crafts, time } } = game
+      const old = adopt({ after: 'swim', trip: 0, still: 0, began: 0 }, kept)
+      after = activities.find((a) => a.id === old.after && !isCraft(a.id))?.id ?? 'swim'
+      const c = s.crew && crafts?.[s.crew.craft]
+      if (!c) return
+      ;({ trip, still } = old)
+      began = time - old.began
+      since = time
+      heading = s.yaw
+      last.x = c.x
+      last.z = c.z
+      was = { kind: c.kind, phase: s.crew!.phase, craft: s.crew!.craft }
+    },
     arrive() {
       was = undefined
       near = -1

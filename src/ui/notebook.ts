@@ -6,14 +6,13 @@ import { labels } from '../game/finds'
 import { frightening } from '../life/calm'
 import { quiet, speak } from './speech'
 import { Habitat } from '../game/habitat'
-import { activities } from '../game/activities'
+import { activities, rideable } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
 import { createProfile } from '../game/profile'
 import { pack, portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, SMALL, type Entry } from '../life/catalogue'
 import { WAYS } from '../life/birds'
-import { VISITORS } from '../life/traits'
 import type { Glimpse } from '../life/notice'
 import type { FishInfo } from '../life/fish/species'
 import { nameOf } from '../input/keys'
@@ -39,18 +38,18 @@ async function residents(site: string): Promise<Page[]> {
   const read = async (name: string) => (await fetch(import.meta.env.BASE_URL + 'sites/' + site + '/' + name + '.json')).json()
   const [info, fish]: [SiteInfo, FishInfo] = await Promise.all([read('site'), read('fish')])
   const large = new Set<string>()
-  const visitor = VISITORS[site]
-  if (visitor) large.add(visitor)
+  if (info.hunter) large.add(info.hunter)
   for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
+  for (const { species } of info.grazers ?? []) large.add(species)
   if (info.eagleRay) large.add('Eagle ray')
   if (info.stingrays?.length) large.add('Southern stingray')
   if (info.seaLions?.length) large.add('California sea lion')
   if (info.leopardSharks?.length) large.add('Leopard shark')
-  if (site === 'la-jolla') large.add('Gray whale')
+  if (info.grayWhale) large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
   if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ?? []).map(w => w.species ?? 'Humpback whale')]) large.add(a)
   const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
-  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body === 'lake') }))]
+  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))]
 }
 
 function jpeg(data: string) {
@@ -121,8 +120,18 @@ export class Notebook implements Screen {
     this.pages.get(this.site)!.push(...pages)
   }
 
+  follow(id: string): void {
+    const page = this.pages.get(this.site)!.find((p) => p.id === id)
+    if (page) this.habitat.follow(page)
+  }
+
   private readonly arrived = Date.now()
   private visible = new Set<string>()
+  /** Species in plain view at the last look. */
+  get watching(): ReadonlySet<string> {
+    return this.visible
+  }
+
   observe(glimpses: Glimpse[]) {
     const visible = new Set<string>()
     for (const { id, away } of glimpses) {
@@ -404,8 +413,9 @@ export class Notebook implements Screen {
     const long = (key: string) => lengthIn(best(key), units, 1)
     const stats: [string, string][] = [
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
-      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
-      ['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet'],
+      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))], ['Deepest on a line', long('line')], ['Longest breath held at the surface', duration(best('static'))],
+      ...(!totals.rides && !rideable(this.game.site.info) ? [] : [['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet']] as [string, string][]),
+      ...(totals.tubed ? [['Floated in a tube', distanceIn(totals.tubed, units)]] as [string, string][] : []),
       ['Distance paddled', distanceIn(totals.paddled ?? 0, units)], ['Distance sailed', distanceIn(totals.sailed ?? 0, units)],
       ['Fastest under sail', best('sailSpeed') ? speedIn(best('sailSpeed'), units) : 'None yet'], ['Longest stand on a paddleboard', duration(best('stand'))],
     ]

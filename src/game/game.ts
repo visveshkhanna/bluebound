@@ -25,6 +25,8 @@ export interface Outing {
   state(): string
   story(): string
   go(): void
+  /** Listed under Freediving. */
+  dives?: true
 }
 
 export interface Game {
@@ -33,6 +35,12 @@ export interface Game {
   errand?: { name: string; at: Vec3 } | undefined
   liftingNet?: boolean
   startRescue?(species?: string): boolean
+  /** Has the buddy, if there is one, swim ahead to a place. Without one, they follow again. */
+  ahead?(at?: Vec3): void
+  /** A guide is bringing the swimmer out of a cave, at a pace that is safe. */
+  led?: boolean
+  /** Has someone led out of the cave they are in. False when they are in none. */
+  leadOut?(): boolean
   readonly site: Site
   readonly stage: Stage
   readonly environment: Environment
@@ -99,6 +107,12 @@ export interface Feature {
   action?(action: Action): boolean
   /** The world was made anew. */
   arrive?(): void
+  /** What it keeps is written down under this name. */
+  readonly name?: string
+  /** What it takes to carry on from this moment later, as plain data. Times are best kept as seconds from now. */
+  keep?(): unknown
+  /** Takes up what `keep` returned, after `arrive`. May be from another version. Returns what the player should be told. */
+  resume?(kept: unknown): string | void
 }
 
 export type CreateFeature = (game: Game) => Feature | Promise<Feature>

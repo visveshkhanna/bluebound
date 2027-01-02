@@ -308,7 +308,7 @@ function createMaterial(
     // The rock of a cave is drawn by itself, and shows through the gap this leaves.
     const hollow = ground.hollow(p).toVar()
     material.side = DoubleSide
-    material.maskNode = hollow.x.lessThan(0.1).or(y.greaterThan(hollow.y)) as never
+    material.maskNode = hollow.x.lessThan(ground.site.caves!.deep ? 0.3 : 0.1).or(y.greaterThan(hollow.y)) as never
   }
   /** Filled in with the colour, which comes first. */
   const lie = property('vec3', 'lie') as unknown as Written<'vec3'>

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertNodeMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Node, type Texture } from 'three/webgpu'
-import { attribute, mix, normalize, normalWorld, positionWorld, sin, smoothstep, texture, transformNormalToView, vec2, vec3 } from 'three/tsl'
+import { attribute, float, mix, normalize, normalWorld, positionWorld, sin, smoothstep, texture, transformNormalToView, vec2, vec3 } from 'three/tsl'
 import { arch, nearest, type Caves } from '../../site/caves'
 import type { Ground } from '../ground'
 import type { Layer } from '../stage'
@@ -68,8 +68,9 @@ export function skin(caves: Caves): BufferGeometry {
           const land = caves.land.heightAt(x, z)
           if (floor && q > 0.99) {
             // Runs on behind the worn wall, so that no gap is left at its foot.
-            x += r.dx * r.past - r.dz * side
-            z += r.dz * r.past + r.dx * side
+            const on = caves.deep ? 0.4 : 1
+            x += (r.dx * r.past - r.dz * side) * on
+            z += (r.dz * r.past + r.dx * side) * on
           }
           let y = floor ? min(land - 0.06, caves.bed(at, land)) : arch({ ...at, q: min(1, at.q) })
           if (!floor) {
@@ -118,7 +119,7 @@ export class CaveRock implements Layer {
     const land = ground.land(p.xz).toVar()
     // At the mouth it ends where the cliff does, and stands out a little as a lip so that no gap shows.
     const lip = smoothstep(2, 6, land).mul(1.6)
-    material.maskNode = mix(land.add(lip).sub(p.y), hollow.x.add(0.5), mark).greaterThan(0) as never
+    material.maskNode = mix(land.add(lip).sub(p.y), (ground.site.caves!.deep ? land.sub(p.y).sub(0.3) : hollow.x.add(0.5)), mark).greaterThan(0) as never
 
     const facing = normalWorld.abs().pow(3).toVar()
     const weight = facing.div(facing.x.add(facing.y).add(facing.z)).toVar()
@@ -129,8 +130,10 @@ export class CaveRock implements Layer {
     const beds = sin(p.y.mul(9.4).add(broad.b.mul(7))).mul(0.13).add(sin(p.y.mul(3.1).add(p.x.mul(0.2)).add(broad.a.mul(5))).mul(0.13)).add(1)
     // Iron and algae stain the damp walls.
     const stain = mix(vec3(1), mix(vec3(1.15, 0.72, 0.62), vec3(0.7, 0.86, 0.66), smoothstep(0.42, 0.6, broad.a)), smoothstep(0.4, 0.7, broad.b).mul(0.5).mul(smoothstep(2, 14, hollow.x)))
-    const damp = smoothstep(1.3, 0.2, p.y.add(broad.b.mul(0.8))).mul(0.62).oneMinus()
-    const weed = smoothstep(0.35, -0.25, p.y.add(broad.a.sub(0.5))).mul(0.6)
+    // Nothing grows on rock that the sun never reaches.
+    const lit = ground.site.caves!.deep ? smoothstep(-3, -1, p.y) : float(1)
+    const damp = smoothstep(1.3, 0.2, p.y.add(broad.b.mul(0.8))).mul(0.62).mul(lit).oneMinus()
+    const weed = smoothstep(0.35, -0.25, p.y.add(broad.a.sub(0.5))).mul(0.6).mul(lit)
     material.colorNode = mix(rock.mul(vec3(1.1, 1.48, 1.96)).mul(vec3(...stone)).mul(beds).mul(stain).mul(damp), rock.mul(vec3(0.42, 0.52, 0.3)), weed)
     // By the mouth the floor is the sand of the bay, washed in, which does not lie on steep rock.
     const sand = vec3(1.18, 1.06, 0.84).mul(rock.g.mul(1.1).add(0.2))

@@ -3,9 +3,11 @@ import type { Boat, Passage } from './boat'
 import type { Craft, Crew } from './craft'
 import type { Surfing } from './surf'
 import type { Tide } from './tide'
+import type { Tube } from './tube'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
+import type { Strokes } from './strokes'
 import type { Ice } from './ice'
 import type { Sea } from './waves'
 import type { Wind } from './wind'
@@ -29,6 +31,9 @@ export interface Intent {
   anchor?: boolean
   /** Each stroke, or the sheet, is the player's own to work. */
   byHand?: boolean
+  /** How often the player has asked for a pull of the arms and a kick, for whoever times their own. */
+  pulls?: number
+  kicks?: number
   care?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
@@ -83,6 +88,8 @@ export interface Vitals {
   hurt?: { at: number; by: string }
   /** World time of the last injury that broke the skin. */
   bled?: number
+  /** Face down at the surface without breathing. */
+  holding?: boolean | undefined
   /** World time at which the swimmer lost consciousness. */
   out?: { at: number; by: string }
 }
@@ -154,6 +161,8 @@ export interface Swimmer {
   passage?: Passage
   /** On or getting on a kayak, paddleboard or dinghy. */
   crew?: Crew
+  /** Sitting in an inflated ring. */
+  tube?: Tube
   craftHeld?: boolean
   anchorHeld?: boolean
   /** Climbing out over an edge, as of a pool. */
@@ -164,6 +173,8 @@ export interface Swimmer {
   nearBoat?: boolean
   /** Within reach of an edge to climb out at. */
   atEdge?: boolean
+  /** Against a lane rope. */
+  atRope?: boolean
   id: string
   /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3
@@ -176,6 +187,9 @@ export interface Swimmer {
   stroke: Stroke
   /** 0 to 1 through the current stroke or kick cycle. On foot it only paces effort, not each step. */
   phase: number
+  /** The same for the legs of somebody who times their own strokes. `phase` is then that of the arms. */
+  legs?: number
+  own?: Strokes
   /** 0 to 1, how hard the swimmer is working. Drives animation and sound. */
   effort: number
   /** 0 is upright, 1 is stretched out flat in the water. */
@@ -211,6 +225,7 @@ export interface Terrain {
     /** Moves a place out to `room` metres from everything solid. Returns whether it had to. */
     keepOut(p: { x: number; z: number }, room: number): boolean
   }
+  caves?: { holds(x: number, y: number, z: number): boolean }
 }
 
 export interface Bounds {
@@ -232,6 +247,8 @@ export interface Environment {
   quiet?: { x: number; z: number; r: number }[]
   /** Present at a built pool. */
   lido?: Lido
+  /** The same place for whoever is down in a cave that lies under other ground. */
+  under?: Environment
   /** Present among sea ice and icebergs. */
   ice?: Ice
 }

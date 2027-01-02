@@ -233,10 +233,10 @@ function walk(a: Animal, s: Scene): void {
     a.aim.speed = shut ? 0 : a.pose.shift > 0.4 ? 1.5 : 0.48 + 0.05 * (a.rank % 3)
     if (off < 1.7) a.home.run = at + way_ * 0.35
   }
-  const still = who && who.speed < 0.15 && gap < 11 && gap > 2
-  if (still && a.rank % 2 === 0 && s.time > a.calm && (a.plan === 'climb' || a.plan === 'descend') && luck(a) < 0.05) {
+  const still = who && who.speed < 0.15 && gap < 13 && gap > 2
+  if (still && a.rank % 2 === 0 && s.time > a.calm && (a.plan === 'climb' || a.plan === 'descend') && luck(a) < 0.09) {
     a.goal.y = a.plan === 'climb' ? 1 : 0
-    plan(a, 'inquire', s, among(a, 14, 26))
+    plan(a, 'inquire', s, among(a, 30, 44))
     a.calm = a.until + 70
   }
   switch (a.plan) {
@@ -248,7 +248,7 @@ function walk(a: Animal, s: Scene): void {
       }
       feel(a, 'curious', s.time, who.id)
       head(a, who.x, who.z)
-      a.aim.speed = gap > 1.5 ? 0.36 : 0
+      a.aim.speed = gap > 1.5 ? 0.42 : 0
       return
     case 'preen':
       a.aim.speed = 0

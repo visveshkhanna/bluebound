@@ -236,7 +236,7 @@ export class Interface implements Feature {
     else hud.follow(this.coming ? undefined : goal, !!game.guidance || !!goal?.at)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
-    const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
+    const region = drawn.mode === 'walk' && !this.game.swimmer.tube ? undefined : site.info.regions.find((r) => away(r) < r.radius)
     if (region && region !== this.region) {
       profile.totals[visitKey(site.info.id, region.name)] = 1
       // Drifting along an edge should not name the same water again and again.
@@ -260,12 +260,18 @@ export class Interface implements Feature {
 
   private readings(dt: number): void {
     const { game } = this
-    const { hud, drawn, human, stage, site } = game
+    const { hud, drawn, human, stage } = game
     hud.point(game.cameras.camera.rotation.y, this.points, dt)
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(this.waters, depth) + (game.herd.season?.temperature ?? 0) * Math.max(0, 1 - depth / 30), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - stage.groundAt(x, z), warmthAt(this.waters, depth, this.seasonal(x, y, z)), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+  }
+
+  /** Degrees that the season adds to the water. A spring keeps the same all year. */
+  private seasonal(x: number, y: number, z: number): number {
+    const { herd, environment } = this.game
+    return (herd.season?.temperature ?? 0) * (environment.sea.river?.brownAt(x, z, y) ?? 1)
   }
 
   private stop(): void {
