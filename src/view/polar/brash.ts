@@ -1,5 +1,5 @@
 import { Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3, type Node, type Texture } from 'three/webgpu'
-import { attribute, cos, float, Fn, length, max, normalGeometry, normalLocal, positionGeometry, sin, smoothstep, uniform, vec3 } from 'three/tsl'
+import { attribute, cos, float, Fn, length, max, normalGeometry, normalize, normalLocal, positionGeometry, sin, smoothstep, uniform, vec3 } from 'three/tsl'
 import type { Ice } from '../../sim/ice'
 import type { IceShapes, PolarPlan } from '../../site/polar'
 import type { Ground } from '../ground'
@@ -54,8 +54,11 @@ export class Brash implements Layer {
           const c = cos(row.w), s = sin(row.w)
           return vec3(tipped.x.mul(c).add(tipped.z.mul(s)), tipped.y, tipped.z.mul(c).sub(tipped.x.mul(s)))
         }
-        normalLocal.assign(spin(normalGeometry))
-        return spin(positionGeometry).mul(row.z).add(vec3(at.x, level_, at.y))
+        // Two shapes make a crowd once each piece is long, flat or thin in its own way.
+        const long = sin(row.w.mul(37)).mul(0.34).add(1).toVar()
+        const form = vec3(long, sin(row.w.mul(61)).mul(0.3).add(0.82), float(1.06).div(long)).toVar()
+        normalLocal.assign(spin(normalize(normalGeometry.div(form))))
+        return spin(positionGeometry.mul(form)).mul(row.z).add(vec3(at.x, level_, at.y))
       })()
       return forms.map((levels) => {
         const from = levels[level]!

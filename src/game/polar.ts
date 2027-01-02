@@ -98,7 +98,8 @@ export function polar(game: Game): Feature {
       if (d > 40) continue
       if (a.kind === 'penguin') {
         if (a.nest === 'parent' && d < 18) nests++
-        if (a.stance) gap = min(gap, d)
+        // Those that come over by themselves break no rule.
+        if (a.stance && a.plan !== 'inquire' && a.plan !== 'visit') gap = min(gap, d)
         if (a.stance && (a.plan === 'climb' || a.plan === 'descend') && a.speed > 0.2 && d > 2.6 && d < 11) walker = true
         if (d < 3.6) guest = true
       } else if (a.kind === 'seal' && a.stance === 'lie' && d < seal) {
@@ -161,7 +162,8 @@ export function polar(game: Game): Feature {
   /** Breath that turns to mist in the cold. */
   function mist(dt: number) {
     const { puffs } = stage.polar ?? {}
-    if (!puffs || !dt) return
+    // Over the face in the menu it would only blur it.
+    if (!puffs || !dt || game.mode === 'menu') return
     breath += dt
     const eye = game.cameras.camera.position
     for (const id in game.world.swimmers) {

@@ -250,7 +250,8 @@
    "facing": [
     -60,
     -120
-   ]
+   ],
+   "labelLeft": true
   },
   {
    "id": "ice-edge",

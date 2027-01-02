@@ -541,6 +541,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const swimmer = new SwimmerScreen({
     profile: () => game.profile,
     sex: () => choices.character,
+    cold: !!site.terrain.ice,
     become: (sex) => change(sex),
     wear: (look) => human.wear(look),
     equip(gear, board) {

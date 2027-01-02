@@ -146,7 +146,7 @@ export class ExploreScreen implements Screen {
     const label = this.go.root.querySelector('.line-name')!
     const name = () => {
       const entry = info.entries.find((e) => e.id === plan.entry) ?? info.entries[0]!
-      label.textContent = this.here ? `Walk in from ${entry.name}` : `Travel to ${entry.name}`
+      label.textContent = this.here ? (entry.aboard ? 'Set off in the boat' : `Walk in from ${entry.name}`) : `Travel to ${entry.name}`
     }
     name()
     const days = [info.sea, ...(info.otherSeas ?? [])]

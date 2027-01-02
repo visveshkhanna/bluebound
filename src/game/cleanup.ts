@@ -320,7 +320,7 @@ export function cleanup(game: Game): Feature {
       if (!pickup && !recorder.out) {
         const target = nearest(game)
         if (target) target.use()
-        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
+        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : info.polar ? 'beach' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
       }
       return true
     },

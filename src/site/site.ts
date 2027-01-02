@@ -336,7 +336,11 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
     terrain.ice = new Ice(info.polar, ice, terrain)
     const { x, z, yaw } = info.polar.hut
     terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
-    terrain.walls.raise([[-2.75, -1.8], [2.75, -1.8], [2.75, 1.8], [-2.75, 1.8]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + 4)
+const block = (west: number, north: number, east: number, south: number, high: number) =>
+      terrain.walls!.raise([[west, north], [east, north], [east, south], [west, south]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + high)
+    block(-2.75, -1.8, 2.75, 1.8, 4)
+    // The steps to the door.
+    block(-2.15, -3.9, -0.45, -1.8, 1.2)
   }
   const sea = new Sea(swellOf(info, terrain))
   sea.pools = pools
