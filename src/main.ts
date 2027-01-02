@@ -3,7 +3,8 @@ import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
-import { dropCraft } from './sim/craft'
+import { CRAFTS, dropCraft, HULLS, onHull } from './sim/craft'
+import { CALLED } from './game/crafts'
 import { Line3, Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
@@ -293,6 +294,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
     }),
   )
+  for (const [i, kind] of CRAFTS.entries()) {
+    atlas.add({
+      name: CALLED[kind].on,
+      about: 'Walk up to it, take hold and it goes to the water with you.',
+      size: HULLS[kind].length,
+      where: () => world.crafts?.[i] ?? { x: NaN, y: 0, z: NaN },
+      land: () => ({ ...onHull(world.crafts![i]!, HULLS[kind].beam / 2 + 0.8, 0), y: 0 }),
+    })
+  }
   const notebook = new Notebook(site.info.id)
   const met = new Set(animalSights.map((s) => s.species ?? s.name))
   notebook.include([...met].flatMap((id) => (LARGE[id] ? [{ id, ...LARGE[id] }] : [])))
@@ -884,6 +894,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         drop(x + (found?.land ? 2.6 : Math.max(2.6, traitsOf(species)!.length[1] * 0.6)), z, y)
       },
       spots: [...site.info.entries, ...site.info.regions].map((at) => ({ name: at.name, go: () => arrival(at) })),
+      crafts: CRAFTS.map((kind) => ({
+        name: CALLED[kind].on,
+        go() {
+          fly(false)
+          controls.activity = kind
+        },
+      })),
+      winds: ([['As the weather brings it'], ['Light air, 2 m/s', 2], ['Breeze, 5 m/s', 5], ['Fresh, 8 m/s', 8], ['Strong, 11 m/s', 11]] as [string, number?][])
+        .map(([name, speed]) => ({ name, go: () => (trial.wind = speed) })),
       switches: [
         { name: 'Breath and strength run out', read: () => trial.limits, write: (on) => (trial.limits = on) },
         { name: 'Nothing can harm you', read: () => trial.god, write: (on) => (trial.god = on) },

@@ -15,6 +15,7 @@ import { saveSettings } from '../ui/settings'
 import { activities } from './activities'
 import { CALLED } from './crafts'
 import type { CreateFeature } from './game'
+import { trial } from './trial'
 import { nextBuoy, raceCraft } from './progress'
 import { held as busy } from './travel'
 
@@ -119,7 +120,8 @@ export const craft: CreateFeature = async (game) => {
   const blow = () => {
     const seas = [site.info.sea, ...(site.info.otherSeas ?? [])]
     const { cloud, rain } = stage.weather
-    return windOf(seas[game.choices.sea] ?? site.info.sea, cloud, rain, game.seed)
+    const wind = windOf(seas[game.choices.sea] ?? site.info.sea, cloud, rain, game.seed)
+    return { ...wind, speed: trial.wind ?? wind.speed }
   }
 
   const take = (i: number, seated = false) => {
@@ -348,7 +350,7 @@ export const craft: CreateFeature = async (game) => {
     },
     tick() {
       const { world, swimmer: s, choices } = game
-      const weather = `${choices.sea}/${stage.weather.cloud.toFixed(2)}/${stage.weather.rain.toFixed(2)}`
+      const weather = `${choices.sea}/${stage.weather.cloud.toFixed(2)}/${stage.weather.rain.toFixed(2)}/${trial.wind}`
       if (weather !== windy) {
         windy = weather
         world.wind = blow()
