@@ -55,7 +55,7 @@ export const goals: Goal[] = [
     step('Come up for air', surface),
   ] },
   { id: 'partners', name: 'Dive together',
-    story: 'Choose snorkelling, freediving or scuba. Open Buddy to exchange hand signals. Equalise as you descend. In the easy modes your ears clear automatically.',
+    story: 'Choose snorkelling, freediving or scuba. Tap Buddy for OK or hold it for more signals. Hold Equalise as you descend. In the easy modes your ears clear automatically.',
     steps: [
       step('Signal OK to your buddy', o => !!o.profile.totals.buddyOK),
       step('Dive with your buddy', o => under(o) && ['scuba', 'freedive', 'snorkel'].includes(o.swimmer.activity) && !!o.profile.totals.pairedDives),

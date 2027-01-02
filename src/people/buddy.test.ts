@@ -28,6 +28,12 @@ test('a buddy watches a freedive from above, follows scuba and shares only withi
   think()
   expect(s.vitals.sharing).toBe(true)
   expect(buddy.reserve).toBeLessThan(1)
+  s.vitals.tank = 0.15
+  think()
+  expect(s.vitals.sharing).toBe(false)
+  buddy.order = 'help'
+  think()
+  expect(s.vitals.sharing).toBe(true)
   buddy.reserve = 0
   think()
   expect(s.vitals.sharing).toBe(false)

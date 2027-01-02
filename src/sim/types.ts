@@ -18,6 +18,7 @@ export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
 export interface Intent {
   board?: boolean
   dive?: boolean
+  care?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
   /** -1 to 1, positive is right. */
