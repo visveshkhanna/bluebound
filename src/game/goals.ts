@@ -54,6 +54,8 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
+  { id: 'heat', name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
+    steps: [step('Score in a three-minute heat', o => Object.keys(o.profile.records).some(k => k.startsWith('heat/')))] },
   { id: 'guided', name: 'Follow the guide', story: 'In Goals → Outings, choose a snorkel or scuba tour. Follow the pointing hand and wait at each stop.',
     steps: [step('Complete a guided trail', o => Object.keys(o.profile.totals).some(k => k.startsWith('tour/') && o.profile.totals[k]))] },
   { id: 'familiar', name: 'A familiar face', story: 'Study or photograph a large animal. Give it a name in Notebook → Known.',
