@@ -1,4 +1,5 @@
 import { isCraft } from '../sim/craft'
+import { airAt, watersOf } from '../site/waters'
 import { logDive, newDive, type DiveData } from '../sim/scuba'
 import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
@@ -40,6 +41,7 @@ export const dive: CreateFeature = (game) => {
   game.stage.add(breath)
   const { style } = game.stage.renderer.domElement
   if (!style.filter) style.filter = 'var(--dive-filter, none)'
+  const air = airAt(watersOf(game.site.info))
   let blurred = false
   let previous: Activity | undefined
   let racing = false
@@ -115,7 +117,7 @@ export const dive: CreateFeature = (game) => {
       const stop = log.safetyStop
       const left = log.noStop
       const water = environment.sea.height(x, z, world.time, environment.terrain.heightAt(x, z))
-      if (scuba || log.bottomTime || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits, settings.demand)
+      if (scuba || log.bottomTime || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits, settings.demand, air)
       if (trial.empty && scuba && s.mode === 'underwater' && settings.demand > 1 && trial.limits) {
         log.tank = 0
         trial.empty = false

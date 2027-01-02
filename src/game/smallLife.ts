@@ -1,0 +1,68 @@
+import { perch, WAYS, type Perch } from '../life/birds'
+import { SMALL } from '../life/catalogue'
+import { Colony, type Crayfish } from '../life/crayfish'
+import { lieOf, STONE, topAt, type Lie } from '../site/stones'
+import { Crayfishes } from '../view/lake/crayfish'
+import { NOWHERE } from '../view/life/large/sights'
+import type { Feature, Game } from './game'
+
+const CELL = 8
+
+/** Whether a spot is clear of every boulder. */
+function open(lies: readonly Lie[]) {
+  const cells = new Map<number, Lie[]>()
+  const key = (i: number, j: number) => i * 4096 + j
+  for (const l of lies) {
+    const reach = l.r * 1.3
+    for (let i = Math.floor((l.x - reach) / CELL); i <= Math.floor((l.x + reach) / CELL); i++) {
+      for (let j = Math.floor((l.z - reach) / CELL); j <= Math.floor((l.z + reach) / CELL); j++) {
+        const list = cells.get(key(i, j))
+        if (list) list.push(l)
+        else cells.set(key(i, j), [l])
+      }
+    }
+  }
+  return (x: number, z: number) => {
+    const list = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)))
+    if (list) for (const l of list) if (topAt(l, x, z) > -Infinity) return false
+    return true
+  }
+}
+
+/** Crayfish, and the birds that have a page in the notebook. */
+export function smallLife(game: Game): Feature {
+  const { site: { info, terrain, stones }, sights, notebook, stage } = game
+  const pages = new Set<string>()
+  for (const flight of info.birds ?? []) {
+    const { name, size } = WAYS[flight.kind]
+    if (!name) continue
+    pages.add(name)
+    const at: Perch = { x: 0, y: 0, z: 0, yaw: 0, bank: 0 }
+    sights.push({ name, size, where: () => (stage.light.night.value < 0.5 ? perch(flight, 0, game.world.time, at) : NOWHERE) })
+  }
+  let colony: Colony | undefined
+  if (info.crayfish && stones) {
+    const lies = Array.from({ length: stones.length / STONE }, (_, n) => lieOf(stones, n, {} as Lie))
+    const shoal = (colony = new Colony(game.seed + 211, lies, (x, z) => terrain.heightAt(x, z), open(lies)))
+    stage.add(new Crayfishes(shoal.near, stage.groundAt))
+    pages.add('Signal crayfish')
+    sights.push({
+      name: 'Signal crayfish', size: 0.13,
+      where() {
+        const eye = game.cameras.camera.position
+        let best: Crayfish | undefined, gap = Infinity
+        for (const c of shoal.near) {
+          const d = Math.hypot(c.x - eye.x, c.z - eye.z)
+          if (c.out > 0.8 && d < gap) { best = c; gap = d }
+        }
+        return best ? { x: best.x, y: terrain.heightAt(best.x, best.z) + 0.03, z: best.z } : NOWHERE
+      },
+    })
+  }
+  notebook.include([...pages].map((id) => ({ id, ...SMALL[id]! })))
+  return {
+    tick() {
+      colony?.tick(game.flying ? game.cameras.camera.position : game.swimmer.position, stage.light.night.value, game.fish?.shoals.people ?? [])
+    },
+  }
+}

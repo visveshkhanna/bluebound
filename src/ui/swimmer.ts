@@ -113,7 +113,7 @@ export class SwimmerScreen implements Screen {
         write: (next) => void this.change(next),
       }),
       pick({ name: 'Skin', help: 'How light or dark your skin is.', options: SKINS.map((s) => ({ value: s.id, label: s.name, swatch: s.swatch })), read: () => look.skin ?? 'light', write: (skin) => wear({ skin }) }),
-      pick({ name: 'Hair', help: 'The colour of your hair. Salt water darkens it for a while.', options: HAIRS.map((h) => ({ value: h.id, label: h.name, swatch: h.swatch })), read: () => look.hairColour ?? 'natural', write: (hairColour) => wear({ hairColour }) }),
+      pick({ name: 'Hair', help: 'The colour of your hair. Water darkens it for a while.', options: HAIRS.map((h) => ({ value: h.id, label: h.name, swatch: h.swatch })), read: () => look.hairColour ?? 'natural', write: (hairColour) => wear({ hairColour }) }),
       pick({ name: 'Swimwear', help: 'The cut of what you swim in.', options: SWIMWEAR.map((s) => ({ value: s.id, label: s.name[sex] })), read: () => look.swimwear ?? 'usual', write: (swimwear) => wear({ swimwear }) }),
       pick({
         name: 'Colour', help: more ? `${more} more can be won by reaching goals.` : 'The main colour of your swimwear.',

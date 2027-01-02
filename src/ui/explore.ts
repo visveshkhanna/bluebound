@@ -1,6 +1,7 @@
 import type { Game } from '../game/game'
 import { Finder } from './finder'
 import { pictureOf, PLACES, type Place } from '../site/places'
+import { WORDS } from '../site/waters'
 import { skies, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
 import { months, season } from '../site/seasons'
@@ -108,7 +109,7 @@ export class ExploreScreen implements Screen {
 
   private mark(): void {
     this.finder?.mark(this.place.id)
-    const place = this.others ? this.place.line : `${this.place.name}. You start again from the sand.`
+    const place = this.others ? this.place.line : `${this.place.name}. You start again from the ${WORDS[this.place.body ?? 'sea'].shore}.`
     this.heading.textContent = place
   }
 
@@ -137,7 +138,7 @@ export class ExploreScreen implements Screen {
     name()
     const days = [info.sea, ...(info.otherSeas ?? [])]
     const rows = [
-      ...(days.length > 1 ? [pick({ name: 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
+      ...(days.length > 1 ? [pick({ name: this.place.body && this.place.body !== 'sea' ? 'Water' : 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
       pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: label_ })), read: () => plan.sky, write: (v) => set('sky', v) }),
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
     ]

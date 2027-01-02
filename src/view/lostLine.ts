@@ -5,7 +5,7 @@ import { CLOSE } from './shadows'
 /** Loops caught on the bottom, lifted by a cork. */
 export function lostLines(site: Site) {
   const lines = new Group()
-  if (/pool/.test(site.info.id)) return lines
+  if (site.info.pool) return lines
   const cord = new MeshStandardNodeMaterial({ color: 0xb3c69a, roughness: 0.4 })
   const cork = new MeshStandardNodeMaterial({ color: 0xe57732 })
   const coil = new TubeGeometry(new CatmullRomCurve3([

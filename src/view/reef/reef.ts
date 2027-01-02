@@ -33,6 +33,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Afar, grown, type Put } from './afar'
 import { BRAIN, FORMS, GRASS, garden, growth } from './caribbean'
+import { boulder, granite } from '../lake/granite'
 import { Standing } from './standing'
 import { trail } from './trail'
 import type { SwellNodes } from '../water/swell'
@@ -168,6 +169,7 @@ class Batch {
 /** Colours of the bare rock: the usual one, then two others. */
 const WARM = [0x849368, 0xb59886, 0xbdb084] as const
 const COLD = [0x7d6e48, 0x8a5f5c, 0x94855f] as const
+const PALE = [0xffffff, 0xe9e2d6, 0xd3d6d6] as const
 
 export const CELL = 6
 const RUBBLE = 0,
@@ -232,8 +234,9 @@ export class Reef implements Layer {
         .add(texture(t, uv.xy).rgb.mul(weight.z))
     const surface = project(map)
     const shade = smoothstep(-0.15, 0.84, positionGeometry.y).mul(0.86).add(0.38)
-    const stone = new MeshLambertNodeMaterial()
-    stone.colorNode = surface.mul(shade).mul(vec3(1.12, 1.28, 1.55))
+    const bare = ground.reef.growth === 'granite'
+    const stone = bare ? granite() : new MeshLambertNodeMaterial()
+    if (!bare) stone.colorNode = surface.mul(shade).mul(vec3(1.12, 1.28, 1.55))
     const living = new MeshLambertNodeMaterial()
     living.colorNode = mix(
       surface.mul(vec3(1.65, 2.12, 2.45)),
@@ -247,7 +250,7 @@ export class Reef implements Layer {
       normalize(normalWorld.add(vec3(pores.x, pores.y.mul(0.42), pores.y).mul(1.25))),
     )
     living.normalNode = roughNormal
-    if (!fallback) stone.normalNode = roughNormal
+    if (!fallback && !bare) stone.normalNode = roughNormal
     const basalt = new MeshLambertNodeMaterial()
     const fissures = project(cracks)
     basalt.colorNode = mix(project(lava), fissures.mul(vec3(0.32, 0.42, 0.55)), 0.62)
@@ -270,21 +273,22 @@ export class Reef implements Layer {
       if (kind !== BASALT && kind !== DISTANT_BASALT) batch.mesh.layers.set(CLOSE)
       this.batches[kind]!.push(batch)
     }
-    add(RUBBLE, crag(1, 3), stone, 4096, false)
-    add(ROCK, crag(4, 8), stone, 2048)
-    if (!ground.reef.garden) {
+    add(RUBBLE, bare ? boulder(1, 0) : crag(1, 3), stone, 4096, false)
+    add(ROCK, bare ? boulder(3, 1) : crag(4, 8), stone, 2048)
+    if (!ground.reef.garden && !bare) {
       for (let form = 0; form < FORMS; form++) {
         add(LOBES, colony(false, form), living, 128, !fallback)
         add(FINGERS, colony(true, form), living, 128, !fallback)
       }
       add(PLATE, crag(fallback ? 4 : 5, 5), living, 512, false)
     }
-    add(LEDGE, crag(fallback ? 6 : 10, 8), stone, 512)
-    add(BASALT, crag(fallback ? 11 : 19, 19), basalt, 512)
-    add(DISTANT_BASALT, crag(3, 19), basalt, 6144)
-    const rock = crag(1, 8)
+    add(LEDGE, bare ? boulder(6, 1) : crag(fallback ? 6 : 10, 8), stone, 512)
+    add(BASALT, bare ? boulder(6, 2) : crag(fallback ? 11 : 19, 19), bare ? stone : basalt, 512)
+    add(DISTANT_BASALT, bare ? boulder(1, 2) : crag(3, 19), bare ? stone : basalt, 6144)
+    const rock = bare ? boulder(1, 1) : crag(1, 8)
     add(FAR, rock, stone, 4096, false)
     this.rocks = new Standing(this.object, rock, stone, this.afar.view)
+    if (bare) return
     if (!ground.reef.garden) {
       const mound = crag(2, 5)
       add(MOUND, mound, living, 4096, false)
@@ -357,6 +361,7 @@ export class Reef implements Layer {
     const rand = randomAt(i, j),
       heads: Head[] = []
     const { site, reef: look } = ground
+    if (look.growth === 'none') return heads
     for (let k = 0; k < 125; k++) {
       const x = (i + rand()) * CELL,
         z = (j + rand()) * CELL
@@ -378,7 +383,7 @@ export class Reef implements Layer {
           angle: rand() * 6.28,
           aspect: 0.57 + rand() * 0.46,
           kind: BASALT,
-          colour: r > 0.63 ? 0xb7b2ab : r > 0.3 ? 0xe6dfd9 : 0xc3c3c3,
+          colour: look.growth === 'granite' ? PALE[Math.floor(r * 31) % 3]! : r > 0.63 ? 0xb7b2ab : r > 0.3 ? 0xe6dfd9 : 0xc3c3c3,
         })
         continue
       }
@@ -413,7 +418,7 @@ export class Reef implements Layer {
       const h = Math.min(r * (0.31 + rand() * 0.39), clearance * 0.75)
       const aspect = 0.64 + rand() * 0.47
       const base = y - h * 0.19
-      const [often, some, rest] = look.growth ? COLD : WARM
+      const [often, some, rest] = look.growth === 'granite' ? PALE : look.growth ? COLD : WARM
       const colour = rand() < 0.48 ? often : rand() < 0.5 ? some : rest
       const shelf = { x, y: base, z, r, h, aspect, angle, kind: LEDGE, colour }
       heads.push(shelf)

@@ -1,10 +1,14 @@
+import type { KindId } from '../life/fish/species'
 import type { Gathering, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
 import type { KelpInfo } from '../life/kelp'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
+import { lay } from './stones'
+import type { PoolPlan } from './pool'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
+import type { Waters } from './waters'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -62,6 +66,8 @@ export interface Plants {
   palms: Area
   shrub?: 'sea-grape'
   thickets?: (Area & { tries: number })[]
+  /** Ground that is kept free of plants. */
+  clear?: Area
 }
 
 /** What grows on hard ground under water. */
@@ -70,8 +76,10 @@ export interface ReefLook {
   cover: number
   /** Colours that the corals take, as #rrggbb. */
   corals: string[]
-  /** What grows between: coral rubble and grassy turf if not given, or the weeds and animals of a cold rocky shore. */
-  growth?: 'cold'
+  /**
+   * What grows between: coral rubble and grassy turf if not given, the weeds and animals of a cold rocky shore,
+   * or nothing but a film of algae on the bare boulders of a lake. Not even a stone for 'none'. */
+  growth?: 'cold' | 'granite' | 'none'
   /** What the colour of loose rocks along the water is multiplied by. Dark lava if not given. */
   stones?: Rgb
   garden?: 'caribbean'
@@ -93,11 +101,13 @@ export interface WaterLook {
   glow: [Rgb, Rgb]
   /** Colour of sun shafts. */
   beam: Rgb
+  /** How steep the small ripples of the wind are, 1 for a bay open to the trade winds. */
+  ripple: number
 }
 
-/** Sea birds on their rounds: pelicans in a line, gulls in a loose flock. */
+/** Birds on their rounds: pelicans in a line, gulls in a loose flock, ospreys high up, mergansers on the water. */
 export interface Flight {
-  kind: 'pelican' | 'gull'
+  kind: 'pelican' | 'gull' | 'osprey' | 'merganser'
   count: number
   x: number
   z: number
@@ -116,6 +126,25 @@ export interface Land {
   /** What the colours of bare rock and of sand are multiplied by. */
   rock?: Rgb
   sand?: Rgb
+  /** What the ground above the sand is multiplied by, in its hollows and on its rises. Scrub or meadow if not given. */
+  litter?: [Rgb, Rgb]
+  /** Other pictures to use in place of the usual ones, by file name in public/ground. */
+  pictures?: Readonly<Record<string, string>>
+}
+
+/** A forest of tall pines. */
+export interface Pines {
+  /** Lowest and highest ground they stand on, and the steepest, rise over run. */
+  from: number
+  to: number
+  steep: number
+  /** Where every tree stands by itself, and metres between them. */
+  near: Area
+  spacing: number
+  /** Glades, car parks and houses. */
+  clear: Area[]
+  /** Metres from the middle of the map up to which slopes hold single trees, and then stands of them. */
+  slopes: [number, number]
 }
 
 export interface SiteInfo {
@@ -126,7 +155,11 @@ export interface SiteInfo {
   moorings?: Mooring[]
   seaLions?: SeaLion[]
   leopardSharks?: Gathering[]
-  fishPack?: string
+  /** Its file in public/life, or null where nothing lives. */
+  fishPack?: string | null
+  /** Fish that now and then stream past somebody on a long crossing. */
+  school?: KindId
+  crayfish?: true
   honu?: HonuHome[]
   eagleRay?: RayRange
   stingrays?: StingrayHome[]
@@ -149,6 +182,8 @@ export interface SiteInfo {
   sands: Area[]
   land: Land
   reef: ReefLook
+  /** Warm and salt, at the height of the sea, unless the place says otherwise. */
+  waters?: Partial<Waters>
   /** Warm, clear and blue unless the place says otherwise. */
   water?: Partial<WaterLook>
   kelp?: KelpInfo
@@ -156,6 +191,14 @@ export interface SiteInfo {
   town?: TownInfo
   caves?: CaveInfo[]
   plants: Plants
+  pines?: Pines
+  pool?: PoolPlan
+  /** Present if the site pack lists single boulders, in stones.dat. */
+  stones?: true
+  /** Present if it has an outline of the mountains past the far grid, in skyline.dat. */
+  skyline?: true
+  /** Metres through which the air is clear. Hazy sea air unless given. */
+  air?: number
   birds?: Flight[]
   entries: Entry[]
   credits: string[]
@@ -166,6 +209,8 @@ export interface Site {
   terrain: HeightGrid
   sea: Sea
   town?: Town
+  stones?: Float32Array
+  skyline?: Int16Array
 }
 
 export class HeightGrid implements Terrain {
@@ -259,15 +304,16 @@ async function get(url: string): Promise<Response> {
 }
 
 /** The land and the sea of a place, from its unpacked files. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town): Site {
+export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
   let terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
+  if (stones) lay(stones, info.grid, terrain.heights)
   if (info.caves) {
     const caves = new Caves(info.caves, terrain)
     terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
   }
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
-  return { info, terrain, sea: new Sea(swellOf(info, terrain)), town }
+  return { info, terrain, sea: new Sea(swellOf(info, terrain)), ...(town && { town }), ...(stones && { stones }) }
 }
 
 /** Where animals rest ashore, with room around them. */
@@ -289,6 +335,10 @@ export async function loadSite(id: string): Promise<Site> {
   // Reported when it is awaited below.
   coming.catch(() => {})
   const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
-  const [near, far, town] = await Promise.all([coming, info.far && heights('far.dat'), info.town && heights('town.dat')])
-  return buildSite(info, near, far, town && readTown(town))
+  const [near, far, town, stones, skyline] = await Promise.all([
+    coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'),
+  ])
+  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones))
+  if (skyline) site.skyline = new Int16Array(skyline)
+  return site
 }

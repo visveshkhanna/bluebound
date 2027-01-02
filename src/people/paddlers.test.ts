@@ -31,8 +31,9 @@ function visit({ env, entry } = busy[0]!, seed = 5) {
   return { env, world, crowd, me, out, run }
 }
 
-test('people paddle at every place', () => {
-  expect(new Set(busy.map((d) => d.info.id)).size).toBe(new Set(calm.map((d) => d.info.id)).size)
+test('people paddle everywhere but in a pool', () => {
+  const ids = (days: typeof calm) => [...new Set(days.map((d) => d.info.id))]
+  expect(ids(busy)).toEqual(ids(calm).filter((id) => id !== 'fifty-metre-pool'))
 })
 
 test('whoever is on the beach, three of them are out', () => {

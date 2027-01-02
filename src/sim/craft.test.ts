@@ -6,7 +6,7 @@ import { createSwimmer, createWorld, step } from './step'
 import type { Intent } from './types'
 import { windAt, windOf } from './wind'
 
-const IDS = ['trunk-bay', 'hanauma-bay', 'waimea-bay', 'la-jolla'] as const
+const IDS = ['trunk-bay', 'hanauma-bay', 'waimea-bay', 'la-jolla', 'sand-harbor'] as const
 type Id = typeof IDS[number]
 const places = {} as Record<Id, { site: ReturnType<typeof readSite>; env: ReturnType<typeof envOf> }>
 beforeAll(() => {
@@ -352,7 +352,9 @@ describe('launching', () => {
   test('is refused with a reason where the water is too small', () => {
     const pool = { water: [[0, 0], [25, 0], [25, 12], [0, 12]] as [number, number][], soften: 1, maxLandHeight: 2 }
     for (const kind of CRAFTS) expect(refusal({ bounds: pool }, kind)).toMatch(/too little room/)
-    for (const kind of CRAFTS) expect(refusal(places['trunk-bay'].env, kind)).toBe('')
+    for (const id of IDS) for (const kind of CRAFTS) expect(refusal(places[id].env, kind)).toBe('')
+    const { bounds } = envOf(readSite('fifty-metre-pool'))
+    for (const kind of CRAFTS) expect(refusal({ bounds }, kind)).toMatch(/too little room/)
   })
 })
 

@@ -1,0 +1,473 @@
+{
+ "seasons": {"warmth": 3.5, "winterSwell": 0.08, "visitors": []},
+ "id": "sand-harbor",
+ "name": "Sand Harbor",
+ "region": "Lake Tahoe, Nevada",
+ "latitude": 39.198,
+ "longitude": -119.932,
+ "waters": {
+  "body": "lake",
+  "density": 1.0,
+  "altitude": 1898,
+  "warmth": {
+   "top": 16,
+   "deep": 6,
+   "from": 8,
+   "to": 26
+  }
+ },
+ "survey": {
+  "origin": [
+   765075,
+   4343295
+  ]
+ },
+ "grid": {
+  "width": 1600,
+  "height": 1500,
+  "cell": 1,
+  "x": -899.5,
+  "z": -649.5,
+  "base": -171.0
+ },
+ "far": {
+  "width": 1600,
+  "height": 1500,
+  "cell": 6,
+  "x": -4997,
+  "z": -4397,
+  "base": -495.0
+ },
+ "stones": true,
+ "skyline": true,
+ "air": 26000,
+ "bounds": {
+  "water": [
+   [
+    -830,
+    -600
+   ],
+   [
+    60,
+    -600
+   ],
+   [
+    130,
+    -200
+   ],
+   [
+    100,
+    140
+   ],
+   [
+    330,
+    480
+   ],
+   [
+    360,
+    790
+   ],
+   [
+    -830,
+    790
+   ]
+  ],
+  "soften": 30,
+  "maxLandHeight": 7
+ },
+ "chart": {
+  "west": -520,
+  "east": 330,
+  "north": -420,
+  "south": 560
+ },
+ "surf": {
+  "x": -150,
+  "z": 80,
+  "size": 1350
+ },
+ "sands": [
+  {
+   "west": -222,
+   "east": 300,
+   "north": 132,
+   "south": 480
+  },
+  {
+   "west": -172,
+   "east": -105,
+   "north": -75,
+   "south": 20
+  },
+  {
+   "west": -105,
+   "east": 45,
+   "north": -215,
+   "south": -125
+  }
+ ],
+ "land": {
+  "grass": [
+   1.9,
+   3.2
+  ],
+  "lush": 0,
+  "rock": [1.0, 0.76, 0.58],
+  "sand": [
+   1.02,
+   0.97,
+   0.9
+  ],
+  "litter": [
+   [
+    0.5,
+    0.58,
+    0.36
+   ],
+   [
+    1.15,
+    1.05,
+    0.92
+   ]
+  ],
+  "pictures": {
+   "rock_face_03": "granite",
+   "coral_ground_02": "granite",
+   "coral_gravel": "lake_pebbles",
+   "withered_grass": "pine_floor"
+  }
+ },
+ "plants": {
+  "from": 2.3,
+  "to": 60,
+  "steep": 0.7,
+  "wood": {
+   "west": -300,
+   "east": 500,
+   "north": -600,
+   "south": 800,
+   "tries": 0,
+   "trees": 0
+  },
+  "hedge": {
+   "west": -300,
+   "east": 330,
+   "north": -420,
+   "south": 620,
+   "tries": 900
+  },
+  "palms": {
+   "west": 0,
+   "east": 0,
+   "north": 0,
+   "south": 0
+  }
+ },
+ "pines": {
+  "from": 2.5,
+  "to": 900,
+  "steep": 0.85,
+  "near": {
+   "west": -330,
+   "east": 560,
+   "north": -640,
+   "south": 840
+  },
+  "spacing": 8.5,
+  "clear": [
+   {
+    "west": 0,
+    "east": 130,
+    "north": -250,
+    "south": -145
+   },
+   {
+    "west": -110,
+    "east": 35,
+    "north": 38,
+    "south": 175
+   }
+  ],
+  "slopes": [
+   1500,
+   4700
+  ]
+ },
+ "water": {
+  "clear": [
+   26,
+   34
+  ],
+  "look": [
+   0.24,
+   0.03,
+   0.016
+  ],
+  "down": [
+   0.2,
+   0.03,
+   0.018
+  ],
+  "glow": [
+   [
+    0.018,
+    0.24,
+    0.33
+   ],
+   [
+    0.004,
+    0.07,
+    0.2
+   ]
+  ],
+  "beam": [
+   0.16,
+   0.5,
+   0.62
+  ],
+  "ripple": 0.72
+ },
+ "reef": {
+  "cover": 0,
+  "corals": [
+   "#ffffff"
+  ],
+  "growth": "granite"
+ },
+ "entries": [
+  {
+   "id": "main-beach",
+   "name": "Main Beach",
+   "x": 20,
+   "z": 203,
+   "facing": [
+    -60,
+    300
+   ]
+  },
+  {
+   "id": "divers-cove",
+   "name": "Divers Cove",
+   "x": -128,
+   "z": -34,
+   "facing": [
+    -190,
+    -20
+   ],
+   "labelLeft": true
+  },
+  {
+   "id": "boat-beach",
+   "name": "Boat Beach",
+   "x": -36,
+   "z": -168,
+   "facing": [
+    -90,
+    -240
+   ]
+  }
+ ],
+ "regions": [
+  {
+   "name": "Main Beach",
+   "about": "Pale sand slopes gently into water so clear that the bottom shows far from shore.",
+   "life": [
+    "Lahontan redside"
+   ],
+   "x": -40,
+   "z": 280,
+   "radius": 60
+  },
+  {
+   "name": "The Point",
+   "about": "Smooth granite boulders stand in the shallows. Swim the channels between them and look under the overhangs.",
+   "life": [
+    "Signal crayfish",
+    "Lahontan redside"
+   ],
+   "x": -345,
+   "z": 150,
+   "radius": 45
+  },
+  {
+   "name": "Boulder garden",
+   "about": "Boulders as big as houses lie on the sand, a few metres down.",
+   "life": [
+    "Rainbow trout",
+    "Brown trout"
+   ],
+   "x": -400,
+   "z": 290,
+   "radius": 70
+  },
+  {
+   "name": "Divers Cove",
+   "about": "A small sheltered cove. The floor falls away past the last boulders.",
+   "life": [
+    "Lahontan redside",
+    "Signal crayfish"
+   ],
+   "x": -185,
+   "z": -25,
+   "radius": 32
+  },
+  {
+   "name": "North rocks",
+   "about": "Islands of granite with quiet pools between them. Mergansers fish here.",
+   "life": [
+    "Common merganser",
+    "Rainbow trout"
+   ],
+   "x": -205,
+   "z": -225,
+   "radius": 50
+  },
+  {
+   "name": "Boat cove",
+   "about": "The boat lies here on a mooring, over sand.",
+   "life": [
+    "Common merganser"
+   ],
+   "x": -65,
+   "z": -262,
+   "radius": 36
+  },
+  {
+   "name": "The drop-off",
+   "about": "The slope runs down into water that is cold all year. Feel for the line where the warm layer ends.",
+   "life": [
+    "Brown trout",
+    "Lake trout"
+   ],
+   "x": -440,
+   "z": 30,
+   "radius": 45
+  },
+  {
+   "name": "Deep blue",
+   "about": "Nothing but blue in every direction. The floor is over a hundred metres below.",
+   "life": [
+    "Kokanee"
+   ],
+   "x": -720,
+   "z": -60,
+   "radius": 70
+  }
+ ],
+ "sea": {
+  "name": "Calm morning",
+  "note": "Hardly a ripple, and the clearest water",
+  "swells": [
+   {
+    "period": 2.1,
+    "heading": 80,
+    "amplitude": 0.016,
+    "phase": 0
+   },
+   {
+    "period": 2.9,
+    "heading": 60,
+    "amplitude": 0.01,
+    "phase": 2
+   }
+  ],
+  "lap": 0.012,
+  "wash": 0.2,
+  "chop": [
+   {
+    "heading": 93,
+    "length": 3.4,
+    "amplitude": 0.006599999999999999,
+    "phase": 0.4
+   },
+   {
+    "heading": 68,
+    "length": 2.3,
+    "amplitude": 0.0048,
+    "phase": 2
+   },
+   {
+    "heading": 118,
+    "length": 1.7,
+    "amplitude": 0.0036,
+    "phase": 4
+   },
+   {
+    "heading": 82,
+    "length": 1.1,
+    "amplitude": 0.0024,
+    "phase": 1
+   }
+  ]
+ },
+ "otherSeas": [
+  {
+   "name": "Afternoon wind",
+   "note": "Small, short waves from the southwest",
+   "swells": [
+    {
+     "period": 2.6,
+     "heading": 50,
+     "amplitude": 0.07,
+     "phase": 0
+    },
+    {
+     "period": 3.3,
+     "heading": 30,
+     "amplitude": 0.035,
+     "phase": 2
+    }
+   ],
+   "lap": 0.035,
+   "wash": 0.5,
+   "chop": [
+    {
+     "heading": 63,
+     "length": 3.4,
+     "amplitude": 0.0242,
+     "phase": 0.4
+    },
+    {
+     "heading": 38,
+     "length": 2.3,
+     "amplitude": 0.0176,
+     "phase": 2
+    },
+    {
+     "heading": 88,
+     "length": 1.7,
+     "amplitude": 0.013200000000000002,
+     "phase": 4
+    },
+    {
+     "heading": 52,
+     "length": 1.1,
+     "amplitude": 0.0088,
+     "phase": 1
+    }
+   ]
+  }
+ ],
+ "fishPack": "lake.bin",
+ "school": "kokanee",
+ "crayfish": true,
+ "birds": [
+  {"kind": "osprey", "count": 2, "x": -90, "z": 20, "radius": 120, "height": 30},
+  {"kind": "merganser", "count": 8, "x": -252, "z": -30, "radius": 14, "height": 0}
+ ],
+ "moorings": [
+  {
+   "x": -65,
+   "z": -262,
+   "yaw": 0.7
+  }
+ ],
+ "credits": [
+  "Lake floor and shore from the TRPA 2018 nearshore topobathymetric lidar elevation model, Tahoe Regional Planning Agency, https://www.arcgis.com/home/item.html?id=b5b710031f46490f954fdf4ac1991f93 (https://creativecommons.org/licenses/by/4.0/). Cropped, joined and resampled.",
+  "Land from the USGS 3D Elevation Program, CA SierraNevada 2022 1 m and 1 arc-second models, https://www.usgs.gov/3d-elevation-program. Deep floor from USGS multibeam sonar, 1998, Gardner and others, https://pubs.usgs.gov/of/1998/0509/. Public domain.",
+  "Heights are above a lake level of 1897.6 m, NAVD 88. Cropped around UTM 10N E765075 N4343295. No warranty or endorsement. Not for navigation.",
+  "Boulders stand where the lidar found them, and past its reach by chance. Wildlife, trees and mooring are illustrative.",
+  "Fish from public domain pictures by the US Fish and Wildlife Service, and a CC0 photograph by Derek D. Houston. Each source is in the list of animals.",
+  "Granite, pebbles, pine needles, bark and pine twigs from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted."
+ ]
+}

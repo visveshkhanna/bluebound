@@ -33,3 +33,18 @@ https://polyhaven.com/a/palm_tree_bark — Dimitrios Savva, Rico Cilliers (CC0).
 
 frond.webp, grass.webp, kiawe.webp, tracks.webp, wrack.webp
 Drawn by script for Bluebound.
+
+granite.webp, granite_n.webp
+Made with scripts/lake/textures.py from https://polyhaven.com/a/rock_boulder_dry (CC0).
+
+lake_pebbles.webp, lake_pebbles_n.webp
+Made with scripts/lake/textures.py from https://polyhaven.com/a/ganges_river_pebbles (CC0).
+
+pine_floor.webp
+Made with scripts/lake/textures.py from https://polyhaven.com/a/forrest_ground_03 (CC0).
+
+pine_bark.webp
+Made with scripts/lake/textures.py from https://polyhaven.com/a/pine_bark (CC0).
+
+pine_bough.webp, pine_far.webp
+Made with scripts/lake/textures.py from the twigs and bark of https://polyhaven.com/a/pine_tree_01 (CC0).

@@ -16,7 +16,7 @@ const wander = (time: number): Intent => ({
 function live(seed: number, home: number, minutes: number, look: (crowd: Crowd, time: number) => void, { info, env } = DAYS[0]!): Crowd {
   const entry = info.entries[home]!
   const world = createWorld()
-  world.crafts = CRAFTS.map((kind) => ({ ...createCraft(kind, entry.x, entry.z, 0), ashore: true }))
+  if (!env.lido) world.crafts = CRAFTS.map((kind) => ({ ...createCraft(kind, entry.x, entry.z, 0), ashore: true }))
   const crowd = new Crowd(seed, env, entry, createCast(seed))
   world.swimmers.me = createSwimmer('me', entry, env)
   for (let tick = 0; tick < minutes * 3600; tick++) {
@@ -52,9 +52,9 @@ describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) =>
     here.forEach((p, i) => {
       const at = p.body.position
       doing.set(p.id, (doing.get(p.id) ?? new Set()).add(p.doing))
-      // Standing on the water instead of in it.
+      // Standing on the water instead of in it, or stepping down off an edge.
       const boarded = !!p.body.crew || (!!p.body.ride && p.body.ride.phase !== 'carry')
-      if (!boarded && p.body.prone < 0.1 && terrain.heightAt(at.x, at.z) < -0.1 && at.y > terrain.heightAt(at.x, at.z) + 0.6) afloat++
+      if (!boarded && p.body.prone < 0.1 && terrain.heightAt(at.x, at.z) < -0.1 && at.y > terrain.heightAt(at.x, at.z) + 0.6 && p.body.velocity.y > -0.5) afloat++
       if (p.member.dressed && terrain.heightAt(at.x, at.z) < -0.3) soaked++
       if (!boarded && p.body.prone > 0.1 && sea.reach(at.x, at.z) > 1) risked++
       if (p.lifted || p.body.prone > 0.1) return

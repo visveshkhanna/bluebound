@@ -7,7 +7,7 @@ import { CreaturePanel, type Subject } from '../ui/creature'
 import type { Found } from '../ui/map'
 import { defence } from '../ui/study'
 import { entryOf, pageOf } from '../ui/traits'
-import { warmthAt } from '../ui/vitals'
+import { warmthAt, watersOf, type Waters } from '../site/waters'
 import { nameOf, physical } from '../input/keys'
 import { CRAFTS } from '../sim/craft'
 import { activities } from './activities'
@@ -16,6 +16,7 @@ import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
+import { races } from './races'
 import { nextBuoy, trackedGoal } from './progress'
 import { requestBoat } from './travel'
 
@@ -60,7 +61,10 @@ export class Interface implements Feature {
   private coming = false
   private lastRegion = -Infinity
 
+  private readonly waters: Waters
+
   constructor(private readonly game: Game) {
+    this.waters = watersOf(game.site.info)
     this.panel = new CreaturePanel(game.settings, game.me)
     game.hud.root.append(this.panel.root)
     const { hud, events } = game
@@ -207,7 +211,7 @@ export class Interface implements Feature {
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
     const search = !this.coming && !buoy && game.notebook.habitat.area()
-    if (buoy) add('Next buoy', 'goal', buoy)
+    if (buoy) add(races[game.site.info.id]?.[0]?.walls ? 'The wall' : 'Next buoy', 'goal', buoy)
     else if (search) {
       if (!search.inside) {
         points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
@@ -247,7 +251,7 @@ export class Interface implements Feature {
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth) + (game.herd.season?.temperature ?? 0) * Math.max(0, 1 - depth / 30), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(this.waters, depth) + (game.herd.season?.temperature ?? 0) * Math.max(0, 1 - depth / 30), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
   }
 
   private stop(): void {

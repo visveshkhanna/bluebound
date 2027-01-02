@@ -33,7 +33,8 @@ describe.each(DAYS)('$label', (day) => {
   // Big waves may knock people about, but never trap them.
   const mild = day.site === DAYS[0]!.site
 
-  for (const { name, index } of entries)
+  // A pool has walls to climb, not a beach to walk up.
+  if (!day.info.pool) for (const { name, index } of entries)
     for (const style of ['freestyle', 'breaststroke'] as const)
       for (const fast of [false, true])
         test(`${name} ${style} round trip, fast=${fast}`, () => {

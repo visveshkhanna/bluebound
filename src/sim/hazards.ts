@@ -1,6 +1,7 @@
 import type { GearEffects } from '../game/gear'
 import type { Demand } from '../ui/settings'
 import { TICK, type Environment, type Swimmer, type Vec3, type Vitals } from './types'
+import type { Body } from '../site/waters'
 import { injure } from './vitals'
 import { offshore } from './currents'
 
@@ -38,12 +39,19 @@ export function drift(jellies: Jelly[], env: Environment, time: number) {
   }
 }
 
+/** Water below this, in degrees Celsius, chills a swimmer without a suit. */
+const CHILLY = 21
+
 export function exposure() {
   return { cold: 0, reef: 0, wash: 0, jelly: 0, tumble: 0, nextHit: 0, nextRip: 0 }
 }
 
 interface Water {
   site: string
+  /** Reef and urchins grow in the sea only. */
+  body?: Body
+  /** Degrees Celsius around the swimmer. */
+  warmth?: number
   floor: number
   surface: number
   flow: { x: number; z: number }
@@ -56,11 +64,11 @@ export function hazards(
   state: ReturnType<typeof exposure>, s: Swimmer, v: Vitals, kit: GearEffects,
   demand: Demand, time: number, water: Water,
 ): string | undefined {
-  const { site, floor, surface, flow, broken, jellies, sea } = water
+  const { site, body = 'sea', warmth = 25, floor, surface, flow, broken, jellies, sea } = water
   const { x, y, z } = s.position
   const wet = demand > 1 && !s.passage && !s.crew && s.mode !== 'walk'
-  const cold = wet && site === 'la-jolla' && kit.warmth < 0.8
-  const reef = wet && !s.gear?.fins && floor < -0.25 && y - floor < 1.2 && broken > 0.52
+  const cold = wet && warmth < CHILLY && kit.warmth < 0.8
+  const reef = wet && body === 'sea' && !s.gear?.fins && floor < -0.25 && y - floor < 1.2 && broken > 0.52
   const wash = wet && site === 'waimea-bay' && s.mode === 'wade' && floor < -0.1
   if (wash && time < state.tumble) {
     // The torso rolls forward about the hips, then the swimmer finds their feet again.
@@ -76,7 +84,7 @@ export function hazards(
     distance = Math.min(distance, Math.hypot(x - j.x, z - j.z, s.prone * (y - j.y)))
   }
   const warnCold = cold && state.cold < 60
-  state.cold = cold ? state.cold + TICK * (1 - kit.warmth) : Math.max(0, state.cold - TICK * 4)
+  state.cold = cold ? state.cold + TICK * (1 - kit.warmth) * (1 + Math.max(0, 12 - warmth) / 6) : Math.max(0, state.cold - TICK * 4)
   state.reef = reef ? state.reef + TICK : 0
   state.wash = wash ? state.wash + TICK : 0
   state.jelly = distance < 4 ? state.jelly + TICK : 0

@@ -2,6 +2,7 @@ import { counts } from './finds'
 import type { Swimmer } from '../sim/types'
 import type { SiteInfo } from '../site/site'
 import type { Happenings } from './events'
+import type { Body } from '../site/waters'
 import { gearList } from './gear'
 import type { Profile } from './profile'
 import { swimming } from './records'
@@ -28,6 +29,8 @@ interface Step {
 export interface Goal {
   id: string
   site?: string
+  /** Waters it can be done in. Any unless given. */
+  waters?: readonly Body[]
   name: string
   steps: Step[]
   story?: string
@@ -50,7 +53,14 @@ function skill(id: string, name: string, text: string, record: string, target: n
   return { id, name, steps: [step(text, o => score(o.profile) >= 1)], score }
 }
 
-const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla'
+/** A skill that takes more room than a pool has. */
+const aboard = (...of: Parameters<typeof skill>): Goal => ({ ...skill(...of), waters: ['sea', 'lake'] })
+
+const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', pool = 'fifty-metre-pool'
+
+/** Goals that can be reached at a place. */
+export const goalsAt = (info: SiteInfo) =>
+  goals.filter(g => (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')))
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [
@@ -75,13 +85,13 @@ export const goals: Goal[] = [
   },
   { id: 'tidy', name: 'Before the tide turns', story: 'A bottle left beside a towel can be out over the reef by dusk. Start beside the entry and follow the drift.',
     steps: [step('Pick up litter and empty your mesh bag at the blue bin, a guard or a boat', o => counts(o.profile).has('clean'))] },
-  { id: 'ring', name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint where the waves turn back near the entry.',
+  { id: 'ring', waters: ['sea', 'lake'], name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint where the waves turn back near the entry.',
     steps: [step('Find the ring and bring it to the waiting bather', o => counts(o.profile).has('returned'))] },
-  { id: 'field', name: 'A shelf of small things', story: 'What the waves polish tells a story. Look along the waterline and leave fragile things in place.',
+  { id: 'field', waters: ['sea', 'lake'], name: 'A shelf of small things', story: 'What the waves polish tells a story. Look along the waterline and leave fragile things in place.',
     steps: [step('Log three finds, including distinct sounds', o => counts(o.profile).finds >= 3)] },
-  { id: 'listen', name: 'Below the breakers', story: 'Listen up for birds and out to sea for surf. Dip under and aim down over rock for a crackle of shrimp.',
+  { id: 'listen', waters: ['sea'], name: 'Below the breakers', story: 'Listen up for birds and out to sea for surf. Dip under and aim down over rock for a crackle of shrimp.',
     steps: [step('Record two different sources with the recorder', o => counts(o.profile).sources >= 2)] },
-  { id: 'release', name: 'A line pulled tight', story: 'Sometimes a float moves against the current. Watch for a report from the beach. Give the animal room while you call for help.',
+  { id: 'release', waters: ['sea'], name: 'A line pulled tight', story: 'Sometimes a float moves against the current. Watch for a report from the beach. Give the animal room while you call for help.',
     steps: [step('Help wildlife when a line is spotted', o => counts(o.profile).has('help'))] },
   { id: 'gaps', site: hanauma, name: 'Two doors in the reef',
     story: 'The breakers draw a white line across the bay. A sandy channel leads through it to the open water where the ray feeds.',
@@ -184,8 +194,8 @@ export const goals: Goal[] = [
       step('Return to the surface', surface),
     ],
   },
-  { id: 'anchor', name: 'A reef of your own',
-    story: 'A small anchor turns a kayak or a board into an island. Tie up over the reef, slip over the side, and come back to it when you are tired.',
+  { id: 'anchor', waters: ['sea', 'lake'], name: 'An island of your own',
+    story: 'A small anchor turns a kayak or a board into an island. Tie up where the water is clear, slip over the side, and come back to it when you are tired.',
     steps: [
       craft('Take a kayak or a paddleboard out from the beach', 'launched', 'kayak', 'paddleboard'),
       craft('Drop the anchor over a good spot', 'anchored', 'kayak', 'paddleboard'),
@@ -195,7 +205,7 @@ export const goals: Goal[] = [
       craft('Paddle it home to the sand', 'landed', 'kayak', 'paddleboard'),
     ],
   },
-  { id: 'wind', name: 'Learn the wind',
+  { id: 'wind', waters: ['sea', 'lake'], name: 'Learn the wind',
     story: 'No boat sails straight at the wind. It goes there in zigzags, and every corner has a name.',
     steps: [
       craft('Sail the dinghy off the beach', 'launched', 'sail'),
@@ -204,15 +214,62 @@ export const goals: Goal[] = [
       craft('Bring it back to the sand', 'landed', 'sail'),
     ],
   },
+  { id: 'granite', site: harbor, name: 'Between the boulders',
+    story: 'The water is so clear that a boulder six metres down looks close enough to stand on. Small lives shelter in the gaps beneath.',
+    steps: [
+      region('Swim from the beach to The Point', 'The Point'),
+      region('Dive among the giants of the Boulder garden', 'Boulder garden', under),
+      see('Find a signal crayfish beside a boulder', 'Signal crayfish'),
+    ],
+  },
+  { id: 'thermocline', site: harbor, name: 'The cold line',
+    story: 'The sun warms only the top of the lake. Some way down a shimmer marks the line, and past it the water stays cold all summer.',
+    steps: [
+      region('Swim out over The drop-off', 'The drop-off'),
+      step('Dive until the water feels cold, 14 m down', o => under(o) && o.info.waters?.body === 'lake' && o.swimmer.position.y < -14),
+      step('Come back up into the warm', surface),
+    ],
+  },
+  { id: 'brood', site: harbor, name: 'Seven in a line',
+    story: 'A merganser leads her young along the rocks each morning. They tire easily, so let them choose how near to come.',
+    steps: [
+      region('Swim out of Divers Cove', 'Divers Cove'),
+      see('Watch a common merganser with her young', 'Common merganser'),
+      see('Look up for an osprey over the pines', 'Osprey'),
+    ],
+  },
+  { id: 'length', site: pool, name: 'From wall to wall',
+    story: 'Everyone begins at the steps. Follow the dark line on the bottom, breathe out under water, and the far wall comes sooner than you think.',
+    steps: [
+      region('Walk down the steps into the Shallow end', 'Shallow end', inWater),
+      region('Follow a lane out to the middle', 'Lanes', surface),
+      region('Reach the Diving end', 'Diving end', surface),
+    ],
+  },
+  { id: 'deep', site: pool, name: 'Five metres down',
+    story: 'Ears first. Ease the pressure before it hurts, go down slowly, and stay a moment on the tiles to look up at the light.',
+    steps: [
+      region('Touch the floor of the Diving end', 'Diving end', o => under(o) && o.swimmer.position.y < -4.5),
+      step('Come back up without hurrying', surface),
+    ],
+  },
+  { id: 'platform', site: pool, name: 'Three metres up',
+    story: 'It looks higher from the top. Check that the water below is clear, step off, and keep your arms by your sides.',
+    steps: [
+      region('Climb the steps behind the Platform', 'Platform', o => o.swimmer.grounded && o.swimmer.position.y > 3),
+      step('Jump into the deep water', o => !!o.jumped),
+      step('Float at the surface', surface),
+    ],
+  },
   skill('breath', 'One breath', 'Surface after 15 seconds without a tank', 'breath', 15),
   skill('depth', 'First descent', 'Freedive to 5 m and surface', 'freedive', 5),
   skill('blue', 'Into the blue', 'Freedive to 10 m and surface', 'freedive', 10),
   skill('distance', 'Steady strokes', 'Swim 100 m without stopping', 'swim', 100),
   skill('practice', 'Finding a rhythm', 'Build your swimming skill to 10% through practice', 'swimming', 0.1),
   skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3),
-  skill('paddle', 'Easy strokes', 'Paddle a kayak or a board for 250 m in one trip', 'paddle', 250),
-  skill('stand', 'Steady as she goes', 'Stand on a paddleboard for a minute', 'stand', 60),
-  skill('sail', 'Over the horizon', 'Sail for 500 m in one trip', 'sail', 500),
+  aboard('paddle', 'Easy strokes', 'Paddle a kayak or a board for 250 m in one trip', 'paddle', 250),
+  aboard('stand', 'Steady as she goes', 'Stand on a paddleboard for a minute', 'stand', 60),
+  aboard('sail', 'Over the horizon', 'Sail for 500 m in one trip', 'sail', 500),
 ]
 
 export const swimwearColours = [

@@ -6,7 +6,7 @@ import { windOf } from '../sim/wind'
 import { envOf, readSite } from '../site/fixture'
 import { Race, races } from './races'
 
-const IDS = ['hanauma-bay', 'waimea-bay', 'trunk-bay', 'la-jolla'] as const
+const IDS = ['hanauma-bay', 'waimea-bay', 'trunk-bay', 'la-jolla', 'sand-harbor'] as const
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const places = {} as Record<string, { site: ReturnType<typeof readSite>; env: ReturnType<typeof envOf> }>
 beforeAll(() => {

@@ -8,6 +8,8 @@ test('place, wildlife and activity searches accept accents, coordinates and a mi
   expect(ids('Hawaiʻi surf')).toEqual(['waimea-bay'])
   expect(ids('USA leopard shark')).toEqual(['la-jolla'])
   expect(ids('18.35, -64.77')).toEqual(['trunk-bay'])
+  expect(ids('lake kokanee')).toEqual(['sand-harbor'])
+  expect(ids('beginner racing')).toEqual(['fifty-metre-pool'])
   expect(ids('Waimee')).toEqual(['waimea-bay'])
   expect(search(PLACES, 'leopard shark', true).label).toContain('No exact match')
   expect(search([], 'easy').results).toEqual([])

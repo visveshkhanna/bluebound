@@ -1,4 +1,4 @@
-import { destination, gentle, goals, rewards, type Goal } from '../game/goals'
+import { destination, gentle, goals, goalsAt, rewards, type Goal } from '../game/goals'
 import type { Profile } from '../game/profile'
 import { PASS, stopwatch, type Course } from '../game/races'
 import type { CraftKind } from '../sim/craft'
@@ -92,7 +92,7 @@ export class GoalsScreen implements Screen {
       this.page.replaceChildren(el('h3', {}, o.name), el('p', { className: 'story' }, o.story()))
     }, o.go)) : tab === 2
       ? this.source.courses.map((course) => this.race(course))
-      : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(this.source.calm?.() ? gentle(goal) : goal))
+      : goalsAt(site.info).filter((g) => !!g.score === (tab === 1)).map((goal) => this.goal(this.source.calm?.() ? gentle(goal) : goal))
     if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {
       this.page.replaceChildren(el('h3', {}, 'Race ghost'), el('p', {}, 'Press to cycle through your best run, a friend and off. Finish once to record a ghost. Share or import runs in Notebook → Save.'))
     }, () => this.source.switchGhost?.()))
@@ -164,7 +164,9 @@ export class GoalsScreen implements Screen {
         el('h3', {}, course.name),
         el('p', { className: 'small' }, 'Ghost · ' + (source.ghost?.() ?? 'Best') + (source.ghost?.() === 'Friend' ? source.profile.guests?.[course.id] ? ' · ' + stopwatch(source.profile.guests[course.id]!.seconds) : ' · Import a run in Notebook → Save' : '')),
         el('p', {}, `${Math.round(course.metres)} m, starting at ${course.from}. ${best ? `Your best is ${stopwatch(best)}.` : 'You have no time here yet.'}`),
-        el('p', { className: 'story' }, HOW[course.craft ?? 'swim']),
+        el('p', { className: 'story' }, course.walls
+          ? 'You begin at the wall in lane 5. Wait there for the countdown, then swim to the far wall, and touch or come within about a metre before you turn back.'
+          : HOW[course.craft ?? 'swim']),
         el('p', { className: held && !on ? 'reward bad' : 'small' }, ...(held && !on ? [held] : [el('kbd', {}, 'Enter'), on ? 'Give up this race' : 'Go to the start'])),
       )
     }, () => {
