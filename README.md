@@ -1,6 +1,6 @@
 # Bluebound
 
-![A surfer rides the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
+![A surfer rides across the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
 
 Bluebound is a water game that runs in the browser. Walk in from the beach, then swim, dive, surf, paddle or sail at real places. The shape of the land and the sea floor comes from public survey data wherever it exists, and the animals are the ones that live there.
 
@@ -21,8 +21,12 @@ Every picture on this page was taken in the game.
 
 | | |
 |---|---|
-| ![A green turtle swims over a coral reef, with sunlight falling through the water](docs/images/turtle.webp) | ![The sun low over a mountain lake, with hills on the far shore](docs/images/dusk.webp) |
-| A green turtle at Hanauma Bay | Evening at Sand Harbor |
+| ![A snorkeller watches a green turtle swim over a coral reef](docs/images/turtle.webp) | ![Two scuba divers swim between tall strands of kelp](docs/images/kelp.webp) |
+| Snorkelling with a green turtle at Hanauma Bay | Diving in the kelp forest off La Jolla |
+| ![A person paddles a kayak over clear shallow water, with pines and a low sun behind](docs/images/kayak.webp) | ![The sun low over a mountain lake, with hills on the far shore](docs/images/dusk.webp) |
+| Kayaking on Lake Tahoe | Evening at Sand Harbor |
+| ![Explore, with the list of places, a map and the plan for an outing](docs/images/explore.webp) | ![Dev mode, flying over Hanauma Bay with a panel for the time, tide, weather and waves](docs/images/dev-mode.webp) |
+| Choosing a place, an activity and the conditions | Dev mode, over Hanauma Bay |
 
 ## Places
 
@@ -30,11 +34,11 @@ Every picture on this page was taken in the game.
 |---|---|
 | ![A sandy bay below cliffs, with a shallow reef in clear water](docs/images/hanauma-bay.webp) | ![Waves break along a wide beach below green hills](docs/images/waimea-bay.webp) |
 | **Hanauma Bay**, Oʻahu, Hawaiʻi. A calm bay in an old crater, with a shallow reef full of fish and turtles. | **Waimea Bay**, Oʻahu, Hawaiʻi. Big winter waves, a rock to jump from, and deep blue water to reach by boat. |
-| ![A freediver swims between tall strands of kelp](docs/images/la-jolla.webp) | ![A person sails a dinghy past a beach below wooded hills](docs/images/trunk-bay.webp) |
+| ![A cove below cliffs, houses and palms, with the sun low behind them](docs/images/la-jolla.webp) | ![A person sails a dinghy past a beach below wooded hills](docs/images/trunk-bay.webp) |
 | **La Jolla Cove and Shores**, San Diego, California. A cove under sandstone cliffs, a kelp forest, and a sand flat that ends at a canyon. | **Trunk Bay**, St John, U.S. Virgin Islands. White sand, turtle grass and an underwater trail around a rocky cay. |
-| ![A person paddles a kayak over a clear lake in evening light, with pines behind](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
+| ![Rounded granite boulders and a lone pine in clear, shallow water](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
 | **Sand Harbor**, Lake Tahoe, Nevada. A cold, clear mountain lake with granite boulders under tall pines. | **Ginnie Springs**, Santa Fe River, Florida. Clear springs meet a brown river. Drift under cypress trees, or follow a line into a cave. |
-| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![Two divers follow a line beneath sea ice, with light falling through holes in it](docs/images/neko-harbour.webp) |
+| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![A gentoo penguin walks up a snowy path, with a bay of icebergs and a glacier behind](docs/images/neko-harbour.webp) |
 | **Fifty Metre Pool**. An invented practice pool in the sun. Learn the strokes, hold your breath, or race the clock. | **Neko Harbour**, Andvord Bay, Antarctica. Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice. |
 
 Parts that no survey covers are approximate, such as the caves at Ginnie Springs and the sea floor close to shore at Neko Harbour. Credits in the game say what is measured and what is not. Bluebound is not for navigation, and is no guide to real conditions.
@@ -71,66 +75,55 @@ A **Guest outing** from the main menu leaves your own notebook, records and swim
 
 ## Run it
 
-You need Node 22 or later and pnpm.
+You need Node 22.19 or later and pnpm.
 
 ```sh
+git clone https://github.com/visveshkhanna/bluebound.git
+cd bluebound
 pnpm install
 pnpm dev
 ```
 
-Chrome, Edge and Safari draw with WebGPU. Browsers without it fall back to WebGL 2, which `?webgl` in the address forces.
+Then open the address it prints. The game uses WebGPU where the browser has it, and WebGL 2 otherwise. Add `?webgl` to the address to force WebGL 2.
 
 | Command | What it does |
 |---|---|
+| `pnpm dev` | Runs the game while you work on it |
 | `pnpm build` | Checks types and builds the game into `dist/` |
-| `pnpm preview` | Serves `dist/` |
-| `pnpm test` | Runs the unit tests |
-| `pnpm check:worker` | Builds, and checks what would be sent to Cloudflare without sending it |
-| `pnpm test:worker` | Serves `dist/` with Wrangler and opens every place in Chrome |
+| `pnpm preview` | Serves the built game |
+| `pnpm test` | Runs the tests |
 
-## Where things are
+## Approximate scenes
+
+Search Explore for any coast or lake, or choose a point on the world map, and the game makes a scene of it. The same point always gives the same place.
+
+The browser fetches about two dozen [open elevation tiles](https://registry.opendata.aws/terrain-tiles) and builds the rest from the coordinates. Only tile numbers are sent.
+
+The shoreline is real to about 30 metres, and so are the hills and the climate. Depths in those tiles are measured about every two kilometres, so the sea floor near the shore is invented. **Never use a scene to plan a swim.**
+
+## Playing offline
+
+The built game works without a connection. Visiting a place downloads it, and Explore shows the size of each place and whether it is on your device. Wait for **On device** before you disconnect. To open Bluebound like an app, use your browser's install command.
+
+Progress is kept in the browser. Before you clear browser data, use **Notebook → Save → Keep a copy**, which includes your photos. If the game won't load, open `/reset` while connected. This clears the offline files and keeps your notebook, progress and settings.
+
+## How it is built
+
+Bluebound is written in TypeScript with [three.js](https://threejs.org) and [Vite](https://vite.dev).
 
 | Folder | Part |
 |---|---|
 | `src/sim` | Movement of swimmers, boats and sea, in fixed steps, with no drawing |
 | `src/life`, `src/people` | How animals and people behave |
 | `src/game` | Goals, limits, saves and everything else that plugs into the loop |
+| `src/site` | Places, and the scenes made from open maps |
 | `src/view` | Drawing |
 | `src/sound`, `src/input`, `src/ui` | Sound, controls and screens |
-| `public/sites` | One folder of data for each place |
-| `public/world` | Names, coarse shorelines and climate of the whole world |
-| `public/ice` | Shapes of icebergs, above and below the water |
+| `public` | Data for each place, the world map, people and animals |
 | `scripts` | Turns survey data and models into the files in `public` |
 
-Sources and licences are listed beside the files they cover, and under Credits in the game.
+## Credits
 
-## Approximate scenes
+Sources and licences are listed beside the files they cover, and under **Credits** in the game.
 
-In Explore, search for a place or for something to do, such as kayak or surf, then choose the activity and where to begin: from the shore, on the water or aboard the boat.
-
-Search Explore for any coast or lake, or choose a point on the world map, to make a scene of it. The browser fetches about two dozen [open elevation tiles](https://registry.opendata.aws/terrain-tiles) and builds the rest from the coordinates, so the same point always gives the same place. Only tile numbers are sent.
-
-The shoreline is real to about 30 metres, and so are the hills and the climate. Depths in those tiles are measured about every two kilometres, so the sea floor near the shore is invented. Never use a scene to plan a swim. Animals are chosen by sea and latitude in `src/site/coast/ranges.ts`. The ice of polar coasts, and the towers that stand where a city of more than half a million lies, are invented. The code is in `src/site/coast`. `scripts/world/build.py` makes the lists of names, shores and climates in `public/world`.
-
-## Playing offline
-
-Open the built game over HTTPS or localhost. Explore shows the size of each place and whether it is on this device. Wait for **On device** before disconnecting. Visiting a place downloads it automatically. The first download also saves the shared game files. Use your browser’s install command to open Bluebound as an app.
-
-Close all Bluebound windows and tabs to finish an update. If loading fails, open `/reset` while connected to clear the offline files. This keeps the notebook, progress and settings. Use **Notebook → Save → Keep a copy** before clearing browser data. The copy includes photos and favourites. Device settings stay in the browser.
-
-The development server skips registration. `pnpm build` generates the icons and worker from the finished files in `dist/`. The place index uses each folder’s survey and fish list. Set country, difficulty and activities on the corresponding place in `src/site/places.ts`.
-
-## Publish to Cloudflare Workers
-
-The game is served as static files, described in `wrangler.jsonc`. Cache rules, and the one outside address the game may fetch from, are in `public/_headers`.
-
-From your own computer: `pnpm exec wrangler login`, then `pnpm build && pnpm deploy:worker`.
-
-To publish on every push, connect the repository under Workers Builds in the Cloudflare dashboard:
-
-| Setting | Value |
-|---|---|
-| Root directory | `/` |
-| Build command | `pnpm build` |
-| Deploy command | `npx wrangler deploy` |
-| Deploy command for other branches | `npx wrangler versions upload` |
+Built with Grok 5 Beta, Opus 5.6 and Astra 6.3.
