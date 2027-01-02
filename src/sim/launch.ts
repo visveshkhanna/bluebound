@@ -16,7 +16,8 @@ const { sin, cos, hypot } = Math
 const ROOM: Record<CraftKind, number> = { kayak: 70, paddleboard: 45, sail: 160 }
 
 /** Why a craft cannot be used at a place at all, or nothing. */
-export function refusal({ bounds }: Pick<Environment, 'bounds'>, kind: CraftKind): string {
+export function refusal({ bounds, ice }: Pick<Environment, 'bounds' | 'ice'>, kind: CraftKind): string {
+  if (ice && kind === 'sail') return 'Nobody sails a dinghy among drifting ice. Take a kayak.'
   const xs = bounds.water.map(([x]) => x), zs = bounds.water.map(([, z]) => z)
   const narrow = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))
   if (narrow >= ROOM[kind]) return ''

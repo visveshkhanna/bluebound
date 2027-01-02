@@ -1,4 +1,6 @@
 export const skies = ['Clear', 'Cloudy', 'Rain'] as const
+/** What a sky is called where it snows instead. */
+export const skyName = (sky: (typeof skies)[number], cold = false) => (cold && sky === 'Rain' ? 'Snow' : sky)
 type Sky = typeof skies[number]
 
 const SECONDS = 8

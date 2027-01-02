@@ -163,6 +163,16 @@ export function boatsStep(world: World, intents: Readonly<Record<string, Intent>
   }
 }
 
+/** Puts someone at the wheel of a boat, as if they had come with it. */
+export function atHelm(s: Swimmer, world: World, i: number): void {
+  const b = world.boats![i]!
+  b.pilot = s.id
+  s.yaw = b.yaw
+  Object.assign(s, { mode: 'walk', grounded: true, prone: 0, immersion: 0 })
+  Object.assign(s.position, { ...point(b, 0, 0.68), y: b.y + 0.35 })
+  s.passage = { boat: i, phase: 'helm', elapsed: 1, start: { ...s.position }, prone: 0, yaw: b.yaw, dive: false, steer: 0, roll: 0, pitch: 0 }
+}
+
 export function aboard(s: Swimmer, input: Intent | undefined, world: World, env: Environment): boolean {
   const p = s.position,
     v = s.velocity

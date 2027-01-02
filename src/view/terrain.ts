@@ -42,6 +42,7 @@ import type { Ground } from './ground'
 import type { Streets } from './shore/streets'
 import { TextureLayers } from './layers'
 import { lamplight } from './shore/town'
+import { snowfield } from './polar/snow'
 import type { Daylight } from './water/sun'
 
 const QUADS = 32
@@ -114,7 +115,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
-    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
+    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar'>,
     light: Daylight,
     private readonly fallback: boolean,
     tide: Tidemarks,
@@ -267,7 +268,7 @@ const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...
 function createMaterial(
   ground: Ground,
   noise: Texture,
-  { land: look, bounds, reef: { growth }, waters, pool }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
+  { land: look, bounds, reef: { growth }, waters, pool, polar }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar'>,
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
@@ -328,7 +329,10 @@ function createMaterial(
     const warp = broad.ba.sub(0.5).mul(0.52).toVar()
     const uv = p.add(warp).toVar()
     const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12).toVar()
-    const damp = () => maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false).rgb
+    const damp = () => {
+      const { rgb } = maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
+      return polar ? vec3(0.62, 0.68, 0.76).mul(rgb.dot(vec3(0.3, 0.59, 0.11)).mul(0.75)) : rgb
+    }
     const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21))).toVar()
 
     const bottom = vec3(0).toVar()
@@ -379,6 +383,7 @@ function createMaterial(
     })
 
     const land = vec3(0).toVar()
+    const snowed = float(0).toVar()
     const landNormal = vec2(0).toVar()
     lamps.assign(vec3(0))
     If(sea.lessThan(1), () => {
@@ -390,7 +395,7 @@ function createMaterial(
       If(max(rock, grass).lessThan(1), () => {
         const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
         const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65)).toVar()
-        const debris = maps.relief.at('wrack', p.div(6.4)).mul(inland ? 0 : 1).toVar()
+        const debris = maps.relief.at('wrack', p.div(6.4)).mul(inland || polar ? 0 : 1).toVar()
         const trail = smoothstep(0.32, 0.91, above).mul(float(1).sub(smoothstep(7, 16, away))).toVar()
         const strand = float(1).sub(smoothstep(0.04, 0.23, above.add(grain.mul(0.38)).sub(0.46).abs()))
         const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
@@ -421,7 +426,7 @@ function createMaterial(
         const bedsLight = sin(strata)
           .mul(0.12)
           .add(sin(strata.mul(0.39)).mul(0.09))
-          .mul(inland ? 0 : 1)
+          .mul(inland || polar ? 0 : 1)
           .toVar()
         const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
         const face = cliff.rgb.toVar()
@@ -456,6 +461,12 @@ function createMaterial(
         land.assign(mix(land, scrub, grass))
         landNormal.assign(mix(landNormal, fine.rg.sub(0.5).mul(0.58), grass))
       })
+      if (polar) {
+        const s = snowfield(polar, look.snow?.from ?? 1, { p, y, up, tilt, fine, broad, grain, baked, away, noise })
+        snowed.assign(s.cover)
+        land.assign(mix(land, s.colour, s.cover))
+        landNormal.assign(mix(landNormal, s.bump, s.cover))
+      }
       if (ground.streets) {
         const laid = pave(ground.streets, p, steep.max(smoothstep(look.grass[0] * 0.65, look.grass[0] * 0.5, y)), fine, broad, land)
         land.assign(laid.colour)
@@ -466,7 +477,9 @@ function createMaterial(
 
     const bump = mix(landNormal, bedNormal, sea).toVar()
     lie.assign(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y)))
-    return mix(land, bottom, sea).mul(baked.a.mul(0.76).add(0.59)).mul(grain.mul(0.36).add(1))
+    // Snow throws light into its own hollows.
+    const relief = baked.a.mul(0.76).add(0.59).mul(grain.mul(0.36).add(1))
+    return mix(land, bottom, sea).mul(polar ? mix(relief, float(1), snowed.mul(0.93).mul(sea.oneMinus())) : relief)
   })()
   material.normalNode = transformNormalToView(normalize(lie))
   if (ground.streets) material.emissiveNode = lamps

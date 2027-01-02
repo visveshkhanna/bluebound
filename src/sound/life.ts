@@ -1,3 +1,4 @@
+import { bray, trill } from './polar'
 import { Music } from './music'
 import { PITCH, ROW, X, Y, Z } from '../life/fish/shoals'
 import type { Creature, Vec3, World } from '../sim/types'
@@ -96,7 +97,17 @@ export class Life {
     if (dt > 0 && dt < 0.5) {
       for (const id in world.creatures) {
         const { species, called, position, length } = world.creatures[id]!
-        if (called === undefined || called <= previous || called > time || species !== 'California sea lion') continue
+        if (called === undefined || called <= previous || called > time) continue
+        if (species === 'Gentoo penguin') {
+          if (!below && m.distance(position) < 70) bray(m, position, length / 0.75)
+          continue
+        }
+        if (/seal$/.test(species)) {
+          const wet = position.y < this.sea.level - 0.35
+          if (wet ? below && m.distance(position) < 160 : m.distance(position) < 40) trill(m, position, species, wet)
+          continue
+        }
+        if (species !== 'California sea lion') continue
         const wet = position.y < this.sea.level - 0.35
         if (m.distance(position) < (wet ? 32 : 105)) this.call(position, length, wet)
       }

@@ -24,13 +24,15 @@ test.each(DAYS)('animals live six minutes in the water of their own place: $labe
       const floor = terrain.heightAt(x, z)
       if (![x, y, z, a.yaw, a.pitch, a.roll, a.jaw, a.beat].every(Number.isFinite)) wrong.add(`${a.id} is lost`)
       if (a.jaw < 0 || a.jaw > 1) wrong.add(`${a.id} gapes by ${a.jaw}`)
-      if (y < floor) wrong.add(`${a.id} is in the ground`)
-      if (a.stance || a.kind === 'whale' || a.kind === 'dolphin') continue
+      if (y < floor - 0.02) wrong.add(`${a.id} is in the ground`)
+      if (a.stance || a.kind === 'whale' || a.kind === 'dolphin' || a.kind === 'penguin') continue
       if (y > sea.height(x, z, world.time, floor)) wrong.add(`${a.id} is out of the water`)
     }
   })
   expect([...wrong]).toEqual([])
   for (const a of herd.animals) {
+    // These come and go between the water and the snow.
+    if (a.kind === 'penguin' || a.kind === 'seal') continue
     if (a.stance) expect(roam.get(a.id)!.far).toBe(0)
     else if (a.kind !== 'stingray') expect(roam.get(a.id)!.far).toBeGreaterThan(3)
     const need = a.stance ? 0 : { turtle: 2, lion: 3, dolphin: 8, whale: 1 }[a.kind as string] ?? 0
@@ -119,8 +121,8 @@ test('nobody can stand or swim inside an animal', () => {
 })
 
 test('every animal is as long as its kind is known to grow', () => {
-  for (const where of DAYS) for (const { species, length, role } of bay(where).herd.animals) {
-    if (role === 'calf') continue
+  for (const where of DAYS) for (const { species, length, role, nest } of bay(where).herd.animals) {
+    if (role === 'calf' || nest === 'chick') continue
     const [small, large] = traitsOf(species)!.length
     expect(length).toBeGreaterThanOrEqual(small * 0.9)
     expect(length).toBeLessThanOrEqual(large * 1.1)

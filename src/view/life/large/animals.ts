@@ -8,7 +8,9 @@ import type { Layer, Stage } from '../../stage'
 import { dolphins, humpbacks, grayWhales } from './cetaceans'
 import { seaLions } from './cove'
 import { looms, release, type Body, type Kin, type LoadKin } from './kin'
+import { gentoos } from './penguins'
 import { eagleRays } from './ray'
+import { crabeaters, leopards, weddells } from './seals'
 import { sharks } from './sharks'
 import { stingrays } from './stingrays'
 import { greenTurtles, hawksbills } from './turtles'
@@ -22,6 +24,10 @@ const KIN: Readonly<Record<string, LoadKin>> = {
   'Gray whale': grayWhales,
   'Humpback whale': humpbacks,
   'Spinner dolphin': dolphins,
+  'Gentoo penguin': gentoos,
+  'Weddell seal': weddells,
+  'Crabeater seal': crabeaters,
+  'Leopard seal': leopards,
 }
 
 /** Draws whoever is in the herd. Species that were not here at the start are fetched when the first one comes. */

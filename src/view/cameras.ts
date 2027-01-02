@@ -123,6 +123,9 @@ export class CameraRig {
     // In a cave the line to the camera stops at a wall. Going over it would lead through the roof.
     const caved = min(roofAt(target.x, target.z), roofAt(third.x, third.z)) < Infinity
     if (!caved || bed < target.y) third.y = max(third.y, bed + CLEARANCE)
+    // Under a level roof, such as sea ice, it keeps its distance just beneath it.
+    const lid = roofAt(third.x, third.z) - 0.35
+    if (lid < third.y && lid > target.y - 0.5 && lid > bed + CLEARANCE) third.y = lid
     let pushed = 0
     for (const boat of this.boats) pushed = max(pushed, this.avoid(boat, third, bed))
 

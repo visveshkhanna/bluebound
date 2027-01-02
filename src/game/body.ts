@@ -144,7 +144,7 @@ export function body(game: Game): Feature {
     events.send('rescued', { by: friend ? 'friend' : 'lifeguard' })
     const shore = WORDS[waters.body].shore
     hud.say(ill ? 'You feel ill after that ascent. Rest on shore with help.' :
-      friend ? 'Your buddy helped bring you ashore. Take a moment to breathe.' : `You’re safe on the ${shore}. Take a moment to breathe.`, rest, true)
+      friend ? 'Your buddy helped bring you ashore. Take a moment to breathe.' : `You’re safe on the ${shore}. ${site.info.polar ? 'The ship’s boat crew saw you and brought you in.' : 'Take a moment to breathe.'}`, rest, true)
   }
 
   /** What is after the swimmer, if anything. */

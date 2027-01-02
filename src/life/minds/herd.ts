@@ -2,6 +2,7 @@ import { frightening } from '../calm'
 import type { Visitor } from '../fish/shoals'
 import { TICK, type Bounds, type Terrain, type Vec3, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
+import type { Ice } from '../../sim/ice'
 import type { SiteInfo } from '../../site/site'
 import { traitsOf, VISITORS, type Species } from '../traits'
 import {
@@ -15,6 +16,8 @@ import { liveLion, thinkLion } from './lion'
 import { inside, open } from './move'
 import { liveEagle, liveStingray, thinkEagle, thinkStingray } from './rays'
 import { forget, visibility } from './senses'
+import { livePenguin, nestSpots, onWay, thinkPenguin, wayLength } from './penguin'
+import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
 
@@ -30,6 +33,8 @@ const MINDS: Record<Kind, { think(a: Animal, s: Scene): void; live(a: Animal, s:
   whale: { think: thinkWhale, live: liveWhale },
   leopard: { think: thinkLeopard, live: liveLeopard },
   hunter: { think: thinkHunter, live: liveHunter },
+  penguin: { think: thinkPenguin, live: livePenguin },
+  seal: { think: thinkSeal, live: liveSeal },
 }
 
 const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
@@ -41,11 +46,14 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
   whale: { push: 0.3, turn: 0.13, climb: 0.5, deep: 0.13, wide: 0.13, draft: 15, idle: 0, stride: 0, glide: 0, bank: 1 },
   leopard: { push: 1.6, turn: 0.85, climb: 0.35, deep: 0.07, wide: 0.1, draft: 1.35, idle: 1.4, stride: 4.7, glide: 0.25, bank: 1 },
   hunter: { push: 2.1, turn: 0.55, climb: 0.5, deep: 0.1, wide: 0.13, draft: 1.5, idle: 0.9, stride: 1.9, glide: 0.25, bank: 1.1 },
+  penguin: { push: 5, turn: 2.4, climb: 1.05, deep: 0.14, wide: 0.17, draft: 0.55, idle: 2.5, stride: 3.6, glide: 0.5, bank: 1.4 },
+  seal: { push: 2.6, turn: 1, climb: 0.8, deep: 0.12, wide: 0.13, draft: 1.3, idle: 1.4, stride: 1.7, glide: 0.85, bank: 1.1 },
 }
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
   'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
+  'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
 }
 
@@ -53,8 +61,8 @@ const KINDS: Readonly<Partial<Record<string, Kind>>> = {
 const VISITS = [[14, 26], [12, 24], [9, 20], [5, 11], [2.5, 6]] as const
 
 export interface Place {
-  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks'>
-  terrain: Pick<Terrain, 'heightAt' | 'roofAt'>
+  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'polar'>
+  terrain: Pick<Terrain, 'heightAt' | 'roofAt'> & { ice?: Ice }
   sea: Pick<Sea, 'height' | 'level'>
 }
 
@@ -111,6 +119,7 @@ export class Herd {
       topAt: (x, z) => terrain.heightAt(x, z),
       time: 0, light: 1, dusk: 0, demand: 3, people: [], boats: [], crafts: [], animals: this.animals, news: this.news,
       find: (id) => this.byId.get(id),
+      ...(info.polar && { polar: info.polar }), ...(terrain.ice && { ice: terrain.ice }),
     }
   }
 
@@ -189,6 +198,7 @@ export class Herd {
       a.speed = 1.8
     }
     if (info.offshore) this.offshore(world, info.offshore)
+    if (info.polar) this.frozen(world, info.polar)
     if (this.season) {
       const [near, far] = info.water?.clear ?? [7, 20]
       this.scene.clear = [near * this.season.clarity, far * this.season.clarity]
@@ -202,6 +212,72 @@ export class Herd {
     for (const a of this.animals) MINDS[a.kind].live(a, this.scene)
     this.remember()
     this.blend(1)
+  }
+
+  /** Everyone among the ice: penguins first those that come and go, then those at the nests. */
+  private frozen(world: World, { colony, seals, whales = [] }: NonNullable<SiteInfo['polar']>): void {
+    const { terrain } = this.place
+    const { way, sea, swimming } = colony
+    const penguin = (x: number, z: number, rank: number, length?: number) => this.add(world, 'Gentoo penguin', { x, z, rank, yaw: rank * 2.4, y: -0.3, ...(length && { length }) })
+    const long = wayLength(way)
+    const at = { x: 0, z: 0 }
+    for (let rank = 0; rank < swimming; rank++) {
+      const turn = rank * 2.4
+      const ashore = rank % 2 === 0
+      if (ashore) onWay(way, long * (0.25 + (0.7 * rank) / swimming), 0, at)
+      const a = penguin(ashore ? at.x : sea.x + sin(turn) * sea.r * 0.5, ashore ? at.z : sea.z + cos(turn) * sea.r * 0.5, rank)
+      if (ashore) {
+        a.stance = 'sit'
+        a.home.run = long * (0.25 + (0.7 * rank) / swimming)
+        a.goal.z = [1, 48, 30][rank % 3]!
+        plan(a, rank % 4 ? 'descend' : 'climb', world)
+      } else plan(a, 'raft', world, among(a, 2, 30))
+    }
+    let rank = swimming
+    for (const [n, { x, z }] of nestSpots(colony, (x, z) => terrain.heightAt(x, z)).entries()) {
+      const a = penguin(x, z, rank++)
+      a.stance = 'sit'
+      a.nest = 'parent'
+      plan(a, 'sit', world, among(a, 1, 40))
+      if (n % 2) continue
+      const c = penguin(x + 0.55 * sin(n), z + 0.55 * cos(n), rank++, 0.34 + 0.1 * abs(sin(n * 1.7)))
+      c.stance = 'sit'
+      c.nest = 'chick'
+      c.age = 0.1
+      plan(c, 'potter', world, among(c, 1, 9))
+    }
+    for (const [rank, h] of seals.entries()) {
+      const a = this.add(world, h.species, { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, ...(h.on === 'sea' && { y: -h.depth, home: { radius: h.radius, depth: h.depth } }) })
+      a.air = among(a, 40, 90)
+      if (h.on === 'sea') {
+        if (h.species === 'Weddell seal') a.build.ice = true
+        a.speed = a.build.cruise
+        continue
+      }
+      a.stance = 'lie'
+      const ground = h.on === 'floe' ? terrain.ice?.deckAt(h.x, h.z) : h.on === 'sheet' ? terrain.ice?.topAt(h.x, h.z) : undefined
+      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.068
+      a.home.depth = a.position.y
+      if (h.on === 'floe') {
+        const floe = this.place.info.polar!.floes.reduce((p, q) => (hypot(p.x - h.x, p.z - h.z) < hypot(q.x - h.x, q.z - h.z) ? p : q))
+        a.home.radius = floe.size
+        a.home.run = 1
+      }
+      if (h.on === 'snow') {
+        const r = h.length * 0.4
+        a.pitch = atan2(terrain.heightAt(h.x + r * sin(h.heading), h.z + r * cos(h.heading)) - terrain.heightAt(h.x - r * sin(h.heading), h.z - r * cos(h.heading)), 2 * r)
+      }
+      plan(a, 'doze', world, among(a, 2, 30))
+    }
+    for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
+    for (const h of whales) {
+      const a = this.add(world, 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
+      a.role = 'traveller'
+      a.tone = 0.9
+      a.pose.lift = h.depth
+      a.build.draft = h.length * 1.05
+      a.speed = 1.2
+    }
   }
 
   private offshore(world: World, { nursery, singer, traveller, spinners }: NonNullable<SiteInfo['offshore']>): void {
@@ -264,7 +340,7 @@ export class Herd {
       rank: start.rank ?? 0, pose: still(), plan: 'idle', began: world.time, until: world.time,
       goal: { x: 0, y: 0, z: 0 }, aim: { yaw: start.yaw ?? 0, speed: 0, y: start.y ?? -2 },
       speed: 0, turning: 0, rise: 0, side: luck.dice & 1 ? 1 : -1,
-      hunger: among(luck, 0.2, 0.7), air: kind === 'turtle' || kind === 'lion' ? among(luck, 15, 45) : Infinity,
+      hunger: among(luck, 0.2, 0.7), air: kind === 'turtle' || kind === 'lion' || kind === 'seal' ? among(luck, 15, 45) : Infinity,
       memory: {}, dice: luck.dice, calm: world.time + among(luck, 4, 14), clock: 0, nerve: 0, pushed: 0, shown: 0, sight: 0, looked: -Infinity, blind: false,
       sex: among(luck, 0, 1) < 0.5 ? 'female' : 'male',
       age: Math.round(traits.lifespan * mix(0.25, 0.7, among(luck, 0, 1))),
@@ -367,6 +443,7 @@ export class Herd {
       if (i % THINK === turn) mind.think(a, scene)
       const { x, y, z } = a.position
       mind.live(a, scene)
+      if (scene.ice && !a.stance && (a.kind === 'penguin' || a.kind === 'seal') && a.plan !== 'haul' && a.plan !== 'slip') scene.ice.keepOut(a.position, a.length * a.build.deep + 0.12)
       if (a.snagged) {
         a.position.x = mix(x, a.position.x, 0.12)
         a.position.z = mix(z, a.position.z, 0.12)
@@ -609,6 +686,7 @@ export class Herd {
         a.goal.x = a.aim.yaw
         plan(a, 'veer', this.scene, 2)
       }
+      if (a.kind === 'seal') plan(a, 'roam', this.scene, 12)
     }
     this.news.push({ kind: 'defended', animal: a, swimmer: id })
     return a
@@ -700,7 +778,7 @@ export class Herd {
   threats(out: { x: number; y: number; z: number; r: number }[]): void {
     let n = 0
     for (const a of this.animals) {
-      if (a.stance || (a.kind !== 'hunter' && a.kind !== 'lion' && a.kind !== 'dolphin')) continue
+      if (a.stance || (a.kind !== 'hunter' && a.kind !== 'lion' && a.kind !== 'dolphin' && a.kind !== 'seal')) continue
       const t = (out[n++] ??= { x: 0, y: 0, z: 0, r: 0 })
       t.x = a.position.x
       t.y = a.position.y

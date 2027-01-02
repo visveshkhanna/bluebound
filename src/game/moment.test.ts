@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { createBoat } from '../sim/boat'
+import { atHelm, createBoat } from '../sim/boat'
 import { createCraft, takeCraft } from '../sim/craft'
 import { createSwimmer, createWorld, step } from '../sim/step'
 import type { World } from '../sim/types'
@@ -64,6 +64,18 @@ test('somebody in a kayak is still in it, and a ride on a wave is left behind', 
 
   s.ride = { phase: 'stand' } as typeof s.ride
   expect(momentOf(world).swimmer.ride).toBeUndefined()
+})
+
+test('a swimmer is not put at the helm where the place begins aboard', () => {
+  const world = anew()
+  Object.assign(world.swimmers.me!, { mode: 'underwater', prone: 1 })
+  Object.assign(world.swimmers.me!.position, { x: -20, y: -6, z: 84 })
+  const back = anew()
+  atHelm(back.swimmers.me!, back, 0)
+  putBack(back, 'me', onPaper(momentOf(world))!, env)
+  expect(back.swimmers.me!.passage).toBeUndefined()
+  expect(back.boats![0]!.pilot).toBeUndefined()
+  expect(back.swimmers.me!.position).toMatchObject({ x: -20, y: -6, z: 84 })
 })
 
 test('a damaged or foreign note is passed over', () => {

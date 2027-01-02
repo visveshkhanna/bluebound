@@ -2,7 +2,7 @@ import { coming, createComing, lineup, RIDEABLE, surferIntent, takeBoard, type A
 import type { Environment, Swimmer, World } from '../sim/types'
 import { bearings, RETREAT, type Break } from '../sim/waves'
 import type { Spot } from './beach'
-import type { Member } from './cast'
+import { staysDry, type Member } from './cast'
 import { Chance } from './chance'
 import type { Crowd, Person } from './crowd'
 
@@ -44,7 +44,7 @@ export function surfersOf(cast: readonly Member[], entry: Spot, env: Environment
   const spot = env.sea.field?.peel?.spot
   if (!spot || hypot(spot.from[0] - entry.x, spot.from[1] - entry.z) > FAR) return []
   const keen = (m: Member) => m.age + 1.5 * max(0, m.full) + 0.4 * Number(m.chair) + 0.3 * Number(m.snorkel) + 0.25 * Number(m.trunks === 'short' && m.sex === 'man')
-  return cast.filter((m) => !m.dressed && !m.guard).sort((a, b) => keen(a) - keen(b)).slice(0, 3 + floor(new Chance(seed ^ 0x5a2f).next() * 4))
+  return cast.filter((m) => !staysDry(m) && !m.guard).sort((a, b) => keen(a) - keen(b)).slice(0, 3 + floor(new Chance(seed ^ 0x5a2f).next() * 4))
 }
 
 /** The other surfers. They wait together, take turns, give way to a player and go in when it is time. */

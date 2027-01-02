@@ -26,10 +26,15 @@ export function spotFor(site: Site, depth: number): Spot | undefined {
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * 2 * Math.PI
       const x = from.x + r * Math.sin(a), z = from.z + r * Math.cos(a)
-      if (terrain.heightAt(x, z) > floor || terrain.roofAt?.(x, z) !== undefined && Number.isFinite(terrain.roofAt(x, z))) continue
+      if (terrain.heightAt(x, z) > floor || terrain.roofAt(x, z) < Infinity) continue
       const to = within(info.bounds, x, z)
       if (to.x !== x || to.z !== z) continue
-      if ([0, 1, 2, 3].every((k) => terrain.heightAt(x + 3 * Math.cos(k * 1.57), z + 3 * Math.sin(k * 1.57)) < floor + 1)) return { x, z }
+      // Clear of rock beside it, and of ice overhead.
+      const open = (k: number) => {
+        const u = x + 4 * Math.cos(k * 1.57), w = z + 4 * Math.sin(k * 1.57)
+        return terrain.heightAt(u, w) < floor + 1 && terrain.roofAt(u, w) === Infinity
+      }
+      if ([0, 1, 2, 3].every(open)) return { x, z }
     }
   }
 }

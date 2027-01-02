@@ -11,6 +11,8 @@ import { foot, type Screen } from './screens'
 interface SwimmerActions {
   profile(): Profile
   sex(): Sex
+  /** Whether the water is so cold that everybody is given a dry suit. */
+  cold?: boolean
   /** Settles once the other body can be seen. */
   become(sex: Sex): Promise<void>
   /** Shows the look on the body. */
@@ -125,6 +127,8 @@ export class SwimmerScreen implements Screen {
         const all = gearList.filter((g) => g.slot === slot)
         const own = all.filter(won)
         const locked = all.filter((g) => !own.includes(g)).map((g) => `${g.name}: reach the goal “${goals.find((o) => o.id === g.unlock)?.name}”.`)
+        const issued = slot === 'suit' && actions.cold ? gearList.find((g) => g.id === 'dry') : undefined
+        if (issued) return pick<string>({ name, help: 'Nobody goes into this water without one.', options: [{ value: issued.id, label: issued.name, help: `${issued.description}${effectsOf(issued)}` }], read: () => issued.id, write: () => {} })
         const row = pick<string>({
           name,
           help: [help, ...locked].join(' '),

@@ -105,7 +105,8 @@ export function bodiesOf(world: World, me: string): Pick<Moment, 'swimmer' | 'bo
 export function putBack(world: World, me: string, { swimmer, boats, crafts }: Moment, { terrain, sea }: Environment): void {
   const s = world.swimmers[me]!
   const { height } = s
-  Object.assign(s, structuredClone(swimmer), { id: me, height })
+  // A place may begin aboard a boat.
+  Object.assign(s, { passage: undefined, crew: undefined, haul: undefined, ride: undefined }, structuredClone(swimmer), { id: me, height })
   world.boats?.forEach((b, i) => Object.assign(b, { pilot: undefined }, boats[i]))
   // Other people keep theirs further on in the list.
   if (crafts.length) (world.crafts ??= []).splice(0, CRAFTS.length, ...structuredClone(crafts))

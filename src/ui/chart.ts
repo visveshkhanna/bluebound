@@ -9,6 +9,7 @@ type Rgb = [number, number, number]
 /** Flat tints between the contours, shallow to deep, as charts are printed. */
 const WATERS: readonly Rgb[] = [[176, 222, 216], [140, 203, 207], [99, 176, 193], [60, 139, 167], [33, 99, 132], [17, 66, 98]]
 const LAND: Rgb = [226, 207, 161]
+const SNOW: Rgb = [232, 238, 241]
 const INK = '#07222d'
 
 /** As much of a place as a chart needs, which loads long before the place itself. */
@@ -42,7 +43,7 @@ const random = (i: number, j: number) => {
 }
 
 /** A depth chart drawn from the survey: tinted water, contours, and depths written where there is room. */
-export function drawChart({ terrain }: Survey, area: Area, across: number, options: { soundings?: Units; waters?: readonly Region[]; letter?: number } = {}): HTMLCanvasElement {
+export function drawChart({ info, terrain }: Survey, area: Area, across: number, options: { soundings?: Units; waters?: readonly Region[]; letter?: number } = {}): HTMLCanvasElement {
   const { west, east, north, south } = area
   const step = (east - west) / across
   const width = across
@@ -67,7 +68,7 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
       const line = at !== band(right) || at !== band(below)
       const shore = line && (h > 0 || right > 0 || below > 0)
       const light = Math.max(-1, Math.min(1, ((h - right + h - below) * (h > 0 ? 0.24 : 0.07)) / step))
-      const base = h > 0 ? LAND : WATERS[at]!
+      const base = h > 0 ? (info.polar ? SNOW : LAND) : WATERS[at]!
       const o = (j * width + i) * 4
       for (let c = 0; c < 3; c++) image.data[o + c] = base[c]! * (1 - (h > 0 ? 0.3 : 0.16) * light) * (shore ? 0.35 : line ? 0.82 : 1)
       image.data[o + 3] = 255

@@ -24,7 +24,7 @@ export function inside(water: Bounds['water'], x: number, z: number, margin = MA
 /** Whether there is water enough at a place, under the open sky and within bounds. */
 export function open(a: Pick<Animal, 'build'>, s: Scene, x: number, z: number): boolean {
   if (s.topAt(x, z) > s.sea.level - a.build.draft) return false
-  return !(s.terrain.roofAt && s.terrain.roofAt(x, z) < Infinity) && inside(s.water, x, z)
+  return !(!a.build.ice && s.terrain.roofAt && s.terrain.roofAt(x, z) < Infinity) && inside(s.water, x, z)
 }
 
 const FAN = [0, 0.35, 0.7, 1.1, 1.6, 2.2, 2.8]
@@ -113,7 +113,8 @@ export function settle(a: Animal, s: Scene, lid = 0): void {
   const tip = abs(sin(a.pitch)) * a.length * 0.42
   const before = p.y
   const low = bottom(a, s) + thick + 0.06 + tip * 0.5
-  const high = level(s, p.x, p.z) - thick - 0.05 + lid
+  const roof = a.build.ice && s.terrain.roofAt ? s.terrain.roofAt(p.x, p.z) - 0.1 : Infinity
+  const high = min(level(s, p.x, p.z) - 0.05 + lid, roof) - thick
   let y = p.y + a.rise * TICK
   // Eased, so that a rock under the nose lifts the body instead of throwing it.
   if (y > high) y = max(high, y - max(0.9, a.speed) * TICK)

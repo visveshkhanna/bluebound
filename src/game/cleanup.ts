@@ -89,6 +89,11 @@ export function scatter(game: Game, root: Group, seed: number) {
     return { name, object, at, key, drift, lift, shade }
   }
   const bin = place('Bin', binAt ?? path ?? dry.find(p => Math.hypot(e.x - p.x, e.z - p.z) > 5) ?? offset(-4, 3), 'bin')
+  // Everything that is landed on a place like this goes back to the ship.
+  if (info.polar) {
+    bin.at.x += 1e5
+    return { pieces: [], bin }
+  }
   const pieces: ReturnType<typeof place>[] = []
   const space = (p: Spot) => !pieces.some(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) < 0.5)
   const pick = (spots: Spot[], fallback: Spot, count = spots.length) => {
@@ -322,7 +327,7 @@ export function cleanup(game: Game): Feature {
       if (!pickup && !recorder.out) {
         const target = nearest(game)
         if (target) target.use()
-        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
+        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : info.polar ? 'beach' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
       }
       return true
     },
