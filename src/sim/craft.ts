@@ -552,16 +552,16 @@ function float(c: Craft, world: World, env: Environment, rider: Swimmer | undefi
   }
 }
 
-/** Rests a hull on the sand that it lies on. */
-function rest(c: Craft, env: Environment, h: Hull): void {
+/** Rests a hull on the sand that it lies on. With `lift` its bow is held up by that angle, or its stern if negative. */
+function rest(c: Craft, env: Environment, h: Hull, lift = 0): void {
   const { terrain } = env
   const half = h.length * 0.4
   const bow = onHull(c, 0, -half), stern = onHull(c, 0, half)
   const left = onHull(c, -0.35, 0), right = onHull(c, 0.35, 0)
   const high = terrain.heightAt(bow.x, bow.z), low = terrain.heightAt(stern.x, stern.z)
   const k = 1 - exp(-10 * dt)
-  c.y += (max(terrain.heightAt(c.x, c.z), (high + low) / 2) + h.draft - c.y) * k
-  c.pitch += (Math.atan((high - low) / (2 * half)) - c.pitch) * k
+  c.y += (max(terrain.heightAt(c.x, c.z), (high + low) / 2) + h.draft + abs(lift) * half - c.y) * k
+  c.pitch += (Math.atan((high - low) / (2 * half)) + lift - c.pitch) * k
   // A dinghy lies over on its bilge, the others flat.
   const lies = Math.atan((terrain.heightAt(right.x, right.z) - terrain.heightAt(left.x, left.z)) / 0.7) + (c.kind === 'sail' && !c.rider ? 0.16 : 0)
   c.roll += (lies - c.roll) * k
@@ -727,11 +727,12 @@ function haul(s: Swimmer, c: Craft, crew: Crew, env: Environment, world: World):
     c.x = x
     c.z = z
   }
-  rest(c, env, h)
-  const wave = env.sea.height(c.x, c.z, world.time, next)
-  if (wave > next + h.draft) c.y = max(c.y, mix(c.y, wave, 0.5))
-  const at = onHull(c, crew.beside * (h.beam / 2 + 0.3), crew.out ? h.length * 0.22 : -h.length * 0.3)
   const take = ease(crew.elapsed / 0.7)
+  rest(c, env, h, (crew.out ? 0.13 : -0.13) * take)
+  const wave = level(env, c.x, c.z, world.time)
+  if (wave > next + h.draft) c.y = max(c.y, mix(c.y, wave, 0.5))
+  // Walks ahead of it, with the handle at one end in a hand behind them.
+  const at = onHull(c, crew.beside * 0.24, (crew.out ? -1 : 1) * (h.length / 2 + 0.18))
   const x1 = mix(crew.from.x, at.x, take), z1 = mix(crew.from.z, at.z, take)
   const floor = terrain.heightAt(x1, z1)
   put(s, { x: x1, y: floor, z: z1 })
