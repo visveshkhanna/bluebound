@@ -19,3 +19,9 @@ test('only the best complete track travels with a save and turns across north sm
   profile.ghosts![id] = copy
   await expect(unpack(pack({ profile, photos: [] }))).rejects.toThrow()
 })
+
+test('a pool ghost from the shallow wall starts at the diving end without rewriting the run', () => {
+  const run: Run = { path: [-125, -17, 2430, 0, 100], step: 0.2, seconds: 1, activity: 'swim' }
+  expect(replay(run, 0, true)).toMatchObject({ z: -24.3, yaw: Math.PI })
+  expect(replay(run, 0)).toMatchObject({ z: 24.3, yaw: 0 })
+})

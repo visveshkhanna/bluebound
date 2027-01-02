@@ -1,3 +1,4 @@
+import { AFLOAT } from '../sim/step'
 import { TICK, type Activity, type Swimmer, type Vec3, type World } from '../sim/types'
 import type { Region } from '../site/site'
 import type { Person } from './crowd'
@@ -34,7 +35,7 @@ export class Buddy {
     const x = s.position.x - sin(side) * (rescue ? 1.2 : 2.7)
     const z = s.position.z - cos(side) * (rescue ? 1.2 : 2.7)
     const y = floor(x, z)
-    const afloat = y < sea - 1.5
+    const afloat = sea - y > AFLOAT * b.height
     Object.assign(b.position, { x, z, y: afloat ? max(y + 0.45, s.activity === 'freedive' ? sea - 0.17 : s.position.y) : y })
     Object.assign(b.velocity, { x: 0, y: 0, z: 0 })
     Object.assign(b, { mode: afloat ? b.position.y < sea - 0.4 ? 'underwater' : 'surface' : 'walk',

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { createSwimmer, within } from '../sim/step'
+import { AFLOAT, createSwimmer, within } from '../sim/step'
 import { DAYS } from '../site/fixture'
 import { advance, destination, goals, rewards, type Observation } from './goals'
 import { createProfile } from './profile'
@@ -101,6 +101,11 @@ test('a race needs a countdown, turn and return, without skipping water', () => 
 for (const [id, courses] of Object.entries(races)) {
   test(id + ' has swimmable routes and reachable waypoints', () => {
     const { info, terrain } = DAYS.find(d => d.info.id === id)!.site
+    for (const course of courses) {
+      if (!course.walls) continue
+      const start = course.marks[0]!
+      expect(-terrain.heightAt(start.x, start.z)).toBeGreaterThan(AFLOAT * 1.8)
+    }
     for (const { id: entry } of info.entries) {
       const visit = { site: id, entry, activity: 'swim' }
       expect(readProfile({ version: 1, visit }).visit).toEqual(visit)

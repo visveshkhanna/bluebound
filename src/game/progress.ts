@@ -194,11 +194,6 @@ export const progress: CreateFeature = async game => {
     controls.pitch = -0.08
     const beside = course.walls ? 0 : 1.35
     game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw))
-    // Shallow enough to stand in, but a length begins afloat.
-    if (course.walls) {
-      Object.assign(game.swimmer, { prone: 1, mode: 'surface', grounded: false })
-      game.swimmer.position.y = tidal.level - 0.17
-    }
     under(course, to)
   }
   const under = (course: Course, to: { x: number; z: number }) => {
