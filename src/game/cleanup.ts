@@ -369,7 +369,7 @@ export function cleanup(game: Game): Feature {
           object.rotation.x = 0.17 * Math.sin(time * 2)
         }
       }
-      rescue.frame()
+      rescue.frame(hand)
       hud.use = undefined
       game.cameras.gathering = undefined
       if (!play) {

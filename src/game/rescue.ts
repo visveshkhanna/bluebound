@@ -30,6 +30,7 @@ export class Rescue {
   private team?: Response
   private readonly grasp = new Vector3()
   private readonly loose = new Vector3()
+  private readonly liftedFrom = new Vector3()
   private alongside = 0
   private animal?: Animal
   private next = 0
@@ -186,9 +187,9 @@ export class Rescue {
     if (this.held > 0 && !this.called) return this.bird?.visible ? 'gather' : 'film'
   }
 
-  get target() { return this.bird?.visible ? this.float.position : undefined }
+  get target() { return this.bird?.visible ? this.exit : undefined }
 
-  get since() { return this.game.world.time - Math.min(0.75, this.held) }
+  get since() { return this.game.world.time - Math.min(1.52, this.held) }
 
   get destination() {
     if (this.bird?.visible && !this.lifted) return { name: 'Loose net', at: this.exit }
@@ -230,6 +231,7 @@ export class Rescue {
     this.hint = !near ? 'Loose net · ' + direction(game, exit) : !calm ? 'Stand still by the loose end' : 'Hold to lift net · ' + Math.ceil(2 - this.held) + ' s'
     if (this.held < 2) return
     this.sendHome()
+    this.liftedFrom.copy(this.float.position)
     this.lifted = world.time
     this.next = Infinity
     this.held = 0
@@ -332,7 +334,7 @@ export class Rescue {
     if (this.animal && this.game.herd.find(this.animal.id) !== this.animal) this.reset()
   }
 
-  frame() {
+  frame(hand?: Vector3) {
     this.checkAnimal()
     const a = this.animal
     if (this.net) this.net.visible = false
@@ -341,11 +343,11 @@ export class Rescue {
       const t = this.lifted ? 2 + this.game.world.time - this.lifted : this.held
       const p = this.grasp.copy(this.loose).lerp(this.exit, Math.max(0, t - 1) / 2)
       this.snag.visible = this.cord.visible = this.float.visible = true
-      this.snag.position.copy(this.exit)
       this.snag.scale.setScalar(1.6)
       this.snag.rotation.set(0, 0, 0)
-      this.float.position.copy(this.exit)
-      this.float.position.y += Math.min(t, 2) * 0.38 * Math.min(1, 3 - t)
+      if (!this.lifted) {
+        this.float.position.copy(t >= 0.74 && hand ? hand : this.exit)
+      } else this.float.position.lerpVectors(this.liftedFrom, this.exit, Math.min(1, t - 2))
       this.snag.position.copy(this.float.position)
       this.snag.scale.multiplyScalar(Math.min(1, 3 - t))
       this.float.scale.setScalar(Math.min(1, 3 - t))

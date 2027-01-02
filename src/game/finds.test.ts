@@ -1,3 +1,4 @@
+import { Group, Vector3 } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
 import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
@@ -68,7 +69,7 @@ function incident(gull = false) {
   const world = { time: 4 }
   const position = { x: gull ? 5 : 0, y: 0, z: 0 }
   const game = {
-    stage: { scene: { add() {} }, groundAt: () => 0 },
+    stage: { scene: new Group(), groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, settings: { units: 'metric' }, controls: { yaw: 0, pitch: 0, holding: () => true },
@@ -191,4 +192,18 @@ test('the gull and the entire line stay clear of beach umbrellas', () => {
   run(3)
   const end = rescue.destination!.at
   for (let i = 0; i <= 6; i++) expect(Math.hypot(end.x + i - 8, end.z)).toBeGreaterThanOrEqual(4)
+})
+
+test('the loose end follows the hand as the player stands back up', () => {
+  const { game, run, rescue } = incident(true)
+  run(3)
+  nearest(game)!.use()
+  run(70)
+  const hand = new Vector3(5.1, 0.7, 0.2)
+  rescue.frame(hand)
+  expect(rescue.target?.y).toBeCloseTo(0.1)
+  expect(game.stage.scene.children.filter(o => o.position.equals(hand))).toHaveLength(2)
+  run(55)
+  rescue.frame()
+  expect(game.stage.scene.children.some(o => o.position.equals(hand))).toBe(false)
 })
