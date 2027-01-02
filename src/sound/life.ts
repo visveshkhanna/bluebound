@@ -23,7 +23,7 @@ export class Life {
   private talk = 0
   readonly music = new Music()
 
-  constructor(private m: Mixer, private readonly sea: Pick<Sea, 'level'>) {
+  constructor(private m: Mixer, private readonly sea: Pick<Sea, 'level' | 'field'>) {
     this.side = m.stereo(m.voices, 0)
     this.crowd = m.bus(this.side, 0)
   }
@@ -140,6 +140,9 @@ export class Life {
       this.pulse = now + 0.89 - danger * 0.56
       m.rush(m.close, 77, 0.72 * danger, 1.5, 0, 0.23)
     }
-    if (m.music.gain.value > 0.001) this.music.play(m, now, danger, night, below)
+    if (m.music.gain.value > 0.001) {
+      const depth = this.sea.level - (world.swimmers[me]?.position.y ?? this.sea.level)
+      this.music.play(m, now, danger, night, below, depth, this.sea.field.peel?.spot.height)
+    }
   }
 }

@@ -80,8 +80,6 @@ const GRIP = 0.16
 const SCULL = 0.2
 /** Depths, as shares of a person's height, at which someone walking in begins to swim, */
 export const AFLOAT = 0.85
-/** may lie down and swim on purpose, */
-export const LIE_DOWN = 0.6
 /** can still stand up on purpose, */
 export const REACH = 0.8
 /** and ends up on their feet. */
@@ -295,7 +293,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const lying = vertical < -0.1
   const moving = forward !== 0 || side !== 0
   const standDepth = s.height * (standing ? REACH : AGROUND)
-  const swimDepth = s.height * (lying ? LIE_DOWN : AFLOAT)
+  const swimDepth = s.height * AFLOAT
   // A passing wave neither floats someone who stands nor puts a swimmer on their feet.
   // Only a deliberate start or stop, or the depth of the water at rest, changes that.
   const still = env.sea.level - floor

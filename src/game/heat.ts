@@ -12,11 +12,13 @@ const limit = (n: number) => Math.min(1, Math.max(0, n))
 export function judge(t: Tally, clean: boolean) {
   const wave = 2 * limit(t.waveHeight / 3.5)
   const speed = 2 * limit(t.topSpeed / 10)
-  const turns = 2.5 * limit((t.carved ?? 0) / Math.PI)
-  const pocket = 2.5 * limit(((t.critical ?? 0) + t.tube) / 5)
+  const cutback = t.cutback ? 0.5 : 0
+  const tube = t.tubeRide ? 0.5 : 0
+  const turns = 2 * limit((t.carved ?? 0) / Math.PI)
+  const pocket = 2 * limit((t.critical ?? 0) / 4)
   const finish = clean ? 1 : 0
-  const score = Math.round(100 * (wave + speed + turns + pocket + finish)) / 100
-  return { wave, speed, turns, pocket, finish, score }
+  const score = Math.round(100 * (wave + speed + turns + pocket + cutback + tube + finish)) / 100
+  return { wave, speed, turns, pocket, cutback, tube, finish, score }
 }
 
 type Score = ReturnType<typeof judge>
@@ -39,9 +41,9 @@ export function surfHeat(game: Game, tow: () => void) {
     game.guidance = undefined
   }
   ;(game.outings ??= []).push({
-    id, name: 'Surf heat', state: () => end ? 'Leave heat' : record() + ' / 20',
+    id, name: 'Surf heat', state: () => end ? 'Leave heat' : reason() ? 'Blocked' : record() + ' / 20',
     story: () => end ? 'Leave this heat without a score and keep surfing.' : reason() ||
-      'Three minutes. Your best two waves count. Pick a big wave, build speed, carve turns and stay near the breaking lip. Ride out cleanly. Each wave earns up to ten points.',
+      'Three minutes. Your best two waves count. Pick a big wave, build speed, carve turns and stay near the breaking lip. Ride out cleanly. Cut back toward the curl and turn out again. Stay under the lip for 0.4 s for a tube ride. Each trick adds 0.5 once per wave, up to ten points total.',
     go() {
       if (end) { stop(); game.play(); game.hud.say('Heat ended. Free surfing.'); return }
       if (reason()) return
@@ -85,7 +87,7 @@ export function surfHeat(game: Game, tow: () => void) {
     const board = plainScreen('Surf heat', total.toFixed(2) + ' / 20 · ' + (high ? 'New record' : 'Best ' + record()), game.play)
     const column = board.root.querySelector('.menu-column')!
     for (const s of pair) column.append(el('h3', {}, 'Wave ' + (scores.indexOf(s) + 1) + ' · ' + s.score.toFixed(2)),
-      el('p', { className: 'small' }, 'Wave ' + s.wave.toFixed(1) + ' · Speed ' + s.speed.toFixed(1) + ' · Turns ' + s.turns.toFixed(1) + ' · Pocket ' + s.pocket.toFixed(1) + ' · Finish ' + s.finish))
+      el('p', { className: 'small' }, 'Wave ' + s.wave.toFixed(1) + ' · Speed ' + s.speed.toFixed(1) + ' · Turns ' + s.turns.toFixed(1) + ' · Pocket ' + s.pocket.toFixed(1) + ' · Cutback ' + s.cutback + ' · Tube ride ' + s.tube + ' · Finish ' + s.finish))
     if (!pair.length) column.append(el('p', {}, 'No rides yet. Stand up as the wave catches you and ride for at least a second.'))
     column.append(act('Keep surfing', '', game.play, 'primary').root)
     game.open(board)

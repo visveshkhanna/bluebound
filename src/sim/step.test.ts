@@ -65,6 +65,12 @@ describe.each(DAYS)('$label', (day) => {
           }
         })
 
+  test.each(entries)('can reach swimming depth from $name', ({ index }) => {
+    const { s, tick } = setup(index, day)
+    for (let i = 0; i < 12000 && s.mode !== 'surface'; i++) tick()
+    expect(s.mode).toBe('surface')
+  })
+
   test.each(entries)('15 minute seeded swim from $name', ({ index }) => {
     const { s, input, tick, p, ground } = setup(index, day)
     let seed = index + 1
@@ -179,22 +185,26 @@ test('standing still at chest depth, waves float nobody, and waist depth is too 
   }
 })
 
-test('chest depth supports wading, lying down to swim, floating and standing again', () => {
-  const { s, p, input, tick, ground } = setup()
-  input.fast = false
-  for (let i = 0; i < 6000 && ground() > -1.2; i++) tick()
-  expect(s.mode).toBe('wade')
+test.each([1.68, 1.8])('Dive respects the start depth for a %s m swimmer crossing a reef', height => {
+  const { s, input, world } = setup()
+  s.height = height
   input.forward = 0
   input.vertical = -1
-  for (let i = 0; i < 65; i++) tick()
-  input.vertical = 0
-  for (let i = 0; i < 600; i++) tick()
-  expect(s.mode).toBe('surface')
-  expect(p.y).toBeGreaterThan(-0.3)
-  input.vertical = 1
-  for (let i = 0; i < 120; i++) tick()
+  let depth = height * 0.7
+  const flat = { ...env, terrain: Object.assign(Object.create(terrain), { heightAt: () => -depth }), sea: Object.assign(Object.create(sea), { height: () => 0 }) }
+  const advance = () => step(world, { a: input }, flat)
+  advance()
   expect(s.mode).toBe('wade')
-  expect(s.grounded).toBe(true)
+  depth = height * 0.86
+  advance()
+  expect(s.mode).toBe('surface')
+  depth = height * 0.7
+  input.vertical = 0
+  advance()
+  expect(s.mode).toBe('surface')
+  input.vertical = 1
+  advance()
+  expect(s.mode).toBe('wade')
 })
 
 test('open water buffer gradually opposes outward swimming', () => {

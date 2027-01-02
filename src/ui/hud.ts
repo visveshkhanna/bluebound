@@ -4,7 +4,7 @@ import { describe, tucked } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
-import { LIE_DOWN, REACH } from '../sim/step'
+import { REACH } from '../sim/step'
 import { el } from './dom'
 import { craftHints } from '../game/craftHints'
 import { surfHints } from '../game/surfHints'
@@ -36,9 +36,8 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
   if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
   }
-  if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   if (s.haul) return [['V', 'view']]
-  if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], ['C', s.mode === 'wade' ? 'lean in and swim' : 'dive'], ['V', 'view'], ...KEEP, PAUSE]
+  if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], s.mode === 'wade' ? ['W', 'wade deeper'] : ['C', 'dive'], ['V', 'view'], ...KEEP, PAUSE]
   if (s.atRope && s.mode === 'surface') return [['C', 'duck under the rope'], ['V', 'view'], ...KEEP, PAUSE]
   const ears: Hint[] = demand >= 3 ? [['Y', 'hold to equalise']] : []
   const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'OK / hold to signal']] : []
@@ -50,9 +49,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
     case 'wade':
-      return depth > LIE_DOWN * s.height
-        ? [['C', 'lean in and swim'], ['W', 'wade deeper'], ['V', 'view'], ...KEEP, PAUSE]
-        : [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
+      return [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
     case 'surface':
       return [
         ...own, ['C', 'dive'], ...diving,
@@ -79,7 +76,6 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
 export function promptFor(s: Readonly<Swimmer>): Hint | undefined {
   if (s.passage) return
   if (s.ladder) return ['G', 'Climb aboard']
-  if (s.nearBoat) return ['G', 'Board at the ladder']
   return
 }
 
@@ -119,6 +115,7 @@ export class Hud {
   private readonly ring = document.createElementNS(SVG, 'svg')
   private readonly arcs: SVGPathElement[] = []
   private readonly waiting: Toast[] = []
+  private readonly showing = new Map<HTMLElement, Toast>()
   private readonly floor = new Floor()
   private shown = ''
   private prompted = ''
@@ -160,13 +157,20 @@ export class Hud {
     const now = performance.now() / 1000
     // The boat and the board have hints of their own, which matter more.
     if (s.passage || s.ladder || s.ride || s.crew) this.guide.root.hidden = true
-    else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
+    else this.guide.update(s.mode, depth, time)
 
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
     this.offered = s.vitals?.resting || typeof this.use === 'string' ? undefined : this.use ?? promptFor(s) ?? this.extra
-    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (!captured ? (['Click', 'to look around'] as Hint) : undefined)
+    const ladder = s.ladderAt
+    let bearing = ''
+    if (ladder && !s.ladder && !s.crew && !s.ride && !s.passage) {
+      const dx = ladder.x - s.position.x, dz = ladder.z - s.position.z
+      const degrees = Math.round(Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360
+      bearing = 'Ladder · ' + lengthIn(Math.hypot(dx, dz), this.settings.units) + ' · ' + degrees + '°'
+    }
+    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (bearing || (!captured ? (['Click', 'to look around'] as Hint) : undefined))
     const button = Array.isArray(prompt) ? describe(this.settings.keys, prompt[0]) : ''
     const message = typeof prompt === 'string' ? prompt : prompt?.[1] ?? ''
     const text = button + message
@@ -205,6 +209,10 @@ export class Hud {
     this.kitting.update(now)
     this.goaling.update(now)
     this.last = now
+    if (this.root.classList.contains('urgent') || this.root.classList.contains('alarmed') || this.root.querySelector('.study:not([hidden]), .dive-warning:not([hidden])')) {
+      this.deferCards()
+      return
+    }
     if (this.waiting.length && this.toasts.childElementCount < (window.innerHeight < 500 ? 1 : 2)) this.raise(this.waiting.shift()!)
   }
 
@@ -213,6 +221,8 @@ export class Hud {
     this.floor.clear()
     this.notice.classList.remove('on')
     this.notice.textContent = ''
+    this.root.classList.remove('urgent')
+    this.showing.clear()
     this.toasts.replaceChildren()
     this.captions.replaceChildren()
     this.waiting.length = 0
@@ -225,10 +235,15 @@ export class Hud {
   say(text: string, seconds = 1.8, pressing = false): void {
     if (!this.floor.take(performance.now() / 1000, seconds, pressing)) return
     speak(this.settings, text, pressing)
+    this.root.classList.toggle('urgent', pressing)
+    if (pressing) this.deferCards()
     this.notice.textContent = text
     this.notice.classList.add('on')
     clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.notice.classList.remove('on'), seconds * 1000)
+    this.timer = window.setTimeout(() => {
+      this.notice.classList.remove('on')
+      this.root.classList.remove('urgent')
+    }, seconds * 1000)
   }
 
   /** Offers something to do with the surroundings, until called with nothing. The key is named as it is by default. */
@@ -241,12 +256,22 @@ export class Hud {
     this.waiting.push(toast)
   }
 
-  private raise({ title, text, picture }: Toast): void {
+  private deferCards() {
+    if (!this.showing.size) return
+    this.waiting.unshift(...this.showing.values())
+    this.showing.clear()
+    this.toasts.replaceChildren()
+  }
+
+  private raise(card: Toast): void {
+    const { title, text, picture } = card
     const src = picture && URL.createObjectURL(picture)
     const node = el('div', { className: 'toast' }, ...(src ? [el('img', { src, alt: '' })] : []), el('div', {}, el('strong', {}, title), el('span', {}, text)))
+    this.showing.set(node, card)
     this.toasts.append(node)
     setTimeout(() => node.classList.add('gone'), 5000)
     setTimeout(() => {
+      this.showing.delete(node)
       node.remove()
       if (src) URL.revokeObjectURL(src)
     }, 5600)

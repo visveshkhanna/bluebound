@@ -54,7 +54,7 @@ function run(scene: Scene, report: (share: number, text: string) => void): Promi
     mine.onmessage = ({ data }: MessageEvent<Answer>) => {
       if (data.at === 'progress') return report(data.share, data.text)
       if (data.at === 'done') {
-        learn({ ...scene, body: data.body })
+        learn({ ...sceneOf(scene.id)!, body: data.body })
         return resolve(data.built)
       }
       if (data.at === 'failed') {

@@ -1,5 +1,5 @@
 import { isCraft } from '../sim/craft'
-import { refusal } from '../sim/launch'
+import { NO_BEACH, refusal } from '../sim/launch'
 import type { Activity } from '../sim/types'
 import type { SiteInfo } from '../site/site'
 import type { Game } from './game'
@@ -24,7 +24,7 @@ function kept(game: Game, kind: Activity): string {
   if (!canChange(game)) return 'Not at this moment.'
   const no = refusal(environment, kind)
   if (no) return no
-  if (!world.crafts?.some((c) => c.kind === kind)) return 'There is no beach here to launch it from.'
+  if (!world.crafts?.some((c) => c.kind === kind)) return NO_BEACH
   if (s.passage) return 'Leave the boat first.'
   return s.mode === 'underwater' ? 'Come up to the surface first.' : ''
 }

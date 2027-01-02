@@ -9,6 +9,7 @@ import { foot, type Screen } from './screens'
 import { Tabs } from './tabs'
 
 interface GoalSource {
+  story?: ReturnType<typeof import('../game/homecoming').homecoming>
   outings?(): import('../game/game').Outing[]
   ghost?(): string
   switchGhost?(): void
@@ -96,8 +97,16 @@ export class GoalsScreen implements Screen {
     if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {
       this.page.replaceChildren(el('h3', {}, 'Race ghost'), el('p', {}, 'Press to cycle through your best run, a friend and off. Finish once to record a ghost. Share or import runs in Notebook → Save.'))
     }, () => this.source.switchGhost?.()))
+    const story = this.source.story
+    if (tab === 0 && story) {
+      const n = story.chapter()
+      const show = () => this.page.replaceChildren(el('h3', {}, 'Homecoming'), el('p', { className: 'story' }, story.story()),
+        el('ol', { className: 'steps' }, ...story.titles.map((title, i) => el('li', { className: i < n ? 'done' : i === n ? 'now' : '' }, title))))
+      if (story.active()) lines.unshift(this.line('pause-story', 'Pause Homecoming', 0, 1, '', show, story.pause))
+      lines.unshift(this.line('homecoming', 'Homecoming', n / 4, 4, story.state(), show, story.go))
+    }
     const active = this.source.racing()
-    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => active ? c === active : c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
+    const at = tab === 0 && story ? Math.max(0, lines.findIndex(l => l.dataset.id === profile.tracked)) : tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => active ? c === active : c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     if (!lines.length) return this.list.replaceChildren(el('p', {}, 'The water here is not deep enough.'))
     lines[at]!.dataset.first = ''
@@ -124,7 +133,8 @@ export class GoalsScreen implements Screen {
   private refresh(id: string): void {
     if (!this.root.isConnected) return
     this.fill(this.tabs.at, false)
-    this.list.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus({ preventScroll: true })
+    const next = this.list.querySelector<HTMLElement>(`[data-id="${id}"]`) ?? this.list.querySelector<HTMLElement>('[data-first]')
+    next?.focus({ preventScroll: true })
   }
 
   private goal(goal: Goal): HTMLElement {

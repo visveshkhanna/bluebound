@@ -1,10 +1,12 @@
+import { DOINGS, activityOf, entryFor, isDoing, specials, starts, surfDay, unfit, type Begin, type Doing, type Start } from '../game/doing'
 import type { Game } from '../game/game'
 import { Finder } from './finder'
 import { Unmade } from '../site/coast/maker'
-import { asPlace, learn, placeBy } from '../site/coast/scenes'
+import { asPlace, learn, placeBy, sceneOf } from '../site/coast/scenes'
 import { pictureOf, type Place } from '../site/places'
+import { isCraft } from '../sim/craft'
 import { WORDS } from '../site/waters'
-import { skies, skyName, type Weather } from '../view/weather'
+import { forecast, skies, skyName, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
 import { currentMonth, months, season } from '../site/seasons'
 import { clockFace, type Calendar } from './daylight'
@@ -28,13 +30,14 @@ interface ExploreActions {
   picture(src?: string): void
   units(): Units
   /** Goes in at the place that is already there. */
-  enter(): void
+  enter(begin: Begin): void
+  shallow?(): boolean
   /** Leaves for another place. */
   travel(site: string, plan: Plan): void
   back(): void
 }
 
-export type Plan = Pick<Choices, 'entry' | 'sea' | 'hour' | 'pace'> & { sky: number }
+export type Plan = Pick<Choices, 'entry' | 'sea' | 'hour' | 'pace'> & { sky: number } & Begin
 
 /** Seconds on the clock for each second in the water. */
 const PACES = [{ value: 0, label: 'Stands still' }, { value: 1, label: 'Real time' }, { value: 60, label: '1 hour a minute' }]
@@ -51,6 +54,11 @@ export class ExploreScreen implements Screen {
   private readonly heading: HTMLElement
   private plan: Plan
   private place: Place
+  /** What was searched for, to be done at the places that turn up. */
+  private wish?: string | undefined
+
+  /** Does what was searched for at the place that is shown. */
+  private grant: (() => void) | undefined
 
   /** With `others` left out, only the way in and the day of this place can be changed. */
   constructor(private readonly home: Survey, private readonly actions: ExploreActions, private readonly others = true) {
@@ -59,7 +67,10 @@ export class ExploreScreen implements Screen {
     this.plan = this.current()
     this.heading = el('p', { className: 'explore-line' })
     this.go = act('', '', () => this.leave(), 'primary')
-    if (others && actions.player) this.finder = new Finder(actions.player, p => void this.turn(p), this.chart)
+    if (others && actions.player) this.finder = new Finder(actions.player, (p, doing) => {
+      this.wish = doing
+      void this.turn(p)
+    }, this.chart)
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', others ? 'Explore' : 'Change entry')
     this.root.append(
@@ -75,14 +86,28 @@ export class ExploreScreen implements Screen {
 
   private current(): Plan {
     const { entry, sea, hour, pace } = this.actions.choices
-    return { entry, sea, hour, pace, sky: skies.indexOf(this.actions.weather.choice) }
+    const aboard = this.home.info.entries.find((e) => e.id === entry)?.aboard
+    return { entry, sea, hour, pace, sky: skies.indexOf(this.actions.weather.choice), doing: this.actions.choices.activity, start: aboard ? 'boat' : 'shore' }
   }
 
   open(): void {
     this.place = placeBy(this.home.info.id)!
+    this.wish = undefined
     this.plan = this.current()
     this.finder?.open()
     void this.show(this.home)
+  }
+
+  /** Left and right change a value, so up and down go through the two that lie side by side, and up from them to the button. */
+  key(e: KeyboardEvent): boolean | void {
+    const by = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0
+    const ways = [this.go.root, ...this.chart.querySelectorAll<HTMLElement>('.explore-how .line, .entry[aria-pressed=true]')]
+    const at = ways.indexOf(document.activeElement as HTMLElement)
+    const next = by && at > 0 && ways[at + by]
+    if (!next) return
+    next.focus({ preventScroll: true })
+    next.scrollIntoView({ block: 'nearest' })
+    return true
   }
 
   escape(): false | void {
@@ -94,7 +119,7 @@ export class ExploreScreen implements Screen {
   }
 
   private async turn(place: Place): Promise<void> {
-    if (place.id === this.place.id && !this.chart.querySelector('.explore-lost')) return
+    if (place.id === this.place.id && !this.chart.querySelector('.explore-lost')) return this.grant?.()
     this.place = place
     this.actions.picture(this.here ? undefined : pictureOf(place))
     this.mark()
@@ -103,6 +128,7 @@ export class ExploreScreen implements Screen {
       return this.show(this.home)
     }
     this.go.root.hidden = true
+    this.grant = undefined
     this.day.replaceChildren()
     this.chart.replaceChildren()
     if (!place.approximate) this.chart.classList.add('coming')
@@ -113,9 +139,13 @@ export class ExploreScreen implements Screen {
         status.textContent = text
         bar.style.setProperty('--at', `${share * 100}%`)
       }))
-      if (place.approximate) this.finder?.built(place.id)
+      if (place.approximate) {
+        const scene = sceneOf(place.id)
+        if (scene) learn({ ...scene, does: specials(found) })
+        this.finder?.built(place.id)
+      }
       if (this.place.id !== place.id) return
-      this.plan = { entry: found.info.entries[0]!.id, sea: 0, hour: 12, sky: 0 }
+      this.plan = { entry: found.info.entries[0]!.id, sea: 0, hour: 12, sky: 0, doing: this.plan.doing, start: 'shore' }
       await this.show(found)
     } catch (error) {
       if (this.place.id === place.id && error instanceof Unmade) this.refuse(error)
@@ -153,7 +183,7 @@ export class ExploreScreen implements Screen {
     this.mark()
     const set = <K extends keyof Plan>(key: K, value: Plan[K]) => {
       plan[key] = value
-      if (this.here && this.others) {
+      if (this.here && this.others && key !== 'doing' && key !== 'start') {
         if (key === 'sky') actions.weather.choice = skies[plan.sky]!
         else {
           Object.assign(actions.choices, { [key]: value })
@@ -165,14 +195,54 @@ export class ExploreScreen implements Screen {
     }
     const tide = tideOf(info)
     const table = new TideTable(actions.units)
-    const show = () => table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
+    const outlook = el('p', { className: 'small forecast' })
+    const show = () => {
+      table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
+      outlook.hidden = skies[plan.sky] !== 'Changing'
+      if (!outlook.hidden) outlook.textContent = forecast(info, currentMonth(actions.calendar?.read()), plan.sea, this.here ? actions.weather.seconds : 0)
+    }
     show()
     const label = this.go.root.querySelector('.line-name')!
+    const why = el('p', { className: 'explore-why', role: 'status' })
+    const shallow = !!actions.shallow?.()
+    const known = new Map<Doing, string>()
+    const refused = (what: Doing) => {
+      if (!known.has(what)) known.set(what, unfit(found, what))
+      return known.get(what)!
+    }
+    const ways = () => starts(info, plan.doing, plan.sea, shallow)
     const name = () => {
       const entry = info.entries.find((e) => e.id === plan.entry) ?? info.entries[0]!
-      label.textContent = this.here ? (entry.aboard ? 'Set off in the boat' : `Walk in from ${entry.name}`) : `Travel to ${entry.name}`
+      const no = refused(plan.doing) || ways().find((s) => s.id === plan.start)?.why || ''
+      why.textContent = no
+      ;(this.go.root as HTMLButtonElement).disabled = !!no
+      label.textContent = no ? 'Not possible here' : this.here
+        ? plan.start === 'boat' ? 'Set off in the boat' : plan.start === 'shore' ? `Walk in from ${entry.name}` : plan.doing === 'surf' ? 'Start at the break' : plan.doing === 'tube' ? 'Start in the tube' : `Start ${isCraft(plan.doing) ? 'on' : 'in'} the water`
+        : `Travel to ${plan.start === 'boat' ? 'the boat' : entry.name}`
     }
-    name()
+    /** The entry goes along with the start, where a boat is one of the entries. */
+    const begin = (start: Start) => {
+      plan.start = start
+      const { id } = entryFor(info, plan.entry, start)
+      if (id !== plan.entry) set('entry', id)
+      this.chart.querySelectorAll<HTMLElement>('.entry').forEach((b, i) => b.setAttribute('aria-pressed', String(info.entries[i]!.id === plan.entry)))
+      renew()
+    }
+    const doing = (to: Doing) => {
+      plan.doing = to
+      if (to === 'surf' && surfDay(info, plan.sea) !== plan.sea) set('sea', surfDay(info, plan.sea))
+      begin(ways().find((s) => s.id === plan.start && !s.why) ? plan.start : 'shore')
+    }
+    const first = ways()
+    const start = pick<Start>({
+      name: 'Begin', help: '', options: first.map(({ id }) => ({ value: id, get label() { return ways().find((s) => s.id === id)!.name } })),
+      read: () => plan.start, write: begin,
+    })
+    const activity = pick<Doing>({ name: 'Activity', help: '', options: DOINGS.map(({ id, name }) => ({ value: id, label: name })), read: () => plan.doing, write: doing })
+    const renew = () => {
+      for (const row of [activity, start, ...rows]) row.refresh()
+      name()
+    }
     const days = [info.sea, ...(info.otherSeas ?? [])]
     const rows = [
       ...(days.length > 1 ? [pick({ name: this.place.body && this.place.body !== 'sea' ? 'Water' : 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name === 'January swell' ? 'Usual swell' : d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
@@ -182,25 +252,49 @@ export class ExploreScreen implements Screen {
     ]
     const calendar = actions.calendar
     if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: (month) => { calendar.change(month); show() } }))
+    /** Somebody who searched for waves or for a boat is taken straight to them. */
+    this.grant = () => {
+      const { wish } = this
+      if (wish === 'boat') {
+        if (['surf', 'tube'].includes(plan.doing) || isCraft(plan.doing)) doing('swim')
+        if (!ways().find((s) => s.id === 'boat')?.why) begin('boat')
+      } else if (isDoing(wish)) {
+        doing(wish)
+        if (wish === 'surf' && !refused(wish) && !ways()[1]!.why) begin('afloat')
+      }
+    }
     this.day.replaceChildren(...rows.map((r) => r.root))
     const month = currentMonth(calendar?.read() ?? 0)
     const noon = 90 - Math.abs(info.latitude - (season(month).tilt * 180) / Math.PI)
     const dim = noon > 8 ? '' : `The sun ${noon > 0 ? 'stays low all day' : 'does not rise'} here in ${months[month]}. Other months have more light.`
     const note = [season(1, info.seasons).note, dim].filter(Boolean).join(' ')
-    this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)),
-      el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])),
+    this.chart.replaceChildren(el('div', { className: 'explore-how' }, activity.root, start.root), why, entryChart(found, plan.entry, (id) => {
+      set('entry', id)
+      const aboard = !!info.entries.find((e) => e.id === id)?.aboard
+      if (aboard || plan.start === 'boat') plan.start = aboard ? 'boat' : 'shore'
+      renew()
+    }),
+      el('div', { className: 'explore-when' }, el('div', {}, outlook, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])),
       ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []))
+    renew()
+    this.grant()
+    const no = refused(plan.doing)
+    if (no && !this.wish) {
+      doing('swim')
+      why.textContent = `${no} Swimming instead.`
+    }
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''
   }
 
   private leave(): void {
-    if (this.go.root.hidden) return
+    if (this.go.root.hidden || (this.go.root as HTMLButtonElement).disabled) return
     if (!this.here) return this.actions.travel(this.place.id, this.plan)
+    const { sky, doing, start, ...visit } = this.plan
+    this.actions.choices.activity = activityOf(doing)
     if (!this.others) {
-      const { sky, ...visit } = this.plan
       Object.assign(this.actions.choices, visit)
       this.actions.weather.choice = skies[sky]!
     }
-    this.actions.enter()
+    this.actions.enter({ doing, start })
   }
 }

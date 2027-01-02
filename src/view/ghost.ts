@@ -63,7 +63,7 @@ export class Ghost {
   }
 
   show(run?: Run, seconds = 0, dt = 0, sea = 0) {
-    const p = run && replay(run, seconds)
+    const p = run && replay(run, seconds, !!this.game.site.info.pool)
     this.object.visible = !!p
     if (!p || !run) { this.animator?.reset(); return }
     const { x, y, z, yaw, prone } = p
@@ -107,7 +107,7 @@ export class Ghost {
     const x = p.x + 1.35 * Math.cos(yaw), z = p.z - 1.35 * Math.sin(yaw)
     const water = stage.waterAt(x, z)
     const under = p.y < water - 0.85
-    const ahead = replay(run, Math.min(seconds + 0.1, run.seconds))!
+    const ahead = replay(run, Math.min(seconds + 0.1, run.seconds), !!this.game.site.info.pool)!
     const velocity = { x: (ahead.x - p.x) * 10, y: 0, z: (ahead.z - p.z) * 10 }
     const effort = Math.min(1, Math.hypot(velocity.x, velocity.z) / 1.5)
     const y = under ? p.y : water - 0.14

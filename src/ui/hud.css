@@ -608,24 +608,23 @@
   display: none;
 }
 
-/* The page and the gauge share a place, and the page matters more while it is open. */
-.hud:has(.study:not([hidden])) :is(.gauge, .toasts) {
-  right: 22.6rem;
-}
+@media (min-width: 901px) and (min-height: 501px) {
+  .hud:has(.study:not([hidden])):not(.urgent, :has(.dive-warning:not([hidden]))) {
+    & .gauge {
+      inset: auto auto 1.8rem 1.8rem;
+      translate: none;
+    }
 
-.hud:has(.study:not([hidden])) .toasts {
-  top: 6rem;
-}
+    & .hud-foot {
+      left: 14rem;
+      right: 22.6rem;
+      grid-template-columns: minmax(0, 1fr);
+    }
 
-.hud:has(.study:not([hidden])) .gauge {
-  top: auto;
-  bottom: 1.8rem;
-  translate: none;
-}
-
-/* Beside the gauge, which has moved in. */
-.hud:has(.study:not([hidden])) .notice {
-  max-width: 19rem;
+    & .meters {
+      max-width: calc(100vw - 36.6rem);
+    }
+  }
 }
 
 .toasts {
@@ -1200,4 +1199,95 @@ button.quiet {
   color: #ffe08a;
   font-size: 0.95em;
   white-space: nowrap;
+}
+
+.hud.urgent :is(.study, .toasts, .guide, .hints, .captions, .kit),
+.hud:has(.study:not([hidden])) .toasts {
+  display: none;
+}
+
+.hud.urgent .notice.on {
+  max-width: min(38rem, 86vw);
+  padding: 0.35em 0.65em;
+  background: rgb(4 24 34 / 85%);
+  border-radius: 0.5rem;
+  font-size: min(1.7rem, 5.4vh);
+  transition: none;
+}
+
+.dive-warning {
+  position: absolute;
+  top: 21%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  width: max-content;
+  background: #042630ed;
+  color: white;
+  padding: 0.48em 1em;
+  border-radius: 1.2em;
+  text-align: center;
+  z-index: 2;
+}
+
+.hud:has(.dive-warning:not([hidden])) :is(.study, .toasts, .kit, .guide, .hints) {
+  display: none;
+}
+
+@media (max-height: 500px), (max-width: 900px) {
+  .hud:is(.urgent, :has(.dive-warning:not([hidden]), .study:not([hidden]))) {
+    & :is(.goal, .gauge canvas, .compass) {
+      display: none;
+    }
+
+    & .gauge {
+      top: 0.6rem;
+      right: 0.6rem;
+      translate: none;
+      width: 27vw;
+      font-size: min(1rem, 3.8vh);
+    }
+
+    & .gauge-depth {
+      font-size: 1.3em;
+    }
+
+    & :is(.notice.on, .dive-warning) {
+      max-width: 60vw;
+      margin-right: 30vw;
+    }
+  }
+
+  .hud:has(.notice.on) .study {
+    display: none;
+  }
+
+  .hud:has(.study:not([hidden])) .notice {
+    font-size: min(1.7rem, 5.4vh);
+    transition: none;
+  }
+
+  .hud:has(.study:not([hidden])):not(.urgent, :has(.notice.on, .dive-warning:not([hidden]))) {
+    & .gauge {
+      left: 0.6rem;
+      right: auto;
+    }
+
+    & .study-page {
+      width: min(19.5rem, 46vw);
+      right: 0.6rem;
+    }
+
+    & .hud-foot {
+      right: 50vw;
+    }
+
+    & .meters {
+      max-width: 46vw;
+    }
+  }
+
+  .hud .dive-warning {
+    left: 35%;
+  }
 }

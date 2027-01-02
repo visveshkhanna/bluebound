@@ -1,3 +1,4 @@
+import { homecoming } from './homecoming'
 import { bare } from '../sim/pools'
 import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
 import { refusal } from '../sim/launch'
@@ -65,6 +66,8 @@ export const progress: CreateFeature = async game => {
   store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
+  game.keepNow = () => store.flush()
+  game.settingsOnly = (on) => store.settingsOnly(on)
   const local = goalsAt(info)
   const quiet = local.map(gentle)
   const stories = () => game.settings.calmAnimals ? quiet : local
@@ -113,7 +116,10 @@ export const progress: CreateFeature = async game => {
     }
   }
 
+  const story = homecoming(game)
   const track = () => {
+    const next = story.track(!!race || !!game.guidance)
+    if (next) return next
     if (game.guidance && !race) return game.guidance
     const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
@@ -196,16 +202,12 @@ export const progress: CreateFeature = async game => {
     controls.pitch = -0.08
     const beside = course.walls ? 0 : 1.35
     game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw))
-    // Shallow enough to stand in, but a length begins afloat.
-    if (course.walls) {
-      Object.assign(game.swimmer, { prone: 1, mode: 'surface', grounded: false })
-      game.swimmer.position.y = tidal.level - 0.17
-    }
     under(course, to)
   }
   const under = (course: Course, to: { x: number; z: number }) => {
     swim.reset()
     const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
+    if (game.stage.weather.choice === 'Changing') game.stage.weather.startRace()
     race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
     run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
@@ -245,7 +247,8 @@ export const progress: CreateFeature = async game => {
   })
   const screen = new GoalsScreen({
     site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
-    outings: () => game.outings ?? [],
+    story,
+    outings: () => (game.outings ?? []).filter(o => o.id !== 'passage' || story.chapter() === 4),
     ghost: () => game.settings.ghost ?? 'Best',
     switchGhost() {
       game.settings.ghost = game.settings.ghost === 'Friend' ? 'Off' : game.settings.ghost === 'Off' ? 'Best' : 'Friend'

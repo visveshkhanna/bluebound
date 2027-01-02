@@ -10,6 +10,7 @@ import { activities, rideable } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
 import { createProfile } from '../game/profile'
+import { guest, keeping } from '../game/keeping'
 import { pack, portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, SMALL, type Entry } from '../life/catalogue'
 import { WAYS } from '../life/birds'
@@ -512,8 +513,7 @@ export class Notebook implements Screen {
         note.textContent = 'That file is not a Bluebound copy. Nothing was changed.'
       }
     }
-    const rows: Row[] = [
-      act('Keep a copy', 'Downloads one file with your progress and photographs. Do this before you clear the data of this site or change computers.', async () => {
+    const keep = act('Keep a copy', 'Downloads one file with your progress and photographs. Do this before you clear the data of this site or change computers.', async () => {
         try {
           let trimmed = false
           download(await store.export(() => { trimmed = true }), 'Bluebound.bluebound')
@@ -521,27 +521,30 @@ export class Notebook implements Screen {
         } catch {
           note.textContent = 'Your notebook is too large to copy. Try removing some photographs.'
         }
-      }),
+      })
+    const erase = act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
+        reading++
+        chosen = undefined
+        replace.root.hidden = true
+        void store.replace().then(() => (note.textContent = 'Everything was erased.'), () => (note.textContent = 'It could not be erased. Try again.'))
+      }, '', 'Erase for good? Press again')
+    const rows: Row[] = [
+      keep,
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
       act('Share best runs', 'Only race ghosts are included.', () => {
         download(pack({ profile: { ...createProfile(), ghosts: this.game.profile.ghosts }, photos: [] }), 'Race ghosts.bluebound')
       }),
       act('Add from a friend', 'Copy ghosts and photographs from a Bluebound file. Your records stay yours.', () => shared.click()),
-      act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
-        reading++
-        chosen = undefined
-        replace.root.hidden = true
-        void store.replace().then(() => (note.textContent = 'Everything was erased.'), () => (note.textContent = 'It could not be erased. Try again.'))
-      }, '', 'Erase for good? Press again'),
+      erase,
     ]
     const name = el('h3'), text = el('p')
-    const list = el('div', { className: 'lines' }, ...rows.map((r) => r.root))
+    const list = el('div', { className: 'lines' }, ...rows.filter((r) => keeping() === 'all' || r === keep || (r === erase && !guest)).map((r) => r.root))
     explain(list, (help) => {
       name.textContent = help.name
       text.textContent = help.text
     })
     this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file, shared), el('div', { className: 'page' }, name, text, note,
-      el('p', { className: 'small' }, store.persistent ? 'Your progress is kept in this browser.' : 'This browser does not let the game keep anything. Your progress ends with this tab, so keep a copy.'))))
+      el('p', { className: 'small' }, guest ? 'This is a guest outing. All of it ends with the outing, and the owner’s notebook is not touched.' : keeping() === 'settings' ? 'Only settings are kept. What you do now ends with this tab. Keep everything again under Settings.' : store.persistent ? 'Your progress is kept in this browser.' : 'This browser does not let the game keep anything. Your progress ends with this tab, so keep a copy.'))))
   }
 }
