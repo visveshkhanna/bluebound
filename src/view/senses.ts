@@ -89,7 +89,7 @@ export class Senses {
     this.struck = time
     if (!this.stain) {
       this.stain = cloud()
-      this.stage.scene.add(this.stain.puffs)
+      this.stage.join(this.stain.puffs)
     }
     this.stain.puffs.position.copy(at)
     this.stain.puffs.visible = at.y < this.stage.waterAt(at.x, at.z) + 0.2

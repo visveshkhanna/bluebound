@@ -177,6 +177,7 @@ export class Stage {
   /** Set while the next frame is to draw everything. */
   private rehearsed: (() => void) | undefined
   private time = 0
+  private eye: PerspectiveCamera | undefined
 
   constructor(site: Site, canvas: HTMLCanvasElement, forceWebGL: boolean) {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
@@ -249,6 +250,7 @@ export class Stage {
   }
 
   async start(camera: PerspectiveCamera): Promise<void> {
+    this.eye = camera
     await Promise.all([this.renderer.init(), this.sky.load(), this.terrain.ready])
     this.scene.environment = this.sky.surroundings
     this.illuminate()
@@ -272,6 +274,13 @@ export class Stage {
       this.renderer.setRenderTarget(null)
       return ready
     })
+  }
+
+  /** Adds something in the middle of play as soon as its shaders are built, so that no frame waits for them. */
+  join(object: Object3D, wanted = () => true): void {
+    const add = () => wanted() && this.scene.add(object)
+    if (this.eye) void this.prepare(object, this.eye).then(add)
+    else add()
   }
 
   /** Draws everything there is once, in view or not, so that turning round never waits for the graphics card to get to know something. */

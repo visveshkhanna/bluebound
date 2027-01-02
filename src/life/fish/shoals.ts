@@ -54,6 +54,8 @@ export const ROOM = 2400
 const CELL = 8
 /** Ticks between the thoughts of one fish. */
 const THINK = 6
+/** Cells settled in one tick after a leap. */
+const AT_ONCE = 4
 const PAUSE = THINK * TICK
 /** Metres around its nest within which a fish puts up with nobody. */
 const GUARDED = 2.6
@@ -132,6 +134,8 @@ export class Shoals {
   readonly now = new Float64Array(ROOM * ROW)
   readonly before = new Float64Array(ROOM * ROW)
   readonly alive = new Uint8Array(ROOM)
+  /** Who has found their feet since the water began to fill. */
+  private readonly met = new Uint8Array(ROOM)
   readonly length = new Float32Array(ROOM)
   /** Which resident of the site, and which of its looks. */
   readonly who = new Uint8Array(ROOM)
@@ -206,15 +210,18 @@ export class Shoals {
     this.radius = radius
   }
 
-  /** Starts afresh around the watchers. */
-  enter(time: number, watchers: readonly Watcher[]): void {
+  /** Starts afresh around the watchers. With `gently`, the water fills over the next ticks, from close by outwards, so that no frame waits for it. */
+  enter(time: number, watchers: readonly Watcher[], gently = false): void {
     this.alive.fill(0)
+    this.met.fill(0)
     this.band.fill(undefined)
     this.groups.clear()
     this.cells.clear()
     this.close.length = 0
     this.top = this.ticks = 0
-    this.populate(watchers, true)
+    this.filling = gently
+    if (gently) this.fill(time, watchers)
+    else this.populate(watchers, true)
     this.sort()
     for (let i = 0; i < this.top; i++) if (this.alive[i]) this.think(i, time)
     this.remember()
@@ -227,7 +234,8 @@ export class Shoals {
 
   tick(time: number, watchers: readonly Watcher[]): void {
     const turn = this.ticks++ % THINK
-    if (this.ticks % 20 === 0) this.populate(watchers, false)
+    if (this.filling) this.fill(time, watchers)
+    else if (this.ticks % 20 === 0) this.populate(watchers, false)
     if (turn === 0) {
       this.sort()
       this.close.length = 0
@@ -267,6 +275,27 @@ export class Shoals {
     let best = Infinity
     for (const w of watchers) best = min(best, hypot(w.x - x, w.z - z))
     return best
+  }
+
+  private filling = false
+  /** Settles the next few empty cells, the nearest first. */
+  private fill(time: number, watchers: readonly Watcher[]): void {
+    const empty: { i: number; j: number; away: number }[] = []
+    const span = Math.ceil((this.radius + 6) / CELL)
+    for (const w of watchers) {
+      const ci = floor(w.x / CELL), cj = floor(w.z / CELL)
+      for (let i = ci - span; i <= ci + span; i++)
+        for (let j = cj - span; j <= cj + span; j++) {
+          const away = hypot((i + 0.5) * CELL - w.x, (j + 0.5) * CELL - w.z)
+          if (away <= this.radius + 6 && !this.cells.has(`${i},${j}`)) empty.push({ i, j, away })
+        }
+    }
+    empty.sort((a, b) => a.away - b.away)
+    for (const { i, j } of empty.slice(0, AT_ONCE)) this.settle(i, j)
+    // Newcomers have to be on the lists by which neighbours are found before anybody looks for one.
+    this.sort()
+    for (let n = 0; n < this.top; n++) if (this.alive[n] && !this.met[n]) (this.met[n] = 1, this.think(n, time))
+    this.filling = empty.length > AT_ONCE
   }
 
   private populate(watchers: readonly Watcher[], all: boolean): void {

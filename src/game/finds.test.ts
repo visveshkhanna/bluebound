@@ -69,7 +69,7 @@ function incident(gull = false) {
   const world = { time: 4 }
   const position = { x: gull ? 5 : 0, y: 0, z: 0 }
   const game = {
-    stage: { scene: new Group(), groundAt: () => 0 },
+    stage: { scene: new Group(), join() {}, groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, settings: { units: 'metric' }, controls: { yaw: 0, pitch: 0, holding: () => true },
