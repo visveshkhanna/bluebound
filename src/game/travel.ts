@@ -27,7 +27,8 @@ export function danger({ world, environment, me }: Journey, at: Point) {
   if (sea.rip && offshore(sea.rip, at.x, 0, at.z, world.time, terrain.heightAt(at.x, at.z)) > 0.24) return true
   for (const id in world.creatures) {
     const a = world.creatures[id]!
-    if (['warn', 'charge', 'stalk', 'bite'].includes(a.mood) && (a.target === me || gap(at, a.position) < 45)) return true
+    // A seal scolding somebody else along the beach is no danger here.
+    if (['warn', 'charge', 'stalk', 'bite'].includes(a.mood) && (a.target === me || gap(at, a.position) < (a.mood === 'warn' ? 15 : 45))) return true
     if (a.species.endsWith('shark') && a.species !== 'Leopard shark' && gap(at, a.position) < 35) return true
   }
   return false
