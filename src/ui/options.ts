@@ -229,7 +229,7 @@ export class Options implements Screen {
       tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
         slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
-        slide({ name: 'Music', help: 'Quiet chords that come and go.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
+        slide({ name: 'Music', help: 'Quiet music follows discoveries, danger and night. Set to zero for silence.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
         slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
         flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
         pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [

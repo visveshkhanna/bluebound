@@ -34,7 +34,7 @@ export class Attention {
   private readonly held = new Map<string, number>()
 
   /** `murk` is how many metres a small fish shows through the water. */
-  constructor(private readonly murk: number) {}
+  constructor(public murk: number) {}
 
   /** The best view of each kind held long enough, widest first. */
   look(candidates: Iterable<Candidate>, seconds: number, eyeY: number, project: (c: Candidate) => Seen | undefined, open: (c: Candidate) => boolean): Glimpse[] {

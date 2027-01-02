@@ -119,6 +119,7 @@ export interface Land {
 }
 
 export interface SiteInfo {
+  seasons?: import('./seasons').Cycle
   latitude: number
   longitude: number
   regions: Region[]

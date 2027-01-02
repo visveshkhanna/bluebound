@@ -46,6 +46,8 @@ export type Fall = 'late' | 'nose' | 'lip' | 'foam' | 'balance'
 
 /** One ride, from standing up to the end of it. */
 export interface Tally {
+  carved?: number
+  critical?: number
   began: number
   seconds: number
   metres: number
@@ -537,6 +539,11 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
   r.caught = true
   r.under = r.sit = 0
 
+  if (!popping && sea.on && !r.leaving && moved > 2) {
+    if (abs(rate) > 0.35 && abs(side) + abs(glance) > 0.1) tally.carved = (tally.carved ?? 0) + abs(rate) * dt
+    if (sea.crest > -1 && sea.crest < 2.6 && face.ahead > 0 && face.ahead < 1.4 * tall && sea.foam < 0.5)
+      tally.critical = (tally.critical ?? 0) + dt
+  }
   tally.seconds += dt
   tally.metres += moved * dt
   tally.topSpeed = max(tally.topSpeed, moved)

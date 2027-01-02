@@ -1,3 +1,4 @@
+import { tours } from './tours'
 import { device } from '../input/device'
 import { nameOf, padCap } from '../input/keys'
 import { Buddy, paired } from '../people/buddy'
@@ -11,6 +12,7 @@ import { aside } from './lookout'
 
 export function buddy(game: Game): Feature {
   let mind = new Buddy()
+  const tour = tours(game, () => mind)
   const { environment, events, hud, settings, profile } = game
   const floor = (x: number, z: number) => environment.terrain.heightAt(x, z)
   const { signals } = game.controls
@@ -44,6 +46,7 @@ export function buddy(game: Game): Feature {
     const choose = (name: string, order: Buddy['order'], gesture: Gesture, note: string): Signal => ({
       name, send() {
         if (game.swimmer !== s || s.vitals?.out || s.vitals?.resting || s.passage || !paired(s.activity)) return
+        tour.leave()
         mind.order = order
         mind.anchor = { ...b }
         if (order === 'home') {
@@ -108,6 +111,7 @@ export function buddy(game: Game): Feature {
     frame: updatePanel,
     arrive() {
       signals.close()
+      tour.leave()
       mind = new Buddy()
       until = 0
       game.human.manner = undefined
@@ -130,6 +134,7 @@ export function buddy(game: Game): Feature {
       }
       const p = company?.buddy
       if (!p) return
+      tour.tick()
       const message = mind.think(p, s, world, game.murk, floor,
         !!s.vitals?.snagged || (!!s.vitals?.flooded && s.mode === 'underwater'), settings.demand === 1 || !trial.limits)
       if (message && !s.vitals?.out) {

@@ -51,6 +51,7 @@ export const TROPICAL: WaterLook = {
  * ray, so a half-submerged view needs no special case and crossing the surface cannot flash.
  */
 export class Medium {
+  readonly clarity = uniform(1)
   readonly swell: SwellNodes
   /** Water surface height at the eye. */
   readonly eyeLevel = uniform(0)
@@ -130,7 +131,7 @@ export class Medium {
 
   /** Metres at which things disappear into the blue. */
   private clear(ground: Node<'float'>): Node<'float'> {
-    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate()))
+    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate())).mul(this.clarity)
   }
 
   /** Tint of the light in a cave, where `open` of the daylight gets in. Most of it has come through the water. */

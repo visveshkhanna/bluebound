@@ -1739,6 +1739,8 @@ input::placeholder {
 .line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
 .line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }
 
+.explore-plan:has([aria-label="Month"]) { gap: .55rem; }
+.explore-plan [aria-label="Month"] .pips { display: none; }
 .spell:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
