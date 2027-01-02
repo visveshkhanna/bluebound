@@ -22,6 +22,11 @@ test('a heat ends on game time and awards no finish bonus for a ride still going
       swimmer: { ride: { phase: 'paddle' } }, choices: {}, controls: {}, notebook: { habitat: { stop() {} } },
       play() {}, save() {}, hud: { say() {} }, open: vi.fn() } as unknown as Game
     const heat = surfHeat(game, () => {})
+    Object.assign(game, { settings: { shallow: true } })
+    game.outings![0]!.go()
+    expect(heat.on).toBe(false)
+    expect(game.outings![0]!.story()).toMatch(/deep water/)
+    game.settings.shallow = false
     game.outings![0]!.go()
     expect((game.swimmer.ride as Surfing).paddleUntil).toBe(5)
     heat.score(wave, true)

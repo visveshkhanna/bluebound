@@ -3,7 +3,7 @@ import { grounded } from '../sim/launch'
 import type { Activity } from '../sim/types'
 import type { Entry, SiteInfo } from '../site/site'
 import type { Terrain } from '../sim/types'
-import { activities, rideable } from './activities'
+import { activities, DEEP_SURF, rideable } from './activities'
 
 /** What somebody can set out to do. Floating down a river is swimming to everything else. */
 export type Doing = Activity | 'tube'
@@ -45,10 +45,10 @@ export function starts(info: SiteInfo, doing: Doing, sea: number, shallow: boole
   const own = isCraft(doing) || doing === 'surf' || doing === 'tube'
   const deep = 'Turn off “Avoid deep water” in Settings first.'
   return [
-    { id: 'shore', name: 'Walk in', why: '' },
+    { id: 'shore', name: 'Walk in', why: doing === 'surf' && shallow ? DEEP_SURF : '' },
     {
       id: 'afloat', name: doing === 'surf' ? 'At the break' : doing === 'tube' ? 'In the tube' : isCraft(doing) ? 'On the water' : 'In the water',
-      why: doing !== 'surf' ? '' : !day(info, sea)?.break ? 'The water is flat on this day. Choose one with waves.' : shallow ? `The waves break over deep water. ${deep}` : '',
+      why: doing !== 'surf' ? '' : !day(info, sea)?.break ? 'The water is flat on this day. Choose one with waves.' : shallow ? DEEP_SURF : '',
     },
     ...(info.moorings?.length ? [{ id: 'boat' as const, name: 'Aboard the boat', why: own ? `${doing === 'surf' ? 'Surfboards' : doing === 'tube' ? 'Tubes' : 'Kayaks, boards and dinghies'} wait on the shore.` : shallow ? `The boat lies in deep water. ${deep}` : '' }] : []),
   ]

@@ -46,6 +46,7 @@ export function exposure() {
 }
 
 interface Water {
+  running?: boolean
   shoreBreak?: boolean | undefined
   /** Reef and urchins grow in the sea only. */
   body?: Body
@@ -85,14 +86,14 @@ export function hazards(
   }
   const warnCold = cold && state.cold < 60
   state.cold = cold ? state.cold + TICK * (1 - kit.warmth) * (1 + Math.max(0, 18 - warmth) / 12) : Math.max(0, state.cold - TICK * 4)
-  state.reef = reef ? state.reef + TICK : 0
+  state.reef = reef && water.running ? state.reef + TICK : 0
   state.wash = wash ? state.wash + TICK : 0
   state.jelly = distance < 4 ? state.jelly + TICK : 0
   v.unsafe = state.jelly > 0 ? 'jellyfish' : state.wash > 0 || time < state.tumble ? 'shore break' : state.reef > 0 && 'reef'
   if (!wet) return
   if (state.jelly === TICK) return 'Box jellyfish nearby. Give them room.'
   if (state.wash === TICK) return 'Heavy shore break. Watch the next set.'
-  if (state.reef === TICK) return 'Sharp reef and urchins. Keep your feet clear.'
+  if (state.reef === TICK) return 'Sharp reef and urchins. Walk slowly or wear fins.'
   if (warnCold && state.cold >= 60) return 'Getting cold. Warm up ashore or try a wetsuit.'
   if (sea.rip && time >= state.nextRip && offshore(sea.rip, x, y, z, time, floor, sea.level) > 0.24) {
     state.nextRip = time + 45

@@ -154,3 +154,17 @@ test('visiting Whale waters by swimming does not count as taking the boat there'
   o.swimmer.passage = { phase: 'helm' } as NonNullable<typeof o.swimmer.passage>
   expect(advance(goal, 1 / 3, o)).toBe(2 / 3)
 })
+
+test('Warm hands points to the refuge but also accepts warming up on the boat', () => {
+  const o = water()
+  o.info = DAYS.find(d => d.info.id === 'neko-harbour')!.info
+  const goal = goals.find(g => g.id === 'stove')!
+  const refuge = destination(goal.steps[1]!, o.info)!
+  Object.assign(o.swimmer.position, { x: 20, z: -120 })
+  o.swimmer.passage = { phase: 'helm' } as NonNullable<typeof o.swimmer.passage>
+  expect(advance(goal, 0.5, o)).toBe(0.5)
+  expect(advance(goal, 0.5, { ...o, polar: 'warmed' })).toBe(1)
+  delete o.swimmer.passage
+  Object.assign(o.swimmer.position, refuge)
+  expect(advance(goal, 0.5, { ...o, polar: 'warmed' })).toBe(1)
+})

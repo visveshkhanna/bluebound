@@ -116,7 +116,11 @@ export function polar(game: Game): Feature {
     met = guest && still ? met + TICK : 0
     if (quietly > 8 && quietly - TICK <= 8) send('watched')
     if (seals > 8 && seals - TICK <= 8) send('sealwatch')
-    if (gave > 4 && gave - TICK <= 4) send('gaveWay')
+    if (gave > 4 && gave - TICK <= 4) {
+      send('gaveWay')
+      // A curious bird may already be beside us when the walker passes.
+      met = 0
+    }
     if (met > 2.5 && met - TICK <= 2.5) send('visited')
     if (still || time < hint + 50) return
     if (walking && gap < PENGUIN_ROOM - 0.6) hud.say('Keep five metres from penguins. If one walks up to you, stand still and let it.', 5, true)
