@@ -4,7 +4,7 @@ import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
 import { gearList, owns } from './gear'
-import { forgetMoment } from './moment'
+import { forgetMoment, useGeneration } from './moment'
 import { createProfile, type Dive, type Profile, type Skill, type Visit } from './profile'
 
 export interface Photo {
@@ -263,7 +263,7 @@ export async function lastVisit(): Promise<Visit | undefined> {
   let db
   try {
     db = await open()
-    await replay(db)
+    useGeneration(await replay(db))
     const tx = db.transaction('profile')
     const request = tx.objectStore('profile').get('player')
     await done(tx)
@@ -385,6 +385,7 @@ export class Store {
     Object.assign(this.profile, { ghosts: undefined, guests: undefined, familiar: undefined, favourites: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
+    useGeneration(generation)
     this.generation = generation
     this.photos.clear()
     for (const p of photos) this.photos.set(p.id, p)
@@ -495,7 +496,7 @@ export class Store {
     }
     this.changed.clear()
     this.captions.clear()
-    forgetMoment()
     this.apply(save, generation)
+    forgetMoment()
   }
 }
