@@ -2,7 +2,7 @@ import {
   BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, LatheGeometry,
   MeshLambertNodeMaterial, PlaneGeometry, SphereGeometry, SRGBColorSpace, Vector2, type Node,
 } from 'three/webgpu'
-import { cos, positionGeometry, positionLocal, sin, smoothstep, vec3 } from 'three/tsl'
+import { cos, positionGeometry, positionLocal, sin, smoothstep, time, vec3 } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { SwellNodes } from '../water/swell'
 import type { Head } from './reef'
@@ -206,6 +206,18 @@ function blades(rand: Random) {
   g.setIndex(indices)
   g.computeVertexNormals()
   return g
+}
+
+/** Eelgrass of a river, which streams with the current. */
+export function ribbons(
+  add: (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow: boolean) => void, rand: Random,
+) {
+  const grass = new MeshLambertNodeMaterial({ side: DoubleSide, vertexColors: true })
+  const high = positionGeometry.y.max(0)
+  const wave = sin(time.mul(1.7).add(positionLocal.x.mul(1.9)).add(positionLocal.z.mul(0.8))).mul(0.16)
+  const lean = high.mul(high)
+  grass.positionNode = positionLocal.add(vec3(lean.mul(wave.sub(0.34)), lean.mul(-0.16), lean.mul(wave).mul(0.5)))
+  add(GRASS, blades(rand), grass, 6144, false)
 }
 
 export function garden(

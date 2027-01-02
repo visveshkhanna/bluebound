@@ -1,3 +1,4 @@
+import type { SiteInfo } from '../site/site'
 import type { Profile } from './profile'
 
 export interface Find {
@@ -26,10 +27,10 @@ export function counts(profile: Profile) {
   return { has, sources: sources.size, finds: objects.length + sources.size }
 }
 
-export function leaveBehind(site: string, name: string) {
+export function leaveBehind({ keepsakes }: Pick<SiteInfo, 'keepsakes'>, name: string) {
   if (name === 'Living coral') return 'Coral is a living colony. Leave it to grow.'
   if (name === 'Old bottle') return 'It may be part of a wreck. Leave it where it lies.'
-  if (name === 'Empty shell' && site !== 'waimea-bay') return 'Leave shells here. A hermit crab may need this one.'
-  if (name === 'Sea glass' && ['hanauma-bay', 'trunk-bay', 'la-jolla'].includes(site)) return 'Leave the shore as you found it in this protected area.'
+  if (name === 'Empty shell' && !keepsakes?.includes(name)) return 'Leave shells here. A hermit crab may need this one.'
+  if (name === 'Sea glass' && !keepsakes?.includes(name)) return 'Leave the shore as you found it in this protected area.'
   return ''
 }

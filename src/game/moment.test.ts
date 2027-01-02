@@ -4,6 +4,8 @@ import { createCraft, takeCraft } from '../sim/craft'
 import { createSwimmer, createWorld, step } from '../sim/step'
 import type { World } from '../sim/types'
 import { fresh } from '../sim/vitals'
+import { Caving } from '../sim/cavern'
+import { sit } from '../sim/tube'
 import { DAYS } from '../site/fixture'
 import { where } from '../ui/whereabouts'
 import { fairStart } from './body'
@@ -76,6 +78,49 @@ test('a swimmer is not put at the helm where the place begins aboard', () => {
   expect(back.swimmers.me!.passage).toBeUndefined()
   expect(back.boats![0]!.pilot).toBeUndefined()
   expect(back.swimmers.me!.position).toMatchObject({ x: -20, y: -6, z: 84 })
+})
+
+test('a cave diver goes on inside the cave, and a floater in the tube', () => {
+  const river = DAYS.find((d) => d.info.id === 'ginnie-springs')!
+  const caves = river.site.terrain.deep!.caves!
+  const from = () => {
+    const world = createWorld()
+    world.swimmers.me = createSwimmer('me', river.info.entries[0]!, river.env)
+    world.swimmers.me.vitals = fresh()
+    return world
+  }
+  const world = from()
+  const s = world.swimmers.me!
+  const { x, z, floor, roof } = caves.spot(0, caves.mouths[0]! + 12)
+  Object.assign(s, { mode: 'underwater', activity: 'scuba', prone: 1 })
+  Object.assign(s.position, { x, y: (floor + roof) / 2, z })
+  s.vitals!.tank = 0.9
+  const visit = new Caving(caves)
+  expect(visit.step(s, true, 3, 0, 0)).toBe('in')
+  s.vitals!.tank = 0.7
+
+  const back = from()
+  putBack(back, 'me', onPaper(momentOf(world))!, river.env)
+  const now = back.swimmers.me!
+  expect(now.position.y).toBeCloseTo((floor + roof) / 2)
+  const again = new Caving(caves)
+  again.resume(JSON.parse(JSON.stringify(visit.kept)), now.position)
+  expect(again.turnAt).toBeCloseTo(0.6)
+  expect(again.step(now, true, 3, 0, 0)).toBeUndefined()
+
+  sit(s)
+  s.tube!.metres = 240
+  expect(where(momentOf(world), 0, 'metric')).toBe('in the tube')
+  putBack(back, 'me', onPaper(momentOf(world))!, river.env)
+  expect(back.swimmers.me!.tube?.metres).toBe(240)
+})
+
+test('under a roof the breath is made good where one is, and nobody is moved up into the rock', () => {
+  const v = { ...fresh(), air: 3 }
+  const s = { mode: 'underwater', activity: 'freedive', position: { x: 0, y: -28, z: 0 } } as Parameters<typeof fairStart>[0]
+  expect(fairStart(s, v, 28, 0, undefined, true)).toMatch(/way out/)
+  expect(s.position.y).toBe(-28)
+  expect(v.air).toBe(v.airFull)
 })
 
 test('a damaged or foreign note is passed over', () => {

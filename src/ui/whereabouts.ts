@@ -8,6 +8,7 @@ const ABOARD = { kayak: 'in the kayak', paddleboard: 'on the paddleboard', sail:
 export function where({ swimmer: s, activity }: Pick<Moment, 'swimmer' | 'activity'>, level: number, units: Settings['units']): string {
   if (s.passage) return s.passage.phase === 'helm' ? 'at the helm' : 'by the boat'
   if (s.crew) return ABOARD[s.crew.kind]
+  if (s.tube) return 'in the tube'
   if (s.mode === 'walk') return 'on land'
   if (s.mode === 'wade') return 'in the shallows'
   if (s.mode === 'underwater') return `${lengthIn(Math.max(0, level - s.position.y), units)} down`

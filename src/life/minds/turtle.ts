@@ -82,7 +82,7 @@ export function thinkTurtle(a: Animal, s: Scene): void {
   }
   a.aim.yaw = clearWay(a, s, a.aim.yaw, min(2.5, max(1, away)))
   a.aim.speed = back ? min(a.build.cruise, 0.12 + away * 0.3) : a.build.cruise
-  a.aim.y = back && away < 3 ? s.topAt(a.position.x, a.position.z) + a.length * 0.17 + away * 0.25 : cruiseAt(a, s, -a.goal.y, 0.45)
+  a.aim.y = back && away < 3 ? s.topAt(a.position.x, a.position.z) + a.length * a.build.deep + away * 0.25 : cruiseAt(a, s, -a.goal.y, 0.45)
   if (back && away < 0.55) plan(a, a.hunger > 0.35 ? 'graze' : 'rest', s, among(a, 25, 55))
   else if (!back && (away < 1.2 || s.time > a.until)) {
     if (luck(a) < 0.5) wander(a, s)
@@ -105,14 +105,14 @@ export function liveTurtle(a: Animal, s: Scene): void {
     a.turning += ((grazing ? 0.1 * sin(s.time * 0.11 + a.rank) : 0) - a.turning) * ease(2)
     a.yaw = turnTo(0, a.yaw + a.turning * TICK)
     travel(a, s, sin(a.yaw) * a.speed * TICK, cos(a.yaw) * a.speed * TICK)
-    lie(a, s, a.length * 0.17, 1.6)
+    lie(a, s, a.length * a.build.deep, 1.6)
     a.rise = 0
     pose.effort += (0.05 - pose.effort) * ease(1.5)
     a.beat += a.build.idle * 0.5 * TICK
   } else {
     swim(a, s, a.plan === 'away' ? 1.7 : 1, pose.breath * 0.3)
   }
-  if (a.plan === 'rise' && p.y > level(s, p.x, p.z) - a.length * 0.3) {
+  if (a.plan === 'rise' && p.y > level(s, p.x, p.z) - max(0.16, a.length * 0.3)) {
     plan(a, 'breathe', s, among(a, 5, 11))
     a.breathed = s.time
   }

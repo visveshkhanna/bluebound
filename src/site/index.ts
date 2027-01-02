@@ -6,11 +6,14 @@ export interface SurveyIndex {
   life: string[]
   boat: boolean
   turtles?: string[]
+  grazers?: string[]
   rays: boolean
   stingrays: boolean
   offshore: boolean
   lions: boolean
   sharks: boolean
+  grayWhale: boolean
+  hunter?: string
 }
 
 declare const __SITES__: Record<string, SurveyIndex>

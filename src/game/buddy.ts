@@ -9,6 +9,7 @@ import { lengthIn } from '../ui/units'
 import type { Feature, Game } from './game'
 import { adopt } from './moment'
 import { trial } from './trial'
+import { layer } from '../sim/step'
 import { aside } from './lookout'
 
 const ORDERS: readonly Buddy['order'][] = ['follow', 'wait', 'lead', 'guide', 'home', 'help', 'up']
@@ -17,7 +18,11 @@ export function buddy(game: Game): Feature {
   let mind = new Buddy()
   const tour = tours(game, () => mind)
   const { environment, events, hud, settings, profile } = game
-  const floor = (x: number, z: number) => environment.terrain.heightAt(x, z)
+  const floor = (x: number, z: number) => layer(environment, game.swimmer.position).terrain.heightAt(x, z)
+  game.ahead = (at) => {
+    mind.order = at ? 'guide' : 'follow'
+    if (at) mind.anchor = { ...at }
+  }
   const { signals } = game.controls
   const heading = el('strong')
   const choices = el('div')
@@ -56,6 +61,7 @@ export function buddy(game: Game): Feature {
           return
         }
         tour.leave()
+        if ((order === 'help' || order === 'up' || order === 'home') && game.leadOut?.()) return
         mind.order = order
         mind.anchor = { ...b }
         if (order === 'home') {

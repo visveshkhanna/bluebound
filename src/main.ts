@@ -18,7 +18,7 @@ import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, PLACES, type Place } from './site/places'
-import { loadSite, quietOf, swellOf, type Site } from './site/site'
+import { loadSite, quietOf, swellOf, under, type Site } from './site/site'
 import { lidoOf } from './site/pool'
 import { watersOf } from './site/waters'
 import { Herd } from './life/minds/herd'
@@ -108,6 +108,7 @@ interface Bodies {
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
   const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info.id), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
+  under(environment, site.terrain)
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }
@@ -303,6 +304,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       size = to
       raise()
     },
+    water: site.info.waters?.body && site.info.waters.body !== 'sea' ? 'Water' : 'Sea',
     seas: seas.map((d) => d.name ?? 'Usual day'),
     sea(day) {
       choices.sea = day
@@ -578,6 +580,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
   }, false)
   const options = new Options(settings, {
+    body: environment.waters?.body ?? 'sea',
     changed: () => applySettings(),
     replay() {
       hud.guide.replay()
@@ -614,7 +617,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   let upright: Swimmer | undefined
   const stand = (s: Swimmer): Swimmer => {
     const { x, z } = s.position
-    if (s.passage || s.crew || (s.ride && s.ride.phase !== 'carry')) return s
+    if (s.passage || s.crew || s.tube || (s.ride && s.ride.phase !== 'carry')) return s
     const floor = stage.groundAt(x, z)
     const top = stage.waterAt(x, z)
     // Under the surface altogether where there is the depth for it.
@@ -668,7 +671,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       drop(at.x, at.z)
     } },
     { name: 'Walk in again', hidden: () => !moment(), note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
-    { name: 'Explore', note: () => 'Places, tides and times', go: () => screens.push(explore) },
+    { name: 'Explore', note: () => 'Places, conditions and times', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
     shared.notebook,
@@ -997,7 +1000,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   resize()
   applySettings()
   function applyMonth() {
-    const cycle = herd.season = season(site.info.id, currentMonth(settings.month), site.info.seasons)
+    const cycle = herd.season = season(currentMonth(settings.month), site.info.seasons)
     stage.light.season(cycle.tilt)
     stage.clarity = cycle.clarity
     attention.murk = murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]! * cycle.clarity
@@ -1029,7 +1032,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     loaded.shoals.calm = settings.calmAnimals
     fish = loaded
     herd.bed = loaded.shoals.bed
-    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r, site.info.waters?.body === 'lake') })))
+    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r, site.info.waters?.body) })))
     stage.add(loaded)
   }
   const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)

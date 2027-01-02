@@ -3,6 +3,7 @@ import type { Boat, Passage } from './boat'
 import type { Craft, Crew } from './craft'
 import type { Surfing } from './surf'
 import type { Tide } from './tide'
+import type { Tube } from './tube'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
@@ -160,6 +161,8 @@ export interface Swimmer {
   passage?: Passage
   /** On or getting on a kayak, paddleboard or dinghy. */
   crew?: Crew
+  /** Sitting in an inflated ring. */
+  tube?: Tube
   craftHeld?: boolean
   anchorHeld?: boolean
   /** Climbing out over an edge, as of a pool. */
@@ -170,6 +173,8 @@ export interface Swimmer {
   nearBoat?: boolean
   /** Within reach of an edge to climb out at. */
   atEdge?: boolean
+  /** Against a lane rope. */
+  atRope?: boolean
   id: string
   /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3
@@ -220,6 +225,7 @@ export interface Terrain {
     /** Moves a place out to `room` metres from everything solid. Returns whether it had to. */
     keepOut(p: { x: number; z: number }, room: number): boolean
   }
+  caves?: { holds(x: number, y: number, z: number): boolean }
 }
 
 export interface Bounds {
@@ -241,6 +247,8 @@ export interface Environment {
   quiet?: { x: number; z: number; r: number }[]
   /** Present at a built pool. */
   lido?: Lido
+  /** The same place for whoever is down in a cave that lies under other ground. */
+  under?: Environment
   /** Present among sea ice and icebergs. */
   ice?: Ice
 }

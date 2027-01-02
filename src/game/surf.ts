@@ -7,7 +7,7 @@ import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, takeBoard, 
 import type { Intent, Swimmer } from '../sim/types'
 import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
-import { activities } from './activities'
+import { activities, rideable } from './activities'
 import type { CreateFeature, Game } from './game'
 import { gearList, owns } from './gear'
 import { adopt } from './moment'
@@ -39,12 +39,7 @@ export const surfs = (game: Game): boolean =>
 
 export const surf: CreateFeature = async (game) => {
   const { site, stage, cameras, controls, hud, settings, environment, events, profile } = game
-  const surfable = [site.info.sea, ...(site.info.otherSeas ?? [])].some((sea) => sea.break)
-  if (!surfable) {
-    ;(game.outings ??= []).push({ id: 'heat', name: 'Surf heat', state: () => 'No break',
-      story: () => 'Choose Waimea Bay or La Jolla in Explore for waves you can ride.', go() {} })
-    return {}
-  }
+  if (!rideable(site.info)) return {}
 
   const key = (names: string) => describe(settings.keys, names)
   function* riders(): Iterable<readonly [string, Carried]> {

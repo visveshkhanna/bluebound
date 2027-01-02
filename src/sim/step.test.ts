@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'vitest'
 import { DAYS } from '../site/fixture'
 
-import { createSwimmer, createWorld, step, within } from './step'
+import { createSwimmer, createWorld, layer, step, within } from './step'
 import type { Intent } from './types'
 
 const { info, env } = DAYS[0]!
 const { terrain, sea } = env
 
 function setup(index = 0, { info, env } = DAYS[0]!) {
-  const { terrain, sea } = env
+  const { sea } = env
   const world = createWorld()
   const s = createSwimmer('a', info.entries[index]!, env)
   world.swimmers.a = s
@@ -23,7 +23,7 @@ function setup(index = 0, { info, env } = DAYS[0]!) {
     activity: 'swim',
   }
   const p = s.position
-  const ground = () => terrain.heightAt(p.x, p.z)
+  const ground = () => layer(env, p).terrain.heightAt(p.x, p.z)
   const tick = () => step(world, { a: input }, env)
   return { world, s, input, p, ground, tick, sea }
 }
@@ -33,8 +33,8 @@ describe.each(DAYS)('$label', (day) => {
   // Big waves may knock people about, but never trap them.
   const mild = day.site === DAYS[0]!.site
 
-  // A pool has walls to climb, not a beach to walk up.
-  if (!day.info.pool) for (const { name, index } of entries)
+  // A pool has walls to climb, not a beach to walk up, and a river takes people along.
+  if (!day.info.pool && !day.info.river) for (const { name, index } of entries)
     for (const style of ['freestyle', 'breaststroke'] as const)
       for (const fast of [false, true])
         test(`${name} ${style} round trip, fast=${fast}`, () => {

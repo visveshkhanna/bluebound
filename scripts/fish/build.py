@@ -25,7 +25,8 @@ HERE = Path(__file__).parent
 
 
 def photo(name, spec, cache):
-    name = spec["photo"]["url"].rsplit("/", 1)[1].split(".")[0] if spec.get("hand") else name
+    stem = spec["photo"]["url"].rsplit("/", 1)[1].split(".")[0]
+    name = stem if spec.get("hand") and stem != "original" else name
     file = cache / f"{name}.jpg"
     if not file.exists():
         request = urllib.request.Request(spec["photo"]["url"], headers={"User-Agent": "curl/8"})
@@ -151,6 +152,57 @@ def silver(spec, colour, body, top, bottom):
     return fins * (1 - inside) + skin * inside
 
 
+def drawn(spec):
+    """A spotted fish painted from nothing, for one that nobody has photographed from the side."""
+    about = spec["drawn"]
+    colours = {k: np.array(c[::-1]) for k, c in about.items()}
+    top, bottom = curve(spec["top"]), curve(spec["bottom"])
+    random = np.random.default_rng(11)
+    y, x = np.mgrid[0:HIGH, 0:WIDE].astype(np.float32)
+    v = (y - top(x)) / (bottom(x) - top(x))
+    smooth = lambda a, b: (np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1)))[..., None]
+    patch = cv2.GaussianBlur(random.normal(size=(HIGH, WIDE)), (0, 0), 12)[..., None]
+    skin = colours["back"] + (colours["flank"] - colours["back"]) * smooth(0.05, 0.5) + (colours["belly"] - colours["flank"]) * smooth(0.6, 0.92)
+    # Hard scales in slanting rows, each with a bright edge.
+    a, b = (x + y * 0.9) / 13, (y - x * 0.24) / 9
+    edge = np.minimum(np.abs(a % 1 - 0.5), np.abs(b % 1 - 0.5))[..., None]
+    skin = skin * (1 + patch * 0.9) * (0.88 + 0.3 * np.clip(edge * 2, 0, 1))
+    spots = np.zeros((HIGH, WIDE), np.float32)
+    inside = (v > -0.05) & (v < 1.05)
+    placed = []
+    for _ in range(9000):
+        px = random.uniform(75, 1340)
+        t = random.uniform(0.02, 0.84) if px < spec["top"][-1][0] else random.uniform(-0.9, 1.9)
+        py = top(px) + t * (bottom(px) - top(px))
+        size = (5.5 if px < 260 else 10.5 if px < 1130 else 8) * random.uniform(0.75, 1.3) * (1.1 - 0.45 * max(0, t))
+        if any(math.hypot(px - qx, (py - qy) * 1.15) < 1.35 * (size + q) for qx, qy, q in placed):
+            continue
+        placed.append((px, py, size))
+        cv2.ellipse(spots, (int(px), int(py)), (int(size * 1.15), int(size)), random.uniform(-30, 30), 0, 360, 1, -1, cv2.LINE_AA)
+    for (top_, low) in ((spec["dorsal"], 400), (spec["anal"], 500)):
+        for _ in range(9):
+            i = random.integers(1, len(top_) - 1)
+            px, py = top_[i][0] + random.uniform(-18, 18), top_[i][1] + (low - top_[i][1]) * random.uniform(0.15, 0.8)
+            cv2.circle(spots, (int(px), int(py)), 7, 1, -1, cv2.LINE_AA)
+    rays = 0.9 + 0.16 * np.cos(np.where(x > 1130, np.arctan2(y - 450, x - 1040) * 110, (x - np.abs(y - 450) * 0.6) * 0.55))[..., None]
+    fins = colours["fins"] * rays
+    soft = cv2.GaussianBlur(inside.astype(np.float32) * np.clip((1165 - x) / 30, 0, 1), (0, 0), 2)[..., None]
+    skin = fins * (1 - soft) + skin * soft
+    spots = cv2.GaussianBlur(spots, (0, 0), 1.3)[..., None] * 0.92
+    skin = skin * (1 - spots) + colours["spot"] * spots
+    # The long mouth, the edge of the gill cover and the eye.
+    line = np.zeros((HIGH, WIDE), np.float32)
+    cv2.polylines(line, [np.array([[62, 447], [120, 449], [180, 452], [236, 458]], np.int32)], False, 1, 3, cv2.LINE_AA)
+    cv2.polylines(line, [np.array([[326, 408], [342, 440], [338, 475], [318, 498]], np.int32)], False, 0.7, 4, cv2.LINE_AA)
+    skin = skin * (1 - 0.75 * cv2.GaussianBlur(line, (0, 0), 1.2)[..., None])
+    ex, ey, er = spec["eye"]
+    away = np.hypot(x - ex, y - ey)[..., None] / er
+    skin = np.where(away < 1.25, skin * 0.4, skin)
+    skin = np.where(away < 1, np.array([0.16, 0.5, 0.66]), skin)
+    skin = np.where(away < 0.6, 0.02, skin)
+    return np.clip(skin * 255, 0, 255).astype(np.uint8), np.zeros((HIGH, WIDE), np.float32)
+
+
 def side_fin(root, tip, cover):
     """A spread side fin: rays fan out from its root at the left, with clear skin between them."""
     w, h = LAYER[0] // PATCH[0] // 2, LAYER[1] // PATCH[1] // 2
@@ -175,7 +227,7 @@ def side_fin(root, tip, cover):
 
 
 def build(name, spec, cache):
-    image, matte = level(spec, *photo(name, spec, cache))
+    image, matte = drawn(spec) if "drawn" in spec else level(spec, *photo(name, spec, cache))
     top, bottom = curve(spec["top"]), curve(spec["bottom"])
     start = min(spec["top"][0][0], spec["bottom"][0][0]) - 3
     end = spec["top"][-1][0]
@@ -187,6 +239,9 @@ def build(name, spec, cache):
     image = mend(spec, image, body)
     if spec.get("hand"):
         matte = traced(spec, body)
+    if spec.get("paper"):
+        # What shows between the spines of a painted fish is paper.
+        matte = np.where((image.min(2) > 205) & (cv2.dilate(body, np.ones((7, 7))) < 127) & (np.mgrid[0:HIGH, 0:WIDE][0] < 450), 0, matte)
     if "add" in spec:
         matte = np.maximum(matte, cv2.GaussianBlur(polygon(spec["add"]), (0, 0), 1.2) / 255)
     if "cut" in spec:
@@ -197,6 +252,13 @@ def build(name, spec, cache):
     colour = tone(spec, image.astype(np.float32) / 255, body)
     if "silver" in spec:
         colour = silver(spec, colour, body, top, bottom)
+    if "rays" in spec:
+        # Fins that were held in a hand or lay on something keep their rays and take a colour of their own.
+        outside = 1 - cv2.GaussianBlur(body, (0, 0), 3)[..., None] / 255
+        outside *= np.clip((spec["tail"][0][0][0] + 40 - np.mgrid[0:HIGH, 0:WIDE][1]) / 40, 0, 1)[..., None]
+        grey = cv2.GaussianBlur(colour, (0, 0), 2.2).mean(2)
+        fine = np.clip(grey / np.maximum(cv2.GaussianBlur(grey, (0, 0), 16), 0.05), 0.72, 1.25)[..., None]
+        colour = colour * (1 - outside) + np.array(spec["rays"][::-1]) * fine * outside
     colour = spread(colour, known.astype(np.float32))
     alpha[cv2.dilate(body, np.ones((5, 5))) > 127] = 1
     if "tailAlpha" in spec:

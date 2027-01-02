@@ -12,6 +12,7 @@ import {
 import { clamp, float, Fn, If, floor, fract, ivec2, length, mix, select, smoothstep, step, texture, textureLoad, vec2, vec4 } from 'three/tsl'
 import type { Node } from 'three/webgpu'
 import type { Streets } from './shore/streets'
+import type { River } from '../site/river'
 import type { Grid, HeightGrid, SiteInfo } from '../site/site'
 
 /** Metres past the survey over which the land and seabed sink out of sight. */
@@ -31,12 +32,14 @@ export class Ground {
   readonly extent: Grid
   private readonly floor: number
   private caveRow = 0
+  private brownRow = 0
   /** Streets, paths and lawns, if there is a town. */
   streets?: Streets
 
   constructor(
     readonly site: HeightGrid,
-    private readonly look: Pick<SiteInfo, 'sands' | 'reef'> = { sands: [], reef: { cover: 1, corals: ['#ffcf89'] } },
+    private readonly look: Pick<SiteInfo, 'sands' | 'reef' | 'woods'> = { sands: [], reef: { cover: 1, corals: ['#ffcf89'] } },
+    readonly river?: River,
   ) {
     const { grid, far } = site
     this.extent = (far ?? site).grid
@@ -51,6 +54,13 @@ export class Ground {
         for (let j = 0; j < height; j++) rows.set(caves[name].subarray(j * width, (j + 1) * width), (k * height + j) * grid.width)
       })
       this.caveRow = layers.length * grid.height
+      layers.push(rows)
+    }
+    if (river) {
+      const { width, height } = river.info
+      const rows = new Float32Array(grid.width * height)
+      for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) rows[j * grid.width + i] = river.brown[j * width + i]! / 255
+      this.brownRow = layers.reduce((sum, l) => sum + l.length, 0) / grid.width
       layers.push(rows)
     }
     const heights = new Float32Array(layers.reduce((sum, l) => sum + l.length, 0))
@@ -131,6 +141,17 @@ export class Ground {
     })() as unknown as Node<'float'>
   }
 
+  /** Share of brown river water at a place. */
+  brown(xz: Node<'vec2'>): Node<'float'> {
+    if (!this.river) return float(0)
+    const { width, height, cell, x, z } = this.river.info
+    const p = clamp(xz.sub(vec2(x, z)).div(cell), vec2(0), vec2(width - 1.001, height - 1.001)).toVar()
+    const i = floor(p).toVar()
+    const f = fract(p).toVar()
+    const at = (dx: number, dz: number) => textureLoad(this.heights, ivec2(i.add(vec2(dx, this.brownRow + dz)))).r
+    return mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y)
+  }
+
   /** At a point near a cave: the rock taken out above its floor, and the height of its roof. Without caves, nothing. */
   hollow(xz: Node<'vec2'>): Node<'vec2'> {
     return Fn(() => {
@@ -164,6 +185,18 @@ export class Ground {
   /** The height of the ground on the CPU, for culling and cameras. */
   heightAt(x: number, z: number): number {
     return this.extend(this.site, x, z)
+  }
+
+  get wooded(): boolean {
+    return !!this.look.woods
+  }
+
+  /** Top of whatever stands there, for reflections and the shade of a low sun. */
+  skylineAt(x: number, z: number): number {
+    const land = this.landAt(x, z)
+    const { woods } = this.look
+    if (!woods || land < 0.2 || woods.clear.some((c) => x > c.west && x < c.east && z > c.north && z < c.south)) return land
+    return land + 13 + 4 * Math.sin(x * 0.31 + 2 * Math.sin(z * 0.17)) * Math.sin(z * 0.27)
   }
 
   landAt(x: number, z: number): number {
