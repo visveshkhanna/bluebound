@@ -4,7 +4,7 @@ import { describe, tucked } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
-import { LIE_DOWN, REACH } from '../sim/step'
+import { REACH } from '../sim/step'
 import { el } from './dom'
 import { craftHints } from '../game/craftHints'
 import { surfHints } from '../game/surfHints'
@@ -38,7 +38,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
   }
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   if (s.haul) return [['V', 'view']]
-  if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], ['C', s.mode === 'wade' ? 'lean in and swim' : 'dive'], ['V', 'view'], ...KEEP, PAUSE]
+  if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], s.mode === 'wade' ? ['W', 'wade deeper'] : ['C', 'dive'], ['V', 'view'], ...KEEP, PAUSE]
   if (s.atRope && s.mode === 'surface') return [['C', 'duck under the rope'], ['V', 'view'], ...KEEP, PAUSE]
   const ears: Hint[] = demand >= 3 ? [['Y', 'hold to equalise']] : []
   const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'OK / hold to signal']] : []
@@ -50,9 +50,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
     case 'walk':
       return [['W A S D', 'walk'], ['Mouse', 'look'], ['Shift', 'run'], ['V', 'view'], ...KEEP, PAUSE]
     case 'wade':
-      return depth > LIE_DOWN * s.height
-        ? [['C', 'lean in and swim'], ['W', 'wade deeper'], ['V', 'view'], ...KEEP, PAUSE]
-        : [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
+      return [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
     case 'surface':
       return [
         ...own, ['C', 'dive'], ...diving,
@@ -160,7 +158,7 @@ export class Hud {
     const now = performance.now() / 1000
     // The boat and the board have hints of their own, which matter more.
     if (s.passage || s.ladder || s.ride || s.crew) this.guide.root.hidden = true
-    else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
+    else this.guide.update(s.mode, depth, time)
 
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)

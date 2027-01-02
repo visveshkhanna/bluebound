@@ -1,4 +1,4 @@
-import { within } from './step'
+import { AFLOAT, within } from './step'
 import { TICK as dt, type Environment, type Intent, type Ride, type Swimmer, type Vec3, type World } from './types'
 import { bearings, createFace, createLip, dropped, lipOf, RETREAT, type Arriving, type Break } from './waves'
 
@@ -113,9 +113,6 @@ const ramp = (from: number, to: number, v: number) => {
 const wrap = (a: number) => Math.atan2(sin(a), cos(a))
 const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
 
-/** Water at rest this deep is enough to lie down on a board in, and this little puts a rider back on their feet. */
-const FLOATS = 0.5
-const DEEP = 0.95
 const AGROUND = 0.34
 /** Metres of cord between ankle and board. */
 export const LEASH = 2.6
@@ -273,14 +270,11 @@ function lay(s: Swimmer, r: Surfing): void {
   r.yaw = s.yaw
 }
 
-function carry(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environment, time: number): boolean {
+function carry(s: Swimmer, r: Surfing, env: Environment, time: number): boolean {
   const { position: p } = s
   const floor = env.terrain.heightAt(p.x, p.z)
   const still = env.sea.level - floor
-  const depth = level(env, p.x, p.z, time) - floor
-  const moving = input && (input.forward !== 0 || input.strafe !== 0)
-  const lies = (still > DEEP && moving) || still > 1.25 || (depth > FLOATS && still > 0.35 && (input?.vertical ?? 0) < -0.1)
-  if (s.mode !== 'surface' && s.mode !== 'underwater' && !lies) {
+  if (s.mode !== 'surface' && s.mode !== 'underwater' && still <= AFLOAT * s.height) {
     lay(s, r)
     r.at.y = p.y
     r.mount = 1
@@ -692,7 +686,7 @@ export function surfing(s: Swimmer, input: Intent | undefined, world: World, env
   s.activity = 'surf'
   switch (r.phase) {
     case 'carry':
-      return carry(s, r, input, env, time)
+      return carry(s, r, env, time)
     case 'paddle':
       paddle(s, r, input, env, time)
       // While getting back on, the board turns in under the body instead of being there at once.
