@@ -130,11 +130,14 @@ test('the lost ring keeps a steady highlight with reduced motion', () => {
 
 test('a stalled responder and a swimmer drifting close cannot strand a rescue', () => {
   const { run, animal, game, rescue } = incident()
-  Object.assign(game, { company: { crowd: { people: [{ member: {}, body: { position: { x: 200, z: 0 } } }], cry() {} } } })
+  Object.assign(game, { company: { crowd: { people: [
+    { member: {}, outing: {}, body: { position: { x: 3, z: 0 } } },
+    { member: {}, body: { position: { x: 200, z: 0 } } },
+  ], cry() {} } } })
   run(5)
   nearest(game)!.use()
   run(140)
-  expect(rescue.hint).toMatch(/200 m away · ~55 s/)
+  expect(rescue.hint).toMatch(/200 m away · Backup in 55 s/)
   game.swimmer.position.z = -9
   run(3600)
   expect(animal.snagged).toBe(false)

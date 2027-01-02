@@ -82,7 +82,7 @@ export class Rescue {
     if (!crowd) return
     const gap = (p: Person) => Math.hypot(p.body.position.x - a.position.x, p.body.position.z - a.position.z)
     const guard = crowd.people.find(p => p.member.guard && !p.away && p.duty && !p.duty.guest)
-    const volunteer = crowd.people.filter(p => !p.away && !p.surf && !p.duty && !p.member.dressed)
+    const volunteer = crowd.people.filter(p => !p.away && !p.surf && !p.outing && !p.duty && !p.member.dressed)
       .sort((a, b) => gap(a) - gap(b))[0]
     const helper = guard && (!volunteer || gap(guard) < gap(volunteer) + 38) ? guard : volunteer
     if (!helper) return
@@ -239,8 +239,9 @@ export class Rescue {
       const left = Math.ceil(55 - (world.time - this.called))
       const room = close ? 'Back up' : 'Keep clear'
       if (!this.alongside && gap > 2.5 && left > 0) {
-        const eta = Math.min(left, Math.ceil(gap / 1.6))
-        this.hint = `Responder · ${lengthIn(gap, game.settings.units)} away · ~${eta} s · ${room}`
+        const eta = Math.ceil(gap / 1.6)
+        const wait = eta > left ? 'Backup in ' + left + ' s' : '~' + eta + ' s'
+        this.hint = `Responder · ${lengthIn(gap, game.settings.units)} away · ${wait} · ${room}`
         return
       }
       this.hint = (gap > 2.5 ? 'Offshore team' : 'Rescue team') + ' working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
@@ -257,6 +258,12 @@ export class Rescue {
       game.save()
       sound.ui('chime')
       if (this.following) hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
+      else hud.toast({ title: a.species, text: 'Released by the rescue team' })
+      return
+    }
+    if (!this.following) {
+      this.held = 0
+      this.hint = ''
       return
     }
     const v = swimmer.velocity

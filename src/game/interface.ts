@@ -187,9 +187,9 @@ export class Interface implements Feature {
     const { site, drawn, world, hud, profile } = game
     const { position: me } = drawn
     points.length = 0
-    const add = (name: string, kind: Point['kind'], at: { x: number; z: number }) => {
+    const add = (name: string, kind: Point['kind'], at: { x: number; z: number }, dy = 0) => {
       const dx = at.x - me.x, dz = at.z - me.z
-      points.push({ name, kind, bearing: Math.atan2(dx, -dz), away: Math.hypot(dx, dz) })
+      points.push({ name, kind, bearing: Math.atan2(dx, -dz), away: Math.hypot(dx, dz, dy) })
     }
     const away = (at: { x: number; z: number }) => Math.hypot(at.x - me.x, at.z - me.z)
     const way = [...site.info.entries].sort((a, b) => away(a) - away(b))[0]!
@@ -230,7 +230,7 @@ export class Interface implements Feature {
           away: away(search), radius: search.radius })
       }
     } else if (!this.coming && game.errand && (!goal?.at || ['release', 'ring', 'tidy'].includes(profile.tracked ?? ''))) {
-      add(game.settings.hints ? '' : game.errand.name, 'goal', game.errand.at)
+      add(game.settings.hints ? '' : game.errand.name, 'goal', game.errand.at, game.errand.at.y - me.y)
     } else if (!this.coming && goal?.at) add('', 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
     else hud.follow(this.coming ? undefined : goal, !!game.guidance || !!goal?.at)
