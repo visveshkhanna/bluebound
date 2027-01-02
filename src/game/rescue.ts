@@ -140,12 +140,27 @@ export class Rescue {
       const { tide, sea } = game.environment
       const high = (tide ? reachOf(tide) : sea.level) + 0.2
       const inland = (d: number) => ({ x: e.x + d * Math.sin(a), z: e.z + d * Math.cos(a) })
-      let back = 0
-      while (back < 40 && [5, 11].some(side => game.stage.groundAt(inland(back).x + side * x, inland(back).z + side * z) < high)) back++
+      const props = game.company?.crowd?.props ?? []
+      const clear = (d: number, side: number) => {
+        const from = inland(d)
+        for (let i = 0; i <= 6; i++) {
+          const px = from.x + (side + i) * x, pz = from.z + (side + i) * z
+          if (game.stage.groundAt(px, pz) < high || props.some(p => Math.hypot(p.x - px, p.z - pz) < 4)) return false
+        }
+        return true
+      }
+      let back = 0, side = 5
+      search: for (; back < 40; back++) {
+        for (const offset of [5, -11, 12, -18, 19, -25, 26, -32]) {
+          if (!clear(back, offset)) continue
+          side = offset
+          break search
+        }
+      }
       const from = inland(back)
-      this.exit.set(from.x + 5 * x, 0, from.z + 5 * z)
+      this.exit.set(from.x + side * x, 0, from.z + side * z)
       this.exit.y = game.stage.groundAt(this.exit.x, this.exit.z) + 0.1
-      const p = this.bird.position.set(from.x + 11 * x, 0, from.z + 11 * z)
+      const p = this.bird.position.set(from.x + (side + 6) * x, 0, from.z + (side + 6) * z)
       p.y = game.stage.groundAt(p.x, p.z) + 0.24
       this.bird.rotation.y = a
       this.bird.visible = true

@@ -184,3 +184,11 @@ test('both responders keep their jobs until someone reaches the line and draws i
   expect(animal.snagged).toBe(false)
   for (const p of [first, second]) expect(p.duty).toMatchObject({ stage: 'back' })
 })
+
+test('the gull and the entire line stay clear of beach umbrellas', () => {
+  const { game, run, rescue } = incident(true)
+  Object.assign(game, { company: { crowd: { props: [{ x: 8, z: 0, kind: 'umbrella' }], people: [] } } })
+  run(3)
+  const end = rescue.destination!.at
+  for (let i = 0; i <= 6; i++) expect(Math.hypot(end.x + i - 8, end.z)).toBeGreaterThanOrEqual(4)
+})
