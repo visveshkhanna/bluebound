@@ -61,6 +61,12 @@ export const PLACES: readonly Place[] = [
     line: 'Warm, clear and still. Learn the strokes, hold your breath in the deep end, or race the clock over fifty metres.',
     body: 'pool',
   },
+  {
+    id: 'neko-harbour', country: 'Antarctica', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'ice', 'penguins', 'seals', 'cold water'],
+    name: 'Neko Harbour',
+    region: 'Andvord Bay, Antarctica',
+    line: 'Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice to a hole of light.',
+  },
 ]
 
 /** The place an address asks for, if there is one by that name. */

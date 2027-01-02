@@ -127,7 +127,7 @@ for (const [id, courses] of Object.entries(races)) {
         if (s.region) expect(to, s.region).toBeDefined()
         if (!to) continue
         // Somewhere to climb to, and not to swim to.
-        if (g.id === 'platform') continue
+        if (g.id === 'platform' || g.id === 'colony') continue
         expect(within(info.bounds, to.x, to.z).x).toBe(to.x)
         // A deep cave lies under dry land.
         expect(terrain.deep?.caves?.section(to.x, to.z)?.floor ?? terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)

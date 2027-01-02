@@ -8,7 +8,7 @@ import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { handheld } from './input/device'
 import { watchLayout } from './input/keys'
-import { createBoat, point } from './sim/boat'
+import { atHelm, createBoat, point } from './sim/boat'
 import { CRAFTS, dropCraft, HULLS, onHull } from './sim/craft'
 import { CALLED } from './game/crafts'
 import { Line3, Vector3 } from 'three/webgpu'
@@ -104,7 +104,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info.id), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }) }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info.id), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
   under(environment, site.terrain)
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
@@ -149,9 +149,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       redraw()
     },
   }
-  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units })
-  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units })
-  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units })
+  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
+  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
+  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
   let torch = false
   let fleet: Fleet
   const flotilla = new Flotilla(() => world.crafts ?? [])
@@ -274,7 +274,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (site.terrain.heightAt(x, z) < level) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
     dropCraft(world, s)
-    const floor = site.terrain.heightAt(x, z)
+    const frozen = y > -0.8 && !!site.terrain.ice && site.terrain.ice.cover(x, z) > 0
+    const floor = frozen ? site.terrain.ice!.sheet.top : site.terrain.heightAt(x, z)
     // Deep enough to swim in, or to join an animal that is well under.
     const under = y < level - 0.8
     const swims = level - floor > s.height * (under ? LIE_DOWN : AFLOAT)
@@ -543,11 +544,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const swimmer = new SwimmerScreen({
     profile: () => game.profile,
     sex: () => choices.character,
+    cold: !!site.terrain.ice,
     become: (sex) => change(sex),
     wear: (look) => human.wear(look),
     equip(gear, board) {
       const { board: held, tank, ...rest } = gear
-      model.gear = { ...rest, ...(board ? held && { board: held } : tank && { tank }) }
+      model.gear = { ...rest, ...(site.terrain.ice && { suit: 'dry' }), ...(board ? held && { board: held } : tank && { tank }) }
     },
     save: () => game.save(),
     turn: (by) => (model.turn += by),
@@ -640,6 +642,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     cameras.reset()
   }
 
+  /** Where the others are, who never begin at sea. */
+  const landing = () => (entry().aboard ? site.info.entries.find((e) => !e.aboard)! : entry())
+
   /** Puts the player on the sand at the chosen entry, among everyone else there. */
   const arrive = () => {
     mode = 'menu'
@@ -655,9 +660,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
     swimmer.height = human.height
     // Turned towards the picture until the walk begins.
-    swimmer.yaw += 2.75
+    if (entry().aboard && world.boats.length) atHelm(swimmer, world, 0)
+    else swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
-    company?.enter(SEED, entry(), world.day.date)
+    company?.enter(SEED, landing(), world.day.date)
     herd.enter(world)
     attention.reset()
     notebook.observe([])
@@ -784,7 +790,14 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
 
   const focus = new Vector3()
-  const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, topAt: stage.topAt, waterAt: stage.waterAt }
+  const { ice } = site.terrain
+  /** Whether the player is on the sea ice, which is a roof to everybody below it. */
+  let onIce = false
+  const around = {
+    dt: 0, time: 0,
+    groundAt: (x: number, z: number) => (onIce ? ice!.over.heightAt(x, z) : stage.groundAt(x, z)),
+    roofAt: (x: number, z: number) => (onIce ? Infinity : stage.roofAt(x, z)),
+    topAt: stage.topAt, waterAt: stage.waterAt }
 
   /** When the next frame may be drawn, if there is a limit. */
   let next = 0
@@ -815,6 +828,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     } else around.dt = 0
     wash(Math.min(seconds, 0.1), mode === 'photo' || (flying && !rate))
     around.time = drawn.time
+    onIce = !!ice?.holds(drawn.now)
     for (const f of added) f.frame?.(around.dt, drawn.time)
     if (mode === 'photo') stage.weather.advance(seconds)
     stage.setTime(drawn.time, world.day.hour)
@@ -924,7 +938,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const fill = async () => {
     const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
     await stage.prepare(loaded.object, cameras.camera)
-    loaded.enter(SEED, entry(), world.day.date)
+    loaded.enter(SEED, landing(), world.day.date)
     company = loaded
     stage.add(loaded)
     gather()
@@ -983,10 +997,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         let at = found?.land?.() ?? found?.where()
         // Visitors are only now and then about.
         if (!at || !Number.isFinite(at.x)) at = call(species)?.position
-        if (!at) return
+        if (!at) return false
         const { x, y, z } = at
         fly(false)
         drop(x + (found?.land ? 2.6 : Math.max(2.6, traitsOf(species)!.length[1] * 0.6)), z, y)
+        return true
       },
       spots: [...site.info.entries, ...site.info.regions].map((at) => ({ name: at.name, go: () => arrival(at) })),
       crafts: CRAFTS.map((kind) => ({

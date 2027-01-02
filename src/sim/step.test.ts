@@ -29,7 +29,7 @@ function setup(index = 0, { info, env } = DAYS[0]!) {
 }
 
 describe.each(DAYS)('$label', (day) => {
-  const entries = day.info.entries.map((entry, index) => ({ name: entry.name, index }))
+  const entries = day.info.entries.map((entry, index) => ({ name: entry.name, index, aboard: entry.aboard })).filter((e) => !e.aboard)
   // Big waves may knock people about, but never trap them.
   const mild = day.site === DAYS[0]!.site
 

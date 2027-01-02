@@ -59,6 +59,8 @@ export const races: Record<string, Course[]> = {
     'Boulder garden', { x: -335, z: 362 }, [{ x: -120, z: 440 }, { x: -330, z: 420 }, { x: -240, z: 350 }]),
   'ginnie-springs': courses('ginnie-springs', 'Twin Spring', { x: 180, z: -36 }, { x: 208, z: 60 },
     'Turtle logs', { x: 112, z: -72 }, [{ x: 150, z: -60 }, { x: 60, z: -100 }, { x: 150, z: -30 }]),
+  'neko-harbour': courses('neko-harbour', 'Landing beach', { x: -10, z: -22 }, { x: -110, z: -22 },
+    'The dome', { x: -96, z: -150 }, [{ x: -120, z: -30 }, { x: -70, z: -100 }, { x: 40, z: -70 }]),
   'fifty-metre-pool': lengths('fifty-metre-pool', 'Shallow end', -1.25, 24.3),
 }
 

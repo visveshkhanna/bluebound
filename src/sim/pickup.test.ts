@@ -10,7 +10,7 @@ test.each(sites)('the boat reaches open water and slows on approach at $label', 
   const b = createBoat(info.moorings![0]!)
   world.boats = [b]
   const s = world.swimmers.me = createSwimmer('me', info.entries[0]!, env)
-  const to = info.regions.find(r => ['Deep bay', 'Turtle grass', 'Canyon lip', 'The Channel', 'The drop-off'].includes(r.name))!
+  const to = info.regions.find(r => ['Deep bay', 'Turtle grass', 'Canyon lip', 'The Channel', 'The drop-off', 'Penguin water'].includes(r.name))!
   s.position = { x: to.x, z: to.z, y: -0.2 }
   s.mode = 'surface'
   expect(call(b, world, env, 'me')).toBe(true)

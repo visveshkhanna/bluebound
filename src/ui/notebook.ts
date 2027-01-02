@@ -21,7 +21,7 @@ import type { SiteInfo } from '../site/site'
 import { el } from './dom'
 import { act, explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
-import { factsOf, known, labelOf, type Fact } from './study'
+import { factsOf, known, labelOf, recognitionRange, type Fact } from './study'
 import { Tabs } from './tabs'
 import { entryOf, pageOf } from './traits'
 import { distanceIn, lengthIn, speedIn } from './units'
@@ -47,7 +47,8 @@ async function residents(site: string): Promise<Page[]> {
   if (info.leopardSharks?.length) large.add('Leopard shark')
   if (info.grayWhale) large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
-  const small = [...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
+  if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ? ['Humpback whale'] : [])]) large.add(a)
+  const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))]
 }
 
@@ -290,7 +291,7 @@ export class Notebook implements Screen {
   }
 
   recognise(a: Creature, away: number, canvas: HTMLCanvasElement, atLens?: Glimpse) {
-    if (!this.store || away > 4 + a.length * 0.9) return
+    if (!this.store || away > recognitionRange(a.length)) return
     const { profile, hud, swimmer } = this.game
     const key = this.site + ':' + a.id
     const book = profile.familiar ??= {}

@@ -5,7 +5,7 @@ import type { Creature, Vec3 } from '../sim/types'
 import type { Point } from '../ui/compass'
 import { CreaturePanel, type Subject } from '../ui/creature'
 import type { Found } from '../ui/map'
-import { defence } from '../ui/study'
+import { defence, recognitionRange } from '../ui/study'
 import { entryOf, pageOf } from '../ui/traits'
 import { warmthAt, watersOf, type Waters } from '../site/waters'
 import { nameOf, physical } from '../input/keys'
@@ -16,7 +16,6 @@ import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
-import { races } from './races'
 import { nextBuoy, trackedGoal } from './progress'
 import { requestBoat } from './travel'
 
@@ -56,6 +55,7 @@ export class Interface implements Feature {
   private since = 0
   private width = 0
   private drawnWidth = 0
+  private recognised = false
   private activity = ''
   private region: Region | undefined
   private coming = false
@@ -81,6 +81,11 @@ export class Interface implements Feature {
     }
     events.on('seen', ({ species }) => this.met(species))
     events.on('rescued', () => this.alarms.clear())
+    events.on('defended', ({ species }) => {
+      game.sound.ui('chime')
+      game.sound.active?.caption('A splash as you push away')
+      hud.say('You pushed the ' + spoken(entryOf(species)?.name ?? species) + ' away. Back away slowly.', 4, true)
+    })
     events.on('noticed', ({ creature, species, mood }) => {
       const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
       if (mood === 'curious') return
@@ -142,10 +147,14 @@ export class Interface implements Feature {
   drawn(): void {
     const { game, panel, watched } = this
     // A better look replaces the last one.
-    if (!this.studying || !watched || game.mode !== 'play' || this.width < 36 || this.width < this.drawnWidth * 1.25) return
+    if (!this.studying || !watched || game.mode !== 'play' || this.width < 36) return
     if (!this.project(watched)) return
     watched.where(this.spot)
+    const away = this.spot.distanceTo(game.cameras.camera.position)
+    const close = watched.creature && away <= recognitionRange(watched.length)
+    if (this.width < this.drawnWidth * 1.25 && (!close || this.recognised)) return
     if (!game.sees(this.spot)) return
+    if (close) this.recognised = true
     this.drawnWidth = this.width
     const { canvas } = this
     const sharp = canvas.width / window.innerWidth
@@ -154,7 +163,7 @@ export class Interface implements Feature {
     const left = Math.min(canvas.width - wide, Math.max(0, this.at.x * sharp - wide / 2))
     const top = Math.min(canvas.height - tall, Math.max(0, this.at.y * sharp - tall / 2))
     panel.picture.getContext('2d')!.drawImage(canvas, left, top, wide, tall, 0, 0, panel.picture.width, panel.picture.height)
-    if (watched.creature) game.notebook.recognise(watched.creature, this.spot.distanceTo(game.cameras.camera.position), panel.picture)
+    if (watched.creature) game.notebook.recognise(watched.creature, away, panel.picture)
     panel.picture.classList.add('taken')
   }
 
@@ -178,9 +187,9 @@ export class Interface implements Feature {
     const { site, drawn, world, hud, profile } = game
     const { position: me } = drawn
     points.length = 0
-    const add = (name: string, kind: Point['kind'], at: { x: number; z: number }) => {
+    const add = (name: string, kind: Point['kind'], at: { x: number; z: number }, dy = 0) => {
       const dx = at.x - me.x, dz = at.z - me.z
-      points.push({ name, kind, bearing: Math.atan2(dx, -dz), away: Math.hypot(dx, dz) })
+      points.push({ name, kind, bearing: Math.atan2(dx, -dz), away: Math.hypot(dx, dz, dy) })
     }
     const away = (at: { x: number; z: number }) => Math.hypot(at.x - me.x, at.z - me.z)
     const way = [...site.info.entries].sort((a, b) => away(a) - away(b))[0]!
@@ -210,23 +219,28 @@ export class Interface implements Feature {
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
-    const search = !this.coming && !buoy && game.notebook.habitat.area()
-    if (buoy) add(races[game.site.info.id]?.[0]?.walls ? 'The wall' : 'Next buoy', 'goal', buoy)
-    else if (search) {
+    const search = !game.guidance && !this.coming && !buoy && game.notebook.habitat.area()
+    if (buoy) add(hud.raceTarget, 'goal', buoy)
+    else if (game.guidance) {
+      if (game.guidance.at) add('', 'goal', game.guidance.at)
+      else points.length = 0
+    } else if (search) {
       if (!search.inside) {
-        points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
+        points.push({ name: '', kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
           away: away(search), radius: search.radius })
       }
-    } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
+    } else if (!this.coming && game.errand && (!goal?.at || ['release', 'ring', 'tidy'].includes(profile.tracked ?? ''))) {
+      add(game.settings.hints ? '' : game.errand.name, 'goal', game.errand.at, game.errand.at.y - me.y)
+    } else if (!this.coming && goal?.at) add('', 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
-    else hud.follow(this.coming ? undefined : goal, !!game.guidance)
+    else hud.follow(this.coming ? undefined : goal, !!game.guidance || !!goal?.at)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' && !this.game.swimmer.tube ? undefined : site.info.regions.find((r) => away(r) < r.radius)
     if (region && region !== this.region) {
       profile.totals[visitKey(site.info.id, region.name)] = 1
       // Drifting along an edge should not name the same water again and again.
-      if (game.world.time - this.lastRegion > 20 || game.world.time < this.lastRegion) hud.say(region.name, 3)
+      if (!buoy && !game.guidance && (game.world.time - this.lastRegion > 20 || game.world.time < this.lastRegion)) hud.say(region.name, 3)
       this.lastRegion = game.world.time
     }
     if (region) this.region = region
@@ -304,7 +318,7 @@ export class Interface implements Feature {
     for (const s of sights) {
       const species = s.species ?? s.name
       if (minded.has(species)) continue
-      yield { species, length: pageOf(species).length ?? s.size ?? 1.2, where: (out) => { const { x, y, z } = s.where(); out.set(x, y, z); return true } }
+      yield { species, length: pageOf(species).length ?? s.size ?? 1.2, where: (out) => { const { x, y, z } = s.where(); out.set(x, y, z); return Number.isFinite(x) } }
     }
     if (!fish) return
     const { shoals, residents } = fish
@@ -344,6 +358,7 @@ export class Interface implements Feature {
     if (!this.watched && due) {
       this.watched = this.choose()
       if (this.watched) {
+        this.recognised = false
         this.lost = this.speed = this.drawnWidth = 0
         this.watched.where(this.before)
       }
@@ -356,25 +371,23 @@ export class Interface implements Feature {
       return
     }
     const seen = this.project(watched) && this.near(watched, 1.4)
-    watched.where(this.spot)
+    if (!watched.where(this.spot)) return this.stop()
     if (dt > 0) {
       const now = watched.creature ? speedOf(watched.creature.velocity) : this.spot.distanceTo(this.before) / dt
       // Animals on a path move in whole steps of the world, which would make this jump about.
       this.speed += (Math.min(now, 20) - this.speed) * (1 - Math.exp(-3 * dt))
       this.before.copy(this.spot)
     }
-    this.lost = seen ? 0 : this.lost + dt
-    if (this.lost > 2.5) {
-      this.watched = undefined
-      this.lost = 0
-      panel.hide()
-      return
-    }
     const { totals } = game.profile
     const key = WATCHED + watched.species
     if (seen) totals[key] = (totals[key] ?? 0) + dt
     if (due || panel.root.hidden) {
       const subject: Subject = { species: watched.species, length: watched.length, speed: this.speed, away: this.spot.distanceTo(game.human.centre), creature: watched.creature && game.world.creatures?.[watched.creature.id], page: pageOf(watched.species) }
+      subject.lens = this.spot.distanceTo(game.cameras.camera.position)
+      if (!seen) {
+        const turn = aside(game.swimmer.position, game.controls.yaw, this.spot)
+        subject.direction = Math.abs(turn) < 0.3 ? 'Out of view ahead' : turn > 0 ? 'Look left' : 'Look right'
+      }
       panel.show(subject, totals[key] ?? 0)
     }
     const half = Math.min(window.innerHeight * 0.36, Math.max(26, this.width * 0.62))

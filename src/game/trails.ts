@@ -35,6 +35,16 @@ const trails: Record<string, Trail> = {
     [148, -50, 'The outside of a bend is the deepest part. The river digs here and drops its sand on the other side.'],
     [102, -74, 'The fallen trees by the left bank belong to the turtles. Keep low and quiet and they will stay.'],
   ]),
+  'neko-harbour': route('Along the ice', [
+    [-46, -36, 'Breathe out slowly and let the cold settle. Your suit is full of air, so you float high.'],
+    [-4, -58, 'Look down. The stones were carried here inside the glacier and dropped as it melted.'],
+    [28, -72, 'Listen. The small ice around us hisses as old air escapes. Push it aside with an open hand.'],
+    [56, -62, 'Brown weeds lie along the bottom here. Look between them for red sea stars.'],
+    [84, -52, 'The edge of the sea ice. Never swim beneath it without a line. Ours leads to a hole.'],
+    [96, -84, 'Look along the underside. Small algae grow there, and krill come to graze on them.'],
+    [62, -104, 'Hang still and look out into the blue. Penguins pass here as fast as birds.'],
+    [26, -118, 'Look back at the glacier. Stay well away from its front, as ice falls without warning.'],
+  ]),
   'fifty-metre-pool': route('First breaths', [
     [1.25, 14, 'Stop and float here. Breathe slowly and keep your shoulders loose.'],
     [1.25, -22, 'The floor slopes away. Look back along the stripe to see where the shallow end begins.'],

@@ -21,7 +21,7 @@ const PAUSE: Hint = ['Esc', 'pause']
 export const KEEP: readonly Hint[] = [['Z', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear'], ['O', 'recorder']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
-export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3): Hint[] {
+export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing = false): Hint[] {
   if (s.vitals?.resting || s.vitals?.out) return []
   if (s.passage?.phase === 'helm') {
     const helm: Hint[] = [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump']]
@@ -30,7 +30,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3): Hint[
   }
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
-  if (s.crew) return craftHints(s.crew)
+  if (s.crew) return craftHints(s.crew, racing)
   if (s.ladder) return [['V', 'view']]
   if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
@@ -180,7 +180,7 @@ export class Hud {
       else this.action.textContent = message
     }
 
-    const hints = hintsFor(s, depth, this.settings.demand)
+    const hints = hintsFor(s, depth, this.settings.demand, !!this.raceTarget)
     if (this.boatCall) hints.unshift(['R', this.boatCall])
     this.hinted = hints
     const shown = hints.filter((h) => !KEEP.includes(h) && !tucked(h[0]))
@@ -192,7 +192,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${s.crew?.phase ?? ''}${s.crew?.byHand ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.gear?.scooter}${this.boatCall}`
+    const mode = `${!!this.raceTarget}${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${s.crew?.phase ?? ''}${s.crew?.byHand ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) {
       this.hinting.show(now, HINTS)
       if (!this.use && this.settings.hints && this.guide.root.hidden) speak(this.settings, named.slice(0, 3).map(([k, action]) => instruction(k, action)).join('. '))
@@ -267,8 +267,10 @@ export class Hud {
   }
 
   /** How a race stands, until called with nothing. */
+  raceTarget = ''
   race(reading?: RaceReading): void {
-    this.racing.show(reading, this.settings.units)
+    this.raceTarget = reading?.next ?? ''
+    this.racing.show(reading)
   }
 
   search(name: string, hint: string, inside: boolean, radius: number) {

@@ -67,3 +67,15 @@ test('drag look leaves the boarding key visible beside a boat', () => {
     vi.unstubAllGlobals()
   }
 })
+
+test('a craft race keeps steering and the way out, without offering anchor or dismount', () => {
+  for (const kind of ['kayak', 'paddleboard', 'sail']) {
+    const swimmer = { crew: { kind, phase: 'ride' } } as Swimmer
+    const hints = Object.fromEntries(hintsFor(swimmer, 5, 3, true))
+    expect(hints.M).toContain('give up')
+    expect(hints['A D']).toBeTruthy()
+    expect(hints.G).toBeUndefined()
+    expect(hints.R).toBeUndefined()
+    expect(Object.fromEntries(hintsFor(swimmer, 5))).toMatchObject({ G: 'get off', R: 'anchor' })
+  }
+})

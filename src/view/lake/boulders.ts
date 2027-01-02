@@ -24,7 +24,7 @@ export class Boulders implements Layer {
   private readonly seen = new Vector3(Infinity, 0, 0)
   private sight = SIGHT.high
 
-  constructor(stones: Float32Array, fallback: boolean) {
+  constructor(stones: Float32Array, fallback: boolean, cold = false) {
     const count = stones.length / STONE
     this.lies = Array.from({ length: count }, (_, n) => lieOf(stones, n, {} as Lie))
     this.matrices = new Float32Array(count * 16)
@@ -36,8 +36,8 @@ export class Boulders implements Layer {
       at.updateMatrix()
       at.matrix.toArray(this.matrices, n * 16)
     })
-    const fine = granite()
-    const plain = granite(true)
+    const fine = granite(false, cold)
+    const plain = granite(true, cold)
     this.meshes = LEVELS.map(({ detail, room }, level) =>
       Array.from({ length: SHAPES }, (_, shape) => {
         const geometry: BufferGeometry = boulder(fallback && !level ? 6 : detail, shape)

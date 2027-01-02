@@ -4,7 +4,7 @@ import { edge } from '../sim/step'
 import type { Environment, Swimmer, World } from '../sim/types'
 import { bearings } from '../sim/waves'
 import type { Spot } from './beach'
-import type { Member } from './cast'
+import { staysDry, type Member } from './cast'
 import { Chance } from './chance'
 import type { Crowd, Person } from './crowd'
 
@@ -39,7 +39,7 @@ export interface Outing {
 
 /** Who goes out on the water, the sportiest of those who are left. */
 export function paddlersOf(cast: readonly Member[], seed: number): Member[] {
-  const able = cast.filter((m) => !m.dressed && !m.guard && m.age < 0.6)
+  const able = cast.filter((m) => !staysDry(m) && !m.guard && m.age < 0.6)
   if (able.length < 9) return []
   const from = new Chance(seed ^ 0x7c31)
   const first = Math.floor(from.next() * (able.length - 3))

@@ -36,7 +36,7 @@ test('the same seed gives the same afternoon', () => {
   expect(places(live(6, 0, 1, () => {}))).not.toEqual(first)
 })
 
-const visits = DAYS.flatMap((day) => day.info.entries.map((entry, home) => ({ label: day.label, name: entry.name, day, seed: 11 + home, home })))
+const visits = DAYS.flatMap((day) => day.info.entries.map((entry, home) => ({ label: day.label, name: entry.name, day, seed: 11 + home, home })).filter(({ home }) => !day.info.entries[home]!.aboard))
 
 describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) => {
   const { terrain, sea } = day.env

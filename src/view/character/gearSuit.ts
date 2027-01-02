@@ -13,7 +13,7 @@ export function neoprene(p: Node<'vec3'>, kind: Node<'float'>, height: Node<'flo
   const leg = smoothstep(hem, hem.add(0.003), p.y)
   const cuff = smoothstep(sleeve, sleeve.sub(0.004), arm)
   const edge = max(cuff, smoothstep(0.295, 0.2, x))
-  const suit = step(0.5, kind).mul(smoothstep(neck, neck.sub(0.004), p.y)).mul(leg).mul(edge).toVar()
+  const suit = step(0.5, kind).mul(step(kind, 2.5)).mul(smoothstep(neck, neck.sub(0.004), p.y)).mul(leg).mul(edge).toVar()
   const cover = max(suit, step(0.9, boot).mul(smoothstep(0.126, 0.121, p.y))).toVar()
   const panel = x.sub(p.y.sub(1.12).mul(0.14)).add(woman.mul(0.015)).toVar()
   const seam = smoothstep(0.005, 0.001, abs(panel.sub(0.128)))

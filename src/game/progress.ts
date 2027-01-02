@@ -40,6 +40,7 @@ export const progress: CreateFeature = async game => {
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
   const drop = info.leap ?? (platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 })
+  let rising = false
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   const remember = () => {
@@ -83,7 +84,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
+    const observation = { profile, info, swimmer, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -118,7 +119,7 @@ export const progress: CreateFeature = async game => {
 
   events.on('seen', ({ species, away }) => {
     if (species !== 'trigger') {
-      const room = species === 'California sea lion' ? 6 : 3
+      const room = species === 'California sea lion' ? 6 : /seal$/.test(species) ? 8 : 3
       if (away !== undefined && away < room) return
       const { x, y, z } = game.swimmer.position
       for (const sight of game.sights) {
@@ -149,6 +150,7 @@ export const progress: CreateFeature = async game => {
     store.save()
   })
   events.on('craft', craft => update({ craft }))
+  events.on('polar', ({ what }) => update({ polar: what }))
   events.on('trip', trip => logTrip(profile, trip, site, Date.now()))
   events.on('skill', () => store.save())
   events.on('race', ({ id, seconds, finished }) => {
@@ -271,8 +273,15 @@ export const progress: CreateFeature = async game => {
       return true
     },
     intent(mine) {
+      const s = game.swimmer
+      if (mine.vertical > 0 && !rising && s.mode === 'walk' && s.grounded && !s.ride && !s.crew && !s.passage) {
+        hud.say(climbing ? 'Walk off the edge towards deep water to jump.' :
+          drop ? 'No jump from here. Walk off ' + (platform ? 'the high platform' : 'Jump Rock') + ' towards deep water.' :
+            'No standing jump. Step off an edge into deep water or jump from a boat.', 4)
+      }
+      rising = mine.vertical > 0
       if (!race || race.seconds >= 0) return mine
-      return { ...mine, forward: 0, strafe: 0, vertical: 0, board: false, dive: false }
+      return { ...mine, forward: 0, strafe: 0, vertical: 0, board: !!s.crew && !!mine.board, dive: false }
     },
     tick() {
       if (game.mode !== 'play' || game.flying) {

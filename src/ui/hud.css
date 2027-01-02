@@ -111,6 +111,10 @@
   stroke: var(--health);
 }
 
+.meter.heat .fill {
+  stroke: #f09a4a;
+}
+
 .meter text {
   font-size: 14px;
   fill: var(--foam);
@@ -599,7 +603,8 @@
 }
 
 /* One thing at a time: lessons and keys wait. */
-.hud:is(.alarmed, :has(:is(.study, .race):not([hidden]))) :is(.guide, .hints) {
+.hud:has(.race:not([hidden])) .guide,
+.hud:is(.alarmed, :has(.study:not([hidden]))) :is(.guide, .hints) {
   display: none;
 }
 

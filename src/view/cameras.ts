@@ -32,6 +32,9 @@ export class CameraRig {
   /** Radians to the left that the view from the eyes turns by itself, towards something the player has not seen. */
   aside = 0
   gathering?: { target: Vector3; weight: number }
+  private wildlife?: Readonly<{ x: number; y: number; z: number }>
+  private watching = 0
+  private attention = 0
   private glance = 0
   private readonly target = new Vector3()
   private readonly third = new Vector3()
@@ -51,7 +54,13 @@ export class CameraRig {
   /** No room behind the swimmer, in a passage hardly wider than they are. */
   private tight = false
 
+  watch(at: { x: number; y: number; z: number }, seconds: number) {
+    this.wildlife = at
+    this.watching = seconds
+  }
+
   reset(): void {
+    this.watching = this.attention = 0
     this.fresh = true
   }
 
@@ -116,6 +125,9 @@ export class CameraRig {
     // In a cave the line to the camera stops at a wall. Going over it would lead through the roof.
     const caved = min(roofAt(target.x, target.z), roofAt(third.x, third.z)) < Infinity
     if (!caved || bed < target.y) third.y = max(third.y, bed + CLEARANCE)
+    // Under a level roof, such as sea ice, it keeps its distance just beneath it.
+    const lid = roofAt(third.x, third.z) - 0.35
+    if (lid < third.y && lid > target.y - 0.5 && lid > bed + CLEARANCE) third.y = lid
     let pushed = 0
     for (const boat of this.boats) pushed = max(pushed, this.avoid(boat, third, bed))
 
@@ -173,7 +185,25 @@ export class CameraRig {
       way += Math.atan2(sin(shift), cos(shift)) * weight * t
       pitch += (Math.atan2(target.y - first.y, Math.hypot(dx, dz)) - pitch) * weight
     }
-    camera.rotation.set(tilt + (pitch - tilt) * t, way, 0, 'YXZ')
+    let elevation = tilt + (pitch - tilt) * t
+    this.watching -= dt
+    this.attention += (Number(this.watching > 0) - this.attention) * settle(6)
+    if (this.reducedMotion || s.passage || s.crew || s.ride) this.watching = this.attention = 0
+    if (this.wildlife && this.attention > 0.01) {
+      const at = this.wildlife, eye = camera.position
+      const focus = this.attention
+      const side = (1 - t) * 1.9 * focus
+      eye.x += cos(yaw) * side
+      eye.z -= sin(yaw) * side
+      const water = around.waterAt(eye.x, eye.z)
+      if (s.mode === 'surface' && at.y < water) eye.y += (water - 1 - eye.y) * focus
+      eye.y = max(around.groundAt(eye.x, eye.z) + CLEARANCE, min(eye.y, roofAt(eye.x, eye.z) - CLEARANCE))
+      const dx = eye.x - at.x, dz = eye.z - at.z
+      const turn = Math.atan2(dx, dz) - way
+      way += Math.atan2(sin(turn), cos(turn)) * focus
+      elevation += (Math.atan2(at.y - eye.y, Math.hypot(dx, dz)) - elevation) * focus
+    }
+    camera.rotation.set(elevation, way, 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)
     const rush = this.reducedMotion ? 0 : 5 * smooth(min(1, max(0, (this.speed - 1.5) / 2.5)))
     camera.fov = this.fov + 14 * t + rush

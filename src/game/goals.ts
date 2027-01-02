@@ -20,6 +20,9 @@ export interface Observation {
   jumped?: boolean
   ride?: boolean
   craft?: Happenings['craft']
+  polar?: Happenings['polar']['what']
+  /** Beneath sea ice. */
+  under?: boolean
 }
 
 interface Step {
@@ -51,6 +54,7 @@ const see = (text: string, species: string) => step(text, o => o.seen === specie
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
 const craft = (text: string, what: Happenings['craft']['what'], ...kinds: Happenings['craft']['kind'][]) =>
   step(text, o => o.craft?.what === what && kinds.includes(o.craft.kind))
+const among = (text: string, what: NonNullable<Observation['polar']>) => step(text, o => o.polar === what)
 const region = (text: string, region: string, test = afloat): Step => ({ text, region, test })
 const mark = (text: string, x: number, z: number, radius = 12): Step => ({ text, target: [x, z, radius], test: afloat })
 function skill(id: string, name: string, text: string, record: string, target: number): Goal {
@@ -61,11 +65,14 @@ function skill(id: string, name: string, text: string, record: string, target: n
 /** A skill that takes more room than a pool has. */
 const aboard = (...of: Parameters<typeof skill>): Goal => ({ ...skill(...of), waters: ['sea', 'lake', 'river'] })
 
-const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', springs = 'ginnie-springs', pool = 'fifty-metre-pool'
+const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', springs = 'ginnie-springs', pool = 'fifty-metre-pool', neko = 'neko-harbour'
+
+/** What makes no sense among the ice: nobody sunbathes, sails or leaves litter there. */
+const WARM: readonly string[] = ['tidy', 'ring', 'field', 'release', 'listen', 'wind', 'sail', 'ride', 'heat']
 
 /** Goals that can be reached at a place. */
 export const goalsAt = (info: SiteInfo) =>
-  goals.filter(g => (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
+  goals.filter(g => !(info.polar && WARM.includes(g.id)) && (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [
@@ -266,7 +273,7 @@ export const goals: Goal[] = [
       step('Swim back to the blue light and come up', o => surface(o) && !o.cave),
     ],
   },
-  { id: 'line', site: springs, name: 'Along the yellow line',
+  { id: 'yellow-line', site: springs, name: 'Along the yellow line',
     story: 'One third of your air to go in, two thirds to come home. Choose scuba, switch on your torch, and keep the line within reach.',
     steps: [
       region('Find the sign at the foot of Devil’s Eye', "Devil's Eye", under),
@@ -294,6 +301,55 @@ export const goals: Goal[] = [
     steps: [
       region('Swim into the quiet bay at Twin Spring', 'Twin Spring'),
       see('Watch a manatee without following it', 'Manatee'),
+    ],
+  },
+  { id: 'colony', site: neko, name: 'Five metres, please',
+    story: 'Flags mark the way up to the nests. Keep five metres from every penguin. They know no such rule, and may come closer by themselves.',
+    steps: [
+      region('Walk up beside the flags to Penguin rocks', 'Penguin rocks', o => o.swimmer.mode === 'walk'),
+      among('Stand still near the nests, five metres from every penguin', 'watched'),
+      among('At the trodden path, stand back and let a penguin walk by', 'gaveWay'),
+      among('Keep still, ashore or afloat, until a penguin comes to you', 'visited'),
+    ],
+  },
+  { id: 'line', site: neko, name: 'A line and a hole',
+    story: 'A rope runs just beneath the sea ice, from open water to a hole that seals keep open. Rest at the edge until your breath is full, or take a tank. Keep the line in sight the whole way.',
+    steps: [
+      mark('Swim to the edge of the ice where the line begins', 99, -60, 8),
+      { ...region('Follow the line in under the ice', 'Under the ice', under), test: o => under(o) && !!o.under },
+      { text: 'Come up in the hole and breathe', target: [121, -55, 3], test: o => surface(o) || o.swimmer.grounded },
+      mark('Return to open water', 92, -62, 10),
+    ],
+  },
+  { id: 'fly', site: neko, name: 'Birds that fly under water',
+    story: 'On land a gentoo waddles. Below the surface the same wings carry it faster than any other penguin.',
+    steps: [
+      region('Swim out to Penguin water', 'Penguin water'),
+      region('Duck under and hold still', 'Penguin water', under),
+      see('Watch a gentoo penguin', 'Gentoo penguin'),
+      photo('Take a photo of a gentoo penguin', 'Gentoo penguin'),
+    ],
+  },
+  { id: 'asleep', site: neko, name: 'Let sleeping seals lie',
+    story: 'Seals come out on the ice to rest. Fifteen metres is the rule. A raised head means you have come close enough.',
+    steps: [
+      among('Watch a resting seal from fifteen metres, without waking it', 'sealwatch'),
+      see('Look for the spots of a Weddell seal', 'Weddell seal'),
+      see('Find crabeater seals on the floes', 'Crabeater seal'),
+    ],
+  },
+  { id: 'thunder', site: neko, name: 'Thunder on a clear day',
+    story: 'The glacier moves a few metres each week, and its front breaks into the bay. You see the ice fall first, and hear it a moment later.',
+    steps: [
+      region('Go out among the Brash ice, by kayak, by boat or swimming', 'Brash ice', o => o.swimmer.mode !== 'walk' || !!o.swimmer.passage || !!o.swimmer.crew),
+      among('Wait, well away from the front, for ice to fall', 'calved'),
+    ],
+  },
+  { id: 'stove', site: neko, name: 'Warm hands',
+    story: 'Cold creeps in at the fingers and slows every stroke. Turn back while swimming still feels easy.',
+    steps: [
+      step('Swim until you feel the cold', o => afloat(o) && (o.swimmer.vitals?.heat ?? 1) < 0.7),
+      among('Warm up at the orange refuge, or in the boat', 'warmed'),
     ],
   },
   { id: 'length', site: pool, name: 'From wall to wall',
@@ -339,6 +395,7 @@ export const swimwearColours = [
   { id: 'indigo', name: 'Indigo', colour: '#475ca8', unlock: 'practice' },
   { id: 'plum', name: 'Plum', colour: '#863d6a', unlock: 'breath' },
   { id: 'buoy', name: 'Buoy', colour: '#f2703a', unlock: 'anchor' },
+  { id: 'glacier', name: 'Glacier', colour: '#8fd3ea', unlock: 'line' },
   { id: 'pennant', name: 'Pennant', colour: '#c8324a', unlock: 'wind' },
 ]
 

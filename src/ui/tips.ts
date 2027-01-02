@@ -32,6 +32,16 @@ const HERE: Readonly<Record<string, readonly string[]>> = {
     'Turtle grass is a flowering plant. Its flowers open under water.',
     'The snorkel trail at Trunk Bay has signs on the sea floor that name what grows around them.',
   ],
+  'neko-harbour': [
+    'About nine tenths of an iceberg lie under water. What shows above is fresh ice, made from snow thousands of years ago.',
+    'Blue ice has been pressed until its air bubbles are gone. White ice is still full of them.',
+    'Brash ice hisses and pops as it melts. The air that escapes was sealed in long before there were cities.',
+    'Keep five metres from penguins and fifteen from resting seals. If an animal changes what it is doing, step back.',
+    'Penguins have right of way on their trodden paths. Wait for them to pass before you cross.',
+    'A gentoo can swim at ten metres a second in short bursts, faster than any other penguin.',
+    'Seawater freezes at about minus 1.9 °C. A dry suit keeps you dry, and the layers beneath it keep you warm.',
+    'Nobody swims beneath sea ice without training, a line that somebody tends, and a second way out.',
+  ],
   'sand-harbor': [
     'Lake Tahoe is over 500 metres deep. Only one lake in the United States is deeper.',
     'Fresh water holds you up less than salt water does. Your legs sink sooner, so kick a little more.',

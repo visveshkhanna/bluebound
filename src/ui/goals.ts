@@ -96,7 +96,8 @@ export class GoalsScreen implements Screen {
     if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {
       this.page.replaceChildren(el('h3', {}, 'Race ghost'), el('p', {}, 'Press to cycle through your best run, a friend and off. Finish once to record a ghost. Share or import runs in Notebook → Save.'))
     }, () => this.source.switchGhost?.()))
-    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
+    const active = this.source.racing()
+    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => active ? c === active : c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     lines[at]!.dataset.first = ''
     this.list.replaceChildren(...lines)
@@ -179,7 +180,9 @@ export class GoalsScreen implements Screen {
 
   /** A chart round some spots, with numbers on the steps of a story or the line of a race. */
   private chart(id: string, spots: readonly Spot[], steps: readonly (Spot | undefined)[], done: number, course: readonly Spot[] = []): HTMLElement {
-    const area = around(spots)
+    const { info, terrain } = this.source.site
+    // Up on the land there is nothing to go by, so the chart reaches down to the shore.
+    const area = around(spots.every(({ x, z }) => terrain.heightAt(x, z) > 2) ? [...spots, info.entries[0]!] : spots)
     let canvas = this.charts.get(id)
     if (!canvas) this.charts.set(id, (canvas = drawChart(this.source.site, area, 760)))
     const marks: HTMLElement[] = []

@@ -36,7 +36,7 @@ export interface Workbench {
   /** Puts one into the water under the drone. False where it has no room. */
   summon(species: string): boolean
   /** Takes the swimmer to the nearest one. */
-  join(species: string): void
+  join(species: string): boolean
   /** Spots to be put at straight away. */
   spots: readonly DronePlace[]
   /** Craft to be put on the water in straight away, and winds to sail them in. */
@@ -133,10 +133,15 @@ export class DronePanel {
       call.textContent = came ? 'On its way' : 'No water for it'
       setTimeout(() => (call.textContent = 'Summon here'), 1600)
     })
+    const swim = this.button('Swim to one', () => {
+      if (join(animals[animal.selectedIndex]!.id)) return
+      swim.textContent = 'Unavailable here · Try deeper water or check Calm animals'
+      setTimeout(() => (swim.textContent = 'Swim to one'), 3200)
+    })
     const help = this.button('Start wildlife rescue', () => {
       const species = animals[animal.selectedIndex]?.id
-      const started = rescue?.(species) || rescue?.()
-      help.textContent = started ? 'Rescue started · Land to help' : 'No rescue here'
+      const started = rescue?.(species)
+      help.textContent = started ? 'Rescue started · Land to help' : 'No rescue for this animal here'
       setTimeout(() => (help.textContent = 'Start wildlife rescue'), 2200)
     })
     const spot = select(spots, (s) => s.name)
@@ -154,7 +159,7 @@ export class DronePanel {
     }
     this.refresh()
     this.bench.replaceChildren(
-      ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
+      ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, swim))] : []),
       ...(rescue ? [help] : []),
       el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
       ...(crafts.length ? [el('fieldset', {}, el('legend', {}, 'Craft'), craft, el('div', { className: 'actions' }, this.button('Take it out', () => crafts[craft.selectedIndex]!.go())),

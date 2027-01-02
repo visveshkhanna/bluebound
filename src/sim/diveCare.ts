@@ -62,7 +62,7 @@ export class DiveCare {
     this.depth = under ? Math.max(0, water - s.position.y) : 0
     if (!manual || (!under && s.mode !== 'surface')) this.assisted = false
     if (this.holding && manual) this.assisted = true
-    this.balanced = manual && !this.holding ? Math.min(this.depth, this.balanced) : this.depth
+    this.balanced = manual && s.ride?.phase !== 'wipeout' && !this.holding ? Math.min(this.depth, this.balanced) : this.depth
     const base = demand === 5 ? 1.6 : demand === 4 ? 2.8 : 4.2
     const interval = base * (1 + skill * 0.85) * (1 + this.balanced / 14) * (this.assisted ? 1.35 : 1)
     this.ears = v.ears = Math.min(1, (this.depth - this.balanced) / interval)

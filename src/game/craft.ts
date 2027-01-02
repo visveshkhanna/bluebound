@@ -3,7 +3,7 @@ import { nameOf } from '../input/keys'
 import {
   beach, createCraft, CRAFTS, HULLS, isCraft, lands, onHull, pointOf, ROPE, takeCraft, within, type Craft, type CraftKind, type Crew,
 } from '../sim/craft'
-import { launches, launchAt, type Launch } from '../sim/launch'
+import { launches, launchAt, refusal, type Launch } from '../sim/launch'
 import type { Activity, Intent } from '../sim/types'
 import { TICK } from '../sim/types'
 import { windOf } from '../sim/wind'
@@ -103,6 +103,7 @@ export const craft: CreateFeature = async (game) => {
           const { x, z, yaw } = found.spots[i]!
           const c = createCraft(kind, x, z, yaw, i)
           beach(c, environment, x, z, yaw)
+          if (refusal(environment, kind)) c.stored = true
           return c
         })
       : []
@@ -339,7 +340,10 @@ export const craft: CreateFeature = async (game) => {
       }
       const out = { ...intent, activity: s.crew.kind, byHand: settings.byHand, anchor: pulls }
       const c = world.crafts![s.crew.craft]!
-      if (nextBuoy()) return { ...out, board: false, anchor: false }
+      if (nextBuoy()) {
+        if (press || pulls) hud.say('Finish or give up before you ' + (pulls ? 'anchor' : 'get off') + '. Open ' + key('goals') + ' and choose the active race.', 5)
+        return { ...out, board: false, anchor: false }
+      }
       const deep = environment.sea.level - environment.terrain.heightAt(c.x, c.z)
       if (pulls && s.crew.phase === 'ride') {
         if (c.anchor) hud.say('Anchor up')

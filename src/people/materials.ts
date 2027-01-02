@@ -1,3 +1,4 @@
+import { bulk, outfit, DRYSUIT } from './warm'
 import { neoprene } from '../view/character/gearSuit'
 import {
   CustomBlending, DoubleSide, FrontSide, MaxEquation, MeshPhysicalNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, PhysicalLightingModel, SrcAlphaFactor, ZeroFactor, type DataArrayTexture, type LightingModelDirectInput, type Node, type NodeBuilder, type Texture,
@@ -44,6 +45,8 @@ export interface Tones {
   collar?: readonly (readonly number[])[]
   /** The extra shape is a heavier body. */
   builds?: boolean
+  /** Somebody here may be dressed for the ice. */
+  warm?: boolean
 }
 
 /** Where a shoulder is, which way the arm runs from it, and the cut round the neck, all as modelled. */
@@ -268,7 +271,16 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   }
   // Wet locks draw together and hang straighter. Under water their strands drift apart.
   const cling = mix(field('skin').w.mul(field('hat').w).mul(0.85), float(-0.4), field('layers').x)
-  material.positionNode = place(table, tones.builds ? heavier : tones.reach ? shapeBy(loose ? cling : field('head').w) : undefined, loose ? strand : undefined)
+  const shaped = tones.builds ? heavier : tones.reach ? shapeBy(loose ? cling : field('head').w) : undefined
+  // The player's own suit is a number beside the body's layers, everyone else's a pattern of their clothes.
+  const wears = (tones.eyes ? step(2.5, layers.y).mul(DRYSUIT) : field('top').w) as Float
+  const [brow, front] = tones.eyes ? [float(tones.eyes.at[0]![1]!), float(tones.eyes.at[0]![2]!)] : [field('eyes').y, field('eyes').z]
+  const man = (tones.eyes ? step(1.75, abs(layers.z)) : build.z) as Float
+  const padded = (p: Vec3, n: Vec3) => {
+    const shape = shaped ? shaped(p, n) : p
+    return shape.add(n.mul(bulk({ p, man, eye: brow, front }, wears))) as Vec3
+  }
+  material.positionNode = place(table, stuff === 'skin' && (tones.warm || tones.eyes) ? padded : shaped, loose ? strand : undefined)
 
   if (loose || stuff === 'cards') {
     const hair = field('hair')
@@ -463,6 +475,13 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     const suit = neoprene(model, layers.y, abs(layers.z), step(layers.z, 0))
     colour = mix(colour, suit.colour.mul(fuzz.b.mul(0.14).add(0.93)), suit.cover) as Vec3
     fabric = max(fabric, suit.cover)
+  }
+  if (tones.warm || tones.eyes) {
+    const own = outfit({ p: model, man, eye: brow, front }, wears, tones.eyes ? vec3(0.55, 0.06, 0.015) : top.rgb, bottom.rgb, pics.noise, seed)
+    colour = mix(colour, own.colour, own.cover) as Vec3
+    fabric = max(fabric, own.cover)
+    creased = (creased ? creased.mul(float(1).sub(own.cover)).add(own.creases) : own.creases) as Vec2
+    through = (through ?? float(1)).mul(float(1).sub(own.cover)) as Float
   }
   const isSkin = clamp(float(1).sub(fabric).sub(hairy).sub(eye)).toVar()
   const darker = mix(mix(float(0.55), float(0.72), fabric), float(0.89), isSkin)

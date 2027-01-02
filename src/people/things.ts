@@ -54,6 +54,22 @@ export const THINGS = {
     part(new SphereGeometry(1, 20, 6, PI, PI, 0, PI / 2), OWN, 0.85, [0, -0.092, -0.72], [0, 0, 0], [0.92, 0.014, 1.15]),
     part(new SphereGeometry(0.1, 8, 6), OWN, 0.85, [0, 0.027, 0], [0, 0, 0], [1, 0.05, 1]),
   ),
+  /** A ribbed knitted hat, turned up at the edge. */
+  beanie: () => {
+    const knit = lathe([[0, 0.045], [0.3, 0.043], [0.62, 0.03], [0.88, 0.004], [1.03, -0.034], [1.1, -0.078], [1.19, -0.08], [1.21, -0.1], [1.2, -0.124], [1.11, -0.126]], 72)
+    const p = knit.getAttribute('position')
+    for (let i = 0; i < p.count; i++) {
+      const r = 1 + 0.012 * sin(36 * Math.atan2(p.getZ(i), p.getX(i)))
+      p.setXYZ(i, p.getX(i) * r, p.getY(i), p.getZ(i) * r)
+    }
+    knit.computeVertexNormals()
+    return join(part(knit, OWN, 0.95), part(new SphereGeometry(1, 12, 8), OWN, 1, [0, 0.062, 0], [0, 0, 0], [0.3, 0.028, 0.26]))
+  },
+  /** A hood let down behind the neck, in metres from the base of the neck. */
+  hood: () => join(
+    part(new SphereGeometry(1, 18, 10, 0, PI), OWN, 0.9, [0, 0.0, 0.035], [0.35, 0, 0], [0.135, 0.085, 0.085]),
+    part(tube([[-0.1, -0.02, -0.075], [-0.125, 0.03, 0.01], [-0.085, 0.062, 0.085], [0, 0.072, 0.115], [0.085, 0.062, 0.085], [0.125, 0.03, 0.01], [0.1, -0.02, -0.075]], 0.026, 26), OWN, 0.9),
+  ),
   /** Eyewear is in metres from the point between the eyes. */
   glasses: () => join(
     ...[-1, 1].flatMap((s) => [

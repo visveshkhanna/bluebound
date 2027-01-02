@@ -58,7 +58,8 @@ export const surf: CreateFeature = async (game) => {
   const near = site.info.entries.reduce((a, b) => (hypot(a.x - first.from[0], a.z - first.from[1]) < hypot(b.x - first.from[0], b.z - first.from[1]) ? a : b))
   const seaward = Math.atan2(near.x - near.facing[0], near.z - near.facing[1])
   const rack = { x: near.x + cos(seaward) * 7 + sin(seaward) * 2.5, z: near.z - sin(seaward) * 7 + cos(seaward) * 2.5 }
-  stage.scene.add(boards.rack(rack.x, rack.z, seaward + Math.PI, stage.groundAt))
+  const display = boards.rack(rack.x, rack.z, seaward + Math.PI, stage.groundAt)
+  stage.scene.add(display)
 
   let held = false
   let told = ''
@@ -381,6 +382,7 @@ const { units } = settings
       return { ...intent, board: false }
     },
     frame(dt) {
+      display.visible = !game.liftingNet
       if (game.mode === 'photo') return
       film(dt)
       churn(game.drawn, dt)
