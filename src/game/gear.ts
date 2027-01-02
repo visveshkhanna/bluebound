@@ -29,6 +29,7 @@ export const gearList: readonly GearItem[] = [
   { id: 'long-fins', slot: 'fins', name: 'Freediving fins', description: 'Cover more ground with long, economical kicks.', effects: { speed: 1.28, effort: 0.86 }, unlock: 'first' },
   { id: 'shorty', slot: 'suit', name: 'Shorty', description: 'Keep your core warm and your forearms and calves free.', effects: { warmth: 0.4 } },
   { id: 'full', slot: 'suit', name: 'Full wetsuit', description: 'Stay warm on longer dives in cold water.', effects: { warmth: 0.85 }, unlock: 'distance' },
+  { id: 'dry', slot: 'suit', name: 'Dry suit', description: 'A sealed suit over warm layers, with a hood and gloves, for water near freezing. Worn by everyone among the ice.', effects: { warmth: 0.96, speed: 0.95, effort: 1.05 } },
   { id: 'tank', slot: 'tank', name: 'Scuba set', description: 'Breathe from a cylinder and adjust buoyancy with the jacket in scuba mode.', effects: { speed: 0.64, effort: 1.12 } },
   { id: 'knife', slot: 'knife', name: 'Dive knife', description: 'Cut free of a snag with the equalise key, even while moving.', effects: {} },
   { id: 'belt', slot: 'belt', name: 'Weight belt', description: 'Counter buoyancy to ease your descent.', effects: { weight: 2, depth: 2 } },

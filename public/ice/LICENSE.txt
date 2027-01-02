@@ -1,0 +1,6 @@
+bergs.bin
+Original icebergs, growlers and brash for Bluebound, made by scripts/polar/ice.py.
+
+The land and sea floor of Neko Harbour (sites/neko-harbour) are made by scripts/polar/land.py from
+the Reference Elevation Model of Antarctica, version 2.0, by the Polar Geospatial Center — https://www.pgc.umn.edu/data/rema/ (https://creativecommons.org/licenses/by/4.0/). Cropped, joined and resampled.
+Global Multi-Resolution Topography, by Ryan and others — https://www.gmrt.org (https://creativecommons.org/licenses/by/4.0/). Cropped and resampled.

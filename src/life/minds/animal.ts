@@ -1,5 +1,7 @@
 import type { Creature, Mood, Terrain, Vec3, World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
+import type { Ice } from '../../sim/ice'
+import type { PolarPlan } from '../../site/polar'
 
 export const { sin, cos, atan2, asin, hypot, sqrt, min, max, abs, floor, exp, PI } = Math
 export const TURN = 2 * PI
@@ -15,7 +17,7 @@ export const turnTo = (from: number, to: number) => {
   return d > PI ? d - TURN : d < -PI ? d + TURN : d
 }
 
-export type Kind = 'turtle' | 'eagle' | 'stingray' | 'lion' | 'dolphin' | 'whale' | 'leopard' | 'hunter'
+export type Kind = 'turtle' | 'eagle' | 'stingray' | 'lion' | 'dolphin' | 'whale' | 'leopard' | 'hunter' | 'penguin' | 'seal'
 
 /** What the drawn body does beyond its place and heading. Each kind uses a few of these. */
 export interface Pose {
@@ -73,6 +75,8 @@ export interface Build {
   /** Radians of tail or flipper beat per second at rest, and per metre swum. */
   idle: number
   stride: number
+  /** Goes under sea ice. */
+  ice?: boolean
   /** Share of its effort that it drops between bouts of strokes, and how steeply it leans into a turn. */
   glide: number
   bank: number
@@ -110,6 +114,8 @@ export interface Animal extends Creature {
   /** World time before which it starts nothing new against anyone. */
   calm: number
   role?: 'mother' | 'calf' | 'traveller' | 'singer'
+  /** Penguins that stay by the nests. */
+  nest?: 'parent' | 'chick'
   stance?: 'sit' | 'lie'
   /** Seconds into a whale's or a dolphin's round of breathing. */
   clock: number
@@ -193,6 +199,9 @@ export interface Scene {
   crafts: NonNullable<World['crafts']>
   animals: Animal[]
   find(id: string): Animal | undefined
+  /** Only where there is any. */
+  polar?: PolarPlan
+  ice?: Ice
   news: News[]
 }
 

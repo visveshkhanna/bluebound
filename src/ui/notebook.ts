@@ -48,7 +48,8 @@ async function residents(site: string): Promise<Page[]> {
   if (info.leopardSharks?.length) large.add('Leopard shark')
   if (site === 'la-jolla') large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
-  const small = [...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
+  if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ? ['Humpback whale'] : [])]) large.add(a)
+  const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body === 'lake') }))]
 }
 

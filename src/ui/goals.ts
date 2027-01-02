@@ -180,7 +180,9 @@ export class GoalsScreen implements Screen {
 
   /** A chart round some spots, with numbers on the steps of a story or the line of a race. */
   private chart(id: string, spots: readonly Spot[], steps: readonly (Spot | undefined)[], done: number, course: readonly Spot[] = []): HTMLElement {
-    const area = around(spots)
+    const { info, terrain } = this.source.site
+    // Up on the land there is nothing to go by, so the chart reaches down to the shore.
+    const area = around(spots.every(({ x, z }) => terrain.heightAt(x, z) > 2) ? [...spots, info.entries[0]!] : spots)
     let canvas = this.charts.get(id)
     if (!canvas) this.charts.set(id, (canvas = drawChart(this.source.site, area, 760)))
     const marks: HTMLElement[] = []

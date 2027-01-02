@@ -192,7 +192,9 @@ export class Avatar implements Character {
     this.soak(s, around, size)
     table.place(0, animator.root)
     table.bones(0, animator.posture, undefined, this.inside)
-    if (hair && !this.inside) {
+    const hooded = s.gear?.suit === 'dry'
+    for (const { mesh } of this.locks) mesh.visible = !this.inside && !hooded
+    if (hair && !this.inside && !hooded) {
       hair.update(animator.posture, animator.root, size, this.damp.hair, around, s.gear?.tank === 'tank')
       hair.write(table, 0, animator.root)
     } else hair?.reset()
@@ -209,7 +211,7 @@ export class Avatar implements Character {
     const { x, y, z } = this.eye
     this.level.value = around.waterAt(x, z)
     this.under += (Number(y < this.level.value - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
-    table.set(0, 'layers', this.under, s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.height : this.height, 0.37)
+    table.set(0, 'layers', this.under, s.gear?.suit === 'dry' ? 3 : s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.height : this.height, 0.37)
     table.setW(0, 'head', this.animator.smile)
   }
 }

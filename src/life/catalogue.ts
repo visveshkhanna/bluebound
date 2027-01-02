@@ -49,6 +49,9 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
 export const SMALL: Readonly<Record<string, Entry>> = {
   'Signal crayfish': { name: 'Signal crayfish', latin: 'Pacifastacus leniusculus', note: 'Named for the pale patch at the hinge of each claw. Millions live in the lake, and most come out at night.', where: 'Between the boulders, from a few metres down.' },
   Osprey: { name: 'Osprey', latin: 'Pandion haliaetus', note: 'A hawk that lives on fish. It nests on the tops of dead pines near the water.', where: 'Circling over the shore.' },
+  'Antarctic krill': { name: 'Antarctic krill', latin: 'Euphausia superba', note: 'A finger-long crustacean that feeds nearly everything here. All the krill together weigh about as much as all the people on Earth.', where: 'In loose swarms beside icebergs and under the edge of the sea ice.' },
+  'Red sea star': { name: 'Red sea star', latin: 'Odontaster validus', note: 'It eats almost anything, slowly. In water this cold it may live for a hundred years.', where: 'On the bottom, from a few metres down.' },
+  'Antarctic sea urchin': { name: 'Antarctic sea urchin', latin: 'Sterechinus neumayeri', note: 'It covers itself with bits of weed and shell, perhaps to keep anemones off.', where: 'On stones and among the brown weeds.' },
   'Common merganser': { name: 'Common merganser', latin: 'Mergus merganser', note: 'A diving duck with a saw-edged bill. A mother may lead more than a dozen young.', where: 'Paddling near the boulders.' },
 }
 
@@ -59,6 +62,10 @@ export const LARGE: Readonly<Record<string, Entry>> = {
   'Eagle ray': { name: 'Spotted eagle ray', latin: 'Aetobatus ocellatus', note: 'Flies through the water on wide wings and digs for shellfish in the sand.', where: 'Cruising over sand in deeper water.' },
   'Southern stingray': { name: 'Southern stingray', latin: 'Hypanus americanus', note: 'Settles on the sand and digs out prey. It is calm if you leave it room.', where: 'On open sand.' },
   'California sea lion': { name: 'California sea lion', latin: 'Zalophus californianus', note: 'Unlike true seals, it has small outer ears and can walk on its flippers.', where: 'On the ledges by the cove, and in the water below them.' },
+  'Gentoo penguin': { name: 'Gentoo penguin', latin: 'Pygoscelis papua', note: 'Orange bill, white band over the head. Clumsy on land and a marvel under water. Keep 5 m away, and let it come nearer if it wants to.', where: 'On the rocks above the landing, on their way to the water, and west of the beach.' },
+  'Weddell seal': { name: 'Weddell seal', latin: 'Leptonychotes weddellii', note: 'Round, spotted and sleepy. It dives for over an hour and returns to the same hole to breathe. Keep 15 m away.', where: 'On the snow east of the landing, and around the hole in the sea ice.' },
+  'Crabeater seal': { name: 'Crabeater seal', latin: 'Lobodon carcinophaga', note: 'Pale and slender, often scarred. Sleeps on drifting floes by day. Keep 15 m away, or it will slip into the water.', where: 'On the flat floes to the north-west.' },
+  'Leopard seal': { name: 'Leopard seal', latin: 'Hydrurga leptonyx', note: 'Long neck, wide mouth, dark spots. A hunter of penguins, and very curious about divers. Face it, stay calm and give it room.', where: 'Off the penguins’ landing, and at times on a floe to the south-west.' },
   'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },
   'Gray whale': { name: 'Gray whale', latin: 'Eschrichtius robustus', note: 'Migrates along California between northern feeding grounds and lagoons in Mexico.', where: 'Blue water west of the kelp, December to March.' },
   'Humpback whale': { name: 'Humpback whale', latin: 'Megaptera novaeangliae', note: 'Spends the winter in Hawaiʻi to breed. Only males sing.', where: 'Far out in deep water. Take the boat.' },

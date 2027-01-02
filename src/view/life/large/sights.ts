@@ -22,6 +22,17 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
       if (role && role !== 'calf') sights.push({ name: species === 'Gray whale' ? species : WHALES[role], species, size: role === 'mother' ? 13 : 12, where, land: beside })
     } else if (kind === 'dolphin') {
       if (rank === 4) sights.push({ name: 'Spinner dolphins', species, size: 9, where, land: beside })
+    } else if (kind === 'penguin' || kind === 'seal') {
+      // One of each is enough to find them by.
+      const first = herd.animals.find((a) => a.species === species && (kind === 'seal' || a.nest === 'parent'))
+      if (id !== first?.id) continue
+      const from = kind === 'seal' ? 16 : 7
+      sights.push({ name: species, where, ...(stance && { about: `Keep at least ${kind === 'seal' ? 15 : 5} m away.`, land: () => {
+        const { x, z } = where()
+        const home = site.info.entries[0]!
+        const away = Math.hypot(home.x - x, home.z - z)
+        return { x: x + ((home.x - x) / away) * from, y: 0, z: z + ((home.z - z) / away) * from }
+      } }) })
     } else {
       sights.push({
         name: species, where,

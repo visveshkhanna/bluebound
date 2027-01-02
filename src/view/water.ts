@@ -333,7 +333,7 @@ export class WaterView {
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
         // The rim of something afloat is part its own height and part the bottom's, so the pixels around tell.
         const highest = found.a.toVar()
-        If(distance.lessThan(5), () => {
+        If(distance.lessThan(ground.site.ice ? 600 : 5), () => {
           for (const [x, y] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]] as const) {
             highest.assign(max(highest, look(screenUV.add(bend).add(vec2(x, y).div(screenSize))).a))
           }
@@ -499,7 +499,7 @@ export class WaterView {
       const seen = look(land.uv).toVar()
       // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
       const bed = float(-10).toVar()
-      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), this.medium.swell.level, bed)
+      const plain = this.medium.seen(vec3(...(this.ground.site.ice ? [0.55, 0.66, 0.75] : [0.2, 0.17, 0.11]) as [number, number, number]).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), this.medium.swell.level, bed)
       // Whoever stands in front of the hill is not part of it.
       const expected = positionWorld.y.sub(this.medium.swell.level).add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))

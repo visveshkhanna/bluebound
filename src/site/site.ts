@@ -6,11 +6,13 @@ import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
 import { lay } from './stones'
 import type { PoolPlan } from './pool'
+import { readIce, type IceShapes, type PolarPlan } from './polar'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
 import { carve, type Basin } from '../sim/pools'
 import { reachOf, tideOf } from '../sim/tide'
 import type { Waters } from './waters'
+import { Ice } from '../sim/ice'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -21,6 +23,8 @@ export interface Entry {
   /** Point the swimmer looks at on arrival. */
   facing: [number, number]
   labelLeft?: boolean
+  /** Begins at the wheel of the boat moored there. */
+  aboard?: true
 }
 
 /** A named part of a site, as shown from the air. */
@@ -132,6 +136,8 @@ export interface Land {
   litter?: [Rgb, Rgb]
   /** Other pictures to use in place of the usual ones, by file name in public/ground. */
   pictures?: Readonly<Record<string, string>>
+  /** Snow lies on all but steep ground from this height up. */
+  snow?: { from: number }
 }
 
 /** A forest of tall pines. */
@@ -197,6 +203,8 @@ export interface SiteInfo {
   plants: Plants
   pines?: Pines
   pool?: PoolPlan
+  /** Glacier, icebergs and sea ice, and what lives on them. */
+  polar?: PolarPlan
   /** Present if the site pack lists single boulders, in stones.dat. */
   stones?: true
   /** Present if it has an outline of the mountains past the far grid, in skyline.dat. */
@@ -215,6 +223,8 @@ export interface Site {
   town?: Town
   stones?: Float32Array
   skyline?: Int16Array
+  /** The pieces that floating ice is made of. */
+  ice?: IceShapes
 }
 
 export class HeightGrid implements Terrain {
@@ -230,9 +240,12 @@ export class HeightGrid implements Terrain {
 
   /** What people have built on it. */
   walls?: Walls
+  /** What floats on the water by it. */
+  ice?: Ice
 
   /** Underside of the rock overhead, if there is any. */
   roofAt(x: number, z: number): number {
+    if (this.ice) return this.ice.underAt(x, z)
     return this.caves ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
   }
 
@@ -308,7 +321,7 @@ async function get(url: string): Promise<Response> {
 }
 
 /** The land and the sea of a place, from its unpacked files. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array): Site {
+export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array, ice?: IceShapes): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
   const ground = decodeHeights(heights, info.grid)
   const pools = info.pools && carve(ground, info.grid, info.pools)
@@ -319,13 +332,31 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
     terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
   }
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
+  if (ice && info.polar) {
+    terrain.ice = new Ice(info.polar, ice, terrain)
+    const { x, z, yaw } = info.polar.hut
+    terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
+const block = (west: number, north: number, east: number, south: number, high: number) =>
+      terrain.walls!.raise([[west, north], [east, north], [east, south], [west, south]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + high)
+    block(-2.75, -1.8, 2.75, 1.8, 4)
+    // The steps to the door.
+    block(-2.15, -3.9, -0.45, -1.8, 1.2)
+  }
   const sea = new Sea(swellOf(info, terrain))
   sea.pools = pools
-  return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }) }
+  return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
 }
 
 /** Where animals rest ashore, with room around them. */
 export function quietOf(info: SiteInfo): Environment['quiet'] {
+  const { polar } = info
+  if (polar) {
+    return [
+      ...polar.colony.nests.map(({ x, z, r }) => ({ x, z, r: r + 5 })),
+      ...polar.seals.filter((s) => s.on === 'snow').map(({ x, z }) => ({ x, z, r: 15 })),
+      { ...polar.hut, r: 4 },
+    ]
+  }
   return info.seaLions?.filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 }))
 }
 
@@ -344,10 +375,11 @@ export async function loadSite(id: string): Promise<Site> {
   // Reported when it is awaited below.
   coming.catch(() => {})
   const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
-  const [near, far, town, stones, skyline] = await Promise.all([
+  const [near, far, town, stones, skyline, ice] = await Promise.all([
     coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'),
+    info.polar && get(`${import.meta.env.BASE_URL}ice/bergs.bin`).then(async (r) => readIce(await unpack(await r.arrayBuffer()))),
   ])
-  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones))
+  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), ice)
   if (skyline) site.skyline = new Int16Array(skyline)
   return site
 }

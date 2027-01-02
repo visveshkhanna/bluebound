@@ -53,6 +53,26 @@ export const TRAITS = {
     senses: { sight: 24, hearing: 40, smell: 2 }, space: 1.7, danger: 2, bite: 0.08, fears: 'White sharks and killer whales', status: 'Least concern',
     facts: ['Swims with its front flippers and steers with the back ones.', 'Can slow its heart to a few beats a minute on a deep dive.', 'Pups learn the voice of their own mother among hundreds of others.'],
   },
+  'Gentoo penguin': {
+    temperament: 'curious', diet: 'Krill and small fish', length: [0.76, 0.86], measure: 'Bill to tail', mass: [5, 8], lifespan: 15, cruise: 1.9, burst: 7,
+    senses: { sight: 18, hearing: 12, smell: 0 }, space: 1.9, danger: 0, bite: 0, fears: 'Leopard seals, and skuas at the nest', status: 'Least concern',
+    facts: ['The fastest penguin under water, at up to 36 km/h.', 'Carries pebbles to its nest one at a time, and steals them from neighbours.', 'Wears paths into the snow between the nests and the sea. Whoever stands in one holds up everybody.'],
+  },
+  'Weddell seal': {
+    temperament: 'calm', diet: 'Fish, squid and toothfish', length: [2.5, 3.3], mass: [400, 500], lifespan: 30, cruise: 1.3, burst: 4,
+    senses: { sight: 24, hearing: 60, smell: 1 }, space: 2.6, danger: 1, bite: 0, fears: 'Killer whales and leopard seals', status: 'Least concern',
+    facts: ['Lives farther south than any other mammal.', 'Keeps its breathing holes open by rasping the ice with its teeth.', 'Its calls under water are long, falling trills that sound like a machine from another world.'],
+  },
+  'Crabeater seal': {
+    temperament: 'timid', diet: 'Krill, and no crabs at all', length: [2.2, 2.6], mass: [200, 300], lifespan: 30, cruise: 1.7, burst: 6,
+    senses: { sight: 20, hearing: 40, smell: 1 }, space: 4, danger: 1, bite: 0, fears: 'Leopard seals and killer whales', status: 'Least concern',
+    facts: ['Strains krill from the water through teeth shaped like little combs.', 'Many carry long paired scars from leopard seals they got away from.', 'There are millions of them, more than of any other large wild mammal but us.'],
+  },
+  'Leopard seal': {
+    temperament: 'curious', diet: 'Krill, penguins, fish and young seals', length: [2.8, 3.4], mass: [300, 500], lifespan: 26, cruise: 1.5, burst: 7,
+    senses: { sight: 28, hearing: 60, smell: 1 }, space: 2.4, danger: 3, bite: 0, fears: 'Killer whales', status: 'Least concern',
+    facts: ['Eats more krill than anything else, for all its size and teeth.', 'Has offered penguins to divers, as if they could not feed themselves.', 'An open mouth is a warning. Stay together, keep facing it and leave the water slowly.'],
+  },
   'Leopard shark': {
     temperament: 'timid', diet: 'Crabs, clams, worms and fish eggs', length: [1.2, 1.5], mass: [7, 18], lifespan: 30, cruise: 0.61, burst: 3.2,
     senses: { sight: 11, hearing: 16, smell: 30 }, space: 4.2, danger: 0, bite: 0, fears: 'People, sea lions and larger sharks', status: 'Least concern',

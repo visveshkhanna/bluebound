@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Sea } from '../sim/waves'
 import { PLACES } from './places'
+import { readIce } from './polar'
 import { lidoOf } from './pool'
 import { readTown } from './town'
 import { watersOf } from './waters'
@@ -21,12 +22,13 @@ export function readSite(id: string, root = 'public/sites') {
     info.far && unpacked(`${root}/${id}/far.dat`),
     info.town && readTown(unpacked(`${root}/${id}/town.dat`)),
     info.stones && new Float32Array(unpacked(`${root}/${id}/stones.dat`)),
+    info.polar && readIce(unpacked('public/ice/bergs.bin')),
   )
 }
 
 /** Everything a swimmer needs to know about a place on one of its days. */
 export function envOf({ info, terrain }: ReturnType<typeof readSite>, day = info.sea, size = 1) {
-  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info), ...(info.pool && { lido: lidoOf(info.pool) }) }
+  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info), ...(info.pool && { lido: lidoOf(info.pool) }), ...(terrain.ice && { ice: terrain.ice }) }
 }
 
 /** Every place on each of its days. */
