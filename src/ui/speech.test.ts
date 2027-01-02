@@ -9,7 +9,7 @@ afterEach(() => {
 
 test('a warning interrupts a hint and has priority until it finishes', () => {
   const say = vi.fn(), cancel = vi.fn()
-  const voice = { voiceURI: 'local', lang: 'en' }
+  const voice = { voiceURI: 'local', lang: 'en', localService: true }
   vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} })
   vi.stubGlobal('speechSynthesis', { getVoices: () => [voice], speak: say, cancel })
   const settings = { spoken: true, speechVolume: 0.5, volume: 0.8, speechRate: 1.5, voice: 'local' } as Settings
@@ -53,4 +53,18 @@ test('pad buttons and sticks have spoken names', async () => {
   } finally {
     device.use('keys')
   }
+})
+
+test('a saved online voice falls back to a local voice or silence', () => {
+  const say = vi.fn()
+  const local = { voiceURI: 'local', lang: 'fr', localService: true }
+  const list = [{ voiceURI: 'online', lang: 'en', localService: false }, local]
+  vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(readonly text: string) {} })
+  vi.stubGlobal('speechSynthesis', { getVoices: () => list, speak: say, cancel() {} })
+  const settings = { spoken: true, speechVolume: 1, volume: 1, speechRate: 1, voice: 'online' } as Settings
+  speak(settings, 'Local')
+  expect(say.mock.calls[0]![0].voice).toBe(local)
+  list.pop()
+  speak(settings, 'Silent')
+  expect(say).toHaveBeenCalledOnce()
 })

@@ -147,6 +147,7 @@ export class Options implements Screen {
   }
 
   private build(): Tab[] {
+    const local = voices()
     const { settings, actions } = this
     const words = WORDS[actions.body]
     const keep = <K extends keyof Settings>(key: K) => ({
@@ -239,10 +240,10 @@ export class Options implements Screen {
         slide({ name: 'Nature', help: words.sounds, from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
         slide({ name: 'Music', help: 'Quiet music follows discoveries, danger and night. Set to zero for silence.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
         slide({ name: 'Voices', help: `People on the ${words.shore} and in the water.`, from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
-        flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
-        pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
-          { value: '', label: voices().length ? 'Automatic' : 'No voices' },
-          ...voices().map(v => ({ value: v.voiceURI, label: v.name, help: v.lang + (v.localService ? ' · On device' : ' · Online') })),
+        flip({ name: 'Spoken guide', help: local.length ? 'Reads hints, warnings and animal notes with a voice on this device.' : 'No local voice is available. Captions still appear.', ...keep('spoken') }),
+        pick({ name: 'Guide voice', help: 'Only voices on this device can read the guide.', options: [
+          { value: '', label: local.length ? 'Automatic' : 'No local voice' },
+          ...local.map(v => ({ value: v.voiceURI, label: v.name, help: v.lang })),
         ], ...keep('voice') }),
         slide({ name: 'Reading speed', help: 'How quickly the guide speaks.', from: 0.5, to: 2, step: 0.1, text: n => n.toFixed(1) + '×', parts: 15, ...keep('speechRate') }),
         slide({ name: 'Guide volume', help: 'The loudness of the spoken guide.', from: 0, to: 1, step: 0.05, text: percent, ...keep('speechVolume') }),

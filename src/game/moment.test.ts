@@ -170,3 +170,29 @@ test('the clock keeps its pace when carrying on', () => {
   putBack(back, 'me', onPaper(momentOf(world))!, env)
   expect(back.day.speed).toBe(60)
 })
+
+test('another tab cannot restore an erased swim, even after refreshing its profile', async () => {
+  const { useGeneration } = await import('./moment')
+  const data = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  })
+  try {
+    const m = momentOf(anew())
+    keepMoment(m)
+    useGeneration('new')
+    forgetMoment()
+    keepMoment({ ...m, at: 2 })
+    useGeneration('')
+    expect(lastMoment()).toBeUndefined()
+    keepMoment(m, '')
+    useGeneration('new')
+    keepMoment(m, '')
+    expect(lastMoment()?.at).toBe(2)
+  } finally {
+    vi.unstubAllGlobals()
+    useGeneration('')
+  }
+})

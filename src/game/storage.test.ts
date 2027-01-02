@@ -98,14 +98,14 @@ test('a visibility refresh cannot roll back a save while replaying queued edits'
 test('two tabs can import different friends and stow different tools', async () => {
   const a = await tab(), b = await tab()
   const run = { activity: 'swim' as const, step: 0.2, seconds: 0.2, path: [0, 0, 0, 0, 100] }
-  a.profile.guests = { 'race/a': run }
+  a.profile.guests = { 'race/la-jolla/dash': run }
   a.profile.stowed = { bag: true }
-  b.profile.guests = { 'race/b': run }
+  b.profile.guests = { 'race/la-jolla/sprint': run }
   b.profile.stowed = { recorder: true }
   await a.flush()
   await b.flush()
   const { profile } = await tab()
-  expect(profile.guests).toEqual({ 'race/a': run, 'race/b': run })
+  expect(profile.guests).toEqual({ 'race/la-jolla/dash': run, 'race/la-jolla/sprint': run })
   expect(profile.stowed).toEqual({ bag: true, recorder: true })
 })
 
@@ -130,10 +130,44 @@ test('scenes of distant coasts are kept, and broken ones are left out', async ()
   const goa = { id: 'near_15.494_73.768', name: 'Goa', region: 'India', latitude: 15.494, longitude: 73.768 }
   a.profile.scenes = { [goa.id]: goa }
   a.profile.favourites = [goa.id]
+  const run = { activity: 'swim' as const, step: 0.2, seconds: 0.2, path: [0, 0, 0, 0, 100] }
+  a.profile.ghosts = { [`race/${goa.id}/dash`]: run, [`race/${goa.id}/nonsense`]: run }
   await a.flush()
   const b = await tab()
   expect(b.profile).toMatchObject({ scenes: { [goa.id]: goa }, favourites: [goa.id] })
+  expect(b.profile.ghosts).toEqual({ [`race/${goa.id}/dash`]: run })
   ;(b.profile.scenes as Record<string, unknown>)['near_9.000_9.000'] = { id: 'near_9.000_9.000', name: 7 }
   await b.flush()
   expect(Object.keys((await tab()).profile.scenes!)).toEqual([goa.id])
+})
+
+test('oversized shared runs and photos are rejected together and large backups still load', async () => {
+  const { races } = await import('./races')
+  const { pack } = await import('./store')
+  const run = { activity: 'swim' as const, step: 0.2, seconds: 1200, path: Array(30000).fill(-99999999) }
+  const runs = Object.fromEntries(Object.values(races).flat().map(c => [c.id, run]))
+  const profile = createProfile()
+  profile.ghosts = runs
+  profile.finds = { song: { kind: 'sound', site: 'la-jolla', name: 'Song', at: 1, audio: 'data:audio/webm;base64,' + 'A'.repeat(240000) } }
+  const store = new Store(profile, vi.fn())
+  const blob = new Blob([new Uint8Array([255, 216, 255, 217])], { type: 'image/jpeg' })
+  const photo = { id: 'p', blob, site: 'la-jolla', at: 1, depth: 0, activity: 'swim' as const, species: [], caption: '' }
+  expect(await store.addShared({ profile, photos: [photo] })).toBeUndefined()
+  expect(store.photos.size).toBe(0)
+  expect(profile.guests).toBeUndefined()
+  profile.guests = { ...runs }
+  const copy = await unpack(pack({ profile, photos: [] }))
+  expect(Object.keys(copy.profile.guests!).length).toBeLessThan(Object.keys(runs).length)
+  expect(Object.keys(profile.guests)).toEqual(Object.keys(runs))
+  expect(copy.profile.finds).toEqual(profile.finds)
+}, 30000)
+
+test('shared runs require a real course and different tabs import together', async () => {
+  const { pack } = await import('./store')
+  const a = await tab(), b = await tab()
+  const run = { activity: 'swim' as const, step: 0.2, seconds: 0.2, path: [0, 0, 0, 0, 100] }
+  const copy = (key: string) => ({ profile: { ...createProfile(), ghosts: { [key]: run } }, photos: [] })
+  await expect(unpack(pack(copy('race/test/17')))).rejects.toThrow()
+  await Promise.all([a.addShared(copy('race/la-jolla/dash')), b.addShared(copy('race/la-jolla/sprint'))])
+  expect((await tab()).profile.guests).toEqual({ 'race/la-jolla/dash': run, 'race/la-jolla/sprint': run })
 })
