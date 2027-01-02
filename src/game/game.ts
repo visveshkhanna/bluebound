@@ -33,6 +33,12 @@ export interface Game {
   errand?: { name: string; at: Vec3 } | undefined
   liftingNet?: boolean
   startRescue?(species?: string): boolean
+  /** Has the buddy, if there is one, swim ahead to a place. Without one, they follow again. */
+  ahead?(at?: Vec3): void
+  /** A guide is bringing the swimmer out of a cave, at a pace that is safe. */
+  led?: boolean
+  /** Has someone led out of the cave they are in. False when they are in none. */
+  leadOut?(): boolean
   readonly site: Site
   readonly stage: Stage
   readonly environment: Environment

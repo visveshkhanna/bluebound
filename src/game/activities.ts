@@ -33,6 +33,7 @@ export const activities: readonly { id: Activity; name: string; allowed(game: Ga
   {
     id: 'surf', name: 'Surfing',
     allowed: game => canChange(game) && rideable(game.site.info) && !game.swimmer.passage && game.swimmer.mode !== 'underwater',
+    why: game => !canChange(game) || game.swimmer.passage || rideable(game.site.info) ? 'Not where you are now. Come up first.' : 'There are no waves to ride here. Choose a place with surf in Explore.',
   },
   craft('kayak', 'Kayaking'),
   craft('paddleboard', 'Paddleboarding'),

@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { DAYS } from '../site/fixture'
 import { depthAt, laneAt } from '../site/pool'
 import { createSwimmer, createWorld, step } from './step'
+import { fresh } from './vitals'
 import type { Intent } from './types'
 
 const day = DAYS.find((d) => d.info.pool)!
@@ -92,4 +93,21 @@ test('a length of the pool takes about as long as it should', () => {
 
 test('the ground under the water follows the plan', () => {
   for (const z of [20, 0, -5, -11, -20]) expect(env.terrain.heightAt(2, z)).toBeCloseTo(-depthAt(plan, z), 1)
+})
+
+test('a lane rope stops a swimmer at the surface, and lets one who ducks pass below', () => {
+  const rope = env.lido!.ropes.x[5]!
+  const { s, input, run } = afloat(rope - 1, 0, -Math.PI / 2)
+  s.vitals = fresh()
+  input.forward = 1
+  run(5)
+  expect(s.atRope).toBe(true)
+  expect(s.position.x).toBeLessThan(rope)
+  input.pitch = -0.9
+  input.vertical = -1
+  run(2)
+  input.pitch = 0
+  input.vertical = 0
+  run(3)
+  expect(s.position.x).toBeGreaterThan(rope + 0.3)
 })

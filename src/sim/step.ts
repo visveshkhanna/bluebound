@@ -4,11 +4,12 @@ import { flood } from './tide'
 import { aboard, boatsStep } from './boat'
 import { crafting, craftsStep } from './craft'
 import { surfing } from './surf'
+import { tubing } from './tube'
 import { hauling } from './ledge'
 import { heavier } from '../site/waters'
 import { pressure } from './vitals'
 import type { Entry } from '../site/site'
-import type { Environment, Intent, Swimmer, World } from './types'
+import type { Environment, Intent, Swimmer, Vec3, World } from './types'
 import { TICK as dt } from './types'
 
 export function createWorld(): World {
@@ -177,6 +178,29 @@ function skirt(s: Swimmer, terrain: Environment['terrain'], limit: number, x: nu
   p.z = free ? aside.z : z
 }
 
+/** How far a rope keeps off the middle of a body, and how deep that must be to pass below. */
+const ROPE = 0.3
+const BELOW = 0.45
+
+/** Lane ropes stop whoever is playing at the surface. Others lift them out of their way. */
+function lane(s: Swimmer, { lido }: Environment, x: number) {
+  const { position: p, velocity: v } = s
+  if (!lido || !s.vitals) return
+  s.atRope = false
+  const { ropes } = lido
+  if (p.z < ropes.north || p.z > ropes.south || p.y > 0.1 || p.y + (1 - s.prone) * s.height < -BELOW) return
+  for (const at of ropes.x) {
+    const side = x < at ? -1 : 1
+    const over = ROPE - (p.x - at) * side
+    if (over <= -0.15) continue
+    s.atRope = true
+    if (over <= 0) return
+    p.x += side * Math.min(0.03, over)
+    if (v.x * side < 0) v.x = 0
+    return
+  }
+}
+
 function move(s: Swimmer, env: Environment, floor: number) {
   const { position: p, velocity: v } = s
   const { terrain, bounds } = env
@@ -209,6 +233,10 @@ function move(s: Swimmer, env: Environment, floor: number) {
   const { x: fromX, z: fromZ } = p
   p.x = x
   p.z = z
+  lane(s, env, fromX)
+  // One can dive under a fallen tree, or hold on behind it.
+  if (p.y < 0.4 && p.y > -0.6) env.sea.river?.keepOff(p, v, 0.3)
+  x = p.x
   skirt(s, terrain, bounds.maxLandHeight, fromX, fromZ)
   if (p.x !== x || p.z !== z) next = terrain.heightAt(p.x, p.z)
   const bottom = next + clearance
@@ -369,6 +397,10 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   move(s, env, floor)
 }
 
+/** A place as it is for someone at a point: in the cave there, or on the ground over it. */
+export const layer = (env: Environment, { x, y, z }: Vec3): Environment =>
+  env.under && env.terrain.caves!.holds(x, y, z) ? env.under : env
+
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
   flood(world, env, dt)
@@ -384,8 +416,8 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
     if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
       s.charge = Math.min(1, s.charge + dt / 60)
     }
-    const here = env.ice?.holds(s) ? env.ice.onTop(env) : env
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], here)) advance(s, intents?.[id], here, world.time)
+    const here = env.ice?.holds(s) ? env.ice.onTop(env) : layer(env, s.position)
+    if (!tubing(s, intents?.[id], world, env) && !aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], here)) advance(s, intents?.[id], here, world.time)
     if (env.ice && !s.passage && !s.crew) env.ice.keepOut(s.position, 0.45, s.velocity)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)

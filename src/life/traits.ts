@@ -33,6 +33,16 @@ export const TRAITS = {
     senses: { sight: 18, hearing: 8, smell: 6 }, space: 2.6, danger: 0, bite: 0, fears: 'Tiger sharks, and being crowded', status: 'Least concern',
     facts: ['Returns to nest on the beach where it hatched, often after swimming more than a thousand kilometres.', 'Can rest under water for hours, but comes up every few minutes while it is active.', 'Named for the colour of its fat, not its shell.'],
   },
+  Manatee: {
+    temperament: 'calm', diet: 'Eelgrass and other water plants', length: [2.6, 3.4], mass: [380, 620], lifespan: 50, cruise: 0.5, burst: 5,
+    senses: { sight: 10, hearing: 16, smell: 5 }, space: 3, danger: 0, bite: 0, fears: 'Boats, cold water, and being crowded', status: 'Vulnerable',
+    facts: ['Cannot stay long in water below 20 °C, so it spends the winter near warm springs.', 'Eats about a tenth of its weight in plants every day.', 'Its nearest living relative on land is the elephant.', 'Most grown animals carry scars from boats, by which people tell them apart.'],
+  },
+  'Suwannee cooter': {
+    temperament: 'timid', diet: 'Eelgrass and algae', length: [0.26, 0.4], measure: 'Shell length', mass: [3, 9], lifespan: 35, cruise: 0.35, burst: 2,
+    senses: { sight: 14, hearing: 6, smell: 5 }, space: 2.4, danger: 0, bite: 0, fears: 'Boats, otters, and sudden movement', status: 'Least concern',
+    facts: ['Basks for hours to warm up, as the springs are cooler than it likes.', 'The largest of its family in North America.', 'Turtles pile on top of each other when a good log is short of room.'],
+  },
   'Hawksbill turtle': {
     temperament: 'timid', diet: 'Sponges', length: [0.65, 0.95], measure: 'Shell length', mass: [45, 75], lifespan: 50, cruise: 0.5, burst: 3,
     senses: { sight: 18, hearing: 8, smell: 6 }, space: 3, danger: 0, bite: 0, fears: 'Sharks, and being crowded', status: 'Critically endangered',
@@ -128,11 +138,3 @@ export const TRAITS = {
 export type Species = keyof typeof TRAITS
 
 export const traitsOf = (species: string): Traits | undefined => (TRAITS as Readonly<Record<string, Traits>>)[species]
-
-/** Dangerous animals that come by now and then, by the name of the place. */
-export const VISITORS: Readonly<Record<string, 'Tiger shark' | 'White shark' | 'Caribbean reef shark'>> = {
-  'hanauma-bay': 'Tiger shark',
-  'waimea-bay': 'Tiger shark',
-  'trunk-bay': 'Caribbean reef shark',
-  'la-jolla': 'White shark',
-}

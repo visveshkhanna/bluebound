@@ -159,7 +159,7 @@ export class ExploreScreen implements Screen {
     const calendar = actions.calendar
     if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: (month) => { calendar.change(month); show() } }))
     this.day.replaceChildren(...rows.map((r) => r.root))
-    const { note } = season(info.id, 1, info.seasons)
+    const { note } = season(1, info.seasons)
     this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)),
       el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])))
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''

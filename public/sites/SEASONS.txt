@@ -17,3 +17,8 @@ https://www.nps.gov/cabr/learn/nature/whale-watching.htm
 https://www.fisheries.noaa.gov/species/gray-whale
 The gray whale adapts the credited humpback.glb mesh with shorter flippers,
 an arched snout, dorsal knobs and mottled skin. See ../life/LICENSE.txt.
+
+Ginnie Springs • Florida manatees seek warm water when it falls below about 20 °C,
+and springs stay near 22 °C all year.
+https://myfwc.com/wildlifehabitats/wildlife/manatee/habitat/
+Their number here, and the months of November to March, are our approximation.

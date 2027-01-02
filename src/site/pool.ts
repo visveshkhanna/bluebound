@@ -30,10 +30,16 @@ export interface Lido {
   low: number
   /** The middle line of something big to walk around, and how far it reaches from there. */
   block: [{ x: number; z: number }, { x: number; z: number }, number]
+  /** Where ropes float between the lanes, and the ends of them. */
+  ropes: { x: number[]; north: number; south: number }
 }
 
 /** Middle of a lane, counted from the west. */
 export const laneAt = ({ basin, lanes }: PoolPlan, n: number): number => basin.west + ((n + 0.5) * (basin.east - basin.west)) / lanes
+
+/** Where the ropes between them float. */
+export const ropesOf = (plan: PoolPlan): number[] =>
+  Array.from({ length: plan.lanes - 1 }, (_, n) => (laneAt(plan, n) + laneAt(plan, n + 1)) / 2)
 
 export function depthAt({ floor }: PoolPlan, z: number): number {
   for (let i = 1; i < floor.length; i++) {
@@ -62,6 +68,7 @@ export function lidoOf(plan: PoolPlan): Lido {
       { x: court.west + 3, z: court.north + 3 },
     ],
     low: 0.6,
+    ropes: { x: ropesOf(plan), north: basin.north, south: basin.south },
     block: [{ x: 0, z: platform.north - platform.stairs }, { x: 0, z: platform.south }, platform.east + 0.3],
   }
 }

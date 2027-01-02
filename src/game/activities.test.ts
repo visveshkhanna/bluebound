@@ -6,7 +6,7 @@ import type { Game } from './game'
 
 const square = (size: number): [number, number][] => [[0, 0], [size, 0], [size, size], [0, size]]
 const game = (size: number, swimmer: Partial<Swimmer> = {}, crafts = CRAFTS.map((kind) => createCraft(kind, 0, 0, 0))) =>
-  ({ swimmer: { mode: 'walk', ...swimmer }, world: { crafts }, environment: { bounds: { water: square(size) } }, site: { info: { id: 'lake' } } }) as unknown as Game
+  ({ swimmer: { mode: 'walk', ...swimmer }, world: { crafts }, environment: { bounds: { water: square(size) } }, site: { info: { id: 'lake', sea: {} } } }) as unknown as Game
 const why = (id: string, g: Game) => activities.find((a) => a.id === id)!.why!(g)
 
 test('a small pool is too narrow to sail or paddle, and says so', () => {

@@ -25,6 +25,8 @@ export interface Happenings {
   /** Something that only a place among the ice offers. */
   polar: { what: 'watched' | 'gaveWay' | 'visited' | 'sealwatch' | 'calved' | 'warmed' }
   trip: { kind: CraftKind; metres: number; speed: number; standing: number }
+  /** A long float down a river in a tube. */
+  floated: { metres: number }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }
   unlocked: { id: string; name: string }

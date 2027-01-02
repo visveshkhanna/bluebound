@@ -11,7 +11,7 @@ import { Sea } from './waves'
 
 test.each(DAYS.filter((d) => (d.info.waters?.body ?? 'sea') === 'sea' && !d.info.polar))('$label has a localised offshore current in the water that moves swimmers', ({ env, info }) => {
   const sea = new Sea(env.sea.field)
-  const r = ripAt(info.id, sea.field.swells[0].amplitude)!
+  const r = ripAt(info, sea.field.swells[0].amplitude)!
   const x = r.x + r.dx * r.length * 0.45
   const z = r.z + r.dz * r.length * 0.45
   const floor = env.terrain.heightAt(x, z)
@@ -24,11 +24,13 @@ test.each(DAYS.filter((d) => (d.info.waters?.body ?? 'sea') === 'sea' && !d.info
   expect(offshore(r, x, -8, z, 0, floor)).toBe(0)
 })
 
+const at = (site: string) => DAYS.find(day => day.info.id === site)!.info
+
 function shore(site: string) {
   const { info, env } = DAYS.find(day => day.info.id === site)!
   const s = createSwimmer('me', info.entries[0]!, env)
   const state = exposure(), v = fresh()
-  const water = { site, warmth: watersOf(info).warmth.top, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(site, 10986) }
+  const water = { shoreBreak: info.shoreBreak, warmth: watersOf(info).warmth.top, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(info, 10986) }
   s.mode = 'wade'
   s.position.y = -1
   s.effort = 1
@@ -88,8 +90,8 @@ test('La Jolla gets cold after a warning, unless suited', () => {
 test('Hawaiian box jellyfish visit only around days eight to ten after a full moon and warn before stinging', () => {
   const moon = 10977.196
   for (const site of ['waimea-bay', 'hanauma-bay']) {
-    expect(jellies(site, moon + 7)).toHaveLength(0)
-    expect(jellies(site, moon + 11)).toHaveLength(0)
+    expect(jellies(at(site), moon + 7)).toHaveLength(0)
+    expect(jellies(at(site), moon + 11)).toHaveLength(0)
     const { water, env, tick, s, v } = shore(site)
     drift(water.jellies, env, 10)
     const j = water.jellies[0]!
@@ -102,5 +104,5 @@ test('Hawaiian box jellyfish visit only around days eight to ten after a full mo
     for (let i = 0; i < 60; i++) tick()
     expect(v.hurt?.by).toBe('box jellyfish')
   }
-  expect(jellies('trunk-bay', moon + 9)).toHaveLength(0)
+  expect(jellies(at('trunk-bay'), moon + 9)).toHaveLength(0)
 })

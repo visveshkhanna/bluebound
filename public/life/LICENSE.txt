@@ -60,4 +60,12 @@ Lake trout by Timothy Knepp, US Fish and Wildlife Service — https://commons.wi
 Redside, a close relative of the Lahontan redside, by Derek D. Houston — https://commons.wikimedia.org/wiki/File:Redside_Shiner.png (CC0 1.0).
 Kokanee salmon: the outline of the rainbow trout above, with silver skin drawn by scripts/fish/build.py.
 
+river.bin
+Fish of the Santa Fe River from a painting and photographs, traced, recoloured and animated.
+Largemouth bass by Duane Raver, US Fish and Wildlife Service — https://commons.wikimedia.org/wiki/File:Largemouth_bass_-_DPLA_-_(white_background).jpg (public domain).
+Bluegill by Quinn — https://www.inaturalist.org/photos/387014726 (CC BY 4.0).
+Redbreast sunfish by Joshua Johnson — https://www.inaturalist.org/photos/772809710 (CC BY 4.0).
+Striped mullet by Meng-Chi Hung — https://www.inaturalist.org/photos/167876640 (CC BY 4.0).
+Florida gar: drawn by scripts/fish/build.py.
+
 Gentoo penguins, seals, krill, sea stars, urchins, sponges and seaweed of Neko Harbour — Original shapes and colours for Bluebound, drawn in src/view/life/large and src/view/polar.

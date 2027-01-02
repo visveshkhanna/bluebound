@@ -48,3 +48,15 @@ Made with scripts/lake/textures.py from https://polyhaven.com/a/pine_bark (CC0).
 
 pine_bough.webp, pine_far.webp
 Made with scripts/lake/textures.py from the twigs and bark of https://polyhaven.com/a/pine_tree_01 (CC0).
+
+swamp_leaves.webp
+Made with scripts/river/textures.py from https://ambientcg.com/view?id=LeafSet022, https://ambientcg.com/view?id=LeafSet014 and https://ambientcg.com/view?id=LeafSet019 (CC0).
+
+cypress_bark.webp
+Made with scripts/river/textures.py from https://polyhaven.com/a/metasequoia_bark (CC0).
+
+oak_bark.webp
+Made with scripts/river/textures.py from https://polyhaven.com/a/jolcham_oak_bark_01 (CC0).
+
+leaf_floor.webp
+Made with scripts/river/textures.py from https://polyhaven.com/a/leaves_forest_ground (CC0).

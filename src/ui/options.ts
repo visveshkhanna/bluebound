@@ -1,6 +1,7 @@
 import { PAD_BUTTONS, type PadButton, type PadUse } from '../input/actions'
 import { device, handheld } from '../input/device'
 import { allowed, assign, bindings, capOf, layOut, padCap, physical, type Binding } from '../input/keys'
+import { WORDS, type Body } from '../site/waters'
 import { quiet, speak, voices } from './speech'
 import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
@@ -27,12 +28,12 @@ const PAD_USES: readonly { value: PadUse; label: string }[] = [
 ]
 const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen'] as const
 
-const DEMANDS: readonly { value: Demand; label: string; help: string }[] = [
+const demands = (words: (typeof WORDS)[Body]): { value: Demand; label: string; help: string }[] => [
   { value: 1, label: '1  Drift', help: 'Your breath never runs out, you never tire, and nothing attacks.' },
   { value: 2, label: '2  Easy', help: 'Gentle limits. Ears and masks clear automatically. Animals may warn you off, but never bite.' },
   { value: 3, label: '3  Real', help: 'Beginner limits. Equalise on descent and clear water from your mask or snorkel. Dangerous animals rarely attack.' },
   { value: 4, label: '4  Hard', help: 'Breath and strength run down faster, and animals lose patience sooner.' },
-  { value: 5, label: '5  The sea', help: 'Real human limits, cold and bold predators. Watch your depth and know your way out.' },
+  { value: 5, label: '5  ' + words.full, help: 'Real human limits, cold water and bold predators. Watch your depth and know your way out.' },
 ]
 
 const LEVELS = [
@@ -52,6 +53,8 @@ interface Tab {
 }
 
 interface OptionActions {
+  /** The water of the place, for how to speak of it. */
+  body: Body
   /** Something was changed, and has to take effect and be saved. */
   changed(): void
   /** Shows the guide again. Only while there is a swim to go back to. */
@@ -143,6 +146,7 @@ export class Options implements Screen {
 
   private build(): Tab[] {
     const { settings, actions } = this
+    const words = WORDS[actions.body]
     const keep = <K extends keyof Settings>(key: K) => ({
       read: () => settings[key],
       write: (value: Settings[K]) => {
@@ -178,8 +182,8 @@ export class Options implements Screen {
     graphics.push(
       slide({ name: 'Resolution', help: 'How sharply the picture is drawn. Lower it first if the game is not smooth.', from: 0.35, to: 1, step: 0.05, text: percent, parts: 13, ...part('resolution') }),
       pick({ name: 'Shadows', help: 'Sharpness of the shadows that the sun throws.', options: [{ value: 'off', label: 'Off', none: true }, ...LEVELS], ...part('shadows') }),
-      pick({ name: 'Life on the reef', help: 'How many fish there are, and how thickly coral and weed grow.', options: LEVELS, ...part('density') }),
-      pick({ name: 'View distance', help: 'How far away rocks, reef, kelp and fish are still drawn in full.', options: LEVELS, ...part('distance') }),
+      pick({ name: words.life, help: `How many fish there are, and how thickly ${words.plants}.`, options: LEVELS, ...part('density') }),
+      pick({ name: 'View distance', help: 'How far away rocks, plants and fish are still drawn in full.', options: LEVELS, ...part('distance') }),
       pick({ name: 'Water detail', help: 'Fineness of waves and foam. Low also leaves out wakes, bubbles and glints on the lens.', options: LEVELS, ...part('water') }),
     )
     const resets = (name: string, keys: readonly (keyof Settings)[]) =>
@@ -206,7 +210,7 @@ export class Options implements Screen {
 
     return [
       tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
-        pick({ name: 'Demand', help: 'How much the sea asks of you.', options: DEMANDS, ...keep('demand') }),
+        pick({ name: 'Demand', help: `How much the ${words.water} asks of you.`, options: demands(words), ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
@@ -229,9 +233,9 @@ export class Options implements Screen {
       ]),
       tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
-        slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
+        slide({ name: 'Nature', help: words.sounds, from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
         slide({ name: 'Music', help: 'Quiet music follows discoveries, danger and night. Set to zero for silence.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
-        slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
+        slide({ name: 'Voices', help: `People on the ${words.shore} and in the water.`, from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
         flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
         pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
           { value: '', label: voices().length ? 'Automatic' : 'No voices' },

@@ -1,5 +1,6 @@
 import { caribbean } from './caribbean'
 import { lake } from './lake'
+import { river } from './river'
 
 /** How a fish pushes itself along: with its tail, its side fins, or mostly its side fins with a stiff body. */
 export type Stroke = 'tail' | 'oar' | 'scull'
@@ -54,6 +55,7 @@ const wrasse = { stroke: 'oar', habit: 'roam', spacing: 4, tilt: 0.6, supple: 0.
 export const KINDS = {
   ...caribbean,
   ...lake,
+  ...river,
   convict: { ...surgeon, looks: { convict: 1 }, travel: 0.34, hop: 0.2, high: [0.25, 0.9], low: 0.05, stride: [0.1, 0.5], bites: [3, 9], stay: [16, 45], deep: 0.25 },
   brown: { ...surgeon, looks: { brown: 1 }, travel: 0.3, hop: 0.22, spacing: 3, high: [0.12, 0.45], low: 0.06, stride: [0.2, 1.1], bites: [2, 7], stay: [20, 60], deep: 0.2 },
   palenose: { ...parrot, looks: { palenose: 1, 'palenose-initial': 3 }, travel: 0.45, hop: 0.28, high: [0.25, 0.8], low: 0.08, stride: [0.4, 1.8], bites: [1, 4], stay: [14, 40], deep: 0.16 },

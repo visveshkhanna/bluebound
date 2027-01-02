@@ -184,12 +184,13 @@ export class Animator {
     const aside = s.velocity.x * cos(s.yaw) - s.velocity.z * sin(s.yaw)
     const turned = s.yaw - this.last.yaw
     const rate = dt > 0 ? 1 / dt : 0
-    towards('speed', hypot(s.velocity.x, s.velocity.z), 12)
+    // Carried by a river, nobody walks.
+    towards('speed', s.tube ? 0 : hypot(s.velocity.x, s.velocity.z), 12)
     towards('ahead', ahead, 8)
     towards('effort', s.effort, 6)
     towards('breast', s.stroke === 'breaststroke' ? 1 : 0, 3.5)
     towards('under', s.mode === 'underwater' ? 1 : 0, 5)
-    towards('yawRate', wrap(turned) * rate, 8)
+    towards('yawRate', s.tube ? 0 : wrap(turned) * rate, 8)
     // The legs follow the chest into a turn up or down.
     towards('lag', s.pitch, 2.1)
     if (s.phase < this.last.phase - 0.5) this.feel.cycle++
@@ -303,7 +304,8 @@ export class Animator {
       this.ground.trunk.flex += 0.36
       mixGrounded(p, this.ground, crouch, hips)
     }
-    const tilt = swim * (lean + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
+    const ring = s.tube ? between(0, 1, e.chair) : 0
+    const tilt = swim * (lean + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm) - 0.42 * ring
     p.trunk.turn += turning * 0.14 * swim
     p.trunk.bend += turning * (0.07 * swim - 0.05 * (1 - swim))
     p.trunk.pike += fold
@@ -391,6 +393,13 @@ export class Animator {
       this.offset.z -= 0.1
       this.eye.lerp(this.offset.applyMatrix4(this.root), rides)
       this.centre.lerp(this.offset.setFromMatrixPosition(this.root), rides)
+    }
+    if (ring > 0) {
+      this.offset.fromArray(posture.at, BONE.head * 3)
+      this.offset.y += 0.08
+      this.offset.z -= 0.1
+      this.eye.lerp(this.offset.applyMatrix4(this.root), ring)
+      this.centre.y -= 0.5 * size * ring
     }
     Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, phase: s.phase, prone: s.prone })
     this.fresh = false

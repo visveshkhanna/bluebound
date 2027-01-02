@@ -51,6 +51,8 @@ export class CameraRig {
   private deck = 0
   /** 1 while swimming along, when the view rises off the line of the legs. */
   private trail = 0
+  /** No room behind the swimmer, in a passage hardly wider than they are. */
+  private tight = false
 
   watch(at: { x: number; y: number; z: number }, seconds: number) {
     this.wildlife = at
@@ -76,7 +78,7 @@ export class CameraRig {
     const { camera, target, third, first, back } = this
     const settle = (rate: number) => (this.fresh ? 1 : 1 - exp(-rate * dt))
 
-    const goal = !s.vitals?.resting && this.view === 'first' ? 1 : 0
+    const goal = !s.vitals?.resting && (this.view === 'first' || this.tight) ? 1 : 0
     if (this.fresh || this.reducedMotion) this.blend = goal
     else this.blend += max(-dt / 0.45, min(dt / 0.45, goal - this.blend))
 
@@ -140,6 +142,8 @@ export class CameraRig {
       while (!fits() && (this.clear -= 0.03) > 0)
       this.clear = max(0, this.clear)
     } else third.lerpVectors(target, third, this.clear)
+    const space = target.distanceTo(third)
+    this.tight = caved && s.mode === 'underwater' && space < (this.tight ? 2.4 : 1.5)
     if (!caved) third.y = max(third.y, around.groundAt(third.x, third.z) + CLEARANCE * 0.7)
 
     // First person: at the eyes, held off the water line while swimming at the surface.
