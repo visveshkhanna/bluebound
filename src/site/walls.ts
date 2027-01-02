@@ -120,8 +120,17 @@ function nearest(ring: Line, x: number, z: number) {
     const dz = bz - az
     const long = hypot(dx, dz) || 1
     const t = min(1, max(0, ((x - ax) * dx + (z - az) * dz) / (long * long)))
-    const off = hypot(x - ax - t * dx, z - az - t * dz)
-    if (off < found.off) Object.assign(found, { off, x: ax + t * dx, z: az + t * dz, nx: dz / long, nz: -dx / long })
+    const rx = x - ax - t * dx
+    const rz = z - az - t * dz
+    if (Math.abs(rx) >= found.off || Math.abs(rz) >= found.off) continue
+    const off = hypot(rx, rz)
+    if (off < found.off) {
+      found.off = off
+      found.x = ax + t * dx
+      found.z = az + t * dz
+      found.nx = dz / long
+      found.nz = -dx / long
+    }
   }
   return found
 }

@@ -110,11 +110,12 @@ function show({ textSize, hudOpacity, highContrast, safeColours, reducedMotion }
 }
 
 interface Bodies {
+  crowd: ReturnType<typeof Company.unpack>
   first: Avatar
   motions: Motions
 }
 
-function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
+function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions, crowd }: Bodies): void {
   const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
   under(environment, site.terrain)
   const controls = new Controls(canvas)
@@ -302,7 +303,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const seas = [site.info.sea, ...(site.info.otherSeas ?? [])]
   const raise = () => {
     const day = seas[choices.sea]
-    site.sea.field = swellOf(site.info, site.terrain, day, size * (herd.season?.swell ?? 1))
+    const scale = size * (herd.season?.swell ?? 1)
+    const { field } = site.sea
+    if (field.swells !== day?.swells || field.size !== scale) site.sea.field = swellOf(site.info, site.terrain, day, scale)
     stage.refreshSea()
   }
   const panel = new DronePanel({
@@ -1074,8 +1077,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.renderer.setAnimationLoop(frame)
   canvas.classList.add('ready')
 
-  const fill = async () => {
-    const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
+  const fill = async (crowd: Bodies['crowd']) => {
+    const loaded = await Company.load(await crowd, SEED, motions, stage.noise, environment, stage)
     await stage.prepare(loaded.object, cameras.camera)
     loaded.enter(SEED, landing(), world.day.date)
     company = loaded
@@ -1109,7 +1112,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const filled = Promise.all([
     equip().catch(without('game')),
-    fill().catch(without('other people')),
+    fill(crowd).catch(without('other people')),
     animals().catch(without('larger animals')),
     stock().catch(without('fish')),
   ]).then(() => {})
@@ -1238,7 +1241,9 @@ async function boot(place: Place): Promise<void> {
     loading.fail('Bluebound needs WebGPU or WebGL 2 to draw the water. Try turning on hardware acceleration or opening the game in a newer browser.')
     return
   }
-  const site = place.approximate ? await loadScene(place.id, (share, text) => loading.ready(4 + share * 22, text)) : await loadSite(place.id)
+  const crowd = Company.unpack(`${PEOPLE}crowd.bin`)
+  crowd.catch(() => {})
+  const site = place.approximate ? await loadScene(place.id, (share, text) => loading.ready(4 + share * 22, text)) : await loadSite(place.id, currentMonth(settings.month))
   if (supported) void offline(place.id, 'download')
   loading.ready(28, place.body === 'pool' ? 'Filling the pool' : 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
@@ -1254,7 +1259,7 @@ async function boot(place: Place): Promise<void> {
   window.addEventListener('pagehide', () => stage.dispose())
   window.addEventListener('pageshow', (e) => e.persisted && location.reload())
   loading.ready(82, 'People and animals are arriving')
-  run(site, stage, canvas, cameras, { first, motions })
+  run(site, stage, canvas, cameras, { first, motions, crowd })
 }
 
 document.title = `${place.name} · Bluebound`

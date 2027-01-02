@@ -1066,9 +1066,11 @@ export class Crowd {
     for (const offset of TURNS) {
       const a = yaw + offset
       for (const share of PACES) {
+        let cost = abs(offset) * 0.55 + (1 - share) * 0.9 + abs(wrap(offset - p.veer)) * 0.12
+        // Obstacles can only add to this cost.
+        if (cost >= best) continue
         const vx = -sin(a) * top * pace * share
         const vz = -cos(a) * top * pace * share
-        let cost = abs(offset) * 0.55 + (1 - share) * 0.9 + abs(wrap(offset - p.veer)) * 0.12
         if (share > 0) {
           const ax = x - sin(a) * 1.3
           const az = z - cos(a) * 1.3
@@ -1086,6 +1088,7 @@ export class Crowd {
             if (c > worst) worst = c
           }
           cost += worst
+          if (cost >= best) break
         }
         if (cost < best) {
           best = cost
@@ -1722,14 +1725,17 @@ function span(s: Readonly<Swimmer>): [number, number] {
   return s.prone > 0.5 ? [y - 0.3, y + 0.3] : [y, y + s.height]
 }
 
+const SWIM_ROOM = 0.85
+
 /** Two people standing too close step apart. */
 function part(p: Person, o: Person): void {
-  if (ON_SAND.has(p.act) || ON_SAND.has(o.act) || p.act === 'chair' || o.act === 'chair') return
   const a = p.body.position
   const b = o.body.position
-  const swims = p.body.prone > 0.5 && o.body.prone > 0.5
-  const room = swims ? 0.85 : 0.52
   const dx = b.x - a.x
+  if (abs(dx) >= SWIM_ROOM) return
+  if (ON_SAND.has(p.act) || ON_SAND.has(o.act) || p.act === 'chair' || o.act === 'chair') return
+  const swims = p.body.prone > 0.5 && o.body.prone > 0.5
+  const room = swims ? SWIM_ROOM : 0.52
   const dz = b.z - a.z
   const d = hypot(dx, dz)
   if (d >= room || d < 1e-5) return

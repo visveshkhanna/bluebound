@@ -120,6 +120,7 @@ const DRY = 2.5
 
 /** Swell at each grid point, interpolated between them. */
 export interface SwellField {
+  size: number
   swells: SeaInfo['swells']
   chop: [Wave, Wave, Wave, Wave]
   /** As in `SeaInfo`. */
@@ -230,11 +231,19 @@ function ramp(from: number, to: number, v: number): number {
 function smooth(source: Float32Array, width: number, height: number, passes: number, open: (a: number) => boolean) {
   const mask = new Uint8Array(source.length)
   for (let a = 0; a < mask.length; a++) mask[a] = Number(open(a))
+  // Most cells have four open neighbours on every pass.
+  for (let a = width + 1; a < mask.length - width - 1; a++) {
+    if (mask[a] && mask[a - 1] && mask[a + 1] && mask[a - width] && mask[a + width]) mask[a] = 2
+  }
   let from: Float32Array<ArrayBufferLike> = source
   let to: Float32Array<ArrayBufferLike> = new Float32Array(from)
   for (let p = 0; p < passes; p++) {
     for (let j = 1; j < height - 1; j++) {
       for (let a = j * width + 1, end = a + width - 2; a < end; a++) {
+        if (mask[a] === 2) {
+          to[a] = (2 * from[a]! + from[a - 1]! + from[a + 1]! + from[a - width]! + from[a + width]!) / 6
+          continue
+        }
         if (!mask[a]) continue
         let sum = 2 * from[a]!
         let n = 2
@@ -512,11 +521,16 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   // Height follows each wave inwards: it spreads round corners, grows as it slows, and breaks.
   const omega = TAU / swells[0].period
   const base = swells[0].amplitude * size
-  const unit = (a: number, axis: 0 | 1) => {
+  // Each tide uses the same directions. The output buffer is free until all three have settled.
+  const directions = new Float64Array(waves.buffer)
+  for (let a = 0; a < cells; a++) {
     const gx = slopes[a * 4]!
     const gz = slopes[a * 4 + 1]!
-    return (axis ? gz : gx) / max(1e-6, hypot(gx, gz))
+    const length = max(1e-6, hypot(gx, gz))
+    directions[2 * a] = gx / length
+    directions[2 * a + 1] = gz / length
   }
+  const unit = (a: number, axis: 0 | 1) => directions[2 * a + axis]!
   const reference = sqrt(speed(40, omega) * group(40, omega))
   // Foam goes by the height lost over each metre.
   const churn = (7 * CELL * base) / (step * USUAL * size)
@@ -595,7 +609,12 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   }
   const mean = settle(0, 0)
   const tides = tide ? ([settle(-tide, 1), settle(tide, 2)] as const) : undefined
-  for (let a = 0; a < cells; a++) waves.set([times[0]![a]!, times[1]![a]!, mean.tall[a]!, ground[a]!], a * 4)
+  for (let a = 0; a < cells; a++) {
+    waves[a * 4] = times[0]![a]!
+    waves[a * 4 + 1] = times[1]![a]!
+    waves[a * 4 + 2] = mean.tall[a]!
+    waves[a * 4 + 3] = ground[a]!
+  }
   if (wide) {
     for (let j = 0, a = 0; j < height; j++) {
       for (let i = 0; i < width; i++, a++) {
@@ -621,7 +640,7 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   // The largest wave of a set is the one that is largest out at sea too.
   const biggest = spot && -Math.round((setAt(spot.from[0], spot.from[1], along) * SET) / TAU)
   const field: SwellField = {
-    swells,
+    size, swells,
     chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
     wash,
     along,
