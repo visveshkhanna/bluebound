@@ -47,6 +47,8 @@ export interface Tide {
   sooner?: number
   /** What the gauge is called. */
   gauge: string
+  /** Set where it is put together from ports nearby, so that the times are a guess. */
+  approximate?: true
 }
 
 const HONOLULU: Tide['parts'] = [
@@ -74,7 +76,7 @@ const tides: Record<string, Tide> = {
 }
 
 /** The tide of a place, or nothing where the water stands still. */
-export const tideOf = (site: string): Tide | undefined => tides[site]
+export const tideOf = (site: string | { id: string; tide?: Tide }): Tide | undefined => (typeof site === 'string' ? tides[site] : site.tide ?? tides[site.id])
 
 /** Height of the sea above its mean level, in metres. */
 export function levelAt({ zone, parts, scale = 1, sooner = 0 }: Tide, { hour, date = SOME_DAY }: Pick<Day, 'hour' | 'date'>): number {

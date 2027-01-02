@@ -294,7 +294,7 @@ export class Herd {
   }
 
   private offshore(world: World, { nursery, singer, traveller, spinners }: NonNullable<SiteInfo['offshore']>): void {
-    const whale = (role: NonNullable<Animal['role']>, home: typeof nursery & { radius?: number; run?: number }, length: number, out: number) => {
+    const whale = (role: NonNullable<Animal['role']>, home: NonNullable<typeof nursery> & { radius?: number; run?: number }, length: number, out: number) => {
       const a = this.add(world, 'Humpback whale', { x: home.x + out, z: home.z, y: this.place.sea.level - home.depth, yaw: home.heading, length, home: { radius: 34, ...home } })
       a.role = role
       a.tone = { mother: 1, calf: 1.4, traveller: 0.9, singer: 0.81 }[role]
@@ -305,14 +305,17 @@ export class Herd {
       a.speed = 1.2
       return a
     }
-    const mother = whale('mother', nursery, 15, 34)
-    const calf = whale('calf', { ...nursery, depth: nursery.depth + 1.3 }, 4.8, 39)
-    calf.leader = mother.id
-    calf.goal.y = calf.side
-    calf.build.turn = 0.5
-    calf.build.push = 0.9
-    whale('traveller', traveller, 14.2, 0)
-    whale('singer', singer, 13.4, 34)
+    if (nursery) {
+      const mother = whale('mother', nursery, 15, 34)
+      const calf = whale('calf', { ...nursery, depth: nursery.depth + 1.3 }, 4.8, 39)
+      calf.leader = mother.id
+      calf.goal.y = calf.side
+      calf.build.turn = 0.5
+      calf.build.push = 0.9
+    }
+    if (traveller) whale('traveller', traveller, 14.2, 0)
+    if (singer) whale('singer', singer, 13.4, 34)
+    if (!spinners) return
     let chief: Animal | undefined
     for (let rank = 0; rank < 12; rank++) {
       const a = this.add(world, 'Spinner dolphin', {

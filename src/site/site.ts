@@ -1,4 +1,4 @@
-import type { KindId } from '../life/fish/species'
+import type { FishInfo, KindId } from '../life/fish/species'
 import type { Gathering, Grazer, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
 import type { RipInfo } from '../sim/currents'
@@ -13,7 +13,7 @@ import { readIce, type IceShapes, type PolarPlan } from './polar'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
 import { carve, type Basin } from '../sim/pools'
-import { reachOf, tideOf } from '../sim/tide'
+import { reachOf, tideOf, type Tide } from '../sim/tide'
 import type { Waters } from './waters'
 import { Ice } from '../sim/ice'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
@@ -165,7 +165,29 @@ export interface Woods {
   clear: Area[]
 }
 
+type Mark = { x: number; z: number }
+/** What the races of a place are laid out from: a start, a buoy a hundred metres off, a far one, and a round. */
+export interface Course {
+  from: string
+  start: Mark
+  turn: Mark
+  point: string
+  far: Mark
+  rough: Mark[]
+}
+
 export interface SiteInfo {
+  /** Made from open maps when somebody asked for it, with details that are invented. */
+  approximate?: true
+  /** Its tide, where no gauge is known by the id. */
+  tide?: Tide
+  /** Stops of the guided tour, and where races go, unless the game has them by the id. */
+  trail?: { name: string; stops: { x: number; z: number; story: string }[] }
+  course?: Course
+  /** Names and notes that animals have here instead of the usual ones. */
+  notes?: Readonly<Record<string, { name?: string; note?: string }>>
+  /** Its fish, if they are not in fish.json. */
+  fish?: FishInfo
   seasons?: import('./seasons').Cycle
   latitude: number
   longitude: number
@@ -356,10 +378,11 @@ async function get(url: string): Promise<Response> {
   return response
 }
 
-/** The land and the sea of a place, from its unpacked files. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array, flow?: ArrayBuffer, ice?: IceShapes): Site {
-  const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
-  const ground = decodeHeights(heights, info.grid)
+/** The land and the sea of a place, from its unpacked files. Heights may come as metres already. */
+export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, far?: ArrayBuffer | Float32Array, town?: Town, stones?: Float32Array, flow?: ArrayBuffer, ice?: IceShapes): Site {
+  const read = (from: ArrayBuffer | Float32Array, grid: Grid) => (from instanceof Float32Array ? from : decodeHeights(from, grid))
+  const around = info.far && far && new HeightGrid(info.far, read(far, info.far))
+  const ground = read(heights, info.grid)
   const pools = info.pools && carve(ground, info.grid, info.pools)
   let terrain = new HeightGrid(info.grid, ground, around)
   if (stones) lay(stones, info.grid, terrain.heights)
@@ -410,7 +433,7 @@ export function quietOf(info: SiteInfo): Environment['quiet'] {
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */
 export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info.sea, size = 1): SwellField {
   const { caves } = terrain
-  const tide = tideOf(info.id)
+  const tide = tideOf(info)
   const bed = (x: number, z: number) => terrain.heightAt(x, z)
   return buildSwell(info.grid, caves && !caves.deep ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }

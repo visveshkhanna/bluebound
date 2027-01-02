@@ -1,4 +1,6 @@
 import { decodeHeights, HeightGrid, unpack, type Area, type Entry, type Region, type SiteInfo } from '../site/site'
+import { isScene } from '../site/coast/scenes'
+import { surveyScene } from '../site/coast/maker'
 import type { Terrain } from '../sim/types'
 import { el } from './dom'
 import type { Units } from './units'
@@ -20,7 +22,8 @@ export interface Survey {
 
 const surveys = new Map<string, Promise<Survey>>()
 
-export function survey(id: string): Promise<Survey> {
+export function survey(id: string, report?: (share: number, text: string) => void): Promise<Survey> {
+  if (isScene(id)) return surveyScene(id, report)
   let coming = surveys.get(id)
   if (!coming) {
     const root = `${import.meta.env.BASE_URL}sites/${id}`

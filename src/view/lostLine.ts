@@ -6,7 +6,7 @@ import { CLOSE } from './shadows'
 /** Loops caught on the bottom, lifted by a cork. */
 export function lostLines(site: Site) {
   const lines = new Group()
-  const tide = tideOf(site.info.id)
+  const tide = tideOf(site.info)
   const top = -2.6 - (tide ? reachOf(tide) : 0)
   if (site.info.pool) return lines
   const cord = new MeshStandardNodeMaterial({ color: 0xb3c69a, roughness: 0.4 })

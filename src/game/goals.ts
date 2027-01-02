@@ -95,7 +95,7 @@ export const goals: Goal[] = [
       step('Return to the surface and clear your snorkel if needed', o => surface(o) && !o.swimmer.vitals?.flooded),
     ],
   },
-  { id: 'tidy', name: 'Before the tide turns', story: 'A bottle left beside a towel can be out over the reef by dusk. Start beside the entry and follow the drift.',
+  { id: 'tidy', name: 'Before it drifts away', story: 'A bottle left beside a towel can be far out on the water by dusk. Start beside the entry and follow the drift.',
     steps: [step('Pick up litter and empty your mesh bag at the blue bin, a guard or a boat', o => counts(o.profile).has('clean'))] },
   { id: 'ring', waters: ['sea', 'lake', 'river'], name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint in the shallows near the entry.',
     steps: [step('Find the ring and bring it to the waiting bather', o => counts(o.profile).has('returned'))] },

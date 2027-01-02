@@ -1,4 +1,5 @@
-import { PLACES } from '../site/places'
+import { kept } from '../site/coast/keep'
+import { everywhere, isScene } from '../site/coast/scenes'
 import { el } from './dom'
 
 export const supported = import.meta.env.PROD && 'serviceWorker' in navigator && !!document.querySelector('meta[name="bluebound-offline"]')
@@ -94,16 +95,27 @@ export async function updateNotice(heading: HTMLElement) {
 }
 
 export async function offline(id: string, action: 'status' | 'download' | 'remove' = 'status') {
+  if (isScene(id)) {
+    const tiles = await kept(id, action)
+    // The rest of what it may need comes with the game, but for one animal that belongs to another place.
+    if (action === 'download' && tiles?.saved) await ask({ action, paths: ['/sites/trunk-bay/hawksbill.glb'] })
+    return tiles ?? { saved: false, size: 0 }
+  }
+  return ask({ id, action })
+}
+
+async function ask(message: object) {
   const reg = await registration
   if (!reg) return
   if (!reg.active && reg.installing) await settled(reg.installing, 90000)
   const worker = navigator.serviceWorker.controller ?? reg.active ?? reg.waiting
-  if (worker) return request<{ saved: boolean; size: number }>(worker, { id, action })
+  if (worker) return request<{ saved: boolean; size: number }>(worker, message)
 }
 
 export async function fallback(id: string) {
   if (!supported || navigator.onLine || !navigator.serviceWorker.controller) return
-  const places = await Promise.all(PLACES.map(p => offline(p.id)))
-  if (places[PLACES.findIndex(p => p.id === id)]?.saved) return
-  return PLACES.find((_, i) => places[i]?.saved)
+  const all = everywhere()
+  const places = await Promise.all(all.map(p => offline(p.id)))
+  if (places[all.findIndex(p => p.id === id)]?.saved) return
+  return all.find((_, i) => places[i]?.saved)
 }

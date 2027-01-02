@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { DAYS, readSite } from './fixture'
-import { addressOf, pictureOf, placeIn, PLACES } from './places'
+import { placeIn } from './coast/scenes'
+import { addressOf, pictureOf, PLACES } from './places'
 import { unpack } from './site'
 
 test('the bay keeps its surveyed depths', () => {

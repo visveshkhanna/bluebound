@@ -1,8 +1,16 @@
 import { frightening } from '../life/calm'
 import { FISH } from '../life/catalogue'
 import countries from './countries.json'
+import { pointFor } from './coast/scenes'
 import { surveys } from './index'
 import type { Place } from './places'
+
+/** A point typed as two numbers, north first. */
+export function typedPoint(query: string) {
+  const point = /^([+-]?\d+(?:\.\d+)?)\s*°?\s*([NS]?)[,\s]+([+-]?\d+(?:\.\d+)?)\s*°?\s*([EW]?)$/i.exec(query.trim())
+  if (!point || Math.abs(+point[1]!) > 90 || Math.abs(+point[3]!) > 180) return
+  return { latitude: +point[1]! * (/s/i.test(point[2]!) ? -1 : 1), longitude: +point[3]! * (/w/i.test(point[4]!) ? -1 : 1) }
+}
 
 const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036fʻ’'.]/g, '').toLowerCase().trim()
 
@@ -18,7 +26,7 @@ const references = new Map(Object.entries({ ...countries, ...regions }).map(([na
 function nearest(places: readonly Place[], lat: number, lon: number, name?: string) {
   const rad = Math.PI / 180
   const distance = (p: Place) => {
-    const { latitude, longitude } = surveys[p.id]!
+    const { latitude, longitude } = pointFor(p.id)
     return Math.sin((latitude - lat) * rad / 2) ** 2 +
       Math.cos(latitude * rad) * Math.cos(lat * rad) * Math.sin((longitude - lon) * rad / 2) ** 2
   }
@@ -54,10 +62,8 @@ function edits(a: string, b: string) {
 
 export function search(places: readonly Place[], query: string, calm = false) {
   const q = normal(query)
-  const point = /^([+-]?\d+(?:\.\d+)?)[,\s]+([+-]?\d+(?:\.\d+)?)$/.exec(query.trim())
-  if (point && Math.abs(+point[1]!) <= 90 && Math.abs(+point[2]!) <= 180) {
-    return nearest(places, +point[1]!, +point[2]!)
-  }
+  const point = typedPoint(query)
+  if (point) return nearest(places, point.latitude, point.longitude)
   const words = q.split(/[ ,]+/)
   const results = places.filter(p => {
     const index = terms(p, calm)

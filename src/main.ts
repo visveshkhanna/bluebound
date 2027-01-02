@@ -17,7 +17,9 @@ import { Line3, Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
-import { addressOf, placeIn, PLACES, type Place } from './site/places'
+import { addressOf, PLACES, type Place } from './site/places'
+import { placeBy, placeIn } from './site/coast/scenes'
+import { loadScene, Unmade } from './site/coast/maker'
 import { loadSite, quietOf, swellOf, under, type Site } from './site/site'
 import { lidoOf } from './site/pool'
 import { watersOf } from './site/waters'
@@ -83,7 +85,7 @@ const trip = takeTrip()
 const before = trip ?? await lastVisit()
 const left = trip ? undefined : lastMoment()
 const { place: asked, unknown } = placeIn(location.search)
-const requested = asked ?? PLACES.find((p) => p.id === (left ?? before)?.site) ?? PLACES[0]!
+const requested = asked ?? placeBy((left ?? before)?.site ?? '') ?? PLACES[0]!
 const place = await fallback(requested.id) ?? requested
 const loading = new Loading(place, settings.calmAnimals)
 show(settings)
@@ -107,7 +109,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info.id), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
   under(environment, site.terrain)
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
@@ -355,7 +357,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       land: () => ({ ...onHull(world.crafts![i]!, HULLS[kind].beam / 2 + 0.8, 0), y: site.sea.level }),
     })
   }
-  const notebook = new Notebook(site.info.id)
+  const notebook = new Notebook(site.info.id, site.info.notes)
   const met = new Set(animalSights.map((s) => s.species ?? s.name))
   notebook.include([...met].flatMap((id) => (LARGE[id] ? [{ id, ...LARGE[id] }] : [])))
   notebook.back = () => screens.back()
@@ -560,7 +562,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = (to, plan) => {
     leaveFor({ site: to, activity: 'swim', ...plan })
-    location.assign(addressOf(PLACES.find((p) => p.id === to)!, location.search))
+    location.assign(addressOf(placeBy(to)!, location.search))
   }
   const planning = { calendar, choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back, units: () => settings.units }
   const explore = new ExploreScreen(site, {
@@ -650,7 +652,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     back,
   )
-  const credits = new CreditsScreen(site.info.name, site.info.credits, SHARED, back)
+  const credits = new CreditsScreen(site.info.name, site.info.credits, SHARED, back, site.info.approximate)
   const noGoals = plainScreen('Goals', 'There is nothing to aim for here yet. Swim, look around and fill your notebook.', back)
   const entryName = () => entry().name
   const shared = {
@@ -658,7 +660,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     goals: { name: 'Goals', go: () => ask('goals', noGoals) },
     notebook: { name: 'Notebook', go: read },
   }
-  const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
+  const rough = () => (site.info.approximate ? [el('p', { className: 'rough' }, 'Approximate scene')] : [])
+  const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   if (supported) void updateNotice(heading)
   const main = new Menu(0.37, 'Main menu', heading, [
     { name: () => (moment() || again ? 'Continue' : 'Walk in'), note() {
@@ -683,7 +686,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     { name: 'Dev mode', note: () => 'Fly over the place', go: () => swim(true) },
     { name: 'Credits', go: () => screens.push(credits) },
   ], foot([['↑ ↓', 'Choose'], ['Enter', 'Open']]))
-  const pause = new Menu(0.34, 'Paused', el('header', {}, el('h2', {}, 'Paused'), el('p', { className: 'where' }, el('strong', {}, site.info.name))), [
+  const pause = new Menu(0.34, 'Paused', el('header', {}, el('h2', {}, 'Paused'), el('p', { className: 'where' }, el('strong', {}, site.info.name)), ...rough()), [
     { name: 'Resume', go: resume },
     { name: 'Map', go: () => screens.push(map) },
     shared.notebook,
@@ -1179,7 +1182,7 @@ async function boot(place: Place): Promise<void> {
     loading.fail('Bluebound needs WebGPU or WebGL 2 to draw the water. Try turning on hardware acceleration or opening the game in a newer browser.')
     return
   }
-  const site = await loadSite(place.id)
+  const site = place.approximate ? await loadScene(place.id, (share, text) => loading.ready(4 + share * 22, text)) : await loadSite(place.id)
   if (supported) void offline(place.id, 'download')
   loading.ready(28, place.body === 'pool' ? 'Filling the pool' : 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
@@ -1203,5 +1206,6 @@ if (!trip && await upgrade()) {
   loading.ready(5, 'Applying update…')
 } else boot(place).catch((error: unknown) => {
   console.error(error)
+  if (error instanceof Unmade) return loading.fail(error.message)
   loading.fail(`${place.name} could not be loaded. Check your connection, and that your browser allows WebGL or WebGPU.`)
 })

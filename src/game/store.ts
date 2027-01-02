@@ -1,6 +1,7 @@
 import { labels, type Find } from './finds'
 import { surveys } from '../site/index'
 import { PLACES } from '../site/places'
+import { isScene, learn, readScene } from '../site/coast/scenes'
 import type { Activity } from '../sim/types'
 import { races } from './races'
 import { activities } from './activities'
@@ -24,8 +25,14 @@ export interface Photo {
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !(v in Object.prototype)
-const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
+const site = (v: unknown): v is string => PLACES.some(p => p.id === v) || isScene(v)
 const courses = new Set(Object.values(races).flat().map(c => c.id))
+/** Scenes have courses of the same names as surveyed places. */
+const kinds = new Set([...courses].map(c => c.split('/')[2]))
+const course = (v: string) => {
+  const [race, at, kind, ...rest] = v.split('/')
+  return courses.has(v) || (race === 'race' && isScene(at) && kinds.has(kind) && !rest.length)
+}
 const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)
 const time = (v: unknown): v is number => number(v) && v < 8.64e15
 const entries = (v: unknown) => object(v) ? Object.entries(v).filter(([k]) => id(k)) : []
@@ -45,9 +52,14 @@ export function readProfile(raw: unknown): Profile {
   const p = createProfile()
   if (!object(raw) || raw.version !== 1) return p
   const { skills, unlocked, look, gear, visit, dives, tracked } = raw
+  for (const [key, v] of entries(raw.scenes)) {
+    const scene = readScene(v)
+    if (scene?.id === key) (p.scenes ??= {})[key] = scene
+  }
+  if (p.scenes) learn(...Object.values(p.scenes))
   if (Array.isArray(raw.favourites)) p.favourites = [...new Set(raw.favourites.filter(site))] as string[]
   if (id(tracked)) p.tracked = tracked
-  if (object(visit) && site(visit.site) && id(visit.entry) && surveys[visit.site]?.entries.includes(visit.entry) && activity(visit.activity))
+  if (object(visit) && site(visit.site) && id(visit.entry) && (isScene(visit.site) || surveys[visit.site]?.entries.includes(visit.entry)) && activity(visit.activity))
     p.visit = {
       site: visit.site, entry: visit.entry, activity: visit.activity,
       ...(number(visit.sea) && { sea: Math.floor(visit.sea) }), ...(number(visit.hour) && visit.hour < 24 && { hour: visit.hour }), ...(number(visit.sky) && { sky: Math.floor(visit.sky) }),
@@ -69,7 +81,7 @@ export function readProfile(raw: unknown): Profile {
   if (object(raw.stowed)) p.stowed = { bag: raw.stowed.bag === true, recorder: raw.stowed.recorder === true }
   for (const group of ['ghosts', 'guests'] as const) {
     for (const [key, v] of entries(raw[group])) {
-      if (!object(v) || !courses.has(key) || !activity(v.activity) || !number(v.seconds) || !number(v.step) || v.step < 0.1 ||
+      if (!object(v) || !course(key) || !activity(v.activity) || !number(v.seconds) || !number(v.step) || v.step < 0.1 ||
         !Array.isArray(v.path) || !v.path.length || v.path.length > 30000 || v.path.length % 5 ||
         !v.path.every(n => Number.isSafeInteger(n) && Math.abs(n) < 1e8) || Math.abs(v.path.length / 5 * v.step - v.seconds) > v.step + 0.05) continue
       ;(p[group] ??= {})[key] = { activity: v.activity, seconds: v.seconds, step: v.step, path: v.path }
@@ -164,6 +176,7 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
       else delete out[k]
     }
   }
+  if (now.scenes) saved.scenes = { ...saved.scenes, ...now.scenes }
   if (before.favourites || now.favourites) {
     const favourites = new Set(saved.favourites)
     for (const id of before.favourites ?? []) if (!now.favourites?.includes(id)) favourites.delete(id)
@@ -406,7 +419,7 @@ export class Store {
     Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { ghosts: undefined, guests: undefined, familiar: undefined, favourites: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
+    Object.assign(this.profile, { ghosts: undefined, guests: undefined, familiar: undefined, favourites: undefined, scenes: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     useGeneration(generation)
