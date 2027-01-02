@@ -1,3 +1,4 @@
+import { shallows } from './shallows'
 import { TICK } from '../sim/types'
 import type { CreateFeature, Feature, Game } from './game'
 import { crossings } from './crossings'
@@ -20,4 +21,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, progress, surf, dive, body, minds, lookout, crossings, people, sounds]
+export const features: readonly CreateFeature[] = [conditions, shallows, progress, surf, dive, body, minds, lookout, crossings, people, sounds]

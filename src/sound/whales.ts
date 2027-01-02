@@ -26,6 +26,11 @@ export class WhaleSound {
 
   private distantUntil = 0
 
+  silence() {
+    this.distantUntil = 0
+    this.mix.target(this.gain.gain, 0, 0.02)
+  }
+
   offshore() {
     const now = this.mix.context.currentTime
     if (!this.song || now < this.next) return false

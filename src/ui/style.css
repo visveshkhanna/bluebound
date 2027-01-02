@@ -1682,3 +1682,42 @@ input::placeholder {
   transition-duration: 0s !important;
   transition-delay: 0s !important;
 }
+
+.finder { margin-left: 1rem; }
+.finder input {
+  width: 100%;
+  background: var(--sunk);
+  color: var(--foam);
+  font: inherit;
+  font-size: .9rem;
+  border: 1px solid var(--dim);
+  padding: .5rem;
+}
+.finder input::placeholder { color: var(--dim); }
+.finder-tools, .destination { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.finder-tools { margin: .45rem 0; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.finder-tools button, .destination > button:not(.place), .download button {
+  padding: .3rem .55rem;
+  font-size: .9rem;
+}
+.destination > button:not(.place) { font-size: 1.3rem; }
+.finder [aria-pressed=true], .finder p { color: var(--land); }
+.finder .place { padding: .3rem .6rem; }
+.download { grid-column: 1 / -1; color: var(--dim); padding-left: .2rem; }
+.download button { font-size: .8rem; }
+.pins { position: relative; aspect-ratio: 2; background: url(/world.svg) center / cover; margin: 2rem 0 1rem; }
+.pins button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--foam);
+  border: .2rem solid #103d53;
+  border-radius: 50%;
+  padding: 0;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.pins button[aria-pressed=true], .pins button:focus { background: var(--land); outline: 2px solid white; }
+.pins i { position: absolute; width: 1px; background: var(--land); }
+.line[aria-label='Guide voice'] .pips { display: none; }
+.line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
+.line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }

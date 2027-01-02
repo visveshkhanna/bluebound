@@ -13,6 +13,7 @@ export interface Look {
 }
 
 export interface Visit {
+  surface?: { x: number; z: number; yaw: number }
   site: string
   entry: string
   activity: Activity
@@ -33,6 +34,7 @@ export interface Dive {
 /** Everything that is kept between visits. Plain data. */
 export interface Profile {
   version: 1
+  favourites?: string[]
   visit?: Visit
   tracked?: string
   dives?: Dive[]

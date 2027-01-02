@@ -48,3 +48,8 @@ test('existing key choices survive new clock and torch bindings without duplicat
     vi.unstubAllGlobals()
   }
 })
+
+test('comfort and speech settings are checked when restored', () => {
+  expect(load({ calmAnimals: true, shallow: 'maybe', spoken: 1, voice: {}, speechVolume: -2, speechRate: 10 }))
+    .toMatchObject({ calmAnimals: true, shallow: false, spoken: false, voice: '', speechVolume: 0, speechRate: 2 })
+})

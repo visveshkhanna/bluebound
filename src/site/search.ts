@@ -1,0 +1,57 @@
+import { frightening } from '../life/calm'
+import { FISH } from '../life/catalogue'
+import { VISITORS } from '../life/traits'
+import { surveys } from './index'
+import type { Place } from './places'
+
+const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036fʻ’'.]/g, '').toLowerCase().trim()
+
+function terms(p: Place, calm: boolean) {
+  const s = surveys[p.id]!
+  const animals = [...s.life, ...s.fish.map(id => FISH[id as keyof typeof FISH]?.name ?? id), ...(s.turtles ?? []),
+    s.rays && 'Eagle ray', s.stingrays && 'Southern stingray', s.offshore && 'Spinner dolphin', s.offshore && 'Humpback whale',
+    s.lions && 'California sea lion', s.sharks && 'Leopard shark', VISITORS[p.id]]
+    .filter(a => a && (!calm || !frightening(String(a))))
+  return normal([p.name, p.region, p.country, p.difficulty, p.difficulty === 'easy' ? 'beginner' : p.difficulty === 'hard' ? 'advanced' : 'moderate',
+    ...(p.activities ?? ['swimming', 'freediving', 'scuba diving', 'snorkelling']), s.boat && 'boat', ...animals].filter(Boolean).join(' '))
+}
+
+
+function edits(a: string, b: string) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 0; i < a.length; i++) {
+    let last = i
+    row[0] = i + 1
+    for (let j = 1; j <= b.length; j++) {
+      const old = row[j]!
+      row[j] = Math.min(old + 1, row[j - 1]! + 1, last + Number(a[i] !== b[j - 1]))
+      last = old
+    }
+  }
+  return row[b.length]!
+}
+
+export function search(places: readonly Place[], query: string, calm = false) {
+  const q = normal(query)
+  const point = /^([+-]?\d+(?:\.\d+)?)[,\s]+([+-]?\d+(?:\.\d+)?)$/.exec(query.trim())
+  if (point && Math.abs(+point[1]!) <= 90 && Math.abs(+point[2]!) <= 180) {
+    const rad = Math.PI / 180
+    const distance = (p: Place) => {
+      const { latitude, longitude } = surveys[p.id]!
+      return Math.sin((latitude - +point[1]!) * rad / 2) ** 2 +
+        Math.cos(latitude * rad) * Math.cos(+point[1]! * rad) * Math.sin((longitude - +point[2]!) * rad / 2) ** 2
+    }
+    return { results: [...places].sort((a, b) => distance(a) - distance(b)).slice(0, 1), label: 'Nearest place' }
+  }
+  const words = q.split(/[ ,]+/)
+  const results = places.filter(p => {
+    const index = terms(p, calm)
+    return words.every(w => index.includes(w))
+  })
+  if (results.length || !places.length) return { results, label: '' }
+  const score = (p: Place) => {
+    const tokens = terms(p, calm).split(/\s+/)
+    return words.reduce((n, w) => n + Math.min(...tokens.map(t => edits(w, t))), 0)
+  }
+  return { results: [...places].sort((a, b) => score(a) - score(b)).slice(0, 1), label: 'No exact match · Try this place' }
+}

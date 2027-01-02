@@ -1,3 +1,4 @@
+import { speak } from './speech'
 import { lengthIn } from './units'
 import { describe } from '../input/keys'
 import { Guide } from './guide'
@@ -153,6 +154,7 @@ export class Hud {
     const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
     if (text !== this.prompted) {
       this.prompted = text
+      if (prompt && captured && this.settings.hints && this.guide.root.hidden) speak(this.settings, describe(this.settings.keys, prompt[0]) + ' ' + prompt[1])
       this.action.hidden = !prompt
       if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
     }
@@ -167,7 +169,10 @@ export class Hud {
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
     const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
-    if (mode !== this.mode) this.hinting.show(now, HINTS)
+    if (mode !== this.mode) {
+      this.hinting.show(now, HINTS)
+      if (this.settings.hints && this.guide.root.hidden) speak(this.settings, named.map(([k, action]) => k + ', ' + action).join('. '))
+    }
     this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
     this.hinting.update(now)
@@ -193,6 +198,7 @@ export class Hud {
   /** A `pressing` warning is not replaced by anything less until it has been read. */
   say(text: string, seconds = 1.8, pressing = false): void {
     if (!this.floor.take(performance.now() / 1000, seconds, pressing)) return
+    speak(this.settings, text, pressing)
     this.notice.textContent = text
     this.notice.classList.add('on')
     clearTimeout(this.timer)

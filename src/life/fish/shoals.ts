@@ -127,6 +127,7 @@ export function suits({ depth, ground }: Resident, down: number, reef: number): 
  * watchers always give the same fish. Nothing here knows how they are drawn.
  */
 export class Shoals {
+  calm = false
   /** One row for each fish, used or not, after the latest tick and before it. */
   readonly now = new Float64Array(ROOM * ROW)
   readonly before = new Float64Array(ROOM * ROW)
@@ -416,6 +417,7 @@ export class Shoals {
   }
 
   private found(home: Resident, who: number, cell: Cell, x: number, z: number, chance: Chance) {
+    if (this.calm && home.id === 'barracuda') return
     const kind: Kind = KINDS[home.id]
     if (-this.bed.topAt(x, z) < covers(kind, home.length)) return
     const size = floor(chance.between(home.group[0], home.group[1] + 1))

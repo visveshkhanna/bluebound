@@ -16,7 +16,7 @@ export const people: CreateFeature = (game) => {
   let phase: Crowd['alarm']['phase'] = 'calm'
   /** Tells a player within earshot of the beach why everyone is leaving the water, and when it is safe again. */
   const tell = ({ alarm, entry }: Crowd) => {
-    if (alarm.phase === phase) return
+    if (alarm.phase === phase || game.settings.calmAnimals) return
     phase = alarm.phase
     const { x, z } = game.swimmer.position
     if (game.mode !== 'play' || Math.hypot(x - entry.x, z - entry.z) > EARSHOT) return

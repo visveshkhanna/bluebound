@@ -45,6 +45,12 @@ export interface Settings extends Graphics {
   lookRound: boolean
   highContrast: boolean
   safeColours: boolean
+  calmAnimals: boolean
+  shallow: boolean
+  spoken: boolean
+  voice: string
+  speechRate: number
+  speechVolume: number
   captions: boolean
   hudOpacity: number
   /** The body last played as. */
@@ -79,6 +85,7 @@ export function createSettings(): Settings {
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     lookRound: true,
     highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
+    calmAnimals: false, shallow: false, spoken: false, voice: '', speechRate: 1, speechVolume: 1,
     character: 'man',
     stance: 'regular',
     demand: 3,
@@ -86,11 +93,12 @@ export function createSettings(): Settings {
 }
 
 const RANGES = {
+  speechRate: [0.5, 2], speechVolume: [0, 1],
   volume: [0, 1], nature: [0, 1], music: [0, 1], voices: [0, 1], interface: [0, 1],
   textSize: [0.8, 1.5], sensitivity: [0.2, 3], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions'] as const
+const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions'] as const
 
 const CHOICES = {
   units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
@@ -117,6 +125,7 @@ export function loadSettings(): Settings {
       const choice = options.find((o) => o === saved[key])
       if (choice !== undefined) Object.assign(settings, { [key]: choice })
     }
+    if (typeof saved.voice === 'string' && saved.voice.length <= 512) settings.voice = saved.voice
     const keys = saved.keys as Keys | undefined
     if (keys) {
       for (const k of bindings) if (typeof keys[k] === 'string') assign(settings.keys, k, keys[k])

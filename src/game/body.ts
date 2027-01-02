@@ -33,6 +33,7 @@ export function body(game: Game): Feature {
   const { site, environment, events, settings, hud, controls } = game
   const { sea, terrain } = environment
   const visitors = jellies(site.info.id, Date.now() / 86400000)
+  const none: typeof visitors = []
   const senses = new Senses(game.stage, sea, visitors)
   let danger = exposure()
   let dive: Dive | undefined
@@ -132,7 +133,8 @@ export function body(game: Game): Feature {
     },
     tick() {
       const { time } = game.world
-      drift(visitors, environment, time)
+      water.jellies = settings.calmAnimals ? none : visitors
+      drift(water.jellies, environment, time)
       if (game.mode !== 'play' || game.flying) {
         dive = undefined
         urged = false
@@ -181,6 +183,7 @@ export function body(game: Game): Feature {
       if (s.ride?.phase === 'stand') train('surfing', TICK)
     },
     frame(dt, time) {
+      senses.calm(settings.calmAnimals)
       senses.frame(game.swimmer, dt, time, waking, settings.reducedMotion, game.mode === 'play' && !game.flying)
     },
   }

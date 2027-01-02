@@ -1,3 +1,4 @@
+import { speak } from './speech'
 import type { Mode } from '../sim/types'
 import { describe } from '../input/keys'
 import { el } from './dom'
@@ -33,6 +34,7 @@ export class Guide {
     this.settings.hints = true
     saveSettings(this.settings)
     this.step = 'look'
+    this.prompt.textContent = ''
     this.droneAt = Infinity
   }
 
@@ -77,7 +79,10 @@ export class Guide {
     }
     const text = prompts[this.step]
     this.root.hidden = !text
-    if (this.prompt.textContent !== text) this.prompt.textContent = text
+    if (this.prompt.textContent !== text) {
+      this.prompt.textContent = text
+      speak(this.settings, text)
+    }
     this.skipButton.hidden = this.step === 'done'
     const skip = `Skip the guide (${key('K')})`
     if (this.skipButton.textContent !== skip) this.skipButton.textContent = skip

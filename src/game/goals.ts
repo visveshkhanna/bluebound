@@ -193,3 +193,24 @@ export function advance(goal: Goal, progress: number, o: Observation): number {
   if (at && Math.hypot(x - at.x, z - at.z) > at.radius) return progress
   return next.test(o) ? (goal.steps.indexOf(next) + 1) / goal.steps.length : progress
 }
+
+/** Keep step counts and reward ids so changing comfort never costs progress. */
+export function gentle(goal: Goal): Goal {
+  const steps = [...goal.steps]
+  switch (goal.id) {
+    case 'grass':
+      steps[2] = region('Surface over the sand flats', 'Sand flats', surface)
+      return { ...goal, steps, story: 'Follow the edge of the meadow until the grass gives way to white sand.' }
+    case 'shores':
+      steps[1] = region('Dip below the surface over Shores sand', 'Shores sand', under)
+      return { ...goal, steps, story: 'In the shallows off Shores, look for ripples in the sand.' }
+    case 'forest':
+      steps[0] = region('Swim out from the Cove', 'The Cove')
+      return { ...goal, steps, story: 'Beyond the ledges, tall kelp casts a shifting shadow across the reef.' }
+    case 'song':
+      steps[2] = region('Slip underwater and listen to the ocean', 'Whale waters', under)
+      return { ...goal, steps, name: 'Offshore sounds', story: 'Listen for the waves fading as you slip below the surface.' }
+    default:
+      return goal
+  }
+}
