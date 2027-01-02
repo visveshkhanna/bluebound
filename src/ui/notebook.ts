@@ -25,7 +25,7 @@ import { foot, type Screen } from './screens'
 import { factsOf, known, labelOf, type Fact } from './study'
 import { Tabs } from './tabs'
 import { entryOf, pageOf } from './traits'
-import { lengthIn, distanceIn } from './units'
+import { distanceIn, lengthIn, speedIn } from './units'
 
 export interface Page extends Entry {
   id: string
@@ -405,6 +405,8 @@ export class Notebook implements Screen {
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
       ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
       ['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet'],
+      ['Distance paddled', distanceIn(totals.paddled ?? 0, units)], ['Distance sailed', distanceIn(totals.sailed ?? 0, units)],
+      ['Fastest under sail', best('sailSpeed') ? speedIn(best('sailSpeed'), units) : 'None yet'], ['Longest stand on a paddleboard', duration(best('stand'))],
     ]
     const recent = dives.slice(0, 40)
     const deepest = Math.max(3, ...recent.map((d) => d.depth))

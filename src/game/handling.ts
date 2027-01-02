@@ -208,9 +208,11 @@ export class Handling implements Feature {
     const { hinted } = game.hud
     const said = new Map(hinted.filter((h) => !KEEP.includes(h)).flatMap(([key, does]) => named(key).map((id) => [id, does] as const)))
     const ids = (bindings.filter(pressed) as Press[]).filter((id) => id !== 'more' && id !== 'auto' && (game.flying ? ALOFT.includes(id) : id !== 'skip' || !game.hud.guide.root.hidden) &&
-      (id !== 'call' || !!game.world.boats?.length))
+      (id !== 'call' || !!game.world.boats?.length || !!game.swimmer.crew))
+    // Aboard something small, some keys have another use.
+    const aboard = (id: Press) => (game.swimmer.crew && said.has(id) ? said.get(id)![0]!.toUpperCase() + said.get(id)!.slice(1) : undefined)
     const order = (id: Press) => (scene.open.includes(id) || scene.offer === id ? 0 : said.has(id) ? 1 : USUAL.includes(id) ? 2 + USUAL.indexOf(id) : 99)
-    return ids.map((id) => ({ id, name: id === 'activity' ? 'Next activity' : KEY_NAMES[id] })).sort((a, b) => order(a.id) - order(b.id))
+    return ids.map((id) => ({ id, name: aboard(id) ?? (id === 'activity' ? 'Next activity' : KEY_NAMES[id]) })).sort((a, b) => order(a.id) - order(b.id))
   }
 
   /** In radians to the right and down, as a pointer moves. */
@@ -239,7 +241,7 @@ export class Handling implements Feature {
       // One stick walks and turns. Moving on by itself, or framing a photo, it only looks.
       const one = settings.hands === 'left' ? left : right
       const free = controls.holding('auto') || game.mode === 'photo'
-      const steers = !free && (!!game.swimmer.passage || !!game.swimmer.ride) && !game.flying
+      const steers = !free && (!!game.swimmer.passage || !!game.swimmer.ride || game.swimmer.crew?.phase === 'ride') && !game.flying
       controls.lean(steers ? one.x : 0, free ? 0 : one.y)
       if (!steers) this.turn(one.x * TURN * pace, free ? -one.y * TILT * pace : 0)
       return

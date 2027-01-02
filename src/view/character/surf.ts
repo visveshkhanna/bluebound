@@ -25,7 +25,7 @@ const ramp = (from: number, to: number, v: number) => {
 }
 
 /** A pose whose body, hands and feet are placed on a board: x to the right, y up off the deck, -z to the nose. */
-class Key {
+export class Key {
   readonly pose: Pose = createPose()
   readonly at = new Vector3()
   readonly turn = new Quaternion()
@@ -58,6 +58,52 @@ class Key {
       p.w = w
     })
   }
+}
+
+const spot = new Vector3()
+const q = new Quaternion()
+const inverse = new Matrix4()
+
+/** Moves the hands and feet of `pose` to where `key` pins them on something that lies at `place`. */
+export function reachPins(key: Key, weight: number, place: Matrix4, build: Build, pose: Pose, out: Posture, root: Matrix4, again: boolean): boolean {
+  let any = false
+  inverse.copy(root).invert().multiply(place)
+  key.pins.forEach((p, i) => {
+    const w = p.w * weight
+    if (w < 1e-3) return
+    any = true
+    const foot = i > 1
+    const limb = i % 2 ? pose.left : pose.right
+    const out_ = i % 2 ? -1 : 1
+    const parent = foot ? BONE.hips : BONE.chest
+    const joint = foot ? (i % 2 ? BONE.thighL : BONE.thighR) : i % 2 ? BONE.armL : BONE.armR
+    const end = foot ? (i % 2 ? BONE.footL : BONE.footR) : i % 2 ? BONE.handL : BONE.handR
+    const scale = foot ? (build.leg[0] + build.leg[1]) / LEG : (build.arm[0] + build.arm[1]) / ARM
+    spot.set(p.x, p.y, p.z).applyMatrix4(inverse)
+    const base = again ? end : parent
+    spot.x -= out.at[base * 3]!
+    spot.y -= out.at[base * 3 + 1]!
+    spot.z -= out.at[base * 3 + 2]!
+    spot.applyQuaternion(q.fromArray(out.turn, parent * 4).invert())
+    if (!again) {
+      spot.x += build.at[parent * 3]! - build.at[joint * 3]!
+      spot.y += build.at[parent * 3 + 1]! - build.at[joint * 3 + 1]!
+      spot.z += build.at[parent * 3 + 2]! - build.at[joint * 3 + 2]!
+    }
+    spot.multiplyScalar(w / scale)
+    spot.x *= out_
+    const keep = again ? 1 : 1 - w
+    if (foot) {
+      limb.footX = limb.footX * keep + spot.x
+      limb.footY = limb.footY * keep + spot.y
+      limb.footZ = limb.footZ * keep + spot.z
+    } else {
+      limb.handX = limb.handX * keep + spot.x
+      limb.handY = limb.handY * keep + spot.y
+      limb.handZ = limb.handZ * keep + spot.z
+    }
+  })
+  return any
 }
 
 /** Each arm in turn: [phase, out past the rail, over the deck, towards the tail of the shoulder]. */
@@ -106,7 +152,6 @@ export class Surfer {
   private readonly angles = new Euler(0, 0, 0, 'YXZ')
   private readonly spot = new Vector3()
   private readonly q = new Quaternion()
-  private readonly inverse = new Matrix4()
   private readonly ankle = new Vector3()
   private fade = 1
   private phase = ''
@@ -205,45 +250,7 @@ export class Surfer {
    * into `out`, and `again` once the limbs are: knees and elbows bend off the line, which leaves a few centimetres.
    */
   reach(pose: Pose, out: Posture, root: Matrix4, again = false): boolean {
-    const { now, build, spot, q, inverse } = this
-    let any = false
-    inverse.copy(root).invert().multiply(this.place)
-    now.pins.forEach((p, i) => {
-      const w = p.w * this.weight
-      if (w < 1e-3) return
-      any = true
-      const foot = i > 1
-      const limb = i % 2 ? pose.left : pose.right
-      const out_ = i % 2 ? -1 : 1
-      const parent = foot ? BONE.hips : BONE.chest
-      const joint = foot ? (i % 2 ? BONE.thighL : BONE.thighR) : i % 2 ? BONE.armL : BONE.armR
-      const end = foot ? (i % 2 ? BONE.footL : BONE.footR) : i % 2 ? BONE.handL : BONE.handR
-      const scale = foot ? (build.leg[0] + build.leg[1]) / LEG : (build.arm[0] + build.arm[1]) / ARM
-      spot.set(p.x, p.y, p.z).applyMatrix4(inverse)
-      const base = again ? end : parent
-      spot.x -= out.at[base * 3]!
-      spot.y -= out.at[base * 3 + 1]!
-      spot.z -= out.at[base * 3 + 2]!
-      spot.applyQuaternion(q.fromArray(out.turn, parent * 4).invert())
-      if (!again) {
-        spot.x += build.at[parent * 3]! - build.at[joint * 3]!
-        spot.y += build.at[parent * 3 + 1]! - build.at[joint * 3 + 1]!
-        spot.z += build.at[parent * 3 + 2]! - build.at[joint * 3 + 2]!
-      }
-      spot.multiplyScalar(w / scale)
-      spot.x *= out_
-      const keep = again ? 1 : 1 - w
-      if (foot) {
-        limb.footX = limb.footX * keep + spot.x
-        limb.footY = limb.footY * keep + spot.y
-        limb.footZ = limb.footZ * keep + spot.z
-      } else {
-        limb.handX = limb.handX * keep + spot.x
-        limb.handY = limb.handY * keep + spot.y
-        limb.handZ = limb.handZ * keep + spot.z
-      }
-    })
-    return any
+    return reachPins(this.now, this.weight, this.place, this.build, pose, out, root, again)
   }
 
   /** After the posture is final: the cord is tied to the back foot. */

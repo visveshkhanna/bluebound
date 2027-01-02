@@ -189,6 +189,8 @@ export interface Scene {
   demand: number
   people: Person[]
   boats: NonNullable<World['boats']>
+  /** Kayaks, boards and dinghies, with or without anyone on them. */
+  crafts: NonNullable<World['crafts']>
   animals: Animal[]
   find(id: string): Animal | undefined
   news: News[]

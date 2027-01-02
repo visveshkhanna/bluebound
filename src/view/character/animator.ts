@@ -1,6 +1,7 @@
 import { finKick, giantStride, gripScooter } from './gearPose'
 import { boatPose } from './boat'
 import type { Carried } from '../boards'
+import { Mate, type Held } from './crew'
 import { Surfer } from './surf'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer, Vec3 } from '../../sim/types'
@@ -76,6 +77,7 @@ export class Animator {
   girth = 0
   private life: Expression | undefined
   private surfer: Surfer | undefined
+  private mate: Mate | undefined
   /** Strides walked, driven by distance so that planted feet do not slide. */
   private gait = 0
   private act: Act = 'stand'
@@ -145,11 +147,17 @@ export class Animator {
   reset(): void {
     this.fresh = true
     this.surfer = undefined
+    this.mate = undefined
   }
 
   /** The board that this body carries or rides, as last drawn. */
   get board(): Carried | undefined {
     return this.surfer?.carried
+  }
+
+  /** The paddle that this body holds and where its fists are, as last drawn, on a craft. */
+  get held(): Held | undefined {
+    return this.mate?.held
   }
 
   /** True for a moment when a foot comes down. */
@@ -278,8 +286,12 @@ export class Animator {
     if (!ride) this.surfer = undefined
     else this.surfer ??= new Surfer(build)
     const { surfer } = this
-    const rides = surfer && ride && ride.phase !== 'carry' ? surfer.update(s, ride, around.time, dt, size) : 0
-    if (rides > 0) mixPose(p, surfer!.pose, rides)
+    const { crew } = s
+    if (!crew) this.mate = undefined
+    else this.mate ??= new Mate(build)
+    const rider = this.mate ?? surfer
+    const rides = crew ? this.mate!.update(s, crew, around.time, dt, size) : surfer && ride && ride.phase !== 'carry' ? surfer.update(s, ride, around.time, dt, size) : 0
+    if (rides > 0) mixPose(p, rider!.pose, rides)
     const dive = s.passage?.dive && (s.passage.phase === 'flight' || s.passage.phase === 'glide')
     const lean = lay + ((dive ? PI / 2 - s.pitch : 0.12) - lay) * aboard
     const gathering = manner?.gesture === 'gather' && manner.since !== undefined && manner.gaze
@@ -312,8 +324,8 @@ export class Animator {
       .multiply(this.turn.setFromAxisAngle(X, -tilt))
       .multiply(this.turn.setFromAxisAngle(Y, p.trunk.roll * (1 - dry) + bank))
     if (rides > 0) {
-      this.offset.lerp(surfer!.middle, rides)
-      this.facing.slerp(surfer!.turn, rides)
+      this.offset.lerp(rider!.middle, rides)
+      this.facing.slerp(rider!.turn, rides)
     }
     this.root.compose(this.offset, this.facing, this.scale)
 
@@ -322,10 +334,10 @@ export class Animator {
     const wading = e.wade * dry * max(between(0.05, 0.5, e.speed), between(-0.45, -0.2, high))
     if (dry < 1) {
       this.rig.apply(p, written, this.root, around.groundAt, 0)
-      if (rides > 0 && surfer!.reach(p, written, this.root)) {
+      if (rides > 0 && rider!.reach(p, written, this.root)) {
         this.rig.apply(p, written, this.root, around.groundAt, 0)
         written.solve(BONE.clavR)
-        surfer!.reach(p, written, this.root, true)
+        rider!.reach(p, written, this.root, true)
         this.rig.apply(p, written, this.root, around.groundAt, 0)
       }
       hands(written, p, 0)
@@ -340,6 +352,7 @@ export class Animator {
     }
     this.hands(around, manner, seed, settle, crouch)
     if (ride?.phase === 'carry' && surfer) surfer.carry(ride, this.rig, posture, spare, this.root, s.yaw, size, this.girth, around.groundAt, around.time)
+    if (crew?.phase === 'haul') this.mate!.drag(crew, this.rig, posture, spare, this.root, around.groundAt, around.time)
     posture.pace(this.paced, this.fresh ? Infinity : QUICKEST * dt, BONE.clavR, dry < 1 ? BONE.toesL + 1 : ARMS[1])
     this.face(s, around, manner, seed, swim, low)
     posture.solve()
@@ -372,7 +385,7 @@ export class Animator {
       this.centre.lerp(this.aim.setFromMatrixPosition(this.root), grasp)
     }
     if (rides > 0) {
-      surfer!.tie(posture, this.root)
+      rider!.tie(posture, this.root)
       this.offset.fromArray(posture.at, BONE.head * 3)
       this.offset.y += 0.08
       this.offset.z -= 0.1

@@ -2,6 +2,7 @@ import type { Boat } from '../sim/boat'
 import type { Swimmer, World } from '../sim/types'
 import { TICK } from '../sim/types'
 import { betweenRides, copyRide } from '../sim/surf'
+import { betweenCrafts, betweenCrews, copyCrew, type Craft } from '../sim/craft'
 
 /** Longest stretch of real time one frame may simulate, so a stall never turns into a fast-forward. */
 const MAX_FRAME = 0.1
@@ -74,6 +75,7 @@ export class Interpolated {
     }
     for (const k of ['pitch', 'effort', 'prone', 'immersion'] as const) now[k] = mix(before[k], source[k], t)
     if (before.ride && source.ride) betweenRides(before.ride, source.ride, t, now.ride!)
+    if (before.crew && source.crew) betweenCrews(before.crew, source.crew, t, now.crew!)
     now.yaw = mixAngle(before.yaw, source.yaw, t)
     now.phase = mixPhase(before.phase, source.phase, t)
     this.time = mix(this.beforeTime, this.world.time, t)
@@ -81,11 +83,12 @@ export class Interpolated {
 }
 
 function copy(from: Swimmer, to: Swimmer): void {
-  const { position, velocity, ride } = to
+  const { position, velocity, ride, crew } = to
   Object.assign(to, from)
   to.position = Object.assign(position, from.position)
   to.velocity = Object.assign(velocity, from.velocity)
   if (from.ride) to.ride = copyRide(from.ride, ride === from.ride ? undefined : ride)
+  if (from.crew) to.crew = copyCrew(from.crew, crew === from.crew ? undefined : crew)
 }
 
 /** Keep the cockpit and pilot on the same fraction of the simulation tick. */
@@ -109,6 +112,30 @@ export class Fleet {
       for (const key of ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'steer'] as const) {
         drawn[key] = mix(previous[key], b[key], t)
       }
+    })
+  }
+}
+
+/** Kayaks, boards and dinghies between two ticks. */
+export class Flotilla {
+  readonly now: Craft[] = []
+  private readonly before: Craft[] = []
+
+  constructor(private readonly crafts: () => readonly Craft[]) {}
+
+  remember() {
+    const { before, now } = this
+    const crafts = this.crafts()
+    before.length = now.length = crafts.length
+    crafts.forEach((c, i) => {
+      before[i] = Object.assign(before[i] ?? {}, c)
+      now[i] ??= { ...c }
+    })
+  }
+
+  blend(t: number) {
+    this.crafts().forEach((c, i) => {
+      if (this.before[i]) betweenCrafts(this.before[i]!, c, t, (this.now[i] ??= { ...c }))
     })
   }
 }
