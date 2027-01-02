@@ -246,12 +246,12 @@ export class Interface implements Feature {
 
   private readings(dt: number): void {
     const { game } = this
-    const { hud, drawn, human, stage, site } = game
+    const { hud, drawn, human, stage } = game
     hud.point(game.cameras.camera.rotation.y, this.points, dt)
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(this.waters, depth, game.herd.season?.temperature), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - stage.groundAt(x, z), warmthAt(this.waters, depth, game.herd.season?.temperature), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
   }
 
   private stop(): void {

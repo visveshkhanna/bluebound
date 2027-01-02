@@ -56,6 +56,7 @@ export const TROPICAL: WaterLook = {
  */
 export class Medium {
   readonly clarity = uniform(1)
+  readonly silt = uniform(0)
   readonly swell: SwellNodes
   /** Water surface height at the eye. */
   readonly eyeLevel = uniform(0)
@@ -80,6 +81,8 @@ export class Medium {
   /** Share of brown river water at what is drawn and at the eye, in a river. */
   private readonly brown: Node<'float'> | undefined
   private readonly eyeBrown = uniform(0)
+  /** Share of daylight at what is drawn, where there are caves. */
+  private readonly daylit: Node<'float'> | undefined
 
   constructor(
     private readonly ground: Ground,
@@ -94,7 +97,9 @@ export class Medium {
     const bed = ground.height(at).toVar()
     this.bed = varying(bed)
     this.surface = varying(this.swell.height(at, bed))
-    if (ground.river) this.brown = varying(ground.brown(at))
+    // Spring water fills the shafts, and the river slides over it.
+    if (ground.river) this.brown = varying(ground.brown(at).mul(smoothstep(-7, -5, positionWorld.y)), 'vBrown')
+    if (ground.site.caves) this.daylit = varying(ground.daylight(positionWorld), 'vDaylit')
   }
 
   update(time: number, camera: PerspectiveCamera, eyeLevel: number, eyeGround: number, slope: { x: number; z: number }): void {
@@ -106,7 +111,7 @@ export class Medium {
     this.near.value = camera.near
     this.eyeOpen.value = this.ground.site.caves?.openAt(camera.position.x, camera.position.y, camera.position.z) ?? 1
     this.time.value = time % 1000
-    if (this.ground.river) this.eyeBrown.value = this.ground.river.brownAt(camera.position.x, camera.position.z)
+    if (this.ground.river) this.eyeBrown.value = this.ground.river.brownAt(camera.position.x, camera.position.z) * Math.min(1, Math.max(0, (camera.position.y + 7) / 2))
     camera.getWorldDirection(this.forward.value)
   }
 
@@ -147,7 +152,7 @@ export class Medium {
 
   /** Metres at which things disappear into the blue. */
   private clear(ground: Node<'float'>, brown?: Node<'float'>): Node<'float'> {
-    const clear = mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, this.swell.level.sub(ground))).mul(this.clarity)
+    const clear = mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, this.swell.level.sub(ground))).mul(this.clarity).mul(this.silt.oneMinus().pow(2).mul(0.97).add(0.03))
     const { river } = this.ground
     // Halfway to brown is most of the way to murky.
     return river && brown ? float(1).div(mix(float(1).div(clear), float(1 / river.info.stain.clear), brown)) : clear
@@ -231,7 +236,7 @@ export class Medium {
       if (this.ground.site.caves) {
         // For each corner and not each pixel, which would take one texture too many on people.
         // At the rim of a triangle that can overshoot, and a power of less than 0 is no colour at all.
-        open.assign(varying(this.ground.daylight(positionWorld)).clamp(0, 1))
+        open.assign(this.daylit!.clamp(0, 1))
         If(open.lessThan(0.999), () => {
           const lit = this.dim(open).toVar()
           if (this.torch) {
@@ -274,7 +279,9 @@ export class Medium {
       const { below, direct } = this.sky.light
       const entry = at.sub(below.xz.mul(depth.div(below.y.negate())))
       const strength = smoothstep(0.02, 0.9, depth).mul(exp(depth.mul(-0.035))).toVar()
-      return direct.mul(mix(float(1), this.ripples.light(entry, depth), strength))
+      const sunlit = direct.mul(mix(float(1), this.ripples.light(entry, depth), strength))
+      // Rock overhead keeps the sun out, which is more than the maps of shadows know.
+      return this.ground.site.caves?.deep ? sunlit.mul(smoothstep(0.55, 0.95, this.daylit!)) : sunlit
     })
     ;(lamp as DirectionalLight & { colorNode?: Node }).colorNode = light() as unknown as Node
   }

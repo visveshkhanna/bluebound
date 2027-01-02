@@ -10,6 +10,10 @@ export interface CaveInfo {
   deep?: true
   /** Cubic metres of water a second that come out of it. */
   flow?: number
+  /** Metres in from open water at which a sign asks for training, a line and lights. */
+  sign?: number
+  /** Closed at its inner end by a grate. */
+  grate?: true
 }
 
 interface Station {
@@ -62,6 +66,8 @@ export class Caves {
   /** Where each line first has rock over it. */
   readonly mouths: number[]
   readonly deep: boolean
+  /** How far along each line its sign stands. */
+  readonly signs: (number | undefined)[]
 
   constructor(
     caves: readonly CaveInfo[],
@@ -71,6 +77,7 @@ export class Caves {
     this.lines = caves.map(smooth)
     this.deep = caves.some((c) => c.deep)
     this.mouths = this.lines.map((line) => line.find((p) => land.heightAt(p.x, p.z) > p.roof)?.along ?? 0)
+    this.signs = caves.map(({ sign }, i) => sign === undefined ? undefined : this.mouths[i]! + sign)
     const every = this.lines.flat()
     const room = max(...every.map((p) => p.half)) * 1.3 + 9
     const west = floor(min(...every.map((p) => p.x)) - room - grid.x) + grid.x
@@ -116,6 +123,17 @@ export class Caves {
       if (s.distance < s.half + rim && (!best || s.q < best.q)) best = { ...s, cave }
     }
     return best
+  }
+
+  /** The middle of a cave, `along` metres from the start of its line. */
+  spot(cave: number, along: number): Pick<Station, 'x' | 'z' | 'half' | 'floor' | 'roof'> {
+    const line = this.lines[cave]!
+    const j = max(1, line.findIndex((p) => p.along >= along))
+    const i = along >= line.at(-1)!.along ? line.length - 1 : j
+    const a = line[i - 1]!, b = line[i]!
+    const t = min(1, max(0, (along - a.along) / max(1e-6, b.along - a.along)))
+    const mix = (key: 'x' | 'z' | 'half' | 'floor' | 'roof') => a[key] + (b[key] - a[key]) * t
+    return { x: mix('x'), z: mix('z'), half: mix('half'), floor: mix('floor'), roof: mix('roof') }
   }
 
   /** The ground as the swell feels it. With more room than there is, each wave runs in whole and not in shreds. */
@@ -175,6 +193,11 @@ export class Caves {
   /** Height of the ground as drawn, or nothing away from the caves. */
   floorAt(x: number, z: number): number | undefined {
     return this.covers(x, z) ? min(this.at(this.top, x, z), this.at(this.base, x, z)) : undefined
+  }
+
+  /** Whether a place is in or over the gap of a cave. */
+  holdsColumn(x: number, z: number): boolean {
+    return this.covers(x, z) && this.at(this.lid, x, z) > -99
   }
 
   /** Whether a point is in a cave, and not over one. */

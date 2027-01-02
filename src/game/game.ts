@@ -31,6 +31,10 @@ export interface Game {
   outings?: Outing[]
   guidance?: { name: string; progress: number; at?: { x: number; z: number } }
   startRescue?(species?: string): boolean
+  /** Has the buddy, if there is one, swim ahead to a place. Without one, they follow again. */
+  ahead?(at?: Vec3): void
+  /** Has someone led out of the cave they are in. False when they are in none. */
+  leadOut?(): boolean
   readonly site: Site
   readonly stage: Stage
   readonly environment: Environment

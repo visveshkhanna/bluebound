@@ -1183,3 +1183,16 @@ button.quiet {
   margin-top: 0.4em;
   color: var(--dim);
 }
+
+.cave-note {
+  position: absolute;
+  bottom: 23%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35em 1em;
+  border-radius: 1.2em;
+  background: #2b2303c4;
+  color: #ffe08a;
+  font-size: 0.95em;
+  white-space: nowrap;
+}

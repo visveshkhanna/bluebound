@@ -14,6 +14,7 @@ import type { CreateFeature } from './game'
 import { advance, gentle, current, destination, goalsAt, rewards, type Observation } from './goals'
 import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, logTrip, Swim, swimming } from './records'
+import { layer } from '../sim/step'
 import { Store } from './store'
 import { held } from './travel'
 
@@ -82,7 +83,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
+    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue

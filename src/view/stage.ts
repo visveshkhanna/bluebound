@@ -110,6 +110,8 @@ export class Stage {
   readonly reef: Reef
   readonly forest?: Forest
   set clarity(value: number) { this.medium.clarity.value = value }
+  /** Silt in the water round the eye, 0 to 1. */
+  set silt(value: number) { this.medium.silt.value = value }
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
@@ -196,7 +198,7 @@ export class Stage {
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     if (site.stones) this.add(new Boulders(site.stones, fallback))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
-    if (site.info.woods) this.add(new Woods(this.ground, site.info.woods, light.ambient, fallback), true)
+    if (site.info.woods) this.add((this.woods = new Woods(this.ground, site.info.woods, light.ambient, fallback)), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
     if (site.skyline) this.add(new Skyline(site.skyline, this.medium))
     if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))
@@ -311,11 +313,15 @@ export class Stage {
     context?.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
+  private woods?: Woods
+  /** Set while the swimmer is down in a cave that lies under other ground, which then is what the ground and the roof are. */
+  within = false
+
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
-  groundAt = (x: number, z: number): number => this.ground.heightAt(x, z)
+  groundAt = (x: number, z: number): number => this.within && this.ground.site.deep!.caves!.holdsColumn(x, z) ? this.ground.site.deep!.heightAt(x, z) : this.ground.heightAt(x, z)
   /** The same, but over caves instead of in them. */
   landAt = (x: number, z: number): number => this.ground.landAt(x, z)
-  roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
+  roofAt = (x: number, z: number): number => (this.within ? this.ground.site.deep! : this.ground.site).roofAt(x, z)
   topAt = (x: number, z: number, room: number): number => this.ground.site.walls?.topAt(x, z, room) ?? -Infinity
 
   /** Height up to which the shore is wet, above the sea or level with it. */
@@ -356,6 +362,11 @@ export class Stage {
   setTime(time: number, hour: number): void {
     this.time = time
     if (this.light.update(hour, this.weather.cloud, this.weather.rain)) this.illuminate()
+  }
+
+  /** Whether the dive torch is on and under water. */
+  get lit(): boolean {
+    return this.lens.torch.value > 0
   }
 
   diveLight(eye: Vector3, camera: PerspectiveCamera, on: boolean): void {
@@ -404,6 +415,7 @@ export class Stage {
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
     if (this.weather.cloud < 1) this.shadows.update(focus, dt, this.light.direction.value)
+    if (this.woods) this.woods.object.visible = this.medium.eyeOpen.value > 0.12
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)
