@@ -57,6 +57,7 @@ export class CameraRig {
   private tight = false
 
   watch(at: { x: number; y: number; z: number }, seconds: number, closeUp = Infinity, flank?: number) {
+    if (flank !== undefined && !this.reducedMotion) this.attention = 1
     this.flank = flank
     this.closeUp = closeUp
     this.wildlife = at
