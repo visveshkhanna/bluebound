@@ -1,8 +1,73 @@
 # Bluebound
 
-Walk in from the beach and swim, dive, paddle, sail and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, La Jolla in California, Sand Harbor at Lake Tahoe and Neko Harbour in Antarctica. You can also practise in a fifty-metre pool. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
+![A surfer rides the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
 
-Everything runs on the player's own computer. There is no server, account or tracking, and progress is kept in the browser.
+Bluebound is a water game that runs in the browser. Walk in from the beach, then swim, dive, surf, paddle or sail at real places. The shape of the land and the sea floor comes from public survey data wherever it exists, and the animals are the ones that live there.
+
+Everything runs on the player's own computer. There is no server, account or tracking, and progress stays in the browser.
+
+Every picture on this page was taken in the game.
+
+## What you can do
+
+- **Move through water.** Swim, snorkel, freedive, scuba dive and surf. Take out a kayak, a paddleboard, a sailing dinghy or a motor boat, or drift down a river in a tube. Each place offers what suits its water.
+- **Meet animals that react to you.** Turtles, rays, sea lions, penguins, seals, dolphins, whales, sharks and shoals of fish rest, feed, flee or come closer. Get too near and some will warn you.
+- **Share the beach.** People sunbathe, chat, play catch, swim, paddle and surf. They look for shelter from heavy rain, and lifeguards keep watch.
+- **Choose the day.** Set the month, the hour, the weather and the sea. Tides rise and fall on the coast, and some animals come only in their season.
+- **Follow a story, or none.** Each place has its own stories. There are also skills, races against your own best run, freediving and guided tours.
+- **Keep a journal.** Hold the world still to take a photograph. The notebook keeps the animals you have met, your photographs, dives and finds.
+- **Go to any coast or lake.** Search the world map, and the game makes an [approximate scene](#approximate-scenes) of it.
+- **Set how hard it is.** At the gentlest setting your breath never runs out and nothing attacks. At the hardest, breath, cold and predators are all a danger.
+
+| | |
+|---|---|
+| ![A green turtle swims over a coral reef, with sunlight falling through the water](docs/images/turtle.webp) | ![The sun low over a mountain lake, with hills on the far shore](docs/images/dusk.webp) |
+| A green turtle at Hanauma Bay | Evening at Sand Harbor |
+
+## Places
+
+| | |
+|---|---|
+| ![A sandy bay below cliffs, with a shallow reef in clear water](docs/images/hanauma-bay.webp) | ![Waves break along a wide beach below green hills](docs/images/waimea-bay.webp) |
+| **Hanauma Bay**, Oʻahu, Hawaiʻi. A calm bay in an old crater, with a shallow reef full of fish and turtles. | **Waimea Bay**, Oʻahu, Hawaiʻi. Big winter waves, a rock to jump from, and deep blue water to reach by boat. |
+| ![A freediver swims between tall strands of kelp](docs/images/la-jolla.webp) | ![A person sails a dinghy past a beach below wooded hills](docs/images/trunk-bay.webp) |
+| **La Jolla Cove and Shores**, San Diego, California. A cove under sandstone cliffs, a kelp forest, and a sand flat that ends at a canyon. | **Trunk Bay**, St John, U.S. Virgin Islands. White sand, turtle grass and an underwater trail around a rocky cay. |
+| ![A person paddles a kayak over a clear lake in evening light, with pines behind](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
+| **Sand Harbor**, Lake Tahoe, Nevada. A cold, clear mountain lake with granite boulders under tall pines. | **Ginnie Springs**, Santa Fe River, Florida. Clear springs meet a brown river. Drift under cypress trees, or follow a line into a cave. |
+| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![Two divers follow a line beneath sea ice, with light falling through holes in it](docs/images/neko-harbour.webp) |
+| **Fifty Metre Pool**. An invented practice pool in the sun. Learn the strokes, hold your breath, or race the clock. | **Neko Harbour**, Andvord Bay, Antarctica. Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice. |
+
+Parts that no survey covers are approximate, such as the caves at Ginnie Springs and the sea floor close to shore at Neko Harbour. Credits in the game say what is measured and what is not. Bluebound is not for navigation, and is no guide to real conditions.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| Mouse | Look |
+| `W` `A` `S` `D` | Move |
+| `Shift` | Run or swim faster |
+| `Space` / `C` | Rise or jump / dive |
+| `E` | Use what is near |
+| `G` | Board or leave a boat or craft |
+| `Z` / `B` | Change activity / gear |
+| `V` | First or third person |
+| `X` / `H` | Study an animal / push one away |
+| `P` / `N` / `M` | Take photos / notebook / goals |
+| `F` | Dev mode |
+| `2` | Quick menu, with everything else |
+| `Esc` | Pause |
+
+Hints on the screen show the keys that matter at the moment. Controllers and touch screens work too. Settings has layouts for one hand or the mouse alone, and every key can be changed.
+
+## Settings for everyone
+
+**Settings → Comfort** has calm animals, shallow water only, text size, reduced motion, high contrast, colour-safe meters and captions. A spoken guide is under **Sound**.
+
+**Family settings**, on the **Game** tab, hold gentle danger, calm animals and shallow water in place, with four digits if you like. The digits are a convenience, not security: clearing the site data removes them.
+
+A **Guest outing** from the main menu leaves your own notebook, records and swim as they are, and is forgotten when it ends. **Settings → Game → Keep** can keep settings only.
+
+**Dev mode** flies a camera anywhere, above the water or below it. From there you can change the time, weather and waves, bring in an animal, or set the swimmer down somewhere else.
 
 ## Run it
 
@@ -42,8 +107,6 @@ Sources and licences are listed beside the files they cover, and under Credits i
 ## Approximate scenes
 
 In Explore, search for a place or for something to do, such as kayak or surf, then choose the activity and where to begin: from the shore, on the water or aboard the boat.
-
-A **Guest outing** from the main menu leaves your own notebook, records and swim as they are, and is forgotten when it ends. **Settings → Game → Keep** can keep settings only. **Family settings** on the same tab hold gentle danger, calm animals and shallow water in place, with four digits if you like. The digits are a convenience, not security: clearing the site data removes them.
 
 Search Explore for any coast or lake, or choose a point on the world map, to make a scene of it. The browser fetches about two dozen [open elevation tiles](https://registry.opendata.aws/terrain-tiles) and builds the rest from the coordinates, so the same point always gives the same place. Only tile numbers are sent.
 
