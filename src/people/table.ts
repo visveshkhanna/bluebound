@@ -1,4 +1,5 @@
 import { DataTexture, FloatType, NearestFilter, RGBAFormat, type Matrix4 } from 'three/webgpu'
+import { swell } from './builds'
 import type { Posture } from '../view/character/posture'
 import { BONE, BONE_COUNT } from '../view/character/skeleton'
 
@@ -84,10 +85,10 @@ export class Table {
       if (girth) {
         if (b <= BONE.chest) {
           const g = b === BONE.chest ? girth.upper : b === BONE.ribs ? (girth.upper + girth.waist) / 2 : girth.waist
-          const deep = 1 + (g - 1) * 1.15
-          scale(m, 1 + (g - 1) * 0.75, 1, deep)
+          const { across, deep, ahead } = swell(g)
+          scale(m, across, 1, deep)
           // Grows from the spine, so a belly goes forward and the back stays put.
-          back = (0.05 * (1 - deep)) / deep
+          back = ahead / deep
         } else {
           if (b === BONE.neck) scale(m, girth.neck, 1, girth.neck)
           const limb = LIMBS.find((l) => l[0] === b)

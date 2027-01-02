@@ -3,6 +3,9 @@ import type { Swimmer } from '../sim/types'
 /** Seconds for skin to lose its film of water. Hair takes longer. */
 const DRY = 75
 
+/** How far above its level water wets a body it laps at, in metres. */
+const LAPPED = 0.1
+
 /** Remembers how high the water has reached on someone, and dries slowly. */
 export class Damp {
   /** 0 to 1. */
@@ -18,7 +21,7 @@ export class Damp {
   update(s: Readonly<Swimmer>, around: { dt: number; waterAt(x: number, z: number): number }, size: number, eye: number): void {
     const swims = s.prone > 0.5
     const level = s.immersion > 0.02 ? around.waterAt(s.position.x, s.position.z) : -Infinity
-    const deep = s.immersion > 0.02 ? (swims ? 2 : (level - s.position.y) / size + 0.05) : 0
+    const deep = s.immersion > 0.02 ? (swims ? 2 : (level - s.position.y) / size + LAPPED) : 0
     this.line = Math.max(this.line, deep)
     this.skin = deep > 0 ? 1 : Math.max(0, this.skin - around.dt / DRY)
     if (this.skin === 0) this.line = 0

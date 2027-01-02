@@ -63,7 +63,10 @@ export const progress: CreateFeature = async game => {
     const scene = sceneOf(site)
     if (scene) (profile.scenes ??= {})[site] = scene
   }
-  store.onLook = () => game.human.wear(profile.look)
+  store.onLook = () => {
+    game.human.wear(profile.look)
+    game.swimmer.height = game.human.height
+  }
   game.notebook.connect(game, store)
   game.save = () => store.save()
   game.keepNow = () => store.flush()

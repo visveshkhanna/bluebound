@@ -3,6 +3,8 @@ import { goals, swimwearColours } from '../game/goals'
 import type { Look, Profile } from '../game/profile'
 import type { Gear } from '../sim/types'
 import type { Sex } from '../people/manner'
+import { FIGURES, HEIGHTS } from '../people/builds'
+import { TALL } from '../view/character/tall'
 import { HAIRS, PATTERNS, SKINS, SWIMWEAR } from '../view/character/looks'
 import { el } from './dom'
 import { explain, pick, type Row } from './rows'
@@ -46,7 +48,7 @@ const SLOTS: readonly { slot: keyof Gear; name: string; help: string }[] = [
 ]
 
 /** Where the lines for gear begin. */
-const GEAR = 6
+const GEAR = 8
 
 /** Who swims, how they look and what they carry, beside the swimmer. */
 export class SwimmerScreen implements Screen {
@@ -114,6 +116,8 @@ export class SwimmerScreen implements Screen {
         read: () => actions.sex(),
         write: (next) => void this.change(next),
       }),
+      pick({ name: 'Build', help: 'The shape of your body. Every build swims, rides and wears its gear equally well.', options: FIGURES.map((f) => ({ value: f.id, label: f.name[sex] })), read: () => look.build ?? 'usual', write: (build) => wear({ build }) }),
+      pick<string>({ name: 'Height', help: 'How tall you stand. Taller people can stand in slightly deeper water.', options: HEIGHTS.map((h) => ({ value: h.id, label: `${Math.round(100 * TALL[sex] * h.scale)} cm` })), read: () => look.height ?? 'usual', write: (height) => wear({ height }) }),
       pick({ name: 'Skin', help: 'How light or dark your skin is.', options: SKINS.map((s) => ({ value: s.id, label: s.name, swatch: s.swatch })), read: () => look.skin ?? 'light', write: (skin) => wear({ skin }) }),
       pick({ name: 'Hair', help: 'The colour of your hair. Water darkens it for a while.', options: HAIRS.map((h) => ({ value: h.id, label: h.name, swatch: h.swatch })), read: () => look.hairColour ?? 'natural', write: (hairColour) => wear({ hairColour }) }),
       pick({ name: 'Swimwear', help: 'The cut of what you swim in.', options: SWIMWEAR.map((s) => ({ value: s.id, label: s.name[sex] })), read: () => look.swimwear ?? 'usual', write: (swimwear) => wear({ swimwear }) }),
