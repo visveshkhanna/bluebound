@@ -104,9 +104,9 @@ export class Loading implements Screen, Loads {
     const tips = tipsFor(place.id).filter(t => !calm || !frightening(t))
     this.tip.textContent = tips[Math.floor(Math.random() * tips.length)]!
     this.root.append(
-      el('div', { className: 'loading-column' }, el('h2', {}, place.name), el('p', { className: 'region' }, place.region), this.tip, el('div', { className: 'loading-foot' }, this.status, this.bar)),
+      el('div', { className: 'loading-column' }, el('h2', {}, place.name), el('p', { className: 'region' }, place.region), ...(place.approximate ? [el('p', { className: 'rough' }, 'Approximate scene')] : []), this.tip, el('div', { className: 'loading-foot' }, this.status, this.bar)),
     )
-    this.ready(4, place.body === 'pool' ? 'Reading the plan of the pool' : `Reading the survey of the ${WORDS[place.body ?? 'sea'].floor}`)
+    this.ready(4, place.approximate ? 'Reading the map of the world' : place.body === 'pool' ? 'Reading the plan of the pool' : `Reading the survey of the ${WORDS[place.body ?? 'sea'].floor}`)
   }
 
   /** `value` in percent. */
@@ -152,7 +152,7 @@ export class Loading implements Screen, Loads {
     retry.focus()
   }
 
-  get picture(): string {
+  get picture(): string | undefined {
     return pictureOf(this.place)
   }
 }
@@ -210,7 +210,7 @@ export class CreditsScreen implements Screen {
   readonly reach = 0.66
   readonly scenery = true
 
-  constructor(place: string, here: readonly string[], everywhere: readonly string[], back: () => void) {
+  constructor(place: string, here: readonly string[], everywhere: readonly string[], back: () => void, rough = false) {
     const link = (href: string, text = nameOf(new URL(href, location.href))) => el('a', { href, target: '_blank', rel: 'noreferrer' }, text)
     const say = (line: string) => el('p', {}, ...line.split(/(https?:\/\/[^\s),]+)/).map((part, i) => (i % 2 ? link(part) : part)))
     const base = import.meta.env.BASE_URL
@@ -222,11 +222,12 @@ export class CreditsScreen implements Screen {
         'div',
         { className: 'credits-text', tabIndex: 0 },
         el('h3', {}, place),
+        ...(rough ? [el('p', { className: 'rough' }, 'Approximate scene')] : []),
         ...here.map(say),
         el('h3', {}, 'Throughout the game'),
         ...everywhere.map(say),
         el('p', {}, 'Drawn with Three.js, used under the ', link(`${base}licences/three.txt`, 'MIT licence'), '.'),
-        el('p', {}, 'Sources and licences for ', link(`${base}life/LICENSE.txt`, 'animals'), ', ', link(`${base}people/LICENSE.txt`, 'people'), ', ', link(`${base}ice/LICENSE.txt`, 'ice'), ' and ', link(`${base}sound/credits.txt`, 'recordings'), '.'),
+        el('p', {}, 'Sources and licences for ', link(`${base}life/LICENSE.txt`, 'animals'), ', ', link(`${base}people/LICENSE.txt`, 'people'), ', ', link(`${base}ice/LICENSE.txt`, 'ice'), ', ', link(`${base}world/LICENSE.txt`, 'maps of the world'), ' and ', link(`${base}sound/credits.txt`, 'recordings'), '.'),
         el('p', {}, 'Ocean waves by transitking and jasinski, from OpenGameArt, ', link(`${base}licences/CC0.txt`, 'CC0 1.0'), '.'),
       ),
       foot([['↑ ↓', 'Read on'], ['Tab', 'Links']], { label: 'Back', go: back }),

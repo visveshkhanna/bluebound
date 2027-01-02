@@ -3,8 +3,12 @@ import { device } from '../input/device'
 import { menuCap } from '../input/keys'
 import type { Game } from '../game/game'
 import { WorldMap } from './worldMap'
+import { worldNames } from '../site/coast/maker'
+import type { Names } from '../site/coast/names'
+import { asPlace, learn, sceneOf, type Scene } from '../site/coast/scenes'
+import type { Point } from '../site/coast/world'
 import { PLACES, type Place } from '../site/places'
-import { search } from '../site/search'
+import { search, typedPoint } from '../site/search'
 import { el } from './dom'
 import { offline, supported } from './offline'
 
@@ -17,12 +21,14 @@ function button(name: string, click: () => void) {
 
 export class Finder {
   readonly root = el('div', { className: 'finder' })
-  private world = new WorldMap(p => this.choose(p))
+  private world = new WorldMap(p => this.choose(p), at => this.point(at))
   readonly map = this.world.root
   private query = el('input', { type: 'search', maxLength: 80 })
   private letters = el('div', { className: 'spell', hidden: true })
   private message = el('p', { role: 'status' })
   private list = el('div', { className: 'places' })
+  private offers = el('div', { className: 'places offers', hidden: true })
+  private names?: Names
   private only = false
   private favourites = button('Favourites', () => {
     this.only = !this.only
@@ -47,7 +53,7 @@ export class Finder {
       }
       if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        const buttons = this.list.querySelectorAll<HTMLButtonElement>('.place')
+        const buttons = this.root.querySelectorAll<HTMLButtonElement>('.place')
         const first = buttons[0]
         const last = buttons[buttons.length - 1]
         const target = (e.key === 'ArrowUp' ? last : first) ?? this.favourites
@@ -55,7 +61,14 @@ export class Finder {
         if (e.key === 'Enter') first?.click()
       }
     }
-    this.root.append(this.query, this.letters, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list)
+    this.root.append(this.query, this.letters, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list, this.offers)
+  }
+
+  /** Looks up what was clicked on the map of the world. */
+  private point(at: Point) {
+    this.query.value = at.latitude.toFixed(3) + ', ' + at.longitude.toFixed(3)
+    this.only = false
+    this.filter(at)
   }
 
   clear() {
@@ -93,20 +106,26 @@ export class Finder {
   mark(id: string) {
     this.selected = id
     this.world.mark(id)
-    for (const b of this.list.querySelectorAll('.place')) {
+    for (const b of this.root.querySelectorAll('.place')) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-site') === id))
     }
   }
 
-  private filter() {
+  private filter(spot?: Point, keep = false) {
     const { profile, settings } = this.player()
     const fav = (p: Place) => !!profile.favourites?.includes(p.id)
-    const { results, label } = search(PLACES.filter(p => !this.only || fav(p)), this.query.value, settings.calmAnimals)
+    const query = this.query.value
+    const { results: surveyed, label } = search(PLACES.filter(p => !this.only || fav(p)), query, settings.calmAnimals)
+    const wanted = query.trim().toLowerCase()
+    const made = Object.values(profile.scenes ?? {}).map(s => asPlace(sceneOf(s.id) ?? s)).reverse()
+      .filter(p => (!this.only || fav(p)) && (!wanted || (p.name + ' ' + p.region).toLowerCase().includes(wanted))).slice(0, wanted || this.only ? 20 : 5)
+    const results = this.only && !surveyed.length ? made : [...surveyed, ...made]
+    this.offer(query)
     this.favourites.setAttribute('aria-pressed', String(this.only))
     this.message.textContent = results.length ? label : 'Star a place to keep it here.'
     this.list.replaceChildren()
-    this.world.set(results)
-    if ((this.query.value || this.only) && results[0]) this.choose(results[0])
+    this.world.set(results, spot)
+    if (!keep && (query || this.only) && results[0] && !results[0].approximate) this.choose(results[0])
     this.chart.parentElement?.classList.toggle('empty-results', !results.length)
     for (const p of results) {
       const { id, name } = p
@@ -118,9 +137,11 @@ export class Finder {
       const place = button('', select)
       place.className = 'place'
       place.dataset.site = id
-      place.append(el('strong', {}, name), el('span', {}, [p.region, p.difficulty].filter(Boolean).join(' · ')))
+      place.append(el('strong', {}, name), el('span', {}, [p.region, p.approximate ? 'Approximate' : p.difficulty].filter(Boolean).join(' · ')))
       const star = button('', () => {
         profile.favourites = fav(p) ? profile.favourites!.filter(k => k !== id) : [...profile.favourites ?? [], id]
+        const scene = p.approximate && sceneOf(id)
+        if (scene) (profile.scenes ??= {})[id] = scene
         this.player().save()
         refresh()
         if (this.only) {
@@ -146,6 +167,53 @@ export class Finder {
       this.list.append(row)
     }
     this.mark(this.selected)
+  }
+
+  /** Coasts of the world that answer to what was typed, to be made on request. */
+  private offer(query: string) {
+    this.offers.replaceChildren()
+    this.offers.hidden = true
+    if (this.only || query.trim().length < 2) return
+    if (!this.names) {
+      void worldNames().then(names => {
+        this.names = names
+        if (this.query.value === query) this.offer(query)
+      }, () => {})
+      return
+    }
+    const at = typedPoint(query)
+    const known = this.player().profile.scenes ?? {}
+    const found = (at ? [this.names.at(at)] : this.names.find(query)).filter(s => !known[s.id])
+    if (!found.length) return
+    this.offers.hidden = false
+    this.offers.append(el('h3', {}, 'Make an approximate scene'), ...found.map(s => this.offerOf(s)),
+      el('p', { className: 'small' }, 'Built on your device from open maps of land and sea floor in Amazon’s public data store. Only the numbers of map tiles are sent, nothing about you.'))
+  }
+
+  private offerOf(scene: Scene) {
+    const row = button('', () => {
+      learn(scene)
+      this.showMap(false)
+      this.choose(asPlace(scene))
+      row.focus()
+    })
+    row.className = 'place'
+    row.dataset.site = scene.id
+    row.append(el('strong', {}, scene.name), el('span', {}, scene.region + ' · Approximate'))
+    return row
+  }
+
+  /** A scene was built, so that it can be starred and saved from now on. */
+  built(id: string) {
+    const scene = sceneOf(id)
+    const { profile } = this.player()
+    if (!scene || profile.scenes?.[id]) return
+    ;(profile.scenes ??= {})[id] = scene
+    this.player().save()
+    this.statuses.delete(id)
+    const focus = this.offers.contains(document.activeElement)
+    this.filter(undefined, true)
+    if (focus) this.list.querySelector<HTMLElement>(`[data-site="${id}"]`)?.focus()
   }
 
   private async manage(id: string, state: HTMLElement, action: 'status' | 'download' | 'remove' = 'status') {

@@ -86,6 +86,7 @@ self.addEventListener('fetch', event => {
 let pending = Promise.resolve()
 self.addEventListener('message', event => {
   const { action, id } = event.data
+  const few = event.data.paths?.filter(path => Object.hasOwn(files, path))
   const port = event.ports[0]
   if (!port) return
   if (action === 'switch') {
@@ -97,10 +98,10 @@ self.addEventListener('message', event => {
     })())
     return
   }
-  if (!id || !groups.has(id)) return port.postMessage(null)
+  if (!few && (!id || !groups.has(id))) return port.postMessage(null)
   pending = pending.then(async () => {
     const cache = await caches.open(name)
-    const paths = groups.get(id)
+    const paths = few ?? groups.get(id)
     if (action === 'download') await fill(cache, paths)
     if (action === 'remove') await Promise.all(paths.map(path => cache.delete(key(path))))
     const saved = (await Promise.all(paths.map(path => cache.match(key(path))))).every(Boolean)

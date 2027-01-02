@@ -1,10 +1,12 @@
 import type { Game } from '../game/game'
 import { Finder } from './finder'
-import { pictureOf, PLACES, type Place } from '../site/places'
+import { Unmade } from '../site/coast/maker'
+import { asPlace, learn, placeBy } from '../site/coast/scenes'
+import { pictureOf, type Place } from '../site/places'
 import { WORDS } from '../site/waters'
 import { skies, skyName, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
-import { months, season } from '../site/seasons'
+import { currentMonth, months, season } from '../site/seasons'
 import { clockFace, type Calendar } from './daylight'
 import { el } from './dom'
 import { act, pick, slide, type Row } from './rows'
@@ -52,7 +54,7 @@ export class ExploreScreen implements Screen {
   /** With `others` left out, only the way in and the day of this place can be changed. */
   constructor(private readonly home: Survey, private readonly actions: ExploreActions, private readonly others = true) {
     this.reach = others ? 0.75 : 0.72
-    this.place = PLACES.find((p) => p.id === home.info.id)!
+    this.place = placeBy(home.info.id)!
     this.plan = this.current()
     this.heading = el('p', { className: 'explore-line' })
     this.go = act('', '', () => this.leave(), 'primary')
@@ -76,7 +78,7 @@ export class ExploreScreen implements Screen {
   }
 
   open(): void {
-    this.place = PLACES.find((p) => p.id === this.home.info.id)!
+    this.place = placeBy(this.home.info.id)!
     this.plan = this.current()
     this.finder?.open()
     void this.show(this.home)
@@ -91,7 +93,7 @@ export class ExploreScreen implements Screen {
   }
 
   private async turn(place: Place): Promise<void> {
-    if (place === this.place && !this.chart.querySelector('.explore-lost')) return
+    if (place.id === this.place.id && !this.chart.querySelector('.explore-lost')) return
     this.place = place
     this.actions.picture(this.here ? undefined : pictureOf(place))
     this.mark()
@@ -102,23 +104,44 @@ export class ExploreScreen implements Screen {
     this.go.root.hidden = true
     this.day.replaceChildren()
     this.chart.replaceChildren()
-    this.chart.classList.add('coming')
+    if (!place.approximate) this.chart.classList.add('coming')
+    const bar = el('div', { className: 'scale' }), status = el('p', { role: 'status' }, 'Reading the map of the world')
+    if (place.approximate) this.chart.append(el('div', { className: 'explore-making' }, status, bar))
     try {
-      const found = await survey(place.id)
-      if (this.place !== place) return
+      const found = await survey(place.id, place.approximate && ((share, text) => {
+        status.textContent = text
+        bar.style.setProperty('--at', `${share * 100}%`)
+      }))
+      if (place.approximate) this.finder?.built(place.id)
+      if (this.place.id !== place.id) return
       this.plan = { entry: found.info.entries[0]!.id, sea: 0, hour: 12, sky: 0 }
       await this.show(found)
-    } catch {
-      if (this.place === place) this.chart.replaceChildren(el('p', { className: 'explore-lost' }, `The chart of ${place.name} could not be loaded. Check your connection, then choose it again.`))
+    } catch (error) {
+      if (this.place.id === place.id && error instanceof Unmade) this.refuse(error)
+      else if (this.place.id === place.id) this.chart.replaceChildren(el('p', { className: 'explore-lost' }, `The chart of ${place.name} could not be loaded. Check your connection, then choose it again.`))
     } finally {
-      if (this.place === place) this.chart.classList.remove('coming')
+      if (this.place.id === place.id) this.chart.classList.remove('coming')
     }
+  }
+
+  /** Says why there is nothing to see, and offers the closest coast. */
+  private refuse({ message, instead }: Unmade): void {
+    const text = el('p', { className: 'explore-lost', role: 'alert' }, message)
+    this.chart.replaceChildren(text)
+    if (!instead) return
+    const go = el('button', { type: 'button' }, `Make ${instead.name} instead`)
+    go.dataset.item = ''
+    go.onclick = () => {
+      learn(instead)
+      void this.turn(asPlace(instead))
+    }
+    this.chart.append(go)
   }
 
   private mark(): void {
     this.finder?.mark(this.place.id)
     const place = this.others ? this.place.line : `${this.place.name}. You start again from the ${WORDS[this.place.body ?? 'sea'].shore}.`
-    this.heading.textContent = place
+    this.heading.replaceChildren(...(this.place.approximate ? [el('strong', { className: 'rough' }, 'Approximate'), ' '] : []), place)
   }
 
   private async show(found: Survey): Promise<void> {
@@ -139,7 +162,7 @@ export class ExploreScreen implements Screen {
       name()
       show()
     }
-    const tide = tideOf(info.id)
+    const tide = tideOf(info)
     const table = new TideTable(actions.units)
     const show = () => table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
     show()
@@ -159,8 +182,12 @@ export class ExploreScreen implements Screen {
     const calendar = actions.calendar
     if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: (month) => { calendar.change(month); show() } }))
     this.day.replaceChildren(...rows.map((r) => r.root))
-    const { note } = season(1, info.seasons)
+    const month = currentMonth(calendar?.read() ?? 0)
+    const noon = 90 - Math.abs(info.latitude - (season(month).tilt * 180) / Math.PI)
+    const dim = noon > 8 ? '' : `The sun ${noon > 0 ? 'stays low all day' : 'does not rise'} here in ${months[month]}. Other months have more light.`
+    const note = [season(1, info.seasons).note, dim].filter(Boolean).join(' ')
     this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)),
+      ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []),
       el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])))
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''
   }

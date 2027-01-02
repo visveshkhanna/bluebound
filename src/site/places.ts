@@ -13,6 +13,8 @@ export interface Place {
   line: string
   /** The sea unless given. */
   body?: Body
+  /** Made from open maps when somebody asks for it. */
+  approximate?: true
 }
 
 export const PLACES: readonly Place[] = [
@@ -69,22 +71,18 @@ export const PLACES: readonly Place[] = [
   },
 ]
 
-/** The place an address asks for, if there is one by that name. */
-export function placeIn(search: string): { place?: Place; unknown?: string } {
-  const id = new URLSearchParams(search).get('site')?.trim()
-  if (!id) return {}
-  const place = PLACES.find((p) => p.id === id.toLowerCase())
-  return place ? { place } : { unknown: id.slice(0, 40) }
-}
-
 /** The address of a place, or of the choice of places. Everything else in it stays. */
 export function addressOf(place: Place | undefined, search: string): string {
   const query = new URLSearchParams(search)
+  for (const key of ['site', 'name', 'region']) query.delete(key)
   if (place) query.set('site', place.id)
-  else query.delete('site')
+  if (place?.approximate) {
+    query.set('name', place.name)
+    query.set('region', place.region)
+  }
   const text = query.toString()
   return text ? `?${text}` : import.meta.env.BASE_URL
 }
 
-/** A wide photograph of a place. */
-export const pictureOf = (place: Place) => `${import.meta.env.BASE_URL}sites/${place.id}/wide.webp`
+/** A wide photograph of a place. There is none of one that is made on request. */
+export const pictureOf = (place: Place) => (place.approximate ? undefined : `${import.meta.env.BASE_URL}sites/${place.id}/wide.webp`)

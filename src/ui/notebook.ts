@@ -16,7 +16,8 @@ import { WAYS } from '../life/birds'
 import type { Glimpse } from '../life/notice'
 import type { FishInfo } from '../life/fish/species'
 import { nameOf } from '../input/keys'
-import { PLACES } from '../site/places'
+import { everywhere, placeBy } from '../site/coast/scenes'
+import { survey } from './chart'
 import type { SiteInfo } from '../site/site'
 import { el } from './dom'
 import { act, explain, pick, type Row } from './rows'
@@ -30,13 +31,15 @@ export interface Page extends Entry {
   id: string
 }
 
-const place = (site: string) => PLACES.find(p => p.id === site)?.name ?? site
+const place = (site: string) => placeBy(site)?.name ?? site
 const activity = (id: string) => activities.find(a => a.id === id)?.name ?? id
 const date = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 async function residents(site: string): Promise<Page[]> {
   const read = async (name: string) => (await fetch(import.meta.env.BASE_URL + 'sites/' + site + '/' + name + '.json')).json()
-  const [info, fish]: [SiteInfo, FishInfo] = await Promise.all([read('site'), read('fish')])
+  const [info, fish]: [SiteInfo, FishInfo] = placeBy(site)?.approximate
+    ? await survey(site).then(({ info }) => [info, info.fish!])
+    : await Promise.all([read('site'), read('fish')])
   const large = new Set<string>()
   if (info.hunter) large.add(info.hunter)
   for (const home of info.honu ?? []) large.add(home.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle')
@@ -46,10 +49,11 @@ async function residents(site: string): Promise<Page[]> {
   if (info.seaLions?.length) large.add('California sea lion')
   if (info.leopardSharks?.length) large.add('Leopard shark')
   if (info.grayWhale) large.add('Gray whale')
-  if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
+  if (info.offshore?.spinners) large.add('Spinner dolphin')
+  if (info.offshore?.singer || info.offshore?.traveller) large.add('Humpback whale')
   if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ? ['Humpback whale'] : [])]) large.add(a)
   const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
-  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))]
+  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))].map(page => ({ ...page, ...info.notes?.[page.id] }))
 }
 
 function jpeg(data: string) {
@@ -82,7 +86,7 @@ export class Notebook implements Screen {
   /** The photograph that is open. */
   private opened: Photo | undefined
 
-  constructor(private site: string) {
+  constructor(private site: string, private readonly notes?: SiteInfo['notes']) {
     this.pages.set(site, [])
     this.selected = site
     this.root.setAttribute('role', 'dialog')
@@ -98,7 +102,7 @@ export class Notebook implements Screen {
     this.game = game
     this.habitat = new Habitat(game)
     this.store = store
-    for (const { id: site } of PLACES) {
+    for (const { id: site } of everywhere()) {
       const key = 'bluebound.notebook.' + site
       try {
         const data = sessionStorage.getItem(key)
@@ -117,7 +121,7 @@ export class Notebook implements Screen {
   }
 
   include(pages: Iterable<Page>): void {
-    this.pages.get(this.site)!.push(...pages)
+    this.pages.get(this.site)!.push(...Array.from(pages, (p) => ({ ...p, ...this.notes?.[p.id] })))
   }
 
   follow(id: string): void {
@@ -221,7 +225,7 @@ export class Notebook implements Screen {
     const { store } = this
     const site = this.selected
     const where = pick({
-      name: 'Place', help: '', options: PLACES.map((p) => ({ value: p.id, label: p.name })), read: () => this.selected,
+      name: 'Place', help: '', options: everywhere().map((p) => ({ value: p.id, label: p.name })), read: () => this.selected,
       write: (id) => {
         this.selected = id
         void this.fillAnimals(grid, page, count)

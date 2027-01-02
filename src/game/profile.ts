@@ -42,6 +42,8 @@ export interface Profile {
   finds?: Record<string, Find>
   version: 1
   favourites?: string[]
+  /** Approximate scenes that were visited or starred, by id, under the names they were asked for by. */
+  scenes?: Record<string, import('../site/coast/scenes').Scene>
   visit?: Visit
   tracked?: string
   dives?: Dive[]

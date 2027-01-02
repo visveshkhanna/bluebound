@@ -1,6 +1,7 @@
 import { labels, type Find } from './finds'
 import { surveys } from '../site/index'
 import { PLACES } from '../site/places'
+import { isScene, learn, readScene } from '../site/coast/scenes'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
 import { gearList, owns } from './gear'
@@ -23,7 +24,7 @@ export interface Photo {
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !(v in Object.prototype)
-const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
+const site = (v: unknown): v is string => PLACES.some(p => p.id === v) || isScene(v)
 const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)
 const time = (v: unknown): v is number => number(v) && v < 8.64e15
 const entries = (v: unknown) => object(v) ? Object.entries(v).filter(([k]) => id(k)) : []
@@ -43,9 +44,14 @@ export function readProfile(raw: unknown): Profile {
   const p = createProfile()
   if (!object(raw) || raw.version !== 1) return p
   const { skills, unlocked, look, gear, visit, dives, tracked } = raw
+  for (const [key, v] of entries(raw.scenes)) {
+    const scene = readScene(v)
+    if (scene?.id === key) (p.scenes ??= {})[key] = scene
+  }
+  if (p.scenes) learn(...Object.values(p.scenes))
   if (Array.isArray(raw.favourites)) p.favourites = [...new Set(raw.favourites.filter(site))] as string[]
   if (id(tracked)) p.tracked = tracked
-  if (object(visit) && site(visit.site) && id(visit.entry) && surveys[visit.site]?.entries.includes(visit.entry) && activity(visit.activity))
+  if (object(visit) && site(visit.site) && id(visit.entry) && (isScene(visit.site) || surveys[visit.site]?.entries.includes(visit.entry)) && activity(visit.activity))
     p.visit = {
       site: visit.site, entry: visit.entry, activity: visit.activity,
       ...(number(visit.sea) && { sea: Math.floor(visit.sea) }), ...(number(visit.hour) && visit.hour < 24 && { hour: visit.hour }), ...(number(visit.sky) && { sky: Math.floor(visit.sky) }),
@@ -158,6 +164,7 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
       else delete out[k]
     }
   }
+  if (now.scenes) saved.scenes = { ...saved.scenes, ...now.scenes }
   if (before.favourites || now.favourites) {
     const favourites = new Set(saved.favourites)
     for (const id of before.favourites ?? []) if (!now.favourites?.includes(id)) favourites.delete(id)
