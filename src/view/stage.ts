@@ -34,6 +34,7 @@ import { skiff } from './skiff'
 import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
+import { kindOf } from './shore/cliff'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
 import { CaveRock } from './shore/caves'
@@ -208,7 +209,7 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.medium.torch = this.lens
     if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
-    this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
+    this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1], this.noise, kindOf(site.info))
     this.add(this.reef)
     if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
     if (site.info.birds) this.add(new Birds(site.info.birds, this.waterAt))
