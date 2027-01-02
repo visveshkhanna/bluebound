@@ -59,10 +59,12 @@ test('nobody climbs out without asking to, or from the middle of the pool', () =
   wall.run(6)
   expect(wall.s.position.x).toBeGreaterThan(plan.basin.west - 0.1)
   expect(wall.s.mode).toBe('surface')
+  expect(wall.s.atEdge).toBe(true)
   const middle = afloat(laneAt(plan, 4), 0, 0)
   middle.input.vertical = 1
   middle.run(3)
   expect(middle.s.mode).toBe('surface')
+  expect(middle.s.atEdge).toBe(false)
 })
 
 test('the steps lead down into the water and out again', () => {

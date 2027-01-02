@@ -253,7 +253,7 @@ export class Pool implements Layer {
     const going = p.stairs / count, rise = (p.height - deck) / count
     for (let k = 0; k < count; k++) {
       const north = p.north - p.stairs + k * going
-      paint.box(k % 2 ? 0xb9bab5 : 0xc3c4bf, { west: p.west + 0.2, east: p.east - 0.2, north, south: p.north }, deck, deck + (k + 0.6) * rise)
+      paint.box(k % 2 ? 0xb9bab5 : 0xc3c4bf, { west: p.west + 0.2, east: p.east - 0.2, north, south: north + going }, deck, deck + (k + 0.6) * rise)
     }
     for (const x of [p.west + 0.08, p.east - 0.08]) {
       const foot = p.north - p.stairs

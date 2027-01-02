@@ -97,7 +97,7 @@ export function scatter(game: Game, root: Group, seed: number) {
   const pool = !!info.pool
   const shore = pick(tide, offset(7, 2), 12)
   pieces.push(place('Gold ring', shore, 'Gold ring/0.1'), place('Coin', pick(dry, offset(4, -3), 35), 'Coin/2'))
-  for (let i = 0; i < (pool ? 3 : 13); i++) {
+  for (let i = 0; i < (pool ? 6 : 13); i++) {
     const base = i < 4 ? pick(towels, pick(dry, e)) : pick(tide, pick(dry, e), i < 7 ? 18 : tide.length)
     for (let j = 0; j < (i % 3 ? 1 : 3); j++) {
       const p = { x: base.x + rng.between(-2, 2), z: base.z + rng.between(-2, 2) }

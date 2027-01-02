@@ -48,9 +48,9 @@ export function hauling(s: Swimmer, intent: Intent | undefined, env: Environment
   if (!s.haul) {
     // In the sea, waves and rock make this no way to get out.
     if ((env.waters?.body ?? 'sea') === 'sea' || !intent || s.ride || s.passage || s.vitals?.out) return false
-    if (!(intent.vertical > 0.5) || (s.mode !== 'wade' && (s.mode !== 'surface' || p.y < -0.5))) return false
-    const to = edgeAhead(s, env, intent.yaw)
-    if (!to) return false
+    const to = s.mode === 'wade' || (s.mode === 'surface' && p.y > -0.5) ? edgeAhead(s, env, intent.yaw) : undefined
+    s.atEdge = !!to
+    if (!to || !(intent.vertical > 0.5)) return false
     s.haul = { time: 0, fromX: p.x, fromY: p.y, fromZ: p.z, toX: to.x, toY: to.y, toZ: to.z }
   }
   const h = s.haul
