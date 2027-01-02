@@ -451,6 +451,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const { camera } = cameras
     const eye = camera.position
     const candidates: Candidate[] = individuals ? herd.drawn.map(a => ({ id: a.id, size: a.length, ...a.position })) : animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
+    // Any of a colony counts, and not only the one that the drone is sent to.
+    if (!individuals) for (const a of herd.drawn) if (a.kind === 'penguin' || a.kind === 'seal') candidates.push({ id: a.species, size: a.length, ...a.position })
     if (fish && !individuals) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
     return watch.look(candidates, seconds, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
       const away = spot.set(c.x, c.y, c.z).distanceTo(eye)

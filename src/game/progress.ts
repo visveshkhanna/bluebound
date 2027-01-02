@@ -82,10 +82,12 @@ export const progress: CreateFeature = async game => {
     void navigator.storage?.persist?.().catch(() => {})
   }
 
+  const roomOf = (species: string) => (species === 'trigger' ? 0 : species === 'California sea lion' ? 6 : /seal$/.test(species) ? 8 : 3)
+  const watching = (species: string) => (game.notebook.visible.get(species) ?? -1) >= roomOf(species)
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, watching: game.notebook.watching, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
+    const observation = { profile, info, swimmer, watching, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -120,7 +122,7 @@ export const progress: CreateFeature = async game => {
 
   events.on('seen', ({ species, away }) => {
     if (species !== 'trigger') {
-      const room = species === 'California sea lion' ? 6 : /seal$/.test(species) ? 8 : 3
+      const room = roomOf(species)
       if (away !== undefined && away < room) return
       const { x, y, z } = game.swimmer.position
       for (const sight of game.sights) {

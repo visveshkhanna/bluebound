@@ -16,8 +16,8 @@ export interface Observation {
   /** At the edge of a tide pool, or in it, while the sea is out. */
   pool?: boolean
   seen?: string
-  /** Animals in plain view at the moment. */
-  watching?: ReadonlySet<string>
+  /** Whether an animal is in plain view at the moment, from a polite distance. */
+  watching?(species: string): boolean
   photo?: string[]
   jumped?: boolean
   ride?: boolean
@@ -52,7 +52,7 @@ const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode ==
 const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
 const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.crew && !swimmer.vitals?.out
 const afloat = ({ swimmer }: Observation) => swimming(swimmer)
-const see = (text: string, species: string) => step(text, o => o.seen === species || !!o.watching?.has(species))
+const see = (text: string, species: string) => step(text, o => o.seen === species || !!o.watching?.(species))
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
 const craft = (text: string, what: Happenings['craft']['what'], ...kinds: Happenings['craft']['kind'][]) =>
   step(text, o => o.craft?.what === what && kinds.includes(o.craft.kind))

@@ -35,7 +35,7 @@ test('a meeting must follow the descent and a photo must contain the right speci
   const seen = advance(goal, 0, o)
   expect(seen).toBeCloseTo(1 / 3)
   // One that was in view before the step began counts as well.
-  expect(advance(goal, seen, { ...o, watching: new Set(['trigger']) })).toBeGreaterThan(seen)
+  expect(advance(goal, seen, { ...o, watching: (s) => s === 'trigger' })).toBeGreaterThan(seen)
   const ready = advance(goal, seen, { ...o, seen: 'trigger' })
   expect(ready).toBeCloseTo(2 / 3)
   expect(advance(goal, ready, { ...o, photo: ['convict'] })).toBe(ready)

@@ -126,17 +126,14 @@ export class Notebook implements Screen {
   }
 
   private readonly arrived = Date.now()
-  private visible = new Set<string>()
-  /** Species in plain view at the last look. */
-  get watching(): ReadonlySet<string> {
-    return this.visible
-  }
+  /** What was in plain view at the last look, and how far off. */
+  visible: ReadonlyMap<string, number> = new Map()
 
   observe(glimpses: Glimpse[]) {
-    const visible = new Set<string>()
+    const visible = new Map<string, number>()
     for (const { id, away } of glimpses) {
       if (!this.visible.has(id)) this.game.events.send('seen', { species: id, first: !this.game.profile.met[id], away })
-      visible.add(id)
+      visible.set(id, away)
     }
     this.visible = visible
   }
