@@ -77,6 +77,8 @@ export interface Settings extends Graphics {
   character: Sex
   /** Which foot is at the back of a surfboard: the right one is regular. */
   stance: Stance
+  /** In a kayak, on a board or in a dinghy every stroke and the sheet are the player's own. */
+  byHand: boolean
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
 }
@@ -114,6 +116,7 @@ export function createSettings(): Settings {
     calmAnimals: false, shallow: false, spoken: false, voice: '', speechRate: 1, speechVolume: 1,
     character: 'man',
     stance: 'regular',
+    byHand: false,
     demand: 3,
   }
 }
@@ -124,7 +127,7 @@ const RANGES = {
   textSize: [0.8, 1.5], sensitivity: [0.2, 3], padLook: [0.2, 3], touchLook: [0.2, 3], deadZone: [0.05, 0.5], touchSize: [0.8, 1.4], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'rumble', 'fullScreen'] as const
+const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'byHand', 'rumble', 'fullScreen'] as const
 
 const CHOICES = {
   ghost: ['Best', 'Friend', 'Off'],

@@ -11,7 +11,7 @@ export const shallows: CreateFeature = game => {
     },
     intent(input) {
       const { swimmer: s, world, settings, environment: { terrain, sea } } = game
-      if (!settings.shallow || s.passage || s.ride || s.vitals?.out) {
+      if (!settings.shallow || s.passage || s.ride || s.crew || s.vitals?.out) {
         back = undefined
         return input
       }

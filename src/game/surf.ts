@@ -361,7 +361,7 @@ const { units } = settings
         controls.yaw -= wrap(controls.yaw - s.yaw) * (1 - exp(-2.2 / 60))
       }
       heading = s.yaw
-      if (!game.flying) advise(r)
+      if (!game.flying && game.world.time >= (r.paddleUntil ?? 0)) advise(r)
     },
     intent(intent: Intent): Intent {
       const s = game.swimmer

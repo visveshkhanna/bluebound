@@ -39,9 +39,9 @@ export function crossings(game: Game): Feature {
           passing = undefined
         }
       }
-      if (s.ride || s.vitals?.out || (!s.passage && s.prone < 1)) return
+      if (s.ride || s.vitals?.out || (!s.passage && s.crew?.phase !== 'ride' && s.prone < 1)) return
       const speed = Math.hypot(s.velocity.x, s.velocity.z)
-      if (speed < 0.8 || (s.effort < 0.1 && !s.powered && s.passage?.phase !== 'helm')) return
+      if (speed < 0.8 || (s.effort < 0.1 && !s.powered && s.passage?.phase !== 'helm' && s.crew?.kind !== 'sail')) return
       if (world.tick % 30 !== 0 || site.sea.level - terrain.heightAt(p.x, p.z) < 3) return
       if (info.entries.some(e => Math.hypot(p.x - e.x, p.z - e.z) < 65)) return
       left -= 30 * TICK

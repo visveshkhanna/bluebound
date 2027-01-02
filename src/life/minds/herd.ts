@@ -109,7 +109,7 @@ export class Herd {
     this.scene = {
       terrain, sea, water: this.bounds, clear: info.water?.clear ?? [7, 20],
       topAt: (x, z) => terrain.heightAt(x, z),
-      time: 0, light: 1, dusk: 0, demand: 3, people: [], boats: [], animals: this.animals, news: this.news,
+      time: 0, light: 1, dusk: 0, demand: 3, people: [], boats: [], crafts: [], animals: this.animals, news: this.news,
       find: (id) => this.byId.get(id),
     }
   }
@@ -354,6 +354,7 @@ export class Herd {
     const turn = this.ticks++ % THINK
     scene.time = world.time
     scene.boats = world.boats ?? []
+    scene.crafts = world.crafts ?? []
     scene.demand = moment.demand
     const { hour } = world.day
     scene.light = max(0.05, smooth(5.5, 7.1, hour) * smooth(19, 17.3, hour))
@@ -620,7 +621,7 @@ export class Herd {
       for (const id in world.swimmers) {
         const s = world.swimmers[id]!
         const at = s.position
-        if (s.passage || abs(at.x - a.position.x) > reach || abs(at.z - a.position.z) > reach) continue
+        if (s.passage || s.crew || abs(at.x - a.position.x) > reach || abs(at.z - a.position.z) > reach) continue
         const body = s.height * (0.5 - s.prone * 0.38)
         const middle = at.y + (1 - s.prone) * s.height * 0.5
         let most = 0

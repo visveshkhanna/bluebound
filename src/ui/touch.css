@@ -504,6 +504,28 @@ body {
   }
 }
 
+.thumbs .sail-dial {
+  top: calc(4.2rem + env(safe-area-inset-top));
+  right: auto;
+  bottom: auto;
+  left: calc(1rem + env(safe-area-inset-left));
+  grid-auto-flow: row;
+  justify-items: start;
+  gap: 0.3rem;
+  text-align: left;
+}
+
+.thumbs .sail-dial svg {
+  order: 0;
+  width: 4.4rem;
+  height: 4.4rem;
+}
+
+.thumbs[data-hands='both'][data-stick='right'] .sail-dial {
+  right: calc(1rem + env(safe-area-inset-right));
+  left: auto;
+}
+
 .thumbs .toasts {
   top: 84px;
   right: 10.5rem;

@@ -1081,6 +1081,12 @@ h1 + .where {
   clip-path: polygon(0 45%, 100% 45%, 80% 90%, 20% 90%);
 }
 
+.pin.craft i {
+  height: 0.6rem;
+  background: #c2410c;
+  clip-path: polygon(0 50%, 22% 10%, 78% 10%, 100% 50%, 78% 90%, 22% 90%);
+}
+
 .pin.animal i {
   width: 0.8rem;
   height: 0.8rem;

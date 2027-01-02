@@ -4,7 +4,9 @@ import { createCast } from '../people/cast'
 import { Crowd } from '../people/crowd'
 import { DAYS } from '../site/fixture'
 import { createBoat } from './boat'
+import { beach, createCraft } from './craft'
 import { inMonth } from './day'
+import { launches } from './launch'
 import { bare } from './pools'
 import { createSwimmer, createWorld, step } from './step'
 import { dampAt, flood, follow, highestOn, levelAt, lifted, tideOf, turnsAfter, type Tide } from './tide'
@@ -209,4 +211,23 @@ test('choosing a month moves the tide to the same day of it', () => {
   expect(inMonth(date('2027-01-31'), 0)).toBe(date('2027-01-31'))
   expect(inMonth(date('2027-01-12'), 7)).toBe(date('2027-07-12'))
   expect(inMonth(date('2027-01-31'), 2)).toBe(date('2027-02-28'))
+})
+
+test('a kayak waits by the water at low tide, and is found there afloat once the tide is in', () => {
+  const { info, env } = at('la-jolla')
+  const world = createWorld()
+  Object.assign(world.day, LOW)
+  flood(world, env)
+  const [spot] = launches(env, info.entries[0]!, 3)
+  const above = env.terrain.heightAt(spot!.x, spot!.z) - env.sea.level
+  expect(above).toBeGreaterThan(0.3)
+  expect(above).toBeLessThan(1.7)
+  const kayak = createCraft('kayak', spot!.x, spot!.z, spot!.yaw, 0)
+  beach(kayak, env, spot!.x, spot!.z, spot!.yaw)
+  world.crafts = [kayak]
+  Object.assign(world.day, HIGH)
+  for (let i = 0; i < 60 * 60; i++) step(world, {}, env)
+  expect(env.sea.level).toBeGreaterThan(1)
+  expect(Math.abs(kayak.y - env.sea.level)).toBeLessThan(0.6)
+  expect(Math.hypot(kayak.x - spot!.x, kayak.z - spot!.z)).toBeLessThan(12)
 })

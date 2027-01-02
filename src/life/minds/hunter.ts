@@ -81,6 +81,12 @@ function patrol(a: Animal, s: Scene): void {
       a.goal.z = home.z + cos(turn) * far
       if (s.terrain.heightAt(a.goal.x, a.goal.z) < -a.build.draft - 0.5 && inside(s.water, a.goal.x, a.goal.z)) break
     }
+    // A hull with somebody on it is worth a look from below, now and then, and no more than that.
+    const hull = s.crafts.find((c) => c.rider && hypot(c.x - a.position.x, c.z - a.position.z) < 45)
+    if (hull && luck(a) < 0.4 && s.terrain.heightAt(hull.x, hull.z) < s.sea.level - a.build.draft - 1.5) {
+      a.goal.x = hull.x
+      a.goal.z = hull.z
+    }
     plan(a, 'patrol', s, 60)
   }
   head(a, a.goal.x, a.goal.z)

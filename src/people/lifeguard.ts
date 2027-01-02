@@ -94,7 +94,7 @@ export class Lifeguard {
         continue
       }
       const brave = this.crowd.people
-        .filter((p) => !p.away && !p.duty && !p.surf && !p.member.dressed && p.doing !== 'flee' && p.mind.temper.bold > 0.55 && p.mind.temper.sporty > 0.4 && far(p) < REACH.friend)
+        .filter((p) => !p.away && !p.duty && !p.surf && !p.outing && !p.member.dressed && p.doing !== 'flee' && p.mind.temper.bold > 0.55 && p.mind.temper.sporty > 0.4 && far(p) < REACH.friend)
         .sort((a, b) => far(a) - far(b))[0]
       if (brave) {
         brave.duty = createDuty('out', g.id, called)

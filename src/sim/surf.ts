@@ -58,6 +58,7 @@ export interface Tally {
 }
 
 export interface Surfing extends Ride {
+  paddleUntil?: number
   board: string
   stance: Stance
   /** 1 to 5, as in the settings, and 0 to 1 of practice. */
@@ -335,6 +336,10 @@ function paddle(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environm
   const through = (v.x - sea.x) * -sin(s.yaw) + (v.z - sea.z) * -cos(s.yaw)
   let thrust = works * (0.55 * top * top + 0.12 * top) * clamp(1.9 - 0.9 * (through / top), 0, 1.5) * pulse - (forward < 0 ? 0.5 * ready : 0)
 
+  if (time < (r.paddleUntil ?? 0)) {
+    sea.on = false
+    sea.x = sea.z = sea.ahead = sea.across = 0
+  }
   const heads = sea.on ? -sin(s.yaw) * face.nx - cos(s.yaw) * face.nz : 0
   const pace = sea.on ? v.x * face.nx + v.z * face.nz : 0
   const rising = sea.on && face.ahead > -0.15 * face.tall && face.ahead < 3.2 * face.tall && face.tall > 0.35
@@ -388,6 +393,7 @@ function paddle(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environm
   r.speed = moved
   r.tube = false
 
+  if (time < (r.paddleUntil ?? 0)) return
   r.caught = rising && heads > 0.35 && pace > 0.74 * face.speed && moved > 2 && -sea.ahead > 0.06 && r.under < 0.2 && r.mount === 1
   if (r.caught && b.prone) {
     r.tally = { began: time, seconds: 0, metres: 0, topSpeed: 0, waveHeight: 0, tube: 0 }

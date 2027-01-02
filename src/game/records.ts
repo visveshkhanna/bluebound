@@ -26,8 +26,16 @@ export function logRide(p: Profile, ride: Happenings['ride'], site: string, at: 
   best(p, 'rideMetres', ride.metres, site, at)
 }
 
+/** Keeps the longest trips and the best speed under paddle and sail. */
+export function logTrip(p: Profile, { kind, metres, speed, standing }: Happenings['trip'], site: string, at: number) {
+  const sails = kind === 'sail'
+  best(p, sails ? 'sail' : 'paddle', metres, site, at)
+  best(p, sails ? 'sailSpeed' : 'paddleSpeed', speed, site, at)
+  best(p, 'stand', standing, site, at)
+}
+
 export function swimming(s: Swimmer) {
-  return !s.passage && !s.ride && !s.vitals?.out && (s.mode === 'surface' || s.mode === 'underwater')
+  return !s.passage && !s.ride && !s.crew && !s.vitals?.out && (s.mode === 'surface' || s.mode === 'underwater')
 }
 
 export class Swim {

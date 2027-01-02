@@ -1,3 +1,4 @@
+import type { CraftKind } from '../sim/craft'
 import type { Activity, Vec3 } from '../sim/types'
 
 export interface Happenings {
@@ -19,6 +20,9 @@ export interface Happenings {
   surfaced: { seconds: number; depth: number; activity: string }
   photo: { species: string[]; blob: Blob; depth?: number; activity?: Activity; at?: number }
   ride: { seconds: number; metres: number; topSpeed: number; waveHeight: number }
+  /** Something done with a kayak, a board or a dinghy, and how a trip on one goes. */
+  craft: { what: 'launched' | 'landed' | 'anchored' | 'left' | 'fell' | 'tacked' | 'gybed'; kind: CraftKind }
+  trip: { kind: CraftKind; metres: number; speed: number; standing: number }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }
   unlocked: { id: string; name: string }

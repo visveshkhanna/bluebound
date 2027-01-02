@@ -7,6 +7,8 @@ import type { Member } from './cast'
 import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
+import { launches } from '../sim/launch'
+import { Paddlers, paddlersOf, roundTrip, type Outing } from './paddlers'
 import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
 
@@ -126,6 +128,8 @@ export interface Person extends Manner {
   duty: Duty | undefined
   /** For those who came to surf. */
   surf: Surf | undefined
+  /** For those out on a kayak or a board. */
+  outing: Outing | undefined
   /** Took their things home. */
   packed: boolean
   veer: number
@@ -162,6 +166,7 @@ interface Game extends Spot {
 export class Crowd {
   readonly people: Person[] = []
   readonly props: Prop[] = []
+  private readonly berths: Hazard[] = []
   readonly beach: Beach
   readonly intents: Record<string, Intent> = {}
   readonly chance: Chance
@@ -193,6 +198,7 @@ export class Crowd {
   readonly games: Game[] = []
   private readonly lifeguard: Lifeguard
   private readonly lineup: Lineup | undefined
+  private readonly paddlers: Paddlers | undefined
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
   private laughed = -Infinity
@@ -213,6 +219,11 @@ export class Crowd {
     if (high > beach.level) beach.rise(high)
     const { lido } = env
     this.low = lido?.low ?? 0
+    // Kayaks, boards and a dinghy lie here, with the sand towards the water free.
+    if (!lido) for (const { x, z, yaw } of launches(env, entry, 3)) {
+      this.solid(x - 1.3 * sin(yaw), z - 1.3 * cos(yaw), x + 1.3 * sin(yaw), z + 1.3 * cos(yaw), 0.7, 'craft')
+      this.berths.push({ ax: x + 2 * sin(yaw), az: z + 2 * cos(yaw), bx: x - 9 * sin(yaw), bz: z - 9 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 })
+    }
     if (lido) {
       const [a, b, r] = lido.block
       this.solid(a.x, a.z, b.x, b.z, r, 'platform')
@@ -220,10 +231,17 @@ export class Crowd {
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z), env.sea)
     const surfers = surfersOf(cast, entry, env, seed)
-    this.settleParties(cast.filter((m) => !surfers.includes(m)))
+    const trip = roundTrip(env, entry)
+    const paddlers = trip ? paddlersOf(cast.filter((m) => !surfers.includes(m)), seed) : []
+    this.settleParties(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m)))
     if (beach.level !== env.sea.level) beach.rise(env.sea.level)
     this.chart()
     this.begin()
+    if (trip && paddlers.length) {
+      this.paddlers = new Paddlers(this, env, trip, seed)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of paddlers) this.paddlers.join(this.person(m, party, undefined))
+    }
     if (surfers.length) {
       this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
       const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
@@ -292,7 +310,7 @@ export class Crowd {
     const { entry } = this
     const yaw = this.beach.seaward(entry.x, entry.z)
     const path = { ax: entry.x, az: entry.z, bx: entry.x - 40 * sin(yaw), bz: entry.z - 40 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 }
-    return gap(path, x, z) < room
+    return gap(path, x, z) < room || this.berths.some((b) => gap(b, x, z) < min(room, 1.9))
   }
 
   private put(kind: Prop['kind'], x: number, z: number, yaw: number, out = true): Prop {
@@ -304,7 +322,10 @@ export class Crowd {
   private putTower(): void {
     const { beach, entry } = this
     const fits = beach.find(entry, (h, d, s) => h + this.low > 0.9 && (this.low ? d > 1.5 && d < 4 && h < 0.6 : d > 7 && d < 13) && !this.inTheWay(s.x, s.z, this.low ? 4 : 9))
-    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > (this.low ? 9 : 15) && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    const range = fits.filter((s) => hypot(s.x - entry.x, s.z - entry.z) > (this.low ? 9 : 15) && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    // Level enough that its ladder reaches the sand.
+    const even = (s: Spot) => [0, 1, 2, 3].every((k) => abs(beach.heightAt(s.x + 2 * sin((k * PI) / 2), s.z + 2 * cos((k * PI) / 2)) - beach.heightAt(s.x, s.z)) < 0.16)
+    const at = (this.low ? undefined : range.find(even)) ?? range[0]
     if (!at) return
     this.put('tower', at.x, at.z, beach.seaward(at.x, at.z))
     this.solid(at.x, at.z, at.x, at.z, 1.75, 'tower')
@@ -342,7 +363,7 @@ export class Crowd {
       // People sit closer together where there is little sand.
       const roomy = (apart: number) => sand.filter((s) => this.free(s.x, s.z, apart + size * 0.55))
       const wide = roomy(3.2)
-      const near = wide.length ? wide : roomy(2.3)
+      const near = wide.length ? wide : ((this.low ? [2.3] : [2.3, 1.7]).map(roomy).find((s) => s.length) ?? [])
       if (!near.length) break
       // Closer to the entry is likelier, so the crowd thins out along the beach.
       const at = near[Math.floor(chance.next() ** 1.5 * near.length)]!
@@ -407,7 +428,7 @@ export class Crowd {
       id: member.id, member, body, place, party, seed: chance.next(), act: 'stand', doing: 'rest', away: false, carrying: false, geared: false, lifted: 0,
       intent: { forward: 0, strafe: 0, vertical: 0, yaw: body.yaw, pitch: 0, fast: false, stroke: body.stroke, activity: 'swim' },
       mind, tasks: [], actUntil: 0, after: undefined, busyUntil: 0, veer: 0, gesture: undefined, since: 0, habit: undefined, habitUntil: 0,
-      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, packed: false,
+      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, outing: undefined, packed: false,
       stuck: { x: 0, z: 0, since: 0, tries: 0 },
     }
     party.members.push(p)
@@ -484,8 +505,10 @@ export class Crowd {
     for (const game of this.games) this.play(game)
     if (this.games.some((g) => this.finished(g))) this.games.splice(0, this.games.length, ...this.games.filter((g) => !this.finished(g)))
     this.lineup?.begin(world, this.guests, jumped)
+    this.paddlers?.begin(world, this.guests, jumped)
     this.people.forEach((p, i) => {
       if (p.surf) this.lineup!.think(p, world, this.guests, i % THINK)
+      else if (p.outing) this.paddlers!.think(p, world, this.guests, i % THINK)
       else if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.lifeguard.climb(p)
       this.intents[p.id] = p.intent

@@ -10,10 +10,10 @@ import { createSettings, FRAME_LIMITS, presetOf, type Demand, type Graphics, typ
 
 export const KEY_NAMES: Record<Binding, string> = {
   forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
-  rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
+  rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke or steering', activity: 'Change activity',
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   photo: 'Take photos', notebook: 'Notebook',
-  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
+  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave a boat', call: 'Call the boat, or anchor', skip: 'Skip guide',
   use: 'Use nearest / hold to record', recorder: 'Take out recorder',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
   care: 'Equalise, clear or untangle', buddy: 'Buddy OK / hold for signals',
@@ -205,11 +205,12 @@ export class Options implements Screen {
     const heading = (text: string): Row => ({ root: el('h3', { className: 'lines-heading' }, text), refresh() {} })
 
     return [
-      tab('game', 'Game', ['demand', 'hints', 'units', 'stance'], [
+      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
         pick({ name: 'Demand', help: 'How much the sea asks of you.', options: DEMANDS, ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
+        flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false
           settings.hints = true
