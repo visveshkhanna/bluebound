@@ -1,4 +1,4 @@
-import { FISH, LARGE, type Entry } from '../life/catalogue'
+import { FISH, LARGE, SMALL, type Entry } from '../life/catalogue'
 import { traitsOf, type Traits } from '../life/traits'
 
 /** What the page of an animal says. Metres, metres a second and kilograms. */
@@ -43,6 +43,14 @@ const FISH_PAGES: Readonly<Record<string, Page>> = {
   bluehead: fish('Restless', 'Plankton and small crabs', 0.6, 10),
   frenchGrunt: fish('Sociable', 'Crabs and worms, hunted at night', 1, 18),
   yellowtailSnapper: fish('Inquisitive', 'Plankton, shrimps and small fish', 1, 13, { status: 'Data deficient', burst: 6 }),
+  redside: fish('Sociable', 'Insects and plankton', 0.7, 11),
+  rainbowTrout: fish('Watchful', 'Insects, crayfish and small fish', 1.8, 11, { burst: 6, lifespan: 7 }),
+  brownTrout: fish('Wary', 'Small fish, crayfish and insects', 2.2, 11, { burst: 6, lifespan: 10, facts: ['It may keep to the same boulder for years.'] }),
+  lakeTrout: fish('Unhurried', 'Small fish and crayfish', 2, 10, { burst: 5, lifespan: 25, facts: ['It grows slowly and can live for more than forty years.'] }),
+  kokanee: fish('Sociable', 'Plankton', 1.6, 10, { burst: 6, lifespan: 4, facts: ['It strains its food from open water, and dies soon after it spawns.'] }),
+  'Signal crayfish': fish('Quarrelsome', 'Plants, snails and anything dead', 0.6, 30, { danger: 1, burst: 1.5, length: 0.13, lifespan: 9, facts: ['It walks forwards but flees backwards, with flicks of its tail.', 'People brought it here in the 1800s.'] }),
+  Osprey: fish('Watchful', 'Fish', 30, 1, { burst: 20, length: 0.58, measure: 'Length', lifespan: 15, weight: () => 1.6, facts: ['It drops feet first and can go right under the water.', 'A toe that turns backwards helps it to hold slippery fish.'] }),
+  'Common merganser': fish('Wary', 'Small fish', 8, 1, { burst: 18, length: 0.62, lifespan: 9, weight: () => 1.4, facts: ['It puts its face under the water to look for fish before it dives.'] }),
 }
 
 const UNKNOWN = fish('Not yet known', 'Not yet known', 1.5)
@@ -66,4 +74,4 @@ export function pageOf(species: string): Page {
   return page
 }
 
-export const entryOf = (species: string): Entry | undefined => LARGE[species] ?? (FISH as Readonly<Record<string, Entry>>)[species]
+export const entryOf = (species: string): Entry | undefined => LARGE[species] ?? SMALL[species] ?? (FISH as Readonly<Record<string, Entry>>)[species]

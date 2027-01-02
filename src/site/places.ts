@@ -44,6 +44,13 @@ export const PLACES: readonly Place[] = [
     line: 'A cold, clear mountain lake. Swim between granite boulders under tall pines, then out over deep blue water.',
     body: 'lake',
   },
+  {
+    id: 'fifty-metre-pool',
+    name: 'Fifty Metre Pool',
+    region: 'A practice pool in the sun',
+    line: 'Warm, clear and still. Learn the strokes, hold your breath in the deep end, or race the clock over fifty metres.',
+    body: 'pool',
+  },
 ]
 
 /** The place an address asks for, if there is one by that name. */

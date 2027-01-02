@@ -9,7 +9,7 @@ import { TICK } from './types'
 import { fresh } from './vitals'
 import { Sea } from './waves'
 
-test.each(DAYS)('$label has a localised offshore current in the water that moves swimmers', ({ env, info }) => {
+test.each(DAYS.filter((d) => (d.info.waters?.body ?? 'sea') === 'sea'))('$label has a localised offshore current in the water that moves swimmers', ({ env, info }) => {
   const sea = new Sea(env.sea.field)
   const r = ripAt(info.id, sea.field.swells[0].amplitude)!
   const x = r.x + r.dx * r.length * 0.45

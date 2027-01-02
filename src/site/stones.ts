@@ -5,7 +5,7 @@ export const STONE = 5
 /** Kinds of boulder. */
 export const SHAPES = 6
 /** How sharply the worn faces of a boulder meet. */
-const EDGE = 7
+const EDGE = 9
 /** Samples along the side of a map of tops, which reaches this many radii out. */
 const ACROSS = 41
 const WIDE = 1.3
@@ -28,7 +28,7 @@ const faces: readonly (readonly Face[])[] = Array.from({ length: SHAPES }, (_, s
     const a = (i / count) * 2 * Math.PI + random() * 0.6
     const y = random() * 1.3 - 0.5
     const r = Math.sqrt(1 - Math.min(0.9, y * y))
-    list.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, d: 0.74 + random() * 0.24 })
+    list.push({ x: Math.cos(a) * r, y, z: Math.sin(a) * r, d: 0.72 + random() * 0.28 })
   }
   return list
 })
@@ -116,8 +116,9 @@ export function lay(stones: Float32Array, grid: Grid, heights: Float32Array): vo
     const u = (lie.x - grid.x) / grid.cell
     const v = (lie.z - grid.z) / grid.cell
     const reach = (lie.r * WIDE) / grid.cell
-    for (let j = Math.max(0, Math.ceil(v - reach)); j <= Math.min(grid.height - 1, v + reach); j++) {
-      for (let i = Math.max(0, Math.ceil(u - reach)); i <= Math.min(grid.width - 1, u + reach); i++) {
+    // The outermost row stays as it is, where the wider ground takes over.
+    for (let j = Math.max(1, Math.ceil(v - reach)); j <= Math.min(grid.height - 2, v + reach); j++) {
+      for (let i = Math.max(1, Math.ceil(u - reach)); i <= Math.min(grid.width - 2, u + reach); i++) {
         const top = topAt(lie, grid.x + i * grid.cell, grid.z + j * grid.cell)
         const a = j * grid.width + i
         if (top > heights[a]!) heights[a] = top

@@ -3,7 +3,8 @@ import { activities } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
 import { portrait, Store, unpack, type Photo } from '../game/store'
-import { FISH, LARGE, placeOf, type Entry } from '../life/catalogue'
+import { FISH, LARGE, placeOf, SMALL, type Entry } from '../life/catalogue'
+import { WAYS } from '../life/birds'
 import { VISITORS } from '../life/traits'
 import type { Glimpse } from '../life/notice'
 import type { FishInfo } from '../life/fish/species'
@@ -38,7 +39,8 @@ async function residents(site: string): Promise<Page[]> {
   if (info.seaLions?.length) large.add('California sea lion')
   if (info.leopardSharks?.length) large.add('Leopard shark')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
-  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r) }))]
+  const small = [...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
+  return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body === 'lake') }))]
 }
 
 function jpeg(data: string) {

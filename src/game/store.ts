@@ -26,6 +26,7 @@ const entriesBySite: Record<string, string[]> = {
   'trunk-bay': ['trail', 'strand'],
   'la-jolla': ['cove', 'shores'],
   'sand-harbor': ['main-beach', 'divers-cove', 'boat-beach'],
+  'fifty-metre-pool': ['shallow-end', 'deep-end', 'clubhouse'],
 }
 const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
 const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)

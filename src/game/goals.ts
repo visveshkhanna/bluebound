@@ -45,7 +45,7 @@ function skill(id: string, name: string, text: string, record: string, target: n
   return { id, name, steps: [step(text, o => score(o.profile) >= 1)], score }
 }
 
-const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla'
+const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla = 'la-jolla', harbor = 'sand-harbor', pool = 'fifty-metre-pool'
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [
@@ -152,6 +152,53 @@ export const goals: Goal[] = [
       region('Swim over Shores sand', 'Shores sand'),
       see('Float still and watch for a leopard shark', 'Leopard shark'),
       step('Return to the surface', surface),
+    ],
+  },
+  { id: 'granite', site: harbor, name: 'Between the boulders',
+    story: 'The water is so clear that a boulder six metres down looks close enough to stand on. Small lives shelter in the gaps beneath.',
+    steps: [
+      region('Swim from the beach to The Point', 'The Point'),
+      region('Dive among the giants of the Boulder garden', 'Boulder garden', under),
+      see('Find a signal crayfish beside a boulder', 'Signal crayfish'),
+    ],
+  },
+  { id: 'thermocline', site: harbor, name: 'The cold line',
+    story: 'The sun warms only the top of the lake. Some way down a shimmer marks the line, and past it the water stays cold all summer.',
+    steps: [
+      region('Swim out over The drop-off', 'The drop-off'),
+      step('Dive until the water feels cold, 14 m down', o => under(o) && o.info.waters?.body === 'lake' && o.swimmer.position.y < -14),
+      step('Come back up into the warm', surface),
+    ],
+  },
+  { id: 'brood', site: harbor, name: 'Seven in a line',
+    story: 'A merganser leads her young along the rocks each morning. They tire easily, so let them choose how near to come.',
+    steps: [
+      region('Swim out of Divers Cove', 'Divers Cove'),
+      see('Watch a common merganser with her young', 'Common merganser'),
+      see('Look up for an osprey over the pines', 'Osprey'),
+    ],
+  },
+  { id: 'length', site: pool, name: 'From wall to wall',
+    story: 'Everyone begins at the steps. Follow the dark line on the bottom, breathe out under water, and the far wall comes sooner than you think.',
+    steps: [
+      region('Walk down the steps into the Shallow end', 'Shallow end', inWater),
+      region('Follow a lane out to the middle', 'Lanes', surface),
+      region('Reach the Diving end', 'Diving end', surface),
+    ],
+  },
+  { id: 'deep', site: pool, name: 'Five metres down',
+    story: 'Ears first. Ease the pressure before it hurts, go down slowly, and stay a moment on the tiles to look up at the light.',
+    steps: [
+      region('Touch the floor of the Diving end', 'Diving end', o => under(o) && o.swimmer.position.y < -4.5),
+      step('Come back up without hurrying', surface),
+    ],
+  },
+  { id: 'platform', site: pool, name: 'Three metres up',
+    story: 'It looks higher from the top. Check that the water below is clear, step off, and keep your arms by your sides.',
+    steps: [
+      region('Climb the steps behind the Platform', 'Platform', o => o.swimmer.grounded && o.swimmer.position.y > 3),
+      step('Jump into the deep water', o => !!o.jumped),
+      step('Float at the surface', surface),
     ],
   },
   skill('breath', 'One breath', 'Surface after 15 seconds without a tank', 'breath', 15),

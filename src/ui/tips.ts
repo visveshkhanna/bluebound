@@ -38,7 +38,7 @@ const HERE: Readonly<Record<string, readonly string[]>> = {
     'In summer the warm layer of the lake is only some ten metres deep. Below it the water is as cold as a fridge.',
     'Kokanee are salmon that never go to sea. Each autumn they turn red and swim up the creeks.',
   ],
-  'pool': [
+  'fifty-metre-pool': [
     'In a 50 metre pool two lengths make a hundred. Count strokes, and try to use fewer on the way back.',
     'The bright net of lines on the floor of a pool is sunlight, bent and gathered by the ripples above it.',
     'Breathe out under water, all of it, so that there is only time to breathe in when your mouth is clear.',

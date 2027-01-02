@@ -36,7 +36,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl'
-import type { SiteInfo } from '../site/site'
+import type { Area, SiteInfo } from '../site/site'
 import type { Ground } from './ground'
 import type { Streets } from './shore/streets'
 import { TextureLayers } from './layers'
@@ -94,8 +94,9 @@ class Sheet {
 export class TerrainView {
   readonly mesh: Mesh
   private readonly open: Sheet
-  /** The patches near a cave. */
+  /** The patches near a cave, or where a pool and its deck take the place of the ground. */
   private readonly cut?: Sheet
+  private readonly paved?: Area
   /** Settles once the ground's pictures are loaded. */
   readonly ready: Promise<unknown>
   /** Nodes split when closer than this many times their own size. Must stay above 1.6. */
@@ -112,7 +113,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
-    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters'>,
+    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
     light: Daylight,
     private readonly fallback = false,
   ) {
@@ -139,7 +140,8 @@ export class TerrainView {
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
     this.open = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback))
     this.mesh = this.open.mesh
-    if (ground.site.caves) {
+    this.paved = info.pool?.paved
+    if (ground.site.caves || this.paved) {
       this.cut = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, true))
       this.mesh.add(this.cut.mesh)
     }
@@ -161,6 +163,8 @@ export class TerrainView {
   }
 
   private hollowed(x: number, z: number, size: number): boolean {
+    const { paved } = this
+    if (paved) return x < paved.east && x + size > paved.west && z < paved.south && z + size > paved.north
     const box = this.ground.site.caves?.box
     return !!box && x < box.x + box.width * box.cell && x + size > box.x && z < box.z + box.height * box.cell && z + size > box.z
   }
@@ -259,7 +263,7 @@ const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...
 function createMaterial(
   ground: Ground,
   noise: Texture,
-  { land: look, bounds, reef: { growth }, waters }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters'>,
+  { land: look, bounds, reef: { growth }, waters, pool }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
@@ -267,7 +271,7 @@ function createMaterial(
   caves = false,
 ): MeshLambertNodeMaterial {
   const inland = !!waters?.body && waters.body !== 'sea'
-  const film = FILM[growth ?? 'warm']
+  const film = FILM[growth === 'none' ? 'granite' : growth ?? 'warm']
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
   const node = attribute('patch_', 'vec4') as unknown as Node<'vec4'>
@@ -278,7 +282,7 @@ function createMaterial(
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  const h = (caves ? ground.land(xz) : ground.height(xz)).toVar()
+  const h = (caves && !pool ? ground.land(xz) : ground.height(xz)).toVar()
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
@@ -291,7 +295,10 @@ function createMaterial(
 
   const p = positionWorld.xz
   const y = positionWorld.y
-  if (caves) {
+  if (caves && pool) {
+    const { west, east, north, south } = pool.paved
+    material.maskNode = p.x.lessThan(west).or(p.x.greaterThan(east)).or(p.y.lessThan(north)).or(p.y.greaterThan(south)) as never
+  } else if (caves) {
     // The rock of a cave is drawn by itself, and shows through the gap this leaves.
     const hollow = ground.hollow(p).toVar()
     material.side = DoubleSide

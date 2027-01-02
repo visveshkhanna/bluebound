@@ -361,6 +361,7 @@ export class Reef implements Layer {
     const rand = randomAt(i, j),
       heads: Head[] = []
     const { site, reef: look } = ground
+    if (look.growth === 'none') return heads
     for (let k = 0; k < 125; k++) {
       const x = (i + rand()) * CELL,
         z = (j + rand()) * CELL
@@ -382,7 +383,7 @@ export class Reef implements Layer {
           angle: rand() * 6.28,
           aspect: 0.57 + rand() * 0.46,
           kind: BASALT,
-          colour: r > 0.63 ? 0xb7b2ab : r > 0.3 ? 0xe6dfd9 : 0xc3c3c3,
+          colour: look.growth === 'granite' ? PALE[Math.floor(r * 31) % 3]! : r > 0.63 ? 0xb7b2ab : r > 0.3 ? 0xe6dfd9 : 0xc3c3c3,
         })
         continue
       }

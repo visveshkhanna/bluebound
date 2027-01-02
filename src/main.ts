@@ -9,6 +9,7 @@ import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, PLACES, type Place } from './site/places'
 import { loadSite, quietOf, swellOf, type Site } from './site/site'
+import { lidoOf } from './site/pool'
 import { watersOf } from './site/waters'
 import { Herd } from './life/minds/herd'
 import { FISH, LARGE, placeOf } from './life/catalogue'
@@ -91,7 +92,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), waters: watersOf(site.info) }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }) }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }
@@ -828,11 +829,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     for (const sight of animalSights) atlas.add(sight)
   }
   const stock = async () => {
+    if (site.info.fishPack === null) return
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
     fish = loaded
     herd.bed = loaded.shoals.bed
-    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
+    notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r, site.info.waters?.body === 'lake') })))
     stage.add(loaded)
   }
   const without = (what: string) => (error: unknown) => console.error(`The ${what} could not be loaded.`, error)
@@ -954,11 +956,11 @@ async function boot(place: Place): Promise<void> {
   canvas.tabIndex = -1
   const gpu = navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null)
   if (!gpu && !document.createElement('canvas').getContext('webgl2')) {
-    loading.fail('Bluebound needs WebGPU or WebGL 2 to draw the sea. Try turning on hardware acceleration or opening the game in a newer browser.')
+    loading.fail('Bluebound needs WebGPU or WebGL 2 to draw the water. Try turning on hardware acceleration or opening the game in a newer browser.')
     return
   }
   const site = await loadSite(place.id)
-  loading.ready(28, 'Building the shore and the waves')
+  loading.ready(28, place.body === 'pool' ? 'Filling the pool' : 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
   stage.setGraphics(settings, true)

@@ -2,6 +2,7 @@ import type { Vec3 } from '../sim/types'
 import type { Sea } from '../sim/waves'
 import type { SiteInfo } from '../site/site'
 import type { Ground } from '../view/ground'
+import type { Body } from '../site/waters'
 import { between, limit, type Mixer } from './mixer'
 
 export function breaker(sea: Sea, ear: Vec3, time: number) {
@@ -63,6 +64,18 @@ export class Place {
     }
   }
 
+  /** Small waves lapping at a shore or an edge, with no surf behind them. */
+  private lap(now: number, ear: Vec3, floor: number, below: boolean, body: Body) {
+    const m = this.m
+    if (body === 'pool') m.rush(m.nature, 210, 0.05, 1.4, 0, 0.3, 1.5)
+    if (below || now < this.wave) return
+    this.wave = now + between(0.5, 1.4)
+    const near = 1 / (1 + Math.max(0, Math.abs(floor) - 0.6) * 0.5 + Math.max(0, ear.y - 2) * 0.3)
+    const to = m.stereo(m.nature, between(-0.6, 0.6))
+    m.rush(to, between(480, 900), 0.12 * near, between(0.5, 0.9), 0, 0.3, 1.1)
+    if (Math.random() < 0.6) m.tone(to, between(330, 460), between(520, 760), 0.018 * near, 0.09, between(0.05, 0.3), 0.3)
+  }
+
   private cave(now: number, level: number) {
     const m = this.m
     if (now >= this.drip) {
@@ -81,17 +94,19 @@ export class Place {
     }
   }
 
-  private reef(now: number, ear: Vec3, floor: number, depth: number) {
+  private reef(now: number, ear: Vec3, floor: number, depth: number, body: Body) {
     const m = this.m
+    if (body === 'pool') m.tone(m.reef, 98, 98.5, 0.03, 0.9, 0, 0.3)
     m.rush(m.reef, 78, 0.52, 3.2, 0, 0.28, 0.7)
     m.rush(m.reef, 235, 0.11, 2.9, 0, 0.37, 0.68)
-    const rough = this.ground.brokenAt(ear.x, ear.z)
+    // Snapping shrimps crackle on a reef, and only in the sea.
+    const rough = body === 'sea' ? this.ground.brokenAt(ear.x, ear.z) : 0
     if (rough > 0.25 && ear.y - floor < 9) {
       const to = m.stereo(m.reef, between(-0.8, 0.8))
       const level = 0.18 * rough / (1 + Math.max(0, ear.y - floor) / 3)
       for (let i = 0; i < 6; i++) m.rush(to, between(2600, 8200), level, between(0.009, 0.032), between(0, 0.55), 0.05)
     }
-    if (depth > 13 && now >= this.creak) {
+    if (body === 'sea' && depth > 13 && now >= this.creak) {
       this.creak = now + between(6, 17)
       const to = m.stereo(m.reef, between(-0.7, 0.7))
       const f = between(90, 145)
@@ -99,6 +114,37 @@ export class Place {
       m.rush(to, f * 1.8, 0.46, 1.3, 0.13, 0.26, 5)
       m.caption('Deep creaking')
     }
+  }
+
+  /** A jay scolding from a pine, or the thin whistles of an osprey. */
+  private forest(site: SiteInfo, ear: Vec3) {
+    const m = this.m
+    const osprey = site.birds?.find((b) => b.kind === 'osprey' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 90)
+    if (osprey && Math.random() < 0.45) {
+      const to = m.stereo(m.nature, m.pan(osprey.x, osprey.z))
+      m.caption('Osprey calling')
+      for (let i = 0; i < 6; i++) {
+        const f = between(2250, 2450) + 130 * Math.sin(i)
+        m.tone(to, f, f * 1.24, 0.014, 0.1, i * 0.24, 0.3)
+        m.tone(to, f * 1.24, f * 0.9, 0.012, 0.11, i * 0.24 + 0.09, 0.1)
+      }
+      return
+    }
+    const to = m.stereo(m.nature, between(-0.8, 0.8))
+    m.caption('A jay calling')
+    for (let i = 0; i < 4; i++) {
+      const rasp = m.filter(to, 'bandpass', between(2500, 2900), 3)
+      m.tone(rasp, 690, 560, 0.05, 0.13, i * 0.2, 0.12, 'sawtooth')
+      m.rush(rasp, 2700, 0.1, 0.13, i * 0.2, 0.1, 3)
+    }
+  }
+
+  private garden() {
+    const m = this.m
+    const to = m.stereo(m.nature, between(-0.8, 0.8))
+    m.caption('Birds singing')
+    const f = between(3000, 4200)
+    for (let i = 0; i < 5; i++) m.tone(to, f * between(0.86, 1.2), f * between(0.86, 1.25), 0.008, between(0.06, 0.13), i * 0.13, 0.3)
   }
 
   private shore(now: number, ear: Vec3, floor: number, night: number, rain: number, site?: SiteInfo) {
@@ -109,6 +155,14 @@ export class Place {
       m.rush(wind, 920, 0.045 + 0.046 * rain, 3.6, 0, 0.43)
       m.rush(wind, 4100, 0.02 + 0.012 * Math.sin(now), 2.3, 0, 0.38)
     }
+    const pines = site?.pines?.near
+    if (pines && ear.x > pines.west && ear.x < pines.east && ear.z > pines.north && ear.z < pines.south) {
+      // Needles hiss where broad leaves rattle.
+      const share = floor > -0.5 ? 1 : 0.45
+      const gust = 0.6 + 0.4 * Math.sin(now * 0.23) * Math.sin(now * 0.061)
+      m.rush(m.stereo(m.nature, 0.5 * Math.sin(now * 0.17)), 1500, 0.05 * gust * share, 3.4, 0, 0.45, 0.5)
+      m.rush(m.nature, 560, 0.05 * gust * share, 3.4, 0, 0.45, 0.6)
+    }
     if (night > 0 && floor > -2 && now >= this.insect) {
       this.insect = now + between(0.8, 2.6)
       const pitch = between(3600, 4550)
@@ -117,6 +171,8 @@ export class Place {
     }
     if (night > 0.45 || now < this.bird || floor < -4) return
     this.bird = now + between(13, 35)
+    if (site?.waters?.body === 'lake') return this.forest(site, ear)
+    if (site?.waters?.body === 'pool') return this.garden()
     const gull = site?.birds?.find(b => b.kind === 'gull' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 120)
     const to = m.stereo(m.nature, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))
     m.caption(gull ? 'Gulls calling' : 'Shorebirds calling')
@@ -143,21 +199,25 @@ export class Place {
     const b = breaker(this.sea, ear, time)
     m.target(this.surf.pan, m.pan(b.x, b.z) * 0.74, 0.32)
     const big = limit((b.height - 0.56) / 1.9) * b.level
-    m.rush(m.nature, 610, between(0.045, 0.073), 3.4, 0, 0.37)
-    m.rush(this.surf, 148, 0.11 + 0.32 * b.level + big * 0.54, 2.6, 0, 0.29)
-    if (now >= this.wave) {
-      this.wave = now + between(0.86, 1.52)
-      m.wave(this.surf, 0.13 + 0.28 * b.level + big * 0.21)
+    const body = site?.waters?.body ?? 'sea'
+    if (body !== 'sea') this.lap(now, ear, floor, below, body)
+    else {
+      m.rush(m.nature, 610, between(0.045, 0.073), 3.4, 0, 0.37)
+      m.rush(this.surf, 148, 0.11 + 0.32 * b.level + big * 0.54, 2.6, 0, 0.29)
+      if (now >= this.wave) {
+        this.wave = now + between(0.86, 1.52)
+        m.wave(this.surf, 0.13 + 0.28 * b.level + big * 0.21)
+      }
+      if (big > 0.12 && now >= this.lip) {
+        this.lip = now + 2.4
+        m.rush(this.surf, 84, big * 1.8, 3.1, 0, 0.094)
+        m.rush(this.surf, 945, big * 0.32, 2.7, 0.09, 0.16)
+        m.caption('Breaker thundering')
+      }
+      if (Math.abs(floor) < 1) m.rush(m.nature, 3200, 0.046 * (1 - Math.abs(floor)), 2.3, 0, 0.27)
     }
-    if (big > 0.12 && now >= this.lip) {
-      this.lip = now + 2.4
-      m.rush(this.surf, 84, big * 1.8, 3.1, 0, 0.094)
-      m.rush(this.surf, 945, big * 0.32, 2.7, 0.09, 0.16)
-      m.caption('Breaker thundering')
-    }
-    if (Math.abs(floor) < 1) m.rush(m.nature, 3200, 0.046 * (1 - Math.abs(floor)), 2.3, 0, 0.27)
     if (this.inside) this.cave(now, b.level)
-    if (below) this.reef(now, ear, floor, depth)
+    if (below) this.reef(now, ear, floor, depth, body)
     else if (!this.inside) this.shore(now, ear, floor, night, rain, site)
   }
 }

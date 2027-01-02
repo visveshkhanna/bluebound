@@ -150,7 +150,7 @@ export class Shore implements Layer {
     this.plants.face(camera.position)
   }
   private detail = new Group()
-  constructor(ground: Ground, { from, to, steep, wood, hedge, palms, shrub: bush, thickets }: Plants, light: Node<'vec3'>, fallback = false) {
+  constructor(ground: Ground, { from, to, steep, wood, hedge, palms, shrub: bush, thickets, clear }: Plants, light: Node<'vec3'>, fallback = false) {
     this.object.add(this.detail)
     const rand = randomAt(943, 81)
     // A wider wood needs more plants to look as dense.
@@ -175,7 +175,7 @@ export class Shore implements Layer {
     const grass = stand(this.detail, plane, foliage('grass', this.wind, light), 24000, false)
     if (wood.uplands) uplands(this.object, ground, leaves, wood)
     const site = ground.site.caves?.land ?? ground.site
-    const taken = (x: number, z: number) => ground.streets?.built(x, z)
+    const taken = (x: number, z: number) => ground.streets?.built(x, z) || (clear && x > clear.west && x < clear.east && z > clear.north && z < clear.south)
     const plant = (x: number, y: number, z: number, r: number, tree: boolean) => {
       const leaf = tree ? kiawe : beach && y < from + 4 && r < 2.1 ? beach : shrub
       const colour = tree ? tint.setHex(0x6f8f4c).lerp(gold, rand()) : tint.setHex(0x84a15e).lerp(lime, rand())
@@ -246,6 +246,7 @@ export class Shore implements Layer {
     for (const patch of thickets ?? []) {
       for (let i = 0; i < patch.tries; i++) {
         const [x, z] = within(patch)
+        if (clear && taken(x, z)) continue
         const y = site.heightAt(x, z)
         if (y < from || y > to || Math.hypot(site.heightAt(x + 1, z) - y, site.heightAt(x, z + 1) - y) > steep) continue
         plant(x, y, z, 1.2 + rand() * 2.3, false)

@@ -145,6 +145,9 @@ export interface Hazard {
 
 const CAPS: Record<Choice, number> = { rest: 99, chat: 10, stroll: 5, jog: 2, photo: 2, catch: 3, paddle: 5, float: 2, bob: 3, laps: 4, snorkel: 4 }
 
+/** The same at a pool, where nobody runs on the deck. */
+const LENGTHS: typeof CAPS = { ...CAPS, jog: 0, catch: 0, stroll: 3, laps: 7, snorkel: 0 }
+
 /** Something others can hear, or a rescue. */
 export type Cue = { kind: 'whistle' | 'shout' | 'laugh' | 'hoot'; at: Vec3 } | { kind: 'rescued'; by: 'lifeguard' | 'friend' }
 
@@ -192,6 +195,8 @@ export class Crowd {
   private shouted = -Infinity
   private laughed = -Infinity
   private readonly firm: Spot[]
+  /** How much lower the dry ground lies here than sand that people sit on. */
+  private readonly low: number
 
   constructor(
     seed: number,
@@ -207,7 +212,9 @@ export class Crowd {
       for (const s of from) if (out.length < most && out.every((o) => hypot(o.x - s.x, o.z - s.z) > gap)) out.push(s)
       return out
     }
-    this.gates = spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
+    const { lido } = env
+    this.low = lido?.low ?? 0
+    this.gates = lido?.gates ?? spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
     // Nobody goes in where the waves would knock them over.
     const mild = (s: Spot) => env.sea.reach(s.x, s.z) < MILD
     this.waist = spaced(beach.find(entry, (h, d, s) => h < -0.6 && h > -0.8 && d > -34 && mild(s)), 4, 24)
@@ -217,10 +224,11 @@ export class Crowd {
       const deep = spots(1.6)
       return deep.length ? deep : spots(1.25)
     }
-    this.calm = swims(2.6, 70, 9, 10)
-    this.reef = swims(3.2, 80, 12, 14)
+    this.calm = lido ? spaced(beach.find(entry, (h, d, s) => h < -1.25 && h > -2 && d < -2 && lido.lanes.every(([a]) => abs(a.x - s.x) > 1.6)), 4, 8) : swims(2.6, 70, 9, 10)
+    this.reef = lido ? [] : swims(3.2, 80, 12, 14)
     this.firm = beach.find(entry, (h, d, s) => h > DRY + 0.05 && d > 1 && d < 7 && fromHome(s) < 90)
-    this.findLanes()
+    if (lido) this.lanes.push(...lido.lanes)
+    else this.findLanes()
 
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
@@ -278,8 +286,8 @@ export class Crowd {
 
   private putTower(): void {
     const { beach, entry } = this
-    const fits = beach.find(entry, (h, d, s) => h > 0.9 && d > 7 && d < 13 && !this.inTheWay(s.x, s.z, 9))
-    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > 15 && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    const fits = beach.find(entry, (h, d, s) => h + this.low > 0.9 && (this.low ? d > 1.5 && d < 4 && h < 0.6 : d > 7 && d < 13) && !this.inTheWay(s.x, s.z, this.low ? 4 : 9))
+    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > (this.low ? 9 : 15) && hypot(s.x - entry.x, s.z - entry.z) < 60)
     if (!at) return
     this.put('tower', at.x, at.z, beach.seaward(at.x, at.z))
     this.solid(at.x, at.z, at.x, at.z, 1.75, 'tower')
@@ -310,7 +318,7 @@ export class Crowd {
       p.body.yaw = tower.yaw
       p.act = 'chair'
     }
-    const sand = beach.find(entry, (h, d, s) => h > 0.75 && d > 5.5 && d < 30 && fromHome(s) < 62 && !this.inTheWay(s.x, s.z, 4.5))
+    const sand = beach.find(entry, (h, d, s) => h + this.low > 0.75 && h < 4 && d > (this.low ? 3.5 : 5.5) && d < 30 && fromHome(s) < 62 && !this.inTheWay(s.x, s.z, 4.5))
     const sizes = [2, 3, 1, 2, 4, 2, 3, 1, 2, 3, 2, 2, 1, 2, 3]
     for (let n = 0, i = 0; i < rest.length; n++) {
       const size = min(sizes[n % sizes.length]!, rest.length - i)
@@ -387,6 +395,7 @@ export class Crowd {
   /** Puts everyone straight into the middle of something, so the beach is alive from the first moment. */
   private begin(): void {
     const first: Doing[] = ['rest', 'rest', 'chat', 'rest', 'paddle', 'stroll', 'rest', 'snorkel', 'catch', 'rest', 'chat', 'laps', 'rest', 'bob', 'jog', 'paddle', 'rest', 'stroll', 'photo', 'chat', 'rest', 'float', 'rest']
+    if (this.env.lido) first.splice(0, first.length, 'rest', 'laps', 'chat', 'laps', 'rest', 'laps', 'rest', 'bob', 'laps', 'rest', 'laps', 'stroll', 'rest', 'float', 'chat', 'rest')
     const left = [...first]
     for (const p of this.people) {
       if (p.tasks.length || p.doing === 'guard') continue
@@ -990,7 +999,7 @@ export class Crowd {
           const ax = x - sin(a) * 1.3
           const az = z - cos(a) * 1.3
           const h = this.beach.heightAt(ax, az)
-          const bad = swimming ? h > max(highest, here) : !this.beach.isOpen(ax, az) || (h < needs && h < here)
+          const bad = swimming ? h > max(highest, here) : this.beach.edgeBetween(x, z, ax, az) || !this.beach.isOpen(ax, az) || (h < needs && h < here)
           if (bad) cost += edge
         }
         for (const h of this.near) {
@@ -1332,7 +1341,7 @@ export class Crowd {
     for (let k = 0; k < 8 && !p.tasks.length; k++) {
       const next = chance.weigh(weights)
       const again = next === p.doing && next !== 'rest'
-      if (!again && this.count(next) < CAPS[next]) this.start(p, next)
+      if (!again && this.count(next) < (this.env.lido ? LENGTHS : CAPS)[next]) this.start(p, next)
       weights[next] = 0
     }
     if (!p.tasks.length) this.start(p, p.place ? 'rest' : 'stroll')

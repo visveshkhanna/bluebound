@@ -118,8 +118,8 @@ for (const [id, courses] of Object.entries(races)) {
         expect(high, name + ' leg ' + i).toBeLessThan(limit)
       }
     }
-    expect(courses[1]!.metres).toBe(200)
-    for (const course of courses) check(course.name, course.marks, -1.65)
+    expect(courses.find(c => c.id.endsWith('/sprint'))!.metres).toBe(200)
+    for (const course of courses) check(course.name, course.marks, info.pool ? -1.3 : -1.65)
     for (const g of goals.filter(g => g.site === id)) {
       const marks: Mark[] = []
       for (const s of g.steps) {

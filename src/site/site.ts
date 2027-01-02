@@ -1,9 +1,11 @@
+import type { KindId } from '../life/fish/species'
 import type { Gathering, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
 import type { KelpInfo } from '../life/kelp'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
 import { lay } from './stones'
+import type { PoolPlan } from './pool'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
 import type { Waters } from './waters'
@@ -64,6 +66,8 @@ export interface Plants {
   palms: Area
   shrub?: 'sea-grape'
   thickets?: (Area & { tries: number })[]
+  /** Ground that is kept free of plants. */
+  clear?: Area
 }
 
 /** What grows on hard ground under water. */
@@ -74,8 +78,8 @@ export interface ReefLook {
   corals: string[]
   /**
    * What grows between: coral rubble and grassy turf if not given, the weeds and animals of a cold rocky shore,
-   * or nothing but a film of algae on the bare boulders of a lake. */
-  growth?: 'cold' | 'granite'
+   * or nothing but a film of algae on the bare boulders of a lake. Not even a stone for 'none'. */
+  growth?: 'cold' | 'granite' | 'none'
   /** What the colour of loose rocks along the water is multiplied by. Dark lava if not given. */
   stones?: Rgb
   garden?: 'caribbean'
@@ -101,9 +105,9 @@ export interface WaterLook {
   ripple: number
 }
 
-/** Sea birds on their rounds: pelicans in a line, gulls in a loose flock. */
+/** Birds on their rounds: pelicans in a line, gulls in a loose flock, ospreys high up, mergansers on the water. */
 export interface Flight {
-  kind: 'pelican' | 'gull'
+  kind: 'pelican' | 'gull' | 'osprey' | 'merganser'
   count: number
   x: number
   z: number
@@ -150,7 +154,11 @@ export interface SiteInfo {
   moorings?: Mooring[]
   seaLions?: SeaLion[]
   leopardSharks?: Gathering[]
-  fishPack?: string
+  /** Its file in public/life, or null where nothing lives. */
+  fishPack?: string | null
+  /** Fish that now and then stream past somebody on a long crossing. */
+  school?: KindId
+  crayfish?: true
   honu?: HonuHome[]
   eagleRay?: RayRange
   stingrays?: StingrayHome[]
@@ -183,6 +191,7 @@ export interface SiteInfo {
   caves?: CaveInfo[]
   plants: Plants
   pines?: Pines
+  pool?: PoolPlan
   /** Present if the site pack lists single boulders, in stones.dat. */
   stones?: true
   /** Present if it has an outline of the mountains past the far grid, in skyline.dat. */

@@ -111,11 +111,7 @@
    3.2
   ],
   "lush": 0,
-  "rock": [
-   1.0,
-   1.0,
-   1.0
-  ],
+  "rock": [1.0, 0.76, 0.58],
   "sand": [
    1.02,
    0.97,
@@ -123,9 +119,9 @@
   ],
   "litter": [
    [
-    0.62,
-    0.66,
-    0.44
+    0.5,
+    0.58,
+    0.36
    ],
    [
     1.15,
@@ -451,6 +447,13 @@
    ]
   }
  ],
+ "fishPack": "lake.bin",
+ "school": "kokanee",
+ "crayfish": true,
+ "birds": [
+  {"kind": "osprey", "count": 2, "x": -90, "z": 20, "radius": 120, "height": 30},
+  {"kind": "merganser", "count": 8, "x": -252, "z": -30, "radius": 14, "height": 0}
+ ],
  "moorings": [
   {
    "x": -65,
@@ -463,6 +466,7 @@
   "Land from the USGS 3D Elevation Program, CA SierraNevada 2022 1 m and 1 arc-second models, https://www.usgs.gov/3d-elevation-program. Deep floor from USGS multibeam sonar, 1998, Gardner and others, https://pubs.usgs.gov/of/1998/0509/. Public domain.",
   "Heights are above a lake level of 1897.6 m, NAVD 88. Cropped around UTM 10N E765075 N4343295. No warranty or endorsement. Not for navigation.",
   "Boulders stand where the lidar found them, and past its reach by chance. Wildlife, trees and mooring are illustrative.",
+  "Fish from public domain pictures by the US Fish and Wildlife Service, and a CC0 photograph by Derek D. Houston. Each source is in the list of animals.",
   "Granite, pebbles, pine needles, bark and pine twigs from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted."
  ]
 }

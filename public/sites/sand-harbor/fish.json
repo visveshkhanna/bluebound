@@ -1,1 +1,10 @@
-{"density":0.05,"species":[],"reefs":[]}
+{
+  "density": 0.07,
+  "species": [
+    {"id": "redside", "count": 62, "length": 0.11, "depth": [0.7, 7], "ground": "any", "group": [9, 24], "range": 8},
+    {"id": "rainbowTrout", "count": 9, "length": 0.42, "depth": [2, 14], "ground": "edge", "group": [1, 3], "range": 16},
+    {"id": "brownTrout", "count": 4, "length": 0.48, "depth": [3, 16], "ground": "reef", "group": [1, 2], "range": 9},
+    {"id": "kokanee", "count": 26, "length": 0.34, "depth": [9, 60], "ground": "any", "group": [8, 16], "range": 22},
+    {"id": "lakeTrout", "count": 3, "length": 0.66, "depth": [14, 90], "ground": "any", "group": [1, 2], "range": 22}
+  ]
+}

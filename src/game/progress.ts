@@ -26,6 +26,9 @@ export function nextBuoy() { return buoy }
 export const progress: CreateFeature = async game => {
   const { profile, events, hud, site: { info, terrain }, controls } = game
   const site = info.id
+  const platform = info.pool?.platform
+  /** Somewhere to leap from. */
+  const drop = site === 'waimea-bay' ? { x: 24, z: 556, reach: 32 } : platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 }
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   await store.load()
@@ -125,7 +128,7 @@ export const progress: CreateFeature = async game => {
     store.save()
   })
 
-  const offer = () => hud.prompt(...(near && !race ? ['M', 'Race from this buoy'] as const : []))
+  const offer = () => hud.prompt(...(near && !race ? ['M', courses[0]!.walls ? 'Swim against the clock' : 'Race from this buoy'] as const : []))
   const end = (finished = false) => {
     if (!race) return offer()
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
@@ -143,7 +146,8 @@ export const progress: CreateFeature = async game => {
     controls.activity = game.choices.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
-    game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw), 0)
+    const beside = course.walls ? 0 : 1.35
+    game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw), 0)
     swim.reset()
     race = new Race(course, profile.records[course.id]?.value)
     buoys.show(course, 1)
@@ -216,8 +220,8 @@ export const progress: CreateFeature = async game => {
       }
       const metres = swim.tick(s, profile.totals)
       if (metres > (profile.records.swim?.value ?? 0)) best(profile, 'swim', metres, site, Date.now())
-      if (site === 'waimea-bay') {
-        if (s.grounded && s.position.y > 3 && Math.hypot(s.position.x - 24, s.position.z - 556) < 32) climbing = 4
+      if (drop) {
+        if (s.grounded && s.position.y > 3 && Math.hypot(s.position.x - drop.x, s.position.z - drop.z) < drop.reach) climbing = 4
         else if (distance(last, s.position) > 0.5) climbing = 0
         else if (climbing > 0) {
           climbing -= TICK
@@ -243,7 +247,7 @@ export const progress: CreateFeature = async game => {
       if (result === 'split') {
         buoys.show(race.course, race.next)
         buoy = race.course.marks[race.next]
-        hud.say(`Buoy ${race.splits.length} at ${stopwatch(race.seconds)}`)
+        hud.say(`${race.course.walls ? race.splits.length * 50 + ' m' : 'Buoy ' + race.splits.length} at ${stopwatch(race.seconds)}`)
       } else if (result) {
         if (result === 'cancel') hud.say('Race stopped. Stay in swimming mode and follow the course.', 4)
         end(result === 'finish')

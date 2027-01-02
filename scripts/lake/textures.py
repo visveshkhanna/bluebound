@@ -72,7 +72,7 @@ if "pine" not in parts:
 # Bark of an old Jeffrey pine: orange plates between dark cracks.
 bark = level(load("pine_bark_Diffuse"), 220)
 grey = bark.mean(2, keepdims=True)
-save("pine_bark", ((grey / grey.mean() - 0.25).clip(0) * np.array([0.5, 0.3, 0.185])), 512, 80)
+save("pine_bark", ((grey / grey.mean() - 0.25).clip(0) * np.array([0.47, 0.345, 0.265])), 512, 80)
 
 # Boughs put together from two scanned twigs.
 colour, shape = load("pine_tree_01_twig_diff"), load("pine_tree_01_twig_alpha").mean(2)

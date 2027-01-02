@@ -1,0 +1,89 @@
+{
+ "id": "fifty-metre-pool",
+ "name": "Fifty Metre Pool",
+ "region": "A practice pool in the sun",
+ "latitude": 33.9,
+ "longitude": -117.8,
+ "waters": {"body": "pool", "density": 1.0, "altitude": 60, "warmth": {"top": 27, "deep": 26.5, "from": 2, "to": 5}},
+ "grid": {"width": 416, "height": 512, "cell": 0.25, "x": -51.875, "z": -63.875, "base": -8},
+ "far": {"width": 416, "height": 512, "cell": 10, "x": -2075, "z": -2555, "base": -8},
+ "pool": {
+  "deck": 0.52,
+  "basin": {"west": -12.5, "east": 12.5, "north": -25, "south": 25},
+  "floor": [[25, 1.35], [2, 1.8], [-8, 2.1], [-14, 5], [-25, 5]],
+  "lanes": 10,
+  "steps": {"west": 12.5, "east": 16.9, "north": 15.5, "south": 20.5},
+  "platform": {"west": -1.5, "east": 1.5, "north": -29, "south": -25.25, "height": 3.52, "stairs": 6.2},
+  "paved": {"west": -20, "east": 22, "north": -38, "south": 33},
+  "court": {"west": -36, "east": 36, "north": -46, "south": 42},
+  "stand": {"west": 22, "east": 26.4, "north": -16, "south": 10, "tiers": [22.4, 23.6, 24.8]},
+  "clubhouse": {"west": -34, "east": -25, "north": -18, "south": 12}
+ },
+ "fishPack": null,
+ "bounds": {"water": [[-14, -26.5], [14, -26.5], [18.5, 14], [18.5, 22], [14, 26.5], [-14, 26.5]], "soften": 0.4, "maxLandHeight": 3.9},
+ "chart": {"west": -38, "east": 38, "north": -48, "south": 44},
+ "surf": {"x": 0, "z": 0, "size": 96},
+ "sands": [],
+ "land": {"grass": [-1, -0.5], "lush": 0.2, "litter": [[0.34, 0.62, 0.2], [0.52, 0.86, 0.28]]},
+ "reef": {"cover": 0, "corals": ["#d5aa60"], "growth": "none"},
+ "water": {
+  "clear": [46, 46],
+  "look": [0.17, 0.036, 0.026],
+  "down": [0.13, 0.03, 0.022],
+  "glow": [[0.02, 0.2, 0.25], [0.012, 0.15, 0.22]],
+  "beam": [0.55, 0.9, 1],
+  "ripple": 0.24
+ },
+ "plants": {
+  "from": 1.5,
+  "to": 90,
+  "steep": 0.9,
+  "wood": {"west": -150, "east": 150, "north": -160, "south": 150, "tries": 3600, "trees": 60, "size": 1.5, "uplands": true},
+  "hedge": {"west": -50, "east": 50, "north": -60, "south": 56, "tries": 1900},
+  "palms": {"west": -58, "east": 58, "north": -68, "south": 62},
+  "thickets": [{"west": -43, "east": 43, "north": -53, "south": 49, "tries": 3400}],
+  "clear": {"west": -36.6, "east": 36.6, "north": -46.6, "south": 42.6}
+ },
+ "entries": [
+  {"id": "shallow-end", "name": "Shallow end", "x": 18.6, "z": 18, "facing": [0, 12]},
+  {"id": "deep-end", "name": "Diving end", "x": 6, "z": -27.6, "facing": [4, -10]},
+  {"id": "clubhouse", "name": "Clubhouse", "x": -22, "z": -2, "facing": [0, -2]}
+ ],
+ "regions": [
+  {"name": "Shallow end", "about": "Steps lead down into water you can stand in. A good place to begin.", "life": [], "x": 0, "z": 18, "radius": 9},
+  {
+   "name": "Lanes",
+   "about": "Ten lanes of fifty metres. Follow the dark line on the bottom, and turn where it ends in a T.",
+   "life": [],
+   "x": 0,
+   "z": 3,
+   "radius": 11
+  },
+  {
+   "name": "Diving end",
+   "about": "The floor slopes away to five metres. Practise your breath, your buoyancy and the way back up.",
+   "life": [],
+   "x": 0,
+   "z": -19,
+   "radius": 8
+  },
+  {"name": "Platform", "about": "Three metres above the water, with steps at the back.", "life": [], "x": 0, "z": -27.2, "radius": 3}
+ ],
+ "sea": {
+  "name": "Still water",
+  "note": "Hardly a ripple",
+  "swells": [{"period": 1.7, "heading": 20, "amplitude": 0.002, "phase": 0}, {"period": 1.3, "heading": 110, "amplitude": 0.0015, "phase": 2}],
+  "lap": 0.002,
+  "wash": 0.05,
+  "chop": [
+   {"heading": 35, "length": 1.9, "amplitude": 0.0036, "phase": 0.4},
+   {"heading": 128, "length": 1.3, "amplitude": 0.0026, "phase": 2},
+   {"heading": 262, "length": 0.9, "amplitude": 0.0018, "phase": 4},
+   {"heading": 190, "length": 0.7, "amplitude": 0.0013, "phase": 1}
+  ]
+ },
+ "credits": [
+  "The pool, its buildings and the land around it were designed for Bluebound and drawn by script. It is no real place.",
+  "Measures follow the usual rules for a fifty metre pool: ten lanes of 2.5 m, lane lines that end 2 m from the wall, and flags 5 m from each end."
+ ]
+}

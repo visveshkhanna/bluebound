@@ -38,6 +38,18 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
   'kelp-bass': { name: 'Kelp bass', latin: 'Paralabrax clathratus', note: 'Waits among the kelp, where its pale blotches hide it well.' },
   opaleye: { name: 'Opaleye', latin: 'Girella nigricans', note: 'Named for its blue-green eyes. Look for a pale spot on its back.' },
   sheephead: { name: 'California sheephead', latin: 'Bodianus pulcher', note: 'Crushes urchins and shellfish with strong teeth. All begin life female, and some later become male.' },
+  redside: { name: 'Lahontan redside', latin: 'Richardsonius egregius', note: 'The small fish of the shallows. In early summer both sexes wear a bright red stripe to spawn over gravel.' },
+  rainbowTrout: { name: 'Rainbow trout', latin: 'Oncorhynchus mykiss', note: 'Brought here in the 1800s. Spots cover it right to the tip of its tail.' },
+  brownTrout: { name: 'Brown trout', latin: 'Salmo trutta', note: 'A wary trout from Europe that lies in the shade of a boulder and hunts at dusk.' },
+  lakeTrout: { name: 'Lake trout', latin: 'Salvelinus namaycush', note: 'The largest hunter of the lake, called mackinaw here. It keeps to deep water, which is cold all year.' },
+  kokanee: { name: 'Kokanee salmon', latin: 'Oncorhynchus nerka', note: 'A sockeye salmon that never goes to sea. Silver in the open lake, it turns red in autumn and swims up a creek to spawn.' },
+}
+
+/** Animals of a lake that are neither fish nor large. */
+export const SMALL: Readonly<Record<string, Entry>> = {
+  'Signal crayfish': { name: 'Signal crayfish', latin: 'Pacifastacus leniusculus', note: 'Named for the pale patch at the hinge of each claw. Millions live in the lake, and most come out at night.', where: 'Between the boulders, from a few metres down.' },
+  Osprey: { name: 'Osprey', latin: 'Pandion haliaetus', note: 'A hawk that lives on fish. It nests on the tops of dead pines near the water.', where: 'Circling over the shore.' },
+  'Common merganser': { name: 'Common merganser', latin: 'Mergus merganser', note: 'A diving duck with a saw-edged bill. A mother may lead more than a dozen young.', where: 'Paddling near the boulders.' },
 }
 
 /** Animals placed one by one, under the names they carry in the drone's view. */
@@ -57,4 +69,6 @@ export const LARGE: Readonly<Record<string, Entry>> = {
 
 const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef meets sand', any: 'Almost anywhere' } as const
 
-export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>) => `${GROUND[ground]}, ${from} to ${to} m down.`
+const LAKE_GROUND = { reef: 'Among the boulders', sand: 'Over sand', edge: 'Where boulders meet sand', any: 'Almost anywhere' } as const
+
+export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>, lake = false) => `${(lake ? LAKE_GROUND : GROUND)[ground]}, ${from} to ${to} m down.`

@@ -8,6 +8,8 @@ export interface Course {
   from: string
   marks: Mark[]
   metres: number
+  /** Set when it goes from wall to wall, with no buoys. */
+  walls?: true
 }
 
 export const distance = (a: Mark, b: Mark) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -26,6 +28,15 @@ function courses(site: string, from: string, start: Mark, turn: Mark, point: str
   ]
 }
 
+/** Lengths of a fifty metre pool, in one lane from wall to wall. */
+function lengths(site: string, from: string, x: number, end: number): Course[] {
+  const swim = (id: string, count: number): Course => ({
+    id: 'race/' + site + '/' + id, name: `${count * 50} m, ${count === 1 ? 'one length' : count + ' lengths'}`, from, metres: count * 50, walls: true,
+    marks: Array.from({ length: count + 1 }, (_, n) => ({ x, z: n % 2 ? -end : end })),
+  })
+  return [swim('dash', 1), swim('hundred', 2), swim('sprint', 4), swim('long', 8)]
+}
+
 export const races: Record<string, Course[]> = {
   'hanauma-bay': courses('hanauma-bay', 'Reef crest', { x: -215, z: -220 }, { x: -215, z: -120 },
     'Witches Brew', { x: -224, z: 45 }, [{ x: -130, z: -100 }, { x: 40, z: 40 }, { x: -193, z: 30 }]),
@@ -35,6 +46,9 @@ export const races: Record<string, Course[]> = {
     'Outer shoulder', { x: -68, z: -104 }, [{ x: -64, z: -98 }, { x: -245, z: -115 }, { x: -390, z: 205 }]),
   'la-jolla': courses('la-jolla', 'The Cove', { x: -592, z: 224 }, { x: -592, z: 124 },
     'Point La Jolla', { x: -715, z: 109 }, [{ x: -730, z: -48 }, { x: -480, z: -210 }, { x: -431, z: 110 }], [{ x: -609, z: 97 }]),
+  'sand-harbor': courses('sand-harbor', 'Main Beach', { x: -40, z: 340 }, { x: -140, z: 340 },
+    'Boulder garden', { x: -335, z: 362 }, [{ x: -120, z: 440 }, { x: -330, z: 420 }, { x: -240, z: 350 }]),
+  'fifty-metre-pool': lengths('fifty-metre-pool', 'Shallow end', -1.25, 24.3),
 }
 
 /** How a race stands, for the display. */
@@ -75,14 +89,14 @@ export class Race {
       return
     }
     const target = marks[this.next]!
-    if (distance(p, target) > 2 || s.mode !== 'surface') return
+    if (distance(p, target) > (this.course.walls ? 1.2 : 2) || s.mode !== 'surface') return
     this.passed += distance(marks[this.next - 1]!, target)
     this.splits.push(this.seconds)
     return ++this.next === marks.length ? 'finish' : 'split'
   }
 
   reading(p: Mark): RaceReading {
-    const { marks, metres } = this.course
+    const { marks, metres, walls } = this.course
     const to = marks[this.next]!
     const away = distance(p, to)
     const covered = this.passed + Math.max(0, distance(marks[this.next - 1]!, to) - away)
@@ -90,7 +104,7 @@ export class Race {
     return {
       countdown: Math.max(0, Math.ceil(-this.seconds)),
       seconds: Math.max(0, this.seconds),
-      next: this.next === last ? 'Finish' : `Buoy ${this.next} of ${last - 1}`,
+      next: this.next === last ? 'Finish' : walls ? `Length ${this.next} of ${last}` : `Buoy ${this.next} of ${last - 1}`,
       away,
       done: covered / metres,
       lead: this.best && this.seconds > 0 ? this.best * covered / metres - this.seconds : undefined,

@@ -3,7 +3,7 @@ import {
   Quaternion, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3, type Node,
 } from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { diffuseColor, positionGeometry, positionLocal, sin, uniform, vec3 } from 'three/tsl'
+import { diffuseColor, materialColor, positionGeometry, positionLocal, sin, uniform, vec3 } from 'three/tsl'
 import type { Ground } from '../ground'
 import { randomAt } from '../reef/reef'
 import { Scatter } from '../scatter'
@@ -125,7 +125,9 @@ export class Pines implements Layer {
         const shiver = sin(this.wind.mul(2.7).add(positionGeometry.x.mul(40)).add(positionLocal.z)).mul(out).mul(0.05)
         m.positionNode = positionLocal.add(vec3(sway.mul(positionGeometry.y.pow(2)).mul(0.16).add(shiver), shiver.mul(0.5), sway.mul(positionGeometry.y.pow(2)).mul(0.07)))
       }
-      m.emissiveNode = diffuseColor.rgb.mul(light).mul(near ? vec3(0.34, 0.4, 0.2) : vec3(0.26, 0.31, 0.17))
+      // Greener than the dry twigs that were scanned.
+      m.colorNode = materialColor.mul(vec3(0.66, 0.84, 0.98))
+      m.emissiveNode = diffuseColor.rgb.mul(light).mul(near ? vec3(0.34, 0.4, 0.24) : vec3(0.26, 0.31, 0.2))
       return m
     }
     const barkMap = picture('pine_bark')
@@ -178,7 +180,7 @@ export class Pines implements Layer {
     const places: [number, number, number, number][][] = [[], []]
     const { x: west, z: north, width, height, cell } = ground.extent
     const east = west + (width - 2) * cell, south = north + (height - 2) * cell
-    for (const [gap, least, most, size] of [[13, 0, inner, 1], [34, inner, outer, 2.1]] as const) {
+    for (const [gap, least, most, size] of [[13, 0, inner, 1], [27, inner, outer, 2.1]] as const) {
       for (let z = Math.max(north, -most); z < Math.min(south, most); z += gap) {
         for (let x = Math.max(west, -most); x < Math.min(east, most); x += gap) {
           const X = x + rand() * gap, Z = z + rand() * gap

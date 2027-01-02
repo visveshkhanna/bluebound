@@ -143,7 +143,9 @@ export class GoalsScreen implements Screen {
         this.chart(course.id, marks, [], 0, marks),
         el('h3', {}, course.name),
         el('p', {}, `${Math.round(course.metres)} m, starting at ${course.from}. ${best ? `Your best is ${stopwatch(best)}.` : 'You have no time here yet.'}`),
-        el('p', { className: 'story' }, 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.'),
+        el('p', { className: 'story' }, course.walls
+          ? 'You begin at the wall in lane 5. Wait there for the countdown, then swim to the far wall, and touch or come within about a metre before you turn back.'
+          : 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.'),
         el('p', { className: held && !on ? 'reward bad' : 'small' }, ...(held && !on ? [held] : [el('kbd', {}, 'Enter'), on ? 'Give up this race' : 'Go to the start'])),
       )
     }, () => {

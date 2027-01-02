@@ -44,13 +44,14 @@ export function weathered(stone: Node<'vec3'>, up: Node<'float'>, broad: Node<'f
 export function granite(light = false): MeshLambertNodeMaterial {
   const { colour, relief } = (maps ??= { colour: load('granite', true), relief: load('granite_n', false) })
   const material = new MeshLambertNodeMaterial()
-  const at = positionWorld.mul(0.36)
+  const at = positionWorld.mul(1.15)
   const weight = normalWorld.abs().pow(vec3(3)).toVar()
   const share = weight.div(weight.x.add(weight.y).add(weight.z)).toVar()
   const project = (t: typeof colour, scale: number) =>
     texture(t, at.yz.mul(scale)).rgb.mul(share.x).add(texture(t, at.xz.mul(scale)).rgb.mul(share.y)).add(texture(t, at.xy.mul(scale)).rgb.mul(share.z))
-  const stone = project(colour, 1)
-  const broad = texture(colour, at.xz.add(at.y.mul(0.7)).mul(0.13)).g.mul(3.2).sub(0.35).clamp(0, 1).toVar()
+  // The scan is coarser grained than the rock here.
+  const stone = mix(project(colour, 1), vec3(0.325, 0.28, 0.23), 0.34)
+  const broad = texture(colour, at.xz.add(at.y.mul(0.7)).mul(0.075)).g.mul(3.2).sub(0.35).clamp(0, 1).toVar()
   // Less light gets in where a boulder turns under.
   const under = smoothstep(-0.9, 0.3, normalWorld.y).mul(0.5).add(0.5)
   material.colorNode = weathered(stone, normalWorld.y, broad).mul(under).mul(broad.mul(0.3).add(0.84))

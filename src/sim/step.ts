@@ -2,6 +2,7 @@ import { trim as scubaTrim } from './scuba'
 import { shift } from './day'
 import { aboard, boatsStep } from './boat'
 import { surfing } from './surf'
+import { hauling } from './ledge'
 import { heavier } from '../site/waters'
 import { pressure } from './vitals'
 import type { Entry } from '../site/site'
@@ -348,7 +349,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
     if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
       s.charge = Math.min(1, s.charge + dt / 60)
     }
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], env, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

@@ -14,6 +14,7 @@ import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
+import { races } from './races'
 import { nextBuoy, trackedGoal } from './progress'
 import { requestBoat } from './travel'
 
@@ -202,7 +203,7 @@ export class Interface implements Feature {
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
     const search = !this.coming && !buoy && game.notebook.habitat.area()
-    if (buoy) add('Next buoy', 'goal', buoy)
+    if (buoy) add(races[game.site.info.id]?.[0]?.walls ? 'The wall' : 'Next buoy', 'goal', buoy)
     else if (search) {
       if (!search.inside) {
         points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
