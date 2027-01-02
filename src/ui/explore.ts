@@ -71,6 +71,10 @@ export class ExploreScreen implements Screen {
     void this.show(this.home)
   }
 
+  escape(): false | void {
+    if (!this.finder?.clear()) return false
+  }
+
   close(): void {
     this.actions.picture()
   }

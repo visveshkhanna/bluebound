@@ -21,7 +21,7 @@ test('calm places have no threatening animals in the world or distant views', ()
   for (const goal of goals) {
     const calm = gentle(goal)
     expect(calm.steps.length).toBe(goal.steps.length)
-    expect(calm.steps.some(s => /shark|stingray|sea lion|humpback/i.test(s.text))).toBe(false)
+    expect([calm.name, calm.story ?? '', ...calm.steps.map(s => s.text)].some(frightening)).toBe(false)
   }
 })
 

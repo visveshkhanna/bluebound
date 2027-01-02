@@ -1,3 +1,4 @@
+import { cueOf, speak } from '../ui/speech'
 import { nameOf } from '../input/keys'
 import { DiveCare } from '../sim/diveCare'
 import { lostLines } from '../view/lostLine'
@@ -112,7 +113,10 @@ export function care(game: Game): Feature {
         nearby ? 'Loose fishing line · Give the orange float room' :
         v.sharing ? 'Breathing from buddy · Rise together' :
         (v.narcosis ?? 0) > 0.18 ? 'Narcosis · Rise slowly to clear your head' : ''
-      if (status.textContent !== hint) status.textContent = hint
+      if (status.textContent !== hint) {
+        if (game.mode === 'play' && cueOf(status.textContent ?? '') !== cueOf(hint)) speak(settings, hint, true)
+        status.textContent = hint
+      }
       if (status.hidden !== !hint) status.hidden = !hint
     },
   }

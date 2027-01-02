@@ -1,6 +1,7 @@
 // Serves the built game with Wrangler, as Cloudflare would, and opens every place in Chrome.
 import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
+import { upgrade } from './test-upgrade.mjs'
 import { chromium } from '@playwright/test'
 
 const port = process.env.PORT ?? '8791'
@@ -68,6 +69,8 @@ try {
     }
     await page.close()
   }
+  await context.close()
+  await upgrade(browser, check)
 } catch (error) {
   console.error(error)
   process.exitCode = 1
