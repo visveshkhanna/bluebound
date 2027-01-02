@@ -39,6 +39,7 @@ export const progress: CreateFeature = async game => {
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
   const drop = site === 'waimea-bay' ? { x: 24, z: 556, reach: 32 } : platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 }
+  let rising = false
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   const remember = () => {
@@ -270,6 +271,13 @@ export const progress: CreateFeature = async game => {
       return true
     },
     intent(mine) {
+      const s = game.swimmer
+      if (mine.vertical > 0 && !rising && s.mode === 'walk' && s.grounded && !s.ride && !s.crew && !s.passage) {
+        hud.say(climbing ? 'Walk off the edge towards deep water to jump.' :
+          drop ? 'No jump from here. Walk off ' + (platform ? 'the high platform' : 'Jump Rock') + ' towards deep water.' :
+            'No standing jump. Step off an edge into deep water or jump from a boat.', 4)
+      }
+      rising = mine.vertical > 0
       if (!race || race.seconds >= 0) return mine
       return { ...mine, forward: 0, strafe: 0, vertical: 0, board: false, dive: false }
     },

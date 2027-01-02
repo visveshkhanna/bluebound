@@ -22,18 +22,19 @@ async function play() {
   world.crafts = CRAFTS.map(kind => createCraft(kind, 0, 0, 0))
   const events = new Events()
   const profile = createProfile()
+  const say = vi.fn()
   const prompt = vi.fn()
   const controls: { yaw?: number } = {}
   let goals!: Source
   const feature = await progress({
     site, settings: {}, herd: { animals: [] }, environment: env, swimmer, world, events, profile, me: 'me', mode: 'play',
     stage: { add() {}, ground: { brokenAt: () => 0 }, weather: { choice: 'Clear' } }, notebook: { connect() {} },
-    hud: { prompt, race() {} }, controls, choices: {}, play() {},
+    hud: { say, prompt, race() {} }, controls, choices: {}, play() {},
     open(screen: { source: Source }) { goals = screen.source },
     drop(x: number, z: number) { Object.assign(swimmer.position, { x, z }); swimmer.mode = 'surface' },
   } as unknown as Game)
   feature.action!('goals')
-  return { goals, swimmer, feature, events, prompt, profile, controls }
+  return { goals, swimmer, feature, events, say, prompt, profile, controls }
 }
 
 test('starting a race cannot surface a diver or evade a blackout', async () => {
@@ -87,4 +88,14 @@ test('travelling from Jump Rock cannot stand in for jumping into the bay', async
   Object.assign(swimmer.position, { x: 200, z: 200, y: -0.17 })
   feature.tick!()
   expect(profile.goals.leap?.progress).toBe(1 / 3)
+})
+
+test('trying to jump on land explains the edge once per press', async () => {
+  const { swimmer, feature, say } = await play()
+  swimmer.grounded = true
+  swimmer.mode = 'walk'
+  const rise = { vertical: 1 } as import('../sim/types').Intent
+  feature.intent!(rise)
+  feature.intent!(rise)
+  expect(say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Jump Rock'), 4)
 })
