@@ -228,6 +228,7 @@ export function cleanup(game: Game): Feature {
   offerUse(game, () => {
     let best: Offer | undefined
     guide = ''
+    game.errand = undefined
     function offer(at: Vec3, label: string, use: () => void, range = 2.3) {
       const distance = distanceTo(game, at)
       if (distance <= range && (!best || distance < best.distance)) best = { distance, label, use }
@@ -245,12 +246,17 @@ export function cleanup(game: Game): Feature {
       offer(bin, 'Empty mesh bag', empty)
       if (guard) offer(guard.body.position, 'Give litter to lifeguard', empty)
       if (game.swimmer.passage || game.swimmer.nearBoat) offer(game.swimmer.position, 'Leave litter aboard', empty)
-      if (!guide || profile.tracked === 'tidy') guide = 'Blue bin · ' + direction(game, bin)
+      game.errand = { name: 'Blue bin', at: bin }
+      guide = 'Blue bin · ' + direction(game, bin)
     }
     if (ring) {
       const bather = owner()
       const at = bather?.body.position ?? guard?.body.position ?? bin
-      guide = (bather ? 'Ring owner' : guard ? 'Lifeguard' : 'Meeting point') + ' · ' + direction(game, at)
+      if (!guide || profile.tracked !== 'tidy') {
+        const name = bather ? 'Ring owner' : guard ? 'Lifeguard' : 'Meeting point'
+        game.errand = { name, at }
+        guide = name + ' · ' + direction(game, at)
+      }
       offer(at, bather ? 'Return wedding ring' : 'Meet the owner to return the ring', () => {
         ring.kind = 'returned'
         ring.at = Date.now()
@@ -269,6 +275,7 @@ export function cleanup(game: Game): Feature {
       beach = scatter(game, root, visit)
       pickup = undefined
       recorder.stop()
+      game.errand = undefined
       rescue.reset()
       now = Date.now()
     },
@@ -334,7 +341,7 @@ export function cleanup(game: Game): Feature {
       device.position.fromArray(posture.at, BONE.fingersL * 3).applyMatrix4(body).lerp(hand, 0.5)
       device.rotation.set(controls.pitch, controls.yaw, 0, 'YXZ')
       device.translateZ(-0.035)
-      bag.visible = !!carried('bag') && game.mode !== 'menu'
+      bag.visible = !game.liftingNet && !!carried('bag') && game.mode !== 'menu'
       bag.position.set(-0.24, -0.02, 0.12).applyMatrix4(body)
       bag.rotation.y = swimmer.yaw
       glint.visible = false
@@ -385,7 +392,9 @@ export function cleanup(game: Game): Feature {
       } else if (recorder.out) hud.use = ['E', recorder.frame()]
       else {
         const target = nearest(game)
-        const hint = rescue.hint || guide
+        const helping = rescue.following && (profile.tracked === 'release' || (!guide && !!rescue.hint))
+        if (helping && rescue.destination) game.errand = rescue.destination
+        const hint = helping ? rescue.hint : game.guidance || hud.raceTarget ? '' : guide
         if (target) hud.use = ['E', target.label]
         else if (hint && game.settings.hints) hud.use = hint
       }

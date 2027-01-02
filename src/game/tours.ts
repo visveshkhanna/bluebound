@@ -105,14 +105,14 @@ export function tours(game: Game, buddy: () => Buddy) {
       mind.signal(p, 'point', time, subject)
       subject = undefined
     }
-    if (focus && time < turnUntil) {
+    if (focus && time < turnUntil && !game.settings.reducedMotion) {
       const yaw = Math.atan2(a.x - focus.x, a.z - focus.z) - controls.yaw
       controls.yaw += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 3.5 * TICK
       controls.pitch += (Math.atan2(focus.y - a.y, Math.max(1, distance(a, focus))) - controls.pitch) * 3 * TICK
     }
     const stop = trail.stops[index]!
-    const label = (name: string) => {
-      game.guidance = { name: trail.name + ' · ' + name, progress: index / trail.stops.length, at: stop }
+    const label = (name: string, steer = false) => {
+      game.guidance = { name: trail.name + ' · ' + name, progress: index / trail.stops.length, ...(steer ? { at: stop } : {}) }
     }
     const airCheck = () => 'Air check · ' + Math.round(air * 100) + '% left. Check your gauge and give me an OK.'
     if (phase === 'dive') {
@@ -168,11 +168,11 @@ export function tours(game: Game, buddy: () => Buddy) {
       face({ ...next, y: a.y - 5 }, time)
       return
     }
-    if (time < until) return
+    if (time < until) { label('Stay with your guide'); return }
     const far = distance(stop, a)
     depth = scuba ? level(a) : 0.15
     const below = scuba && (s.mode !== 'underwater' || Math.abs(depth - deep(a.y)) > 1.2)
-    label('Stop ' + (index + 1) + ' of ' + trail.stops.length + (scuba ? ' · ' + depth.toFixed(1) + ' m deep' : ''))
+    label('Stop ' + (index + 1) + ' of ' + trail.stops.length + (scuba ? ' · ' + depth.toFixed(1) + ' m deep' : '') + (far <= 3.5 && !below ? ' · Wait for your buddy' : ''), far > 3.5)
     if (far > 3.5 || distance(stop, b) > 5 || below) {
       mind.order = 'guide'
       mind.anchor = { ...stop, y: deep(scuba ? Math.min(level(b), deep(a.y) + 1.2) : 0.15) }

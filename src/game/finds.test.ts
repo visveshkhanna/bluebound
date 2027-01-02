@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
 import type { Game } from './game'
@@ -71,8 +71,8 @@ function incident(gull = false) {
     stage: { scene: { add() {} }, groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
-    swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
-    hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
+    swimmer: { position, velocity: { x: 0, z: 0 } }, settings: { units: 'metric' }, controls: { yaw: 0, pitch: 0, holding: () => true },
+    cameras: { watch() {} }, hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
   } as unknown as Game
   const rescue = new Rescue(game)
   rescue.reset()
@@ -126,4 +126,42 @@ test('the lost ring keeps a steady highlight with reduced motion', () => {
   expect(ringGlint(2, true)).toBe(1)
   expect(ringGlint(0, false)).toBe(1)
   expect(ringGlint(2, false)).toBe(0)
+})
+
+test('a stalled responder and a swimmer drifting close cannot strand a rescue', () => {
+  const { run, animal, game, rescue } = incident()
+  Object.assign(game, { company: { crowd: { people: [
+    { member: {}, outing: {}, body: { position: { x: 3, z: 0 } } },
+    { member: {}, body: { position: { x: 200, z: 0 } } },
+  ], cry() {} } } })
+  run(5)
+  nearest(game)!.use()
+  run(140)
+  expect(rescue.hint).toMatch(/200 m away · Backup in 55 s/)
+  game.swimmer.position.z = -9
+  run(3600)
+  expect(animal.snagged).toBe(false)
+  expect(rescue.hint).toBe('')
+})
+
+test('the rescue prompt yields to the tour and comes back afterwards', () => {
+  const { run, game } = incident()
+  run(2)
+  expect(nearest(game)).toBeDefined()
+  game.guidance = { name: 'Reef walk', progress: 0 }
+  run(2)
+  expect(nearest(game)).toBeUndefined()
+  game.guidance = undefined
+  run(2)
+  expect(nearest(game)).toBeDefined()
+})
+
+test('a completed rescue does not prompt another trip to the coast', () => {
+  const { run, game, profile, animals } = incident()
+  animals.length = 0
+  profile.goals.release = { progress: 1, done: 1 }
+  const say = vi.spyOn(game.hud, 'say')
+  game.world.time += 300
+  run(2)
+  expect(say).not.toHaveBeenCalled()
 })

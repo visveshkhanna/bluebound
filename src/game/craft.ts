@@ -356,7 +356,10 @@ export const craft: CreateFeature = async (game) => {
       }
       const out = { ...intent, activity: s.crew.kind, byHand: settings.byHand, anchor: pulls }
       const c = world.crafts![s.crew.craft]!
-      if (nextBuoy()) return { ...out, board: false, anchor: false }
+      if (nextBuoy()) {
+        if (press || pulls) hud.say('Finish or give up before you ' + (pulls ? 'anchor' : 'get off') + '. Open ' + key('goals') + ' and choose the active race.', 5)
+        return { ...out, board: false, anchor: false }
+      }
       const deep = environment.sea.level - environment.terrain.heightAt(c.x, c.z)
       if (pulls && s.crew.phase === 'ride') {
         if (c.anchor) hud.say('Anchor up')

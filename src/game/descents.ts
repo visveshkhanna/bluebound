@@ -125,7 +125,7 @@ export class Descent {
       countdown: phase === 'ready' ? Math.max(0, Math.ceil(-this.clock)) : 0,
       seconds,
       next: phase === 'sign' ? 'At the surface' : phase === 'ready' ? (this.clock < 0 ? 'Breathe up' : 'Go') : !target ? 'Holding' : phase === 'down' ? 'Plate' : 'Surface',
-      away: phase === 'down' && target ? Math.max(0, target - depth) : phase === 'up' ? depth : undefined,
+      away: phase === 'down' && target ? Math.max(0, target - depth) : phase === 'up' ? depth : 0,
       done: !target ? Math.min(1, seconds / (best ?? 60)) : phase === 'down' ? share / 2 : phase === 'up' ? 1 - share / 2 : phase === 'ready' ? 0 : 1,
     }
   }

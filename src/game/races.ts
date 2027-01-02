@@ -67,8 +67,10 @@ export interface RaceReading {
   seconds: number
   /** The buoy to make for, as in "Buoy 2 of 3". */
   next: string
-  /** Metres to it, if it is anywhere. */
-  away?: number | undefined
+  /** Metres to it. */
+  away: number
+  /** What stands on the plate instead of the way to give up. */
+  note?: string
   /** Share of the course that is behind. */
   done: number
   /** Seconds ahead of the best time so far, negative when behind. */

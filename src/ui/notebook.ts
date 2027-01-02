@@ -22,7 +22,7 @@ import type { SiteInfo } from '../site/site'
 import { el } from './dom'
 import { act, explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
-import { factsOf, known, labelOf, type Fact } from './study'
+import { factsOf, known, labelOf, recognitionRange, type Fact } from './study'
 import { Tabs } from './tabs'
 import { entryOf, pageOf } from './traits'
 import { distanceIn, lengthIn, speedIn } from './units'
@@ -296,7 +296,7 @@ export class Notebook implements Screen {
   }
 
   recognise(a: Creature, away: number, canvas: HTMLCanvasElement, atLens?: Glimpse) {
-    if (!this.store || away > 4 + a.length * 0.9) return
+    if (!this.store || away > recognitionRange(a.length)) return
     const { profile, hud, swimmer } = this.game
     const key = this.site + ':' + a.id
     const book = profile.familiar ??= {}

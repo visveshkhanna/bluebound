@@ -43,6 +43,7 @@ export class Controls {
   /** Pressed since last read, so that a tap shorter than a frame counts. */
   private readonly tapped = new Set<string>()
   private active = false
+  private dragged = false
   private locked = false
   private free = false
   private rushing = false
@@ -97,9 +98,9 @@ export class Controls {
     if (!on && this.active) this.lock()
   }
 
-  /** Whether the mouse turns the view without being held down. */
+  /** Whether the player already has a way to turn the view. */
   get captured(): boolean {
-    return this.locked || this.free || this.loose
+    return this.dragged || this.locked || this.free || this.loose
   }
 
   /** Played without the mouse, or with a pointer that has to stay in sight. */
@@ -335,7 +336,10 @@ export class Controls {
   private move = (e: MouseEvent): void => {
     if (!this.active || (!this.locked && !(e.buttons & 1 && e.target === this.surface))) return
     if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return
-    if (e.movementX || e.movementY) this.onLook()
+    if (e.movementX || e.movementY) {
+      if (!this.locked && !this.free) this.dragged = true
+      this.onLook()
+    }
     const scale = 0.0021 * this.look.sensitivity
     this.yaw -= e.movementX * scale
     const pitch = this.pitch - e.movementY * scale * (this.look.invert ? -1 : 1)

@@ -263,7 +263,9 @@ export function apnea(game: Game): Feature {
       if (d.phase === 'sign') {
         if (d.left) hud.prompt('U', `Give the OK (${d.left} s)`)
       } else if (!d.target && d.phase === 'down') hud.prompt('Space', 'Lift your head')
-      hud.race(d.reading(depth(), record(d.target)))
+      const reading = d.reading(depth(), record(d.target))
+      reading.note = reading.next + (d.target && (d.phase === 'down' || d.phase === 'up') ? `, ${lengthIn(reading.away, settings.units, 0)}` : '')
+      hud.race(reading)
     },
   }
 }

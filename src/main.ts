@@ -1056,10 +1056,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         let at = found?.land?.() ?? found?.where()
         // Visitors are only now and then about.
         if (!at || !Number.isFinite(at.x)) at = call(species)?.position
-        if (!at) return
+        if (!at) return false
         const { x, y, z } = at
         fly(false)
         drop(x + (found?.land ? 2.6 : Math.max(2.6, traitsOf(species)!.length[1] * 0.6)), z, y)
+        return true
       },
       spots: [...site.info.entries, ...site.info.regions].map((at) => ({ name: at.name, go: () => arrival(at) })),
       crafts: CRAFTS.map((kind) => ({

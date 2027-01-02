@@ -3,10 +3,10 @@ import { speak } from './speech'
 import type { Creature } from '../sim/types'
 import { el } from './dom'
 import type { Settings } from './settings'
-import { ALL, advice, DEADLY, defence, factsOf, known, labelOf, LABELS, LEARNED, moodOf, seemsTo, type Fact } from './study'
+import { ALL, advice, DEADLY, defence, factsOf, known, labelOf, LABELS, LEARNED, moodOf, recognitionRange, seemsTo, type Fact } from './study'
 import { entryOf, type Page } from './traits'
 import { nameOf } from '../input/keys'
-import { speedIn } from './units'
+import { lengthIn, speedIn } from './units'
 
 export interface Subject {
   species: string
@@ -14,6 +14,8 @@ export interface Subject {
   /** Metres a second, and metres from the swimmer. */
   speed: number
   away: number
+  direction?: string
+  lens?: number
   /** An animal with a mind of its own. */
   creature?: Readonly<Creature> | undefined
   page: Page
@@ -42,6 +44,7 @@ export class CreaturePanel {
   private readonly name = el('h2')
   private readonly latin = el('p', { className: 'latin' })
   private readonly mood = el('p', { className: 'study-mood' })
+  private readonly location = el('p', { className: 'study-advice' })
   private readonly advice = el('p', { className: 'study-advice' })
   private readonly names = new Map<Fact, HTMLElement>()
   private readonly values = new Map<Fact, HTMLElement>()
@@ -73,7 +76,7 @@ export class CreaturePanel {
     this.learned.style.setProperty('--parts', '12')
     this.progress.append(el('span', {}, 'Keep watching to learn more'), this.learned)
     this.page.setAttribute('aria-live', 'off')
-    this.page.append(this.picture, el('div', { className: 'study-head' }, this.name, this.latin, this.mood, this.advice), el('div', { className: 'study-bars' }, this.bars.health.root, this.bars.stamina.root), list, this.facts, this.progress)
+    this.page.append(this.picture, el('div', { className: 'study-head' }, this.name, this.latin, this.mood, this.advice, this.location), el('div', { className: 'study-bars' }, this.bars.health.root, this.bars.stamina.root), list, this.facts, this.progress)
     this.root.append(this.frame, this.page)
   }
 
@@ -105,6 +108,9 @@ export class CreaturePanel {
     this.mood.classList.toggle('bad', !!defend)
     say(this.advice, defend || (known('tolerance', seconds) ? advice(away, page.space) : ''))
     this.advice.classList.toggle('bad', !!defend || away < page.space * 0.7)
+    const range = recognitionRange(length)
+    say(this.location, subject.direction ? subject.direction + ' · ' + nameOf(this.settings.keys.inspect) + ' to stop'
+      : creature && subject.lens !== undefined ? lengthIn(subject.lens, units) + ' away · Recognise within ' + lengthIn(range, units) : '')
     const texts: Record<Fact, string | undefined> = { ...factsOf(page, length, units), speed: speedIn(speed, units) }
     for (const line of LINES) {
       const value = this.values.get(line)!
