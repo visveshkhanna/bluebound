@@ -39,7 +39,6 @@ export function tubing(game: Game): Feature {
     [x + (i === 3 ? 1.15 : 0), terrain.heightAt(x + (i === 3 ? 1.15 : 0), z) + (i === 3 ? 0 : i * 0.3), z]))
   const view = new Tubes(stack)
   stage.add(view)
-  const totals = profile.totals
   let last = 0
   let told = false
   let chair = false
@@ -60,7 +59,7 @@ export function tubing(game: Game): Feature {
 
   ;(game.outings ??= []).push({
     id: 'tube/' + site.info.id, name: 'Tube down the river',
-    state: () => game.swimmer.tube ? 'Leave tube' : totals.tubed ? 'Again' : 'Go',
+    state: () => game.swimmer.tube ? 'Leave tube' : profile.totals.tubed ? 'Again' : 'Go',
     story: () => game.swimmer.tube ? 'Slip out of the tube and swim.' : busy() ||
       `Sit in a ring at the landing and let the current carry you past the springs, ${lengthIn(750, settings.units)} or so. There is no hurry, and you can slip out wherever you like.`,
     go() {
@@ -126,6 +125,7 @@ export function tubing(game: Game): Feature {
       if (!s.tube) return
       const metres = floor(s.tube.metres)
       if (metres > last) {
+        const { totals } = profile
         totals.tubed = (totals.tubed ?? 0) + metres - last
         if (last < FAR && metres >= FAR) events.send('floated', { metres })
         last = metres

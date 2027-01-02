@@ -1,7 +1,7 @@
 import { inMonth, shift, today } from './sim/day'
 import { dampAt, flood, follow, levelAt, lifted, tideOf } from './sim/tide'
 import { safeSurface } from './game/return'
-import { bodiesOf, keepMoment, lastMoment, putBack, type Moment } from './game/moment'
+import { bodiesOf, keepMoment, lastMoment, profileGeneration, putBack, type Moment } from './game/moment'
 import { where } from './ui/whereabouts'
 import { quiet } from './ui/speech'
 import { currentMonth, season } from './site/seasons'
@@ -277,6 +277,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < level) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
+    s.tube = undefined
+    s.haul = undefined
     dropCraft(world, s)
     const top = y > level - 0.8 ? (site.terrain.ice?.topAt(x, z) ?? -Infinity) : -Infinity
     const floor = Math.max(top, site.terrain.heightAt(x, z))
@@ -504,6 +506,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     enter()
   }
   /** Writes down where everything stands, to carry on from. Not from the air, where the swimmer only waits. */
+  let swimGeneration = profileGeneration
   const note = () => {
     if (mode === 'menu' || flying) return
     const parts: Moment['parts'] = {}
@@ -516,7 +519,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       sea: choices.sea, sky: skies.indexOf(stage.weather.choice), month: settings.month ?? 0,
       view: { yaw: mode === 'photo' ? pose.yaw : controls.yaw, pitch: mode === 'photo' ? pose.pitch : controls.pitch, person: cameras.view, torch, stroke: controls.stroke },
       ...bodiesOf(world, ME), parts,
-    })
+    }, swimGeneration)
   }
   for (const [on, type] of [[document, 'visibilitychange'], [window, 'pagehide']] as const) on.addEventListener(type, () => (type === 'pagehide' || document.hidden) && note())
   const moment = () => {
@@ -524,6 +527,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     return last?.site === site.info.id && site.info.entries.some((e) => e.id === last.entry) && seas[last.sea] && activities.some((a) => a.id === last.activity) ? last : undefined
   }
   const carryOn = (m: Moment) => {
+    swimGeneration = profileGeneration
     const { view } = m
     Object.assign(choices, { sea: m.sea, entry: m.entry, activity: m.activity, hour: m.day.hour, pace: m.day.speed })
     settings.month = m.month
@@ -771,6 +775,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
 
   const enter = () => {
+    swimGeneration = profileGeneration
     // The hour was changed since, and the water has yet to follow.
     if (mode === 'menu' && environment.tide && Math.abs(levelAt(environment.tide, world.day) - site.sea.level) > 0.2) arrive()
     const swimmer = world.swimmers[ME]!

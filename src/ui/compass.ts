@@ -50,6 +50,8 @@ export class Compass {
   private readonly canvas = el('canvas')
   private readonly pen = this.canvas.getContext('2d')!
   private readonly label = el('p')
+  goal: Point | undefined
+  tacks: number[] | undefined
   private yaw = 0
   private moved = 0
 
@@ -68,7 +70,8 @@ export class Compass {
       this.fading.show(now, 5)
     }
     this.moved = Math.max(0, this.moved - dt * 0.1)
-    if (points.some((p) => p.kind === 'goal')) this.fading.show(now, 1)
+    this.goal = points.find(p => p.kind === 'goal')
+    if (this.goal) this.fading.show(now, 1)
     if (!this.fading.update(now)) return
     const ahead = -yaw
     const best = aheadOf(points, ahead)
@@ -152,6 +155,18 @@ export class Compass {
       pen.fill()
     }
     pen.globalAlpha = 1
+    this.tacks?.forEach((heading, i) => {
+      const x = Math.min(w - 7, Math.max(7, at(heading)))
+      pen.fillStyle = i ? 'white' : '#ffcd52'
+      pen.strokeStyle = dark
+      pen.beginPath()
+      pen.moveTo(x, h - 13)
+      pen.lineTo(x - 6, h - 1)
+      pen.lineTo(x + 6, h - 1)
+      pen.closePath()
+      pen.stroke()
+      pen.fill()
+    })
   }
 
   private ink = { foam: '#fff', land: '#fff', breath: '#fff', dark: '#000', font: 'sans-serif' }

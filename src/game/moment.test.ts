@@ -152,3 +152,47 @@ test('a last breath or a bite is not where anybody has to start', () => {
   expect(enoughToRise(30, 180)).toBeGreaterThan(enoughToRise(10, 0))
   expect(enoughToRise(30, 180)).toBeLessThan(0.5)
 })
+
+test('a timed breath hold ends when carrying on at the surface', () => {
+  const world = anew()
+  const s = world.swimmers.me!
+  s.mode = 'surface'
+  s.vitals!.holding = true
+  const back = anew()
+  putBack(back, 'me', onPaper(momentOf(world))!, env)
+  expect(back.swimmers.me!.vitals!.holding).toBeFalsy()
+})
+
+test('the clock keeps its pace when carrying on', () => {
+  const world = anew()
+  world.day.speed = 60
+  const back = anew()
+  putBack(back, 'me', onPaper(momentOf(world))!, env)
+  expect(back.day.speed).toBe(60)
+})
+
+test('another tab cannot restore an erased swim, even after refreshing its profile', async () => {
+  const { useGeneration } = await import('./moment')
+  const data = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  })
+  try {
+    const m = momentOf(anew())
+    keepMoment(m)
+    useGeneration('new')
+    forgetMoment()
+    keepMoment({ ...m, at: 2 })
+    useGeneration('')
+    expect(lastMoment()).toBeUndefined()
+    keepMoment(m, '')
+    useGeneration('new')
+    keepMoment(m, '')
+    expect(lastMoment()?.at).toBe(2)
+  } finally {
+    vi.unstubAllGlobals()
+    useGeneration('')
+  }
+})

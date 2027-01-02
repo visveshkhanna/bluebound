@@ -1,3 +1,4 @@
+import { CRAFTS } from '../sim/craft'
 import { AFLOAT, createSwimmer } from '../sim/step'
 import { TICK, type Environment, type Intent, type Swimmer, type Vec3, type World } from '../sim/types'
 import { Alarm, dangerOf, type DangerOf, type Lookout } from './alarm'
@@ -511,6 +512,8 @@ export class Crowd {
 
   /** Decides what everyone does next. Call before `step`, and pass it `intents`. */
   think(world: World): void {
+    // Changing month replaces the crowd in the same world.
+    if (this.hour === undefined) world.crafts?.splice(CRAFTS.length)
     this.time = world.time
     this.paths = 0
     this.guests.length = 0
@@ -548,7 +551,7 @@ export class Crowd {
 
   private awayOvernight(p: Person, hour: number, jumped: boolean): boolean {
     const { place, body } = p
-    if (!place) return false
+    if (!place || p.duty?.wildlife) return false
     const closed = this.closed(p, hour)
     if (closed === this.overnight.has(p)) return closed
     // As dusk falls people walk home. Only when the clock is turned do they come and go at once.

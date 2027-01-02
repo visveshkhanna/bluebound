@@ -133,6 +133,7 @@ export interface Animal extends Creature {
   nerve: number
   /** How often it has been pushed away. */
   pushed: number
+  deflectedUntil?: number
   /** Hunters: how many good looks at it the swimmer it is after has had, the seconds of the latest one, and when that ended. */
   shown: number
   sight: number

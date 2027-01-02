@@ -260,6 +260,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
       } else become(a, s, a.nerve > 0.45 ? 'close' : 'circle', a.nerve > 0.45 ? 'stalk' : 'curious', 30)
     } else if (s.time > a.until) become(a, s, 'close', 'stalk', 30)
   } else if (a.plan === 'charge') {
+    if (s.time < (a.deflectedUntil ?? 0)) return
     const since = s.time - a.began
     const ahead = gap / max(2, a.speed)
     const on = a.blind ? FACE : 0
@@ -297,7 +298,14 @@ function veer(a: Animal, s: Scene): void {
 /** Someone pushed it away. Returns whether it worked. */
 export function fend(a: Animal, s: Scene): boolean {
   const sure = s.demand < 4 ? 1 : a.plan === 'charge' ? (s.demand < 5 ? 0.88 : 0.72) : 0.95
-  if (luck(a) > sure) return false
+  if (s.time >= (a.deflectedUntil ?? 0) && luck(a) > sure) {
+    a.deflectedUntil = s.time + 1.8
+    a.until = max(a.until, a.deflectedUntil + 2)
+    a.aim.yaw = a.yaw + a.side * 1.15
+    a.aim.speed = a.speed = 0.65
+    return false
+  }
+  a.deflectedUntil = 0
   a.pushed++
   a.nerve = max(0, a.nerve - 0.6)
   breakOff(a, s, among(a, 7, 11))
@@ -315,7 +323,7 @@ export function liveHunter(a: Animal, s: Scene): void {
   swim(a, s, charging ? 2.6 : a.plan === 'retreat' || a.plan === 'bite' ? 2.2 : warning || a.plan === 'turn' || a.aim.speed > 2 ? 1.5 : 1, up, 0.03 * a.length)
   const since = s.time - a.began
   if (charging) {
-    if (it) {
+    if (it && s.time >= (a.deflectedUntil ?? 0)) {
       const nose = a.length * 0.45
       const on = a.blind ? FACE : 0
       const side = a.blind ? past(a, it) : 0

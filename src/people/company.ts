@@ -130,7 +130,8 @@ export class Company implements Layer {
   private level = LEVELS.high
   private towels: Towels | undefined
   private readonly things: Record<Kind, Things>
-  private readonly shades: Shades
+  private readonly shades: SandMarks
+  private readonly lamps: SandMarks
   private readonly sphere = new Sphere(new Vector3(), 1.5)
   private readonly frustum = new Frustum()
   private readonly m = new Matrix4()
@@ -157,9 +158,10 @@ export class Company implements Layer {
   ) {
     const room = actors.length * 2 + 4
     this.things = Object.fromEntries(KINDS.map((k) => [k, new Things(k, room, noise)])) as Record<Kind, Things>
-    this.shades = new Shades(actors.length + 40)
+    this.shades = new SandMarks(actors.length + 40)
+    this.lamps = new SandMarks(actors.length, true)
     for (const troop of [...bodies.man, ...bodies.woman, ...shorts]) this.object.add(troop.mesh)
-    this.object.add(this.kit.object, heads.mesh, hair.mesh, ...(cast.some((m) => m.dressed) ? [dressed.mesh] : []), this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
+    this.object.add(this.kit.object, heads.mesh, hair.mesh, ...(cast.some((m) => m.dressed) ? [dressed.mesh] : []), this.shades.mesh, this.lamps.mesh, ...KINDS.map((k) => this.things[k].mesh))
   }
 
   static async load(
@@ -353,6 +355,7 @@ export class Company implements Layer {
     for (const troop of this.shorts) troop.clear()
     for (const kind of KINDS) this.things[kind].clear()
     this.shades.clear()
+    this.lamps.clear()
     this.towels!.update(dt, this.around.groundAt)
     this.placeProps(crowd, camera.position, focus, time)
 
@@ -414,6 +417,13 @@ export class Company implements Layer {
       }
       if (person === this.buddy && far < level.gear) this.kit.pose(s, animator.root, animator.posture, time)
       else if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
+      if (person.doing === 'leave' && person.tasks[0]?.kind === 'go' && person.seed < 0.68 && y > this.env.sea.level && light.night.value > 0.05) {
+        const hand = this.hang(a, BONE.handR, x - posedAt.x, y - posedAt.y, z - posedAt.z)
+        this.things.phone.add(hand, CASES[Math.floor(person.seed * CASES.length)]!)
+        const px = hand.elements[12]! - Math.sin(s.yaw) * 0.75
+        const pz = hand.elements[14]! - Math.cos(s.yaw) * 0.75
+        this.lamps.disc(px, pz, 1.3, light.night.value, this.around.groundAt)
+      }
       const away = Math.hypot(x - focus.x, z - focus.z)
       if (y > this.env.sea.level && !person.lifted && !s.crew && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
@@ -423,6 +433,7 @@ export class Company implements Layer {
     for (const kind of KINDS) this.things[kind].commit()
     for (const work of [this.heads, this.hair, this.dressed]) work.commit()
     this.shades.commit()
+    this.lamps.commit()
     table.commit()
   }
 
@@ -627,8 +638,8 @@ function dress(table: Table, row: number, m: Member, face: HeadInfo, whole: Dres
   table.set(row, 'hat', ...m.accent, 0)
 }
 
-/** Soft darkening on the sand for those too far off to get a real shadow. */
-class Shades {
+/** Soft shadows and pools of light fitted to the slope of the sand. */
+class SandMarks {
   readonly fall = new Vector3()
   opacity = 1
   readonly mesh: InstancedMesh
@@ -639,13 +650,14 @@ class Shades {
   private readonly y = new Vector3()
   private readonly z = new Vector3()
 
-  constructor(private readonly room: number) {
+  constructor(private readonly room: number, lamp = false) {
     const shape = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)
     this.strength = new InstancedBufferAttribute(new Float32Array(room), 1)
     shape.setAttribute('strength', this.strength)
     const material = new MeshBasicNodeMaterial()
     const d = length(uv().sub(0.5).mul(2))
-    material.colorNode = vec4(0.05, 0.045, 0.05, smoothstep(1, 0.25, d).mul(attribute<'float'>('strength', 'float')).mul(float(0.62)))
+    const alpha = smoothstep(1, lamp ? 0 : 0.25, d).mul(attribute<'float'>('strength', 'float'))
+    material.colorNode = lamp ? vec4(0.9, 0.8, 0.6, alpha.mul(0.42)) : vec4(0.05, 0.045, 0.05, alpha.mul(float(0.62)))
     material.transparent = true
     material.depthWrite = false
     material.polygonOffset = true

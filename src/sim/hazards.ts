@@ -39,7 +39,7 @@ export function drift(jellies: Jelly[], env: Environment, time: number) {
 }
 
 /** Water below this, in degrees Celsius, chills a swimmer without a suit. */
-const CHILLY = 21
+export const CHILLY = 21
 
 export function exposure() {
   return { cold: 0, reef: 0, wash: 0, jelly: 0, tumble: 0, nextHit: 0, nextRip: 0 }
@@ -94,7 +94,7 @@ export function hazards(
   if (state.wash === TICK) return 'Heavy shore break. Watch the next set.'
   if (state.reef === TICK) return 'Sharp reef and urchins. Keep your feet clear.'
   if (warnCold && state.cold >= 60) return 'Getting cold. Warm up ashore or try a wetsuit.'
-  if (sea.rip && time >= state.nextRip && offshore(sea.rip, x, y - sea.level, z, time, -still) > 0.24) {
+  if (sea.rip && time >= state.nextRip && offshore(sea.rip, x, y, z, time, floor, sea.level) > 0.24) {
     state.nextRip = time + 45
     return 'Rip current. Swim across it to leave the flow.'
   }

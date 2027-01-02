@@ -263,11 +263,11 @@ export const progress: CreateFeature = async game => {
   })
   return {
     name: 'progress',
-    keep: () => ({ race: race?.course.name ?? '', follows: game.notebook.habitat.id ?? '', call: game.herd.animals.find((a) => a.snagged)?.species ?? '' }),
+    keep: () => ({ race: race?.course.name ?? '', follows: game.notebook.habitat.id ?? '', ...game.rescueCall?.() }),
     resume(kept) {
-      const { race, follows, call } = adopt({ race: '', follows: '', call: '' }, kept)
+      const { race, follows, call, reported } = adopt({ race: '', follows: '', call: '', reported: false }, kept)
       if (follows) game.notebook.follow(follows)
-      if (call) game.startRescue?.(call)
+      if (call) game.startRescue?.(call, reported)
       if (race) return `The race “${race}” is over. Carry on, or start it again from Goals.`
     },
     arrive() {
