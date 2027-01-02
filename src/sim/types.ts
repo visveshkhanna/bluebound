@@ -1,7 +1,9 @@
 import type { Day } from './day'
 import type { Boat, Passage } from './boat'
+import type { Craft, Crew } from './craft'
 import type { Surfing } from './surf'
 import type { Sea } from './waves'
+import type { Wind } from './wind'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
 export interface Vec3 {
@@ -10,7 +12,7 @@ export interface Vec3 {
   z: number
 }
 
-export type Activity = 'swim' | 'freedive' | 'snorkel' | 'scuba' | 'surf'
+export type Activity = 'swim' | 'freedive' | 'snorkel' | 'scuba' | 'surf' | 'kayak' | 'paddleboard' | 'sail'
 export type Stroke = 'freestyle' | 'breaststroke'
 export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
 
@@ -18,6 +20,10 @@ export type Mode = 'walk' | 'wade' | 'surface' | 'underwater'
 export interface Intent {
   board?: boolean
   dive?: boolean
+  /** Drops or lifts the anchor of a small craft. */
+  anchor?: boolean
+  /** Each stroke, or the sheet, is the player's own to work. */
+  byHand?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
   /** -1 to 1, positive is right. */
@@ -132,6 +138,10 @@ export interface Swimmer {
   gear?: Gear
   ride?: Surfing
   passage?: Passage
+  /** On or getting on a kayak, paddleboard or dinghy. */
+  crew?: Crew
+  craftHeld?: boolean
+  anchorHeld?: boolean
   boardHeld?: boolean
   jumpHeld?: boolean
   ladder?: boolean
@@ -163,6 +173,8 @@ export interface Swimmer {
 export interface World {
   day: Day
   boats?: Boat[]
+  crafts?: Craft[]
+  wind?: Wind
   creatures?: Record<string, Creature>
   tick: number
   time: number

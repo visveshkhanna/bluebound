@@ -154,6 +154,9 @@ const ACTIVITY_NOTES: Record<Activity, string> = {
   snorkel: 'Float face down with a mask and watch the reef go by.',
   scuba: 'Breathe under water and stay down. Come back up slowly.',
   surf: 'Paddle out past the break, turn and catch a wave.',
+  kayak: 'Sit on top, paddle far and look down. Anchor it and swim.',
+  paddleboard: 'Stand up, or kneel when it is rough, and glide over the reef.',
+  sail: 'A small dinghy that goes wherever the wind allows.',
 }
 
 /** What to do in the water next. */
