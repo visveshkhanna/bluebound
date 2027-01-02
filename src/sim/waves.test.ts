@@ -187,3 +187,19 @@ describe.each(DAYS)('$label', ({ info, env: { terrain, sea } }) => {
     expect(time).toBeLessThan(0.15)
   })
 })
+
+test.each(DAYS)('the sea meets the rock without a fringe of spikes ($label)', ({ info, env: { terrain, sea } }) => {
+  const { grid } = info
+  let steepest = 0
+  for (let j = 1; j < grid.height - 1; j += 2)
+    for (let i = 1; i < grid.width - 1; i += 2) {
+      const x = grid.x + i * grid.cell, z = grid.z + j * grid.cell
+      // Water on one side and a wall on the other.
+      if (terrain.heightAt(x, z) > -0.3 || Math.max(terrain.heightAt(x + 2, z), terrain.heightAt(x, z + 2)) < 2) continue
+      for (let d = 0; d < 2; d += 0.25) {
+        const y = sea.height(x + d, z + d, 40, -1)
+        steepest = Math.max(steepest, Math.abs(sea.height(x + d + 0.05, z + d, 40, -1) - y) / 0.05, Math.abs(sea.height(x + d, z + d + 0.05, 40, -1) - y) / 0.05)
+      }
+    }
+  expect(steepest).toBeLessThan(1)
+})

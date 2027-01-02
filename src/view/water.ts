@@ -330,7 +330,11 @@ export class WaterView {
         // Under a mere film it hardly bends at all, or its waterline would show as a cut.
         const afloat = step(-0.05, under).mul(smoothstep(0.55, 0.4, under.div(max(depth, 0.01)))).toVar()
         // Where a body comes through, the water climbs it a little and holds a broken line of froth.
-        const rim = afloat.mul(smoothstep(0.032, 0.01, under)).mul(smoothstep(-0.012, 0.004, under)).mul(smoothstep(14, 5, distance))
+        const rim = afloat.mul(smoothstep(0.032, 0.01, under)).mul(smoothstep(-0.012, 0.004, under)).mul(smoothstep(14, 5, distance)).toVar()
+        // A cliff comes through as steeply as a leg does, but goes on behind.
+        If(rim.greaterThan(0.01), () => {
+          rim.mulAssign(step(ground.height(at.sub(normalize(view.xz).mul(0.8))), surface.sub(0.25)))
+        })
         foam.assign(max(foam, rim.mul(smoothstep(0.38, 0.62, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.5)))
         bend.mulAssign(mix(float(1), min(smoothstep(0, 0.25, under).mul(0.012).div(length(bend).max(1e-4)), 1), afloat))
         const found = look(screenUV.add(bend)).toVar()
@@ -430,7 +434,9 @@ export class WaterView {
         const standing = step(-0.5, whole.a).mul(smoothstep(2.6, 2.2, whole.a)).mul(smoothstep(0.55, 0.2, medium.eyeLevel.sub(cameraPosition.y)))
           // Height over angle is distance: the far beach is not someone standing here.
           .mul(step(whole.a.add(medium.eyeLevel).sub(cameraPosition.y), ray.y.mul(14).add(0.04)))
-        out.assign(vec4(mix(seenBelow, whole.rgb, standing), 1))
+        // Under the land the surface runs on, folded any way, and must not show through a gap in the rock.
+        const wet = smoothstep(0, 0.012, depth)
+        out.assign(vec4(mix(seenBelow, whole.rgb, standing).mul(wet), wet))
       })
       If(sky.light.rain.greaterThan(0), () => {
         const light = mix(tint, ambient, step(0, view.y))
