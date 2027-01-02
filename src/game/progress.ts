@@ -279,7 +279,7 @@ export const progress: CreateFeature = async game => {
       }
       rising = mine.vertical > 0
       if (!race || race.seconds >= 0) return mine
-      return { ...mine, forward: 0, strafe: 0, vertical: 0, board: false, dive: false }
+      return { ...mine, forward: 0, strafe: 0, vertical: 0, board: !!s.crew && !!mine.board, dive: false }
     },
     tick() {
       if (game.mode !== 'play' || game.flying) {

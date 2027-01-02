@@ -66,11 +66,13 @@ test('the prompt at the buoy follows starts and stops even without moving', asyn
 })
 
 test.each(CRAFTS)('a race in the %s begins seated at the start buoy, facing the first', async kind => {
-  const { goals, swimmer, controls } = await play()
+  const { goals, swimmer, controls, feature } = await play()
   const course = goals.courses.find(c => c.craft === kind)!
   const start = course.marks[0]!
   goals.start(course)
   expect(goals.racing()).toBe(course)
+  const input = { board: true, forward: 1 } as import('../sim/types').Intent
+  expect(feature.intent!(input)).toMatchObject({ board: true, forward: 0 })
   expect(swimmer.crew).toMatchObject({ kind, phase: 'ride' })
   expect(Math.hypot(swimmer.position.x - start.x, swimmer.position.z - start.z)).toBeLessThan(4)
   const first = course.marks[1]!
