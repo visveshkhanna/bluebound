@@ -159,7 +159,17 @@ const upsetOf = (c: Crew) => UPSET[clamp(Math.round(c.demand), 1, 5) - 1]! * (1 
 
 /** Water at rest this deep floats a craft with someone on it, and in less it can be dragged ashore. */
 const FLOATS = 0.5
-export const LANDS = 0.75
+const LANDS = 0.75
+/** Whether someone getting off would pull it up the beach, rather than leave it in the water. */
+export function lands(env: Environment, c: Readonly<Craft>): boolean {
+  const { terrain } = env
+  if (c.anchor || -terrain.heightAt(c.x, c.z) >= LANDS) return false
+  const yaw = seaward(env, c.x, c.z)
+  for (let far = 0; far < BEACH; far += 2) if (terrain.heightAt(c.x + sin(yaw) * far, c.z + cos(yaw) * far) > 0.2) return true
+  return false
+}
+/** From further out than this, in metres, nobody drags a hull ashore. */
+const BEACH = 22
 /** Metres of water that the anchor line reaches down. */
 export const ROPE = 22
 
@@ -899,9 +909,8 @@ function rides(s: Swimmer, input: Intent | undefined, world: World, env: Environ
     }
     if (!press) return true
     crew.beside = c.kind === 'sail' ? (crew.tack < 0 ? -1 : 1) : deeper(env, c, h)
-    if (still < LANDS) {
+    if (lands(env, c)) {
       crew.out = false
-      c.anchor = undefined
       c.set = false
       begin(crew, 'haul', s)
     } else begin(crew, 'leave', s)

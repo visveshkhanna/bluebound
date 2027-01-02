@@ -289,6 +289,21 @@ describe('getting on and off', () => {
     expect(a.s.grounded).toBe(true)
   }, 20_000)
 
+  test('at anchor in the shallows, one steps off instead of dragging it home', () => {
+    const { site } = places['trunk-bay']
+    const spot = launches(places['trunk-bay'].env, site.info.entries[1]!, 1)[0]!
+    let far = 0
+    const at = () => ({ x: spot.x - Math.sin(spot.yaw) * far, z: spot.z - Math.cos(spot.yaw) * far })
+    while (site.terrain.heightAt(at().x, at().z) > -0.65) far += 0.2
+    const a = afloat('kayak', { at: at() })
+    a.run(0.1, { anchor: true })
+    a.run(0.1, { board: true })
+    a.run(2)
+    expect(a.s.crew).toBeUndefined()
+    expect(a.c.ashore).toBe(false)
+    expect(a.c.anchor).toBeDefined()
+  })
+
   test('someone who steps off is a swimmer beside it, and can get on again', () => {
     const a = afloat('kayak')
     a.run(0.1, { board: true })

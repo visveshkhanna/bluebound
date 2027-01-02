@@ -1,7 +1,7 @@
 import { Vector3 } from 'three/webgpu'
 import { nameOf } from '../input/keys'
 import {
-  beach, createCraft, CRAFTS, HULLS, isCraft, LANDS, onHull, pointOf, ROPE, takeCraft, within, type Craft, type CraftKind, type Crew,
+  beach, createCraft, CRAFTS, HULLS, isCraft, lands, onHull, pointOf, ROPE, takeCraft, within, type Craft, type CraftKind, type Crew,
 } from '../sim/craft'
 import { launches, launchAt, type Launch } from '../sim/launch'
 import type { Activity, Intent } from '../sim/types'
@@ -37,6 +37,11 @@ const FELL = {
 export const craft: CreateFeature = async (game) => {
   const { site, stage, cameras, controls, hud, settings, environment, events, profile } = game
   const key = (k: keyof typeof settings.keys) => nameOf(settings.keys[k])
+  /** A way to push, by its key or along the stick. */
+  const way = (k: 'forward' | 'back' | 'left' | 'right') =>
+    nameOf(settings.keys.left) === nameOf(settings.keys.right) ? `the stick ${k}` : key(k)
+  const sides = () => (way('left') === 'the stick left' ? 'the stick sideways' : `${way('left')} and ${way('right')}`)
+  const upper = (text: string) => text[0]!.toUpperCase() + text.slice(1)
   const holds = (id: string) => {
     const phase = (id === game.me ? game.drawn : game.world.swimmers[id])?.crew?.phase
     if (phase !== 'ride' && phase !== 'mount' && phase !== 'leave') return undefined
@@ -185,18 +190,18 @@ export const craft: CreateFeature = async (game) => {
     if (c.kind === 'sail') {
       const { from } = pointOf(game.world, c)
       const dead = abs(from) < 0.68
-      if (!c.set && !crew.byHand && t > 1.5) return say('set', `${key('forward')} to set the sail`, 5, 10)
-      if (first && crew.byHand && t > 1.5 && t < 12) return say('hand', `${key('forward')} pulls the sail in, ${key('back')} lets it out. Let out until it flaps, then pull in a little`, 8)
-      if (dead && along < 0.9 && time - since > 3) return say('dead', `Too close to the wind. Hold ${key(from > 0 ? 'left' : 'right')} to turn away from it`, 4, 9)
+      if (!c.set && !crew.byHand && t > 1.5) return say('set', `${upper(way('forward'))} to set the sail`, 5, 10)
+      if (first && crew.byHand && t > 1.5 && t < 12) return say('hand', `${upper(way('forward'))} pulls the sail in, ${way('back')} lets it out. Let out until it flaps, then pull in a little`, 8)
+      if (dead && along < 0.9 && time - since > 3) return say('dead', `Too close to the wind. Hold ${way(from > 0 ? 'left' : 'right')} to turn away from it`, 4, 9)
       if (!first) return
-      if (t > 4 && t < 16) return say('steer', `${key('left')} and ${key('right')} steer. No boat sails straight into the wind`, 6)
+      if (t > 4 && t < 16) return say('steer', `${upper(sides())} to steer. No boat sails straight into the wind`, 6)
       if (t > 24 && t < 34) return say('zigzag', 'To get upwind, zigzag: turn through the wind and sail on from the other side', 7)
-      if (t > 50 && t < 60) return say('off', `${key('back')} lets the sail go to stop. ${key('call')} drops the anchor`, 6)
+      if (t > 50 && t < 60) return say('off', `${upper(way('back'))} lets the sail go to stop. ${key('call')} drops the anchor`, 6)
       return
     }
     if (!first) return
     if (t > 1 && t < 9) {
-      return say('paddle', settings.byHand ? `${key('left')} and ${key('right')} take a stroke on that side` : `${key('forward')} to paddle, ${key('left')} and ${key('right')} to turn`, 6)
+      return say('paddle', settings.byHand ? `${upper(sides())} for a stroke on that side` : `${upper(way('forward'))} to paddle, ${sides()} to turn`, 6)
     }
     if (c.kind === 'paddleboard' && t > 14 && t < 22) return say('kneel', `${key('dive')} to kneel when it gets rough, ${key('rise')} to stand`, 6)
     if (t > 28 && t < 38) return say('stop', `${key('call')} drops the anchor, ${key('boat')} gets you off for a swim`, 6)
@@ -293,8 +298,8 @@ export const craft: CreateFeature = async (game) => {
         saveSettings(settings)
         told = ''
         hud.say(crew.kind === 'sail'
-          ? settings.byHand ? `You hold the sheet: ${key('forward')} pulls it in, ${key('back')} lets it out` : 'The sail is trimmed for you'
-          : settings.byHand ? `Stroke by stroke: ${key('left')} on the left, ${key('right')} on the right` : 'Simple steering', 5)
+          ? settings.byHand ? `You hold the sheet: ${way('forward')} pulls it in, ${way('back')} lets it out` : 'The sail is trimmed for you'
+          : settings.byHand ? `Stroke by stroke: ${way('left')} on the left, ${way('right')} on the right` : 'Simple steering', 5)
       } else if (action === 'activity') {
         const list = activities.filter((a) => !isCraft(a.id) && a.id !== 'surf')
         after = list[(list.findIndex((a) => a.id === after) + 1) % list.length]!.id
@@ -345,7 +350,7 @@ export const craft: CreateFeature = async (game) => {
         }
       }
       // Nobody who is new to this should see it drift off.
-      if (press && s.crew.phase === 'ride' && !c.anchor && deep >= LANDS && deep < ROPE && !settings.byHand) out.anchor = true
+      if (press && s.crew.phase === 'ride' && !c.anchor && !lands(environment, c) && deep < ROPE && !settings.byHand) out.anchor = true
       return out
     },
     tick() {

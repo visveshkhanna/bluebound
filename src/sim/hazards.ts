@@ -58,7 +58,7 @@ export function hazards(
 ): string | undefined {
   const { site, floor, surface, flow, broken, jellies, sea } = water
   const { x, y, z } = s.position
-  const wet = demand > 1 && !s.passage && s.mode !== 'walk'
+  const wet = demand > 1 && !s.passage && !s.crew && s.mode !== 'walk'
   const cold = wet && site === 'la-jolla' && kit.warmth < 0.8
   const reef = wet && !s.gear?.fins && floor < -0.25 && y - floor < 1.2 && broken > 0.52
   const wash = wet && site === 'waimea-bay' && s.mode === 'wade' && floor < -0.1
