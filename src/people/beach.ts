@@ -191,6 +191,8 @@ export class Beach {
       if (c === 0 || this.clutter[i]! > 0 || this.drops(last, i)) return false
       last = i
     }
+    // The corner of a pool is smaller than a cell, but not than a foot.
+    if (dry) for (let t = 0.25; t < d; t += 0.25) if (this.heightAt(a.x + ((b.x - a.x) * t) / d, a.z + ((b.z - a.z) * t) / d) < -0.3) return false
     return true
   }
 
