@@ -42,6 +42,11 @@ export function minds(game: Game): Feature {
     return a
   }
 
+  const push = () => {
+    if (herd.push(game.world, gaze())) return
+    game.hud.say('Turned aside · Press ' + nameOf(game.settings.keys.defend) + ' again now!', 1.8, true)
+  }
+
   return {
     arrive() {
       ready = false
@@ -52,7 +57,8 @@ export function minds(game: Game): Feature {
       const { world } = game
       // Nobody is there to be hunted while the player looks on from above.
       herd.tick(world, { demand: game.settings.demand, player: game.mode === 'play' && !game.flying ? gaze() : undefined })
-      const rush = game.mode === 'play' && !game.flying && herd.animals.find(a => a.plan === 'charge' && a.target === me)
+      const rush = game.mode === 'play' && !game.flying && herd.animals.find(a =>
+        a.target === me && (a.plan === 'charge' || (a.kind === 'hunter' && a.plan === 'turn' && a.nerve > 0.82)))
       if (rush) {
         const { controls, settings, swimmer } = game
         const p = swimmer.position, at = rush.position
@@ -61,9 +67,9 @@ export function minds(game: Game): Feature {
           controls.yaw += aside(p, controls.yaw, at) * 0.09
           controls.pitch += (Math.max(-0.55, Math.atan2(at.y - p.y, Math.hypot(at.x - p.x, at.z - p.z))) - controls.pitch) * 0.09
         }
-        const near = herd.inReach(gaze()) === rush
+        const near = rush.plan === 'charge' && herd.inReach(gaze()) === rush
         if (near && !ready) {
-          if (braced > world.time) herd.push(world, gaze())
+          if (braced > world.time) push()
           else game.hud.say(nameOf(settings.keys.defend) + ' · Push now!', 1.5, true)
         }
         ready = near
@@ -90,7 +96,7 @@ export function minds(game: Game): Feature {
       const { world, hud } = game
       const near = herd.inReach(gaze())
       if (near) {
-        if (!herd.push(world, gaze())) hud.say('It resisted. Push again!', 2, true)
+        push()
       } else if (herd.animals.some(a => a.plan === 'charge' && a.target === me)) {
         braced = world.time + 0.8
         hud.say('Braced · Keep facing it', 0.8, true)

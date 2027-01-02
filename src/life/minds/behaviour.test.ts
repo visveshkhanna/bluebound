@@ -452,3 +452,22 @@ test('a shark may look a craft over, and never goes for the person on it', () =>
   expect(near).toBeLessThan(12)
   expect([...moods]).toEqual(['cruise'])
 })
+
+test('a resisted push turns a charging shark aside for a second attempt on demand five', () => {
+  const { world, herd, player, float, live } = bay(day('hanauma-bay'))
+  const me = float(-150, -0.2, -150)
+  const a = herd.summon(world, 'Tiger shark', { ...me.position, yaw: 0 })!
+  live(0.2, undefined, 5)
+  Object.assign(a, { yaw: 0, pitch: 0, speed: 6, plan: 'charge', mood: 'charge', target: 'me', began: -4, until: 10, dice: 4 })
+  a.goal.z = 2
+  Object.assign(a.position, { x: -150, y: -0.5, z: -151 - a.length * 0.45 })
+  expect(herd.push(world, player)).toBeUndefined()
+  expect(a.deflectedUntil).toBeGreaterThan(world.time + 1.5)
+  live(1.5, () => {
+    expect(a.plan).toBe('charge')
+    expect(herd.inReach(player)).toBe(a)
+  }, 5)
+  expect(Math.abs(a.yaw)).toBeGreaterThan(0.2)
+  expect(herd.push(world, player)).toBe(a)
+  expect(a.mood).toBe('flee')
+})
