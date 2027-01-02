@@ -4,7 +4,7 @@ import { logDive, newDive, type DiveData } from '../sim/scuba'
 import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
 import { nextBuoy } from './progress'
-import { activities } from './activities'
+import { activities, kitted } from './activities'
 import { adopt } from './moment'
 import { trial } from './trial'
 import type { CreateFeature } from './game'
@@ -101,6 +101,11 @@ export const dive: CreateFeature = (game) => {
         return true
       }
       if (action !== 'activity') return false
+      const tied = kitted(game)
+      if (tied) {
+        game.hud.say(tied, 3)
+        return true
+      }
       const index = activities.findIndex(a => a.id === game.controls.activity)
       for (let i = 1; i <= activities.length; i++) {
         const next = activities[(index + i) % activities.length]!

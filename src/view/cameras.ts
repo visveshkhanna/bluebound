@@ -214,14 +214,15 @@ export class CameraRig {
     const sway = this.reducedMotion ? 0 : 0.1 * sin(time * 0.13)
     const wide = camera.aspect > 1.1
     const yaw = seaward - 0.5 + sway
-    const away = wide ? 3.5 : 4.6
+    const away = wide ? (close ? 4.3 : 3.5) : close ? 5.2 : 4.6
     target.copy(body.centre)
-    target.y += 0.22
+    // For a close look all of the body shows, down to the fins.
+    target.y += close ? 0.1 : 0.22
     back.set(sin(yaw), 0.06, cos(yaw))
     camera.position.copy(target).addScaledVector(back, away)
     camera.position.y = max(camera.position.y, around.groundAt(camera.position.x, camera.position.z) + 1)
     // The panel covers the left of the picture, so the swimmer stands right of the middle.
-    camera.rotation.set(-0.05, yaw + (wide ? (close ? 0.33 : 0.3) * Math.min(1.1, camera.aspect / 1.78) : 0), 0, 'YXZ')
+    camera.rotation.set(-0.05, yaw + (wide ? (close ? 0.27 : 0.3) * Math.min(1.1, camera.aspect / 1.78) : 0), 0, 'YXZ')
     camera.fov = 40
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()

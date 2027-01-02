@@ -26,7 +26,7 @@ import { FISH, LARGE, placeOf } from './life/catalogue'
 import { traitsOf } from './life/traits'
 import { Attention, LINGER, type Candidate } from './life/notice'
 import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
-import type { Environment, Gear, Intent, Vec3, World } from './sim/types'
+import type { Environment, Gear, Intent, Swimmer, Vec3, World } from './sim/types'
 import { Atlas } from './ui/atlas'
 import { el } from './ui/dom'
 import { SHARED } from './ui/credits'
@@ -582,6 +582,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       hud.guide.replay()
       if (mode === 'pause') resume()
     },
+    tilt: () => handling.tilting(),
     measure: () => ({ width: canvas.width, height: canvas.height, fps: debug.stats.fps }),
     back,
   })
@@ -594,18 +595,35 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     wear: (look) => human.wear(look),
     equip(gear, board) {
       const { board: held, tank, ...rest } = gear
-      model.gear = { ...rest, ...(board ? held && { board: held } : tank && { tank }) }
+      model.gear = { ...rest, ...(board ? held && { board: held } : tank ? { tank } : mode === 'pause' && world.swimmers[ME]!.gear?.tank && { tank: 'tank' }) }
     },
     save: () => game.save(),
     turn: (by) => (model.turn += by),
     frame(on) {
       model.on = on
       model.turn = 0
+      human.reset()
       redraw()
       if (!on) cameras.reset()
     },
     back,
   })
+  /** How somebody in the water is shown for a look at them: upright and all of them, whichever way they swim. */
+  let upright: Swimmer | undefined
+  const stand = (s: Swimmer): Swimmer => {
+    const { x, z } = s.position
+    if (s.passage || s.crew || (s.ride && s.ride.phase !== 'carry')) return s
+    const floor = stage.groundAt(x, z)
+    const top = stage.waterAt(x, z)
+    // Under the surface altogether where there is the depth for it.
+    const y = top - floor > s.height + 0.9 ? Math.max(floor, Math.min(s.position.y - 0.9, top - s.height - 0.7)) : floor
+    upright ??= structuredClone(s)
+    const { position, velocity } = upright
+    Object.assign(upright, s, { mode: 'walk', prone: 0, pitch: 0, effort: 0, immersion: 0, grounded: true, yaw: resting.yaw! + model.turn, own: undefined, legs: undefined, ride: undefined })
+    upright.position = Object.assign(position, { x, y, z })
+    upright.velocity = Object.assign(velocity, { x: 0, y: 0, z: 0 })
+    return upright
+  }
   const map = new MapScreen(site, {
     game: () => game,
     me: () => drawn.now,
@@ -876,12 +894,13 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const { gear } = drawn.now
     drawn.now.yaw += model.turn
     if (model.on) drawn.now.gear = model.gear
-    human.pose(drawn.now, around)
+    const looked = model.on && mode === 'pause' ? stand(drawn.now) : drawn.now
+    human.pose(looked, around)
     drawn.now.yaw = yaw
     if (gear) drawn.now.gear = gear
     if (mode !== 'photo') human.object.visible = mode !== 'menu' || !screens.front?.scenery
     if (model.on) model.turn += settings.reducedMotion ? 0 : seconds * 0.22
-    if (mode === 'menu' || model.on) cameras.portrait(now / 1000, human, resting.yaw! - 2.75, around, model.on)
+    if (mode === 'menu' || model.on) cameras.portrait(now / 1000, human, (model.on && looked === drawn.now ? yaw : resting.yaw!) - 2.75, around, model.on)
     else if (mode === 'photo') {
       tripod.update(Math.min(seconds, 0.1), controls.read())
       const { position } = tripod.camera
@@ -901,7 +920,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       cameras.update(drawn.now, human, look.yaw ?? controls.yaw, look.pitch ?? controls.pitch, around)
     }
     if (fixed) cameras.place(...fixed)
-    human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && cameras.insideHead, cameras.camera.rotation.y)
+    human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && !model.on && cameras.insideHead, cameras.camera.rotation.y)
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
     if (flying) focus.y = Math.min(focus.y, Math.max(site.sea.level, stage.groundAt(focus.x, focus.z)) + 20)
