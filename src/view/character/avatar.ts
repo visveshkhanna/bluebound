@@ -77,7 +77,7 @@ export class Avatar implements Character {
   private constructor(
     readonly sex: Sex,
     private readonly build: Build,
-    motions: Motions,
+    private readonly motions: Motions,
     private readonly table: Table,
     private readonly body: Troop,
     private readonly locks: readonly Troop[],
@@ -156,6 +156,10 @@ export class Avatar implements Character {
       troop.commit()
       this.object.add(troop.mesh)
     }
+  }
+
+  replayBody() {
+    return { geometry: this.body.mesh.geometry, animator: new Animator(this.sex, this.build, new Rig(this.build), this.motions) }
   }
 
   /** The body as last posed. */

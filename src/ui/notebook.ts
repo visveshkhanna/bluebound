@@ -120,6 +120,7 @@ export class Notebook implements Screen {
     this.pages.get(this.site)!.push(...pages)
   }
 
+  private readonly arrived = Date.now()
   private visible = new Set<string>()
   observe(glimpses: Glimpse[]) {
     const visible = new Set<string>()
@@ -295,7 +296,7 @@ export class Notebook implements Screen {
     const key = this.site + ':' + a.id
     const book = profile.familiar ??= {}
     const at = Date.now(), old = book[key]
-    if (old && at - old.last < 60000) return
+    if (old && old.last >= this.arrived && at - old.last < 60000) return
     const note = book[key] = { site: this.site, species: a.species, first: old?.first ?? at, last: at,
       name: old?.name ?? a.species + ' ' + (Object.keys(book).length + 1), times: (old?.times ?? 0) + 1 }
     hud.say((old ? 'Seen again · ' : 'Notebook → Known · ') + note.name + ' · ' + markings(a.id).description, 5)

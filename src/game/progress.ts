@@ -63,7 +63,7 @@ export const progress: CreateFeature = async game => {
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)
-  const ghost = new Ghost(game.stage.waterAt)
+  const ghost = new Ghost(game)
   game.stage.add(ghost)
   let run: Run | undefined
   let race: Race | undefined
@@ -326,11 +326,11 @@ export const progress: CreateFeature = async game => {
         end(result === 'finish')
       }
     },
-    frame() {
+    frame(dt) {
       if (race) {
         const mode = game.settings.ghost
         const opponent = mode === 'Off' ? undefined : mode === 'Friend' ? profile.guests : profile.ghosts
-        ghost.show(opponent?.[race.course.id], race.seconds)
+        ghost.show(opponent?.[race.course.id], race.seconds, dt)
         hud.race(race.reading(game.swimmer.position))
       }
     },

@@ -23,6 +23,7 @@ test('a heat ends on game time and awards no finish bonus for a ride still going
       play() {}, save() {}, hud: { say() {} }, open: vi.fn() } as unknown as Game
     const heat = surfHeat(game, () => {})
     game.outings![0]!.go()
+    expect((game.swimmer.ride as Surfing).paddleUntil).toBe(5)
     heat.score(wave, true)
     game.world.time = 180
     heat.tick({ tally: wave } as Surfing)

@@ -35,6 +35,7 @@ export function surfHeat(game: Game, tow: () => void) {
   function stop() {
     if (!end) return
     end = 0
+    if (game.swimmer.ride) delete (game.swimmer.ride as Surfing).paddleUntil
     game.guidance = undefined
   }
   ;(game.outings ??= []).push({
@@ -51,7 +52,9 @@ export function surfHeat(game: Game, tow: () => void) {
       scores.length = 0
       last = -1
       end = game.world.time + HEAT
-      game.hud.say('Three minutes · Best two waves count', 4)
+      const ride = game.swimmer.ride as Surfing
+      ride.paddleUntil = game.world.time + 5
+      game.hud.say('Five seconds to paddle out · Let this swell pass. Take the next green face.', 5)
     },
   })
   function score(t: Tally, clean: boolean) {
