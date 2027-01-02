@@ -672,6 +672,7 @@ export class Herd {
       const dy = a.position.y + sin(a.pitch) * along - p.y
       const dz = a.position.z + cos(a.yaw) * along - p.z
       const gap = hypot(dx, dy, dz)
+      if (a.target === id && this.scene.time < (a.deflectedUntil ?? 0) && gap < 6) return a
       // Hands go out early against something that comes fast.
       if (gap > (a.plan === 'charge' ? 3.4 : 1.5 + a.length * a.build.wide) || gap > nearest) continue
       if ((-dx * sin(yaw) * cos(pitch) + dy * sin(pitch) - dz * cos(yaw) * cos(pitch)) / max(0.2, gap) < 0.1) continue

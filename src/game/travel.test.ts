@@ -45,3 +45,11 @@ test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('visited re
     expect(day.env.terrain.heightAt(spot!.x, spot!.z)).toBeLessThanOrEqual(-0.45)
   }
 })
+
+test('a cold swimmer gets a way to warm up until travel opens again', () => {
+  const game = trip(DAYS[0]!)
+  game.swimmer.vitals!.hurt = { by: 'cold', at: game.world.time }
+  expect(held(game)).toContain('wetsuit')
+  game.world.time += 12
+  expect(held(game)).toBe('')
+})

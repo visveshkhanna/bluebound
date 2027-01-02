@@ -1,3 +1,4 @@
+import { Group, Vector3 } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
 import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
@@ -68,7 +69,7 @@ function incident(gull = false) {
   const world = { time: 4 }
   const position = { x: gull ? 5 : 0, y: 0, z: 0 }
   const game = {
-    stage: { scene: { add() {} }, groundAt: () => 0 },
+    stage: { scene: new Group(), groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, settings: { units: 'metric' }, controls: { yaw: 0, pitch: 0, holding: () => true },
@@ -164,4 +165,45 @@ test('a completed rescue does not prompt another trip to the coast', () => {
   game.world.time += 300
   run(2)
   expect(say).not.toHaveBeenCalled()
+})
+
+test('both responders keep their jobs until someone reaches the line and draws it off', () => {
+  const { run, animal, game, rescue } = incident()
+  const person = (x: number) => ({ member: {}, body: { position: { x, y: 0, z: -10 } }, gesture: '', duty: undefined })
+  const first = person(150), second = person(200)
+  Object.assign(game, { company: { crowd: { people: [first, second], cry() {} } } })
+  run(5)
+  nearest(game)!.use()
+  run(3900)
+  expect(animal.snagged).toBe(true)
+  expect(rescue.hint).toContain('Backup on the way')
+  second.body.position.x = 1
+  run(245)
+  expect(second.gesture).toBe('gather')
+  expect(animal.snagged).toBe(true)
+  run(65)
+  expect(animal.snagged).toBe(false)
+  for (const p of [first, second]) expect(p.duty).toMatchObject({ stage: 'back' })
+})
+
+test('the gull and the entire line stay clear of beach umbrellas', () => {
+  const { game, run, rescue } = incident(true)
+  Object.assign(game, { company: { crowd: { props: [{ x: 8, z: 0, kind: 'umbrella' }], people: [] } } })
+  run(3)
+  const end = rescue.destination!.at
+  for (let i = 0; i <= 6; i++) expect(Math.hypot(end.x + i - 8, end.z)).toBeGreaterThanOrEqual(4)
+})
+
+test('the loose end follows the hand as the player stands back up', () => {
+  const { game, run, rescue } = incident(true)
+  run(3)
+  nearest(game)!.use()
+  run(70)
+  const hand = new Vector3(5.1, 0.7, 0.2)
+  rescue.frame(hand)
+  expect(rescue.target?.y).toBeCloseTo(0.1)
+  expect(game.stage.scene.children.filter(o => o.position.equals(hand))).toHaveLength(2)
+  run(55)
+  rescue.frame()
+  expect(game.stage.scene.children.some(o => o.position.equals(hand))).toBe(false)
 })

@@ -49,7 +49,7 @@ const trails: Record<string, Trail> = {
     [1.25, 14, 'Stop and float here. Breathe slowly and keep your shoulders loose.'],
     [1.25, -22, 'The floor slopes away. Look back along the stripe to see where the shallow end begins.'],
     [1.25, 14, 'Watch the ripples on the floor. Try keeping your head still for the next length.'],
-    [1.25, -22, 'Five metres of water below the surface. Hang still and look up at the light.'],
+    [1.25, -22, 'The pool is five metres deep here. Float still and watch the light move across the wall.'],
     [1.25, 14, 'Check the lane line. A smooth kick leaves fewer bubbles behind your fins.'],
     [1.25, -22, 'Notice the end marking. It gives you time to turn before you reach the wall.'],
     [1.25, 14, 'One length left. Slow your kick and see how far you glide on each stroke.'],

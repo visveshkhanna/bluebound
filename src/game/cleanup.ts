@@ -369,7 +369,7 @@ export function cleanup(game: Game): Feature {
           object.rotation.x = 0.17 * Math.sin(time * 2)
         }
       }
-      rescue.frame()
+      rescue.frame(hand)
       hud.use = undefined
       game.cameras.gathering = undefined
       if (!play) {
@@ -381,6 +381,7 @@ export function cleanup(game: Game): Feature {
       else if (human.manner === manner) human.manner = undefined
       manner.gesture = recorder.out ? 'film' : rescue.gesture
       manner.gaze = rescue.target
+      manner.since = rescue.since
       if (pickup) {
         const { item, start, since } = pickup
         const t = Math.max(0, time - since)
