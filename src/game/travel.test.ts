@@ -62,3 +62,11 @@ test('travel checks the same rip current as the swimmer at high tide', () => {
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.24)
   expect(danger({ ...game, environment: { ...game.environment, sea } }, { x, z })).toBe(true)
 })
+
+test('a cold swimmer gets a way to warm up until travel opens again', () => {
+  const game = trip(DAYS[0]!)
+  game.swimmer.vitals!.hurt = { by: 'cold', at: game.world.time }
+  expect(held(game)).toContain('wetsuit')
+  game.world.time += 12
+  expect(held(game)).toBe('')
+})
