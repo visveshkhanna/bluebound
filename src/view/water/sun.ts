@@ -14,7 +14,7 @@ const { smoothstep } = MathUtils
 /** Metres through which salt air is clear. */
 const SEA_AIR = 5200
 
-/** A fixed season with a full moon. East is +X and south is +Z. */
+/** East is +X and south is +Z. */
 export class Daylight {
   readonly sun = uniform(new Vector3())
   readonly moon = uniform(new Vector3())
@@ -34,6 +34,9 @@ export class Daylight {
   readonly exposure = uniform(1)
   readonly stars = uniform(0)
   private hour = -1
+  private tilt = declination
+
+  season(angle: number) { this.tilt = angle; this.hour = -1 }
 
   constructor(private readonly site: Pick<SiteInfo, 'latitude' | 'longitude' | 'air'>) {
     this.update(12)
@@ -50,6 +53,7 @@ export class Daylight {
     const local = (hour - 12) * Math.PI / 12
     // Ease the afternoon through the photographed angle without moving dawn or dusk.
     const angle = local + meridianOffset(longitude) + offset * Math.max(0, Math.cos(local)) ** 2
+    const declination = this.tilt
     const equator = Math.cos(declination) * Math.cos(angle)
     const pole = Math.sin(declination)
     const sun = this.sun.value.set(

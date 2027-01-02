@@ -148,6 +148,7 @@ export interface Pines {
 }
 
 export interface SiteInfo {
+  seasons?: import('./seasons').Cycle
   latitude: number
   longitude: number
   regions: Region[]

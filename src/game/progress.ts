@@ -1,3 +1,6 @@
+import { Ghost } from '../view/ghost'
+import { saveSettings } from '../ui/settings'
+import { sample, keepRun, type Run } from './ghost'
 import { safeSurface } from './return'
 import { TICK } from '../sim/types'
 import { GoalsScreen } from '../ui/goals'
@@ -55,6 +58,9 @@ export const progress: CreateFeature = async game => {
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)
+  const ghost = new Ghost(game.stage.waterAt)
+  game.stage.add(ghost)
+  let run: Run | undefined
   let race: Race | undefined
   let near = false
   let climbing = 0
@@ -92,6 +98,7 @@ export const progress: CreateFeature = async game => {
   }
 
   const track = () => {
+    if (game.guidance && !race) return game.guidance
     const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
     const progress = profile.goals[goal.id]?.progress ?? 0
@@ -146,6 +153,12 @@ export const progress: CreateFeature = async game => {
   const offer = () => hud.prompt(...(near && !race ? ['M', courses[0]!.walls ? 'Swim against the clock' : 'Race from this buoy'] as const : []))
   const end = (finished = false) => {
     if (!race) return offer()
+    if (finished && run) {
+      run.seconds = race.seconds
+      keepRun(profile, race.course.id, run)
+    }
+    run = undefined
+    ghost.show()
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
     race = undefined
     buoy = undefined
@@ -169,7 +182,9 @@ export const progress: CreateFeature = async game => {
       game.swimmer.position.y = -0.17
     }
     swim.reset()
-    race = new Race(course, profile.records[course.id]?.value)
+    const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
+    race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
+    run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
     buoy = to
     near = true
@@ -188,6 +203,12 @@ export const progress: CreateFeature = async game => {
   })
   const screen = new GoalsScreen({
     site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
+    outings: () => game.outings ?? [],
+    ghost: () => game.settings.ghost ?? 'Best',
+    switchGhost() {
+      game.settings.ghost = game.settings.ghost === 'Friend' ? 'Off' : game.settings.ghost === 'Off' ? 'Best' : 'Friend'
+      saveSettings(game.settings)
+    },
     racing: () => race?.course,
     held: () => game.flying ? 'Land the drone to race.' : held(game),
     near: () => near || !!race,
@@ -264,6 +285,7 @@ export const progress: CreateFeature = async game => {
       }
       if (!race) return
       const result = race.tick(s)
+      if (run && race.seconds >= 0) sample(run, s, race.seconds)
       if (result === 'split') {
         buoys.show(race.course, race.next)
         buoy = race.course.marks[race.next]
@@ -274,7 +296,12 @@ export const progress: CreateFeature = async game => {
       }
     },
     frame() {
-      if (race) hud.race(race.reading(game.swimmer.position))
+      if (race) {
+        const mode = game.settings.ghost
+        const opponent = mode === 'Off' ? undefined : mode === 'Friend' ? profile.guests : profile.ghosts
+        ghost.show(opponent?.[race.course.id], race.seconds)
+        hud.race(race.reading(game.swimmer.position))
+      }
     },
   }
 }

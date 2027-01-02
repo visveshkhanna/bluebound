@@ -101,8 +101,8 @@ export async function eagleRays(): Promise<Kin> {
     body(a) {
       const object = new Group()
       const turn = new Group()
-      const disc = new Mesh(scan.geometry, material)
-      const tail = new Mesh(whip, dark)
+      const disc = new Mesh(scan.geometry, material.clone())
+      const tail = new Mesh(whip, dark.clone())
       tail.rotation.z = -Math.PI / 2
       tail.position.set(0.68, 0.023, -0.026)
       disc.castShadow = disc.receiveShadow = tail.castShadow = true
@@ -113,7 +113,6 @@ export async function eagleRays(): Promise<Kin> {
       object.scale.setScalar(a.length)
       return {
         object,
-        sharedMaterials: true,
         update(p, { camera }) {
           object.position.set(p.position.x, p.position.y, p.position.z)
           object.visible = camera.position.distanceTo(object.position) < 90

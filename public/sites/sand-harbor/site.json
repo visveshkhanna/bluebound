@@ -1,4 +1,5 @@
 {
+ "seasons": {"warmth": 3.5, "winterSwell": 0.08, "visitors": []},
  "id": "sand-harbor",
  "name": "Sand Harbor",
  "region": "Lake Tahoe, Nevada",
@@ -9,7 +10,7 @@
   "density": 1.0,
   "altitude": 1898,
   "warmth": {
-   "top": 19,
+   "top": 16,
    "deep": 6,
    "from": 8,
    "to": 26

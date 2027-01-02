@@ -147,10 +147,7 @@ export class Options implements Screen {
       read: () => settings[key],
       write: (value: Settings[K]) => {
         settings[key] = value
-        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) {
-          quiet()
-          speak(settings, 'Welcome to Bluebound.')
-        }
+        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) quiet()
         actions.changed()
       },
     })
@@ -232,7 +229,7 @@ export class Options implements Screen {
       tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
         slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
-        slide({ name: 'Music', help: 'Quiet chords that come and go.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
+        slide({ name: 'Music', help: 'Quiet music follows discoveries, danger and night. Set to zero for silence.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
         slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
         flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
         pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
@@ -241,6 +238,7 @@ export class Options implements Screen {
         ], ...keep('voice') }),
         slide({ name: 'Reading speed', help: 'How quickly the guide speaks.', from: 0.5, to: 2, step: 0.1, text: n => n.toFixed(1) + '×', parts: 15, ...keep('speechRate') }),
         slide({ name: 'Guide volume', help: 'The loudness of the spoken guide.', from: 0, to: 1, step: 0.05, text: percent, ...keep('speechVolume') }),
+        act('Test guide voice', 'With the spoken guide on, listen to a sample.', () => speak(settings, 'Move the mouse to look around.')),
         slide({ name: 'Menus and chimes', help: 'Sounds of these screens, and the chimes for animals and goals.', from: 0, to: 1, step: 0.05, text: percent, ...keep('interface') }),
       ]),
       tab('controls', 'Controls', HAND_KEYS, [

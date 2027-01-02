@@ -1,16 +1,38 @@
 import { frightening } from '../life/calm'
 import { FISH } from '../life/catalogue'
 import { VISITORS } from '../life/traits'
+import countries from './countries.json'
 import { surveys } from './index'
 import type { Place } from './places'
 
 const normal = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036fʻ’'.]/g, '').toLowerCase().trim()
 
+const regions = {
+  'North America': [45, -100], 'South America': [-15, -60], Europe: [51, 14], Africa: [3, 20],
+  Asia: [38, 95], 'South Asia': [23, 80], 'Southeast Asia': [9, 106], Oceania: [-20, 155],
+  Caribbean: [16, -73], Mediterranean: [36, 18], Scandinavia: [63, 16], Patagonia: [-48, -70],
+  Pacific: [0, -160], Atlantic: [20, -38], 'Indian Ocean': [-15, 79], Antarctica: [-85, 0],
+  UK: countries['United Kingdom'], Maldives: [3, 73], Singapore: [1.35, 103.8], Bali: [-8.4, 115.2],
+}
+const references = new Map(Object.entries({ ...countries, ...regions }).map(([name, point]) => [normal(name), { name, point }]))
+
+function nearest(places: readonly Place[], lat: number, lon: number, name?: string) {
+  const rad = Math.PI / 180
+  const distance = (p: Place) => {
+    const { latitude, longitude } = surveys[p.id]!
+    return Math.sin((latitude - lat) * rad / 2) ** 2 +
+      Math.cos(latitude * rad) * Math.cos(lat * rad) * Math.sin((longitude - lon) * rad / 2) ** 2
+  }
+  const results = [...places].sort((a, b) => distance(a) - distance(b)).slice(0, 1)
+  const label = name ? `Nearest to ${name} (approx. ${lat}°, ${lon}°)` : 'Nearest place'
+  return { results, label }
+}
+
 function terms(p: Place, calm: boolean) {
   const s = surveys[p.id]!
   const animals = [...s.life, ...s.fish.map(id => FISH[id as keyof typeof FISH]?.name ?? id), ...(s.turtles ?? []),
     s.rays && 'Eagle ray', s.stingrays && 'Southern stingray', s.offshore && 'Spinner dolphin', s.offshore && 'Humpback whale',
-    s.lions && 'California sea lion', s.sharks && 'Leopard shark', VISITORS[p.id]]
+    p.id === 'la-jolla' && 'Gray whale', s.lions && 'California sea lion', s.sharks && 'Leopard shark', VISITORS[p.id]]
     .filter(a => a && (!calm || !frightening(String(a))))
   return normal([p.name, p.region, p.country, p.difficulty, p.difficulty === 'easy' ? 'beginner' : p.difficulty === 'hard' ? 'advanced' : 'moderate',
     ...(p.activities ?? ['swimming', 'freediving', 'scuba diving', 'snorkelling']), s.boat && 'boat', ...animals].filter(Boolean).join(' '))
@@ -35,13 +57,7 @@ export function search(places: readonly Place[], query: string, calm = false) {
   const q = normal(query)
   const point = /^([+-]?\d+(?:\.\d+)?)[,\s]+([+-]?\d+(?:\.\d+)?)$/.exec(query.trim())
   if (point && Math.abs(+point[1]!) <= 90 && Math.abs(+point[2]!) <= 180) {
-    const rad = Math.PI / 180
-    const distance = (p: Place) => {
-      const { latitude, longitude } = surveys[p.id]!
-      return Math.sin((latitude - +point[1]!) * rad / 2) ** 2 +
-        Math.cos(latitude * rad) * Math.cos(+point[1]! * rad) * Math.sin((longitude - +point[2]!) * rad / 2) ** 2
-    }
-    return { results: [...places].sort((a, b) => distance(a) - distance(b)).slice(0, 1), label: 'Nearest place' }
+    return nearest(places, +point[1]!, +point[2]!)
   }
   const words = q.split(/[ ,]+/)
   const results = places.filter(p => {
@@ -49,9 +65,11 @@ export function search(places: readonly Place[], query: string, calm = false) {
     return words.every(w => index.includes(w))
   })
   if (results.length || !places.length) return { results, label: '' }
+  const reference = references.get(q)
+  if (reference) return nearest(places, reference.point[0]!, reference.point[1]!, reference.name)
   const score = (p: Place) => {
     const tokens = terms(p, calm).split(/\s+/)
     return words.reduce((n, w) => n + Math.min(...tokens.map(t => edits(w, t))), 0)
   }
-  return { results: [...places].sort((a, b) => score(a) - score(b)).slice(0, 1), label: 'No exact match · Try this place' }
+  return { results: [...places].sort((a, b) => score(a) - score(b)).slice(0, 1), label: 'No exact match · Closest spelling' }
 }

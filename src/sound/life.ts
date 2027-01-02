@@ -1,3 +1,4 @@
+import { Music } from './music'
 import { PITCH, ROW, X, Y, Z } from '../life/fish/shoals'
 import type { Creature, Vec3, World } from '../sim/types'
 import type { Fish } from '../view/life/fish/fish'
@@ -14,12 +15,11 @@ export class Life {
   private dolphin = 0
   private scrape = 0
   private pulse = 0
-  private danger = 0
   private heard = -1
   private readonly crowd
   private readonly side
   private talk = 0
-  private music = 0
+  readonly music = new Music()
 
   constructor(private m: Mixer) {
     this.side = m.stereo(m.voices, 0)
@@ -88,24 +88,6 @@ export class Life {
     }
   }
 
-  private score(now: number, danger: number, below: boolean) {
-    const m = this.m
-    if (danger !== this.danger) {
-      m.target(m.calm.gain, danger ? 0 : 1, danger ? 0.3 : 2)
-      if (!this.danger && danger) m.caption('Low rumble builds')
-      this.danger = danger
-    }
-    if (danger && now >= this.pulse) {
-      this.pulse = now + 0.89 - danger * 0.56
-      m.rush(m.close, 77, 0.72 * danger, 1.5, 0, 0.23)
-      m.tone(m.music, 55, 53, 0.21 * danger, 2.4, 0, 0.29, 'triangle')
-      m.tone(m.music, 111, 115, 0.099 * danger, 1.9, 0.12, 0.39)
-    } else if (!danger && below && now >= this.music) {
-      m.pad()
-      this.music = now + between(85, 155)
-    }
-  }
-
   update(world: World, me: string, time: number, previous: number, below: boolean, drone: boolean, night: number, fish?: Fish) {
     const m = this.m
     const now = m.context.currentTime
@@ -141,6 +123,10 @@ export class Life {
         m.caption('Turtle taking a breath')
       }
     }
-    this.score(now, danger, below)
+    if (danger && now >= this.pulse) {
+      this.pulse = now + 0.89 - danger * 0.56
+      m.rush(m.close, 77, 0.72 * danger, 1.5, 0, 0.23)
+    }
+    if (m.music.gain.value > 0.001) this.music.play(m, now, danger, night, below)
   }
 }

@@ -43,7 +43,10 @@ export function sounds(game: Game): Feature {
   const { sound, events } = game
   sound.site = game.site.info
   const chime = () => {
-    if (game.mode === 'play') sound.ui('chime')
+    if (game.mode === 'play') {
+      sound.ui('chime')
+      sound.discover?.()
+    }
   }
   events.on('seen', e => { if (e.first) chime() })
   events.on('goal', chime)

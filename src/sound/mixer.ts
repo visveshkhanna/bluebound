@@ -224,14 +224,4 @@ export class Mixer {
     this.rush(to, 4600, power * 0.08, 0.73, 0.04, 0.22)
     if (big) this.bubbles(to, power * 0.8, 0.76)
   }
-
-  pad(): void {
-    const root = Math.random() < 0.5 ? 110 : 146.83
-    for (const [i, ratio] of [1, 1.5, 2.25, 3, 3.75].entries()) {
-      const f = root * ratio
-      for (const detune of i < 2 ? [0.998, 1.002] : [1.001]) {
-        this.tone(this.calm, f * detune, f, 0.026 / (1 + i * 0.32), between(19, 28), i * 1.8, 0.38, 'triangle')
-      }
-    }
-  }
 }

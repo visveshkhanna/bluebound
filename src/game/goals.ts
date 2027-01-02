@@ -61,6 +61,13 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
+  { id: 'heat', name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
+    steps: [step('Score in a three-minute heat', o => Object.keys(o.profile.records).some(k => k.startsWith('heat/')))] },
+  { id: 'guided', name: 'Follow the guide', story: 'In Goals → Outings, choose a snorkel or scuba tour. Follow the pointing hand and wait at each stop.',
+    steps: [step('Complete a guided trail', o => Object.keys(o.profile.totals).some(k => k.startsWith('tour/') && o.profile.totals[k]))] },
+  { id: 'familiar', name: 'A familiar face', story: 'Study or photograph a large animal. Give it a name in Notebook → Known.',
+    steps: [step('Identify an individual', o => !!Object.keys(o.profile.familiar ?? {}).length),
+      step('Recognise it again after a minute', o => Object.values(o.profile.familiar ?? {}).some(a => a.times > 1))] },
   { id: 'partners', name: 'Dive together',
     story: 'Choose snorkelling, freediving or scuba. Tap Buddy for OK or hold it for more signals. Hold Equalise as you descend. In the easy modes your ears clear automatically.',
     steps: [
@@ -281,6 +288,7 @@ export function gentle(goal: Goal): Goal {
       steps[0] = region('Swim out from the Cove', 'The Cove')
       return { ...goal, steps, story: 'Beyond the ledges, tall kelp casts a shifting shadow across the reef.' }
     case 'song':
+      steps[1] = { ...steps[1]!, text: 'Take the boat out to the offshore marker' }
       steps[2] = region('Slip underwater and listen to the ocean', 'Whale waters', under)
       return { ...goal, steps, name: 'Offshore sounds', story: 'Listen for the waves fading as you slip below the surface.' }
     default:

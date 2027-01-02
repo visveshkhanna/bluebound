@@ -86,7 +86,7 @@ export class Recorder {
     const p = swimmer.position
     const now = m.context.currentTime
     if (swimmer.mode === 'underwater') {
-      if (now - this.whale < 0.4 && controls.pitch > -0.4) return 'Whale song'
+      if (!this.game.settings.calmAnimals && now - this.whale < 0.4 && controls.pitch > -0.4) return 'Whale song'
       if (now - this.fish < 4 && controls.pitch < 0.1) return 'Parrotfish'
       if (this.body === 'sea' && controls.pitch < -0.25 && stage.ground.brokenAt(p.x, p.z) > 0.25 && p.y - stage.groundAt(p.x, p.z) < 9) return 'Snapping shrimp'
     } else {

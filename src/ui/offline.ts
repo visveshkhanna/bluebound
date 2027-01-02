@@ -1,42 +1,104 @@
 import { PLACES } from '../site/places'
+import { el } from './dom'
 
-export const supported = import.meta.env.PROD && 'serviceWorker' in navigator
+export const supported = import.meta.env.PROD && 'serviceWorker' in navigator && !!document.querySelector('meta[name="bluebound-offline"]')
+const registration = supported ? navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => undefined) : undefined
 
-async function register() {
-  const reg = await navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
-  if (!reg.active && reg.installing) {
-    const worker = reg.installing
-    await new Promise<void>(resolve => {
-      worker.addEventListener('statechange', () => {
-        if (worker.state === 'activated' || worker.state === 'redundant') resolve()
-      })
-    })
-  }
-  return reg
+function request<T>(worker: ServiceWorker, data: object, timeout = 90000) {
+  return new Promise<T | undefined>(resolve => {
+    const channel = new MessageChannel()
+    const finish = (value?: T) => {
+      clearTimeout(timer)
+      channel.port1.close()
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(), timeout)
+    channel.port1.onmessage = e => finish(e.data ?? undefined)
+    try {
+      worker.postMessage(data, [channel.port2])
+    } catch {
+      finish()
+    }
+  })
 }
 
-const registration = supported ? register().catch(() => undefined) : undefined
+function settled(worker: ServiceWorker, timeout: number, activating = false) {
+  return new Promise<void>(resolve => {
+    const check = () => {
+      if (worker.state === 'activated' || worker.state === 'redundant' || (!activating && worker.state === 'installed')) finish()
+    }
+    const finish = () => {
+      clearTimeout(timer)
+      worker.removeEventListener('statechange', check)
+      resolve()
+    }
+    const timer = setTimeout(finish, timeout)
+    worker.addEventListener('statechange', check)
+    check()
+  })
+}
 
-export async function updateReady() {
-  return !!(await registration)?.waiting
+const guard = 'bluebound.switched'
+
+// Only startup and an explicit main-menu action may request a switch.
+async function switchBuild(reg: ServiceWorkerRegistration) {
+  const waiting = reg.waiting
+  if (!waiting) return false
+  if (!await request<boolean>(waiting, { action: 'switch' }, 3000)) return false
+  await settled(waiting, 5000, true)
+  if (waiting.state !== 'activated' && reg.active !== waiting) return false
+  try { sessionStorage.setItem(guard, '1') } catch {}
+  location.reload()
+  return true
+}
+
+export async function upgrade() {
+  if (!supported || !navigator.serviceWorker.controller) return false
+  try {
+    if (sessionStorage.getItem(guard)) {
+      sessionStorage.removeItem(guard)
+      return false
+    }
+  } catch { return false }
+  const reg = await registration
+  if (!reg) return false
+  if (!reg.waiting && !reg.installing && navigator.onLine) {
+    await Promise.race([reg.update().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))])
+  }
+  if (reg.installing) await settled(reg.installing, 3500)
+  return switchBuild(reg)
+}
+
+export async function updateNotice(heading: HTMLElement) {
+  const reg = await registration
+  if (!reg) return
+  const text = el('p', { className: 'small', role: 'status' })
+  const button = el('button', { type: 'button' }, 'Apply update')
+  button.dataset.item = ''
+  const show = () => {
+    if (!reg.waiting || !reg.active) return
+    text.textContent = 'Update ready. Close other Bluebound tabs first.'
+    heading.append(text, button)
+  }
+  button.onclick = async () => {
+    button.disabled = true
+    if (await switchBuild(reg)) return
+    button.disabled = false
+    text.textContent = 'Close other Bluebound tabs, then try again.'
+    button.focus()
+  }
+  const watch = () => reg.installing?.addEventListener('statechange', show)
+  reg.addEventListener('updatefound', watch)
+  watch()
+  show()
 }
 
 export async function offline(id: string, action: 'status' | 'download' | 'remove' = 'status') {
-  const worker = navigator.serviceWorker.controller ?? (await registration)?.active
-  if (!worker) return
-  return new Promise<{ saved: boolean; size: number } | undefined>(resolve => {
-    const channel = new MessageChannel()
-    const timer = setTimeout(() => {
-      channel.port1.close()
-      resolve(undefined)
-    }, 90000)
-    channel.port1.onmessage = e => {
-      clearTimeout(timer)
-      channel.port1.close()
-      resolve(e.data ?? undefined)
-    }
-    worker.postMessage({ id, action }, [channel.port2])
-  })
+  const reg = await registration
+  if (!reg) return
+  if (!reg.active && reg.installing) await settled(reg.installing, 90000)
+  const worker = navigator.serviceWorker.controller ?? reg.active ?? reg.waiting
+  if (worker) return request<{ saved: boolean; size: number }>(worker, { id, action })
 }
 
 export async function fallback(id: string) {

@@ -58,6 +58,11 @@ export const TRAITS = {
     senses: { sight: 11, hearing: 16, smell: 30 }, space: 4.2, danger: 0, bite: 0, fears: 'People, sea lions and larger sharks', status: 'Least concern',
     facts: ['Pregnant females gather in the warm shallows here each summer.', 'Blood rich in small red cells lets it live where there is little oxygen.', 'No one has ever been badly hurt by one.'],
   },
+  'Gray whale': {
+    temperament: 'calm', diet: 'Small crustaceans sifted from the sea floor', length: [11, 15], mass: [16000, 40000], lifespan: 70, cruise: 1.8, burst: 6,
+    senses: { sight: 20, hearing: 400, smell: 0 }, space: 20, danger: 2, bite: 0, fears: 'Killer whales', status: 'Least concern',
+    facts: ['A row of low knobs runs down the back instead of a tall fin.', 'Patches of barnacles leave pale scars on the skin.'],
+  },
   'Humpback whale': {
     temperament: 'calm', diet: 'Krill and small fish, and nothing at all in winter', length: [12, 15.5], mass: [25000, 36000], lifespan: 80, cruise: 1.5, burst: 7.5,
     senses: { sight: 20, hearing: 400, smell: 0 }, space: 20, danger: 2, bite: 0, fears: 'Killer whales, and boats that come close to a calf', status: 'Least concern',

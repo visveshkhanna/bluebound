@@ -14,3 +14,11 @@ test('place, wildlife and activity searches accept accents, coordinates and a mi
   expect(search(PLACES, 'leopard shark', true).label).toContain('No exact match')
   expect(search([], 'easy').results).toEqual([])
 })
+
+test('missing countries and regions use a geographic reference and explain it', () => {
+  for (const [name, coordinates] of [['India', '22.69, 79.36'], ['Europe', '51, 14'], ['Japan', '36.14, 138.44']] as const) {
+    const match = search(PLACES, name)
+    expect(match.label).toContain('Nearest to ' + name)
+    expect(match.results).toEqual(search(PLACES, coordinates).results)
+  }
+})

@@ -1,3 +1,7 @@
+import { device } from '../input/device'
+import { spell } from './spell'
+import { markings } from '../life/marks'
+import type { Creature } from '../sim/types'
 import { counts, labels } from '../game/finds'
 import { frightening } from '../life/calm'
 import { quiet, speak } from './speech'
@@ -5,7 +9,8 @@ import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
-import { portrait, Store, unpack, type Photo } from '../game/store'
+import { createProfile } from '../game/profile'
+import { pack, portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, SMALL, type Entry } from '../life/catalogue'
 import { WAYS } from '../life/birds'
 import { VISITORS } from '../life/traits'
@@ -41,6 +46,7 @@ async function residents(site: string): Promise<Page[]> {
   if (info.stingrays?.length) large.add('Southern stingray')
   if (info.seaLions?.length) large.add('California sea lion')
   if (info.leopardSharks?.length) large.add('Leopard shark')
+  if (site === 'la-jolla') large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
   const small = [...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body === 'lake') }))]
@@ -71,7 +77,7 @@ export class Notebook implements Screen {
   private readonly pages = new Map<string, Page[]>()
   private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
-  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save'], (to, byHand) => this.turn(to, byHand))
+  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save', 'Known'], (to, byHand) => this.turn(to, byHand))
   private selected: string
   /** The photograph that is open. */
   private opened: Photo | undefined
@@ -175,6 +181,7 @@ export class Notebook implements Screen {
     else if (to === 1) this.photographs()
     else if (to === 2) this.dives()
     else if (to === 3) this.finds()
+    else if (to === 5) this.knownAnimals()
     else this.saves()
     if (focus) this.first()
   }
@@ -264,7 +271,7 @@ export class Notebook implements Screen {
     const follow = act(this.habitat.id === id ? 'Stop following' : 'Follow on compass', '', () => {
       if (this.habitat.id === id) this.habitat.stop()
       else if (!this.habitat.follow(entry)) {
-        follow.root.textContent = 'No sightings nearby. Try again later.'
+        follow.root.textContent = this.game.herd.season?.present(id, 0) === false ? 'Try another month in Explore. ' + this.game.herd.season.note : 'No sightings nearby. Try again later.'
         return
       }
       if (this.game.mode === 'menu') this.back()
@@ -280,6 +287,71 @@ export class Notebook implements Screen {
         ...(known('facts', seconds) ? animal.facts.filter(f => !settings.calmAnimals || !frightening(f)).map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )
+  }
+
+  recognise(a: Creature, away: number, canvas: HTMLCanvasElement, atLens?: Glimpse) {
+    if (!this.store || away > 4 + a.length * 0.9) return
+    const { profile, hud, swimmer } = this.game
+    const key = this.site + ':' + a.id
+    const book = profile.familiar ??= {}
+    const at = Date.now(), old = book[key]
+    if (old && at - old.last < 60000) return
+    const note = book[key] = { site: this.site, species: a.species, first: old?.first ?? at, last: at,
+      name: old?.name ?? a.species + ' ' + (Object.keys(book).length + 1), times: (old?.times ?? 0) + 1 }
+    hud.say((old ? 'Seen again · ' : 'Notebook → Known · ') + note.name + ' · ' + markings(a.id).description, 5)
+    this.game.save()
+    if (old && this.store.photos.has(portrait(this.site, key))) return
+    const photo = document.createElement('canvas')
+    photo.width = 480
+    photo.height = 300
+    const fov = this.game.cameras.camera.fov * Math.PI / 180
+    const target = atLens ? Math.max(0.32, atLens.width / Math.tan(fov / 2)) * canvas.height : canvas.width
+    const w = Math.min(canvas.width, canvas.height * 1.6, target), h = w / 1.6
+    const left = Math.max(0, Math.min(canvas.width - w, (1 + (atLens?.u ?? 0)) * canvas.width / 2 - w / 2))
+    const top = Math.max(0, Math.min(canvas.height - h, (1 - (atLens?.v ?? 0)) * canvas.height / 2 - h / 2))
+    photo.getContext('2d')!.drawImage(canvas, left, top, w, h, 0, 0, photo.width, photo.height)
+    const activity = swimmer.activity
+    photo.toBlob(blob => {
+      if (blob && profile.familiar?.[key]) this.store!.put({ id: portrait(this.site, key), site: this.site, species: [key], width: 1,
+        at, blob, depth: Math.max(0, -a.position.y), activity, caption: '' })
+    }, 'image/jpeg', 0.9)
+  }
+
+  private knownAnimals() {
+    const list = el('div', { className: 'lines' }), page = el('article', { className: 'page' })
+    for (const [key, note] of Object.entries(this.game.profile.familiar ?? {})) {
+      if (this.game.settings.calmAnimals && frightening(note.species)) continue
+      const photo = this.store!.photos.get(portrait(note.site, key))
+      const show = () => {
+        const name = el('input', { type: 'text', value: note.name, maxLength: 32, ariaLabel: 'Animal name' })
+        name.dataset.item = ''
+        const letters = el('div', { className: 'spell', hidden: true })
+        name.onkeydown = e => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          if (device.now !== 'pad') return row.focus()
+          name.value = ''
+          spell(letters, name, 'Done', () => {}, () => { rename(); row.focus() })
+        }
+        const rename = name.onchange = () => {
+          const chosen = name.value.trim()
+          if (chosen && !(chosen in Object.prototype)) note.name = chosen
+          name.value = note.name
+          row.querySelector('.line-name')!.textContent = note.name
+          this.game.save()
+        }
+        page.replaceChildren(...(photo ? [this.image(photo, note.species)] : []), name, letters,
+          el('p', {}, note.species + ' · ' + markings(key.slice(note.site.length + 1)).description),
+          el('p', {}, place(note.site) + ' · First met ' + date(note.first)),
+          el('p', {}, note.times === 1 ? 'Seen once' : 'Seen ' + note.times + ' times · Last ' + date(note.last)))
+      }
+      const row = act(note.name, '', () => { show(); page.querySelector('input')!.focus() }).root
+      row.onfocus = show
+      list.append(row)
+      if (!page.childElementCount) show()
+    }
+    if (!list.childElementCount) return this.write(el('p', { className: 'empty' }, 'Study a large animal or take its photograph close enough to see its spots. Give it a name here and look for it again.'))
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list), page))
   }
 
   private photographs(at?: string): void {
@@ -313,6 +385,7 @@ export class Notebook implements Screen {
       el('div', { className: 'page' }, caption, el('dl', {}, ...facts.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { className: 'lines' }, back.root,
           act('Save to this device', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
+          act('Share photograph', 'Keep a copy your friend can import.', () => download(pack({ profile: createProfile(), photos: [p] }), 'Photograph.bluebound')).root,
           act('Delete', '', () => {
             store.delete(p.id)
             this.escape()
@@ -353,7 +426,7 @@ export class Notebook implements Screen {
 
   private finds(): void {
     const { profile, settings } = this.game
-    const notes = Object.values(profile.finds ?? {}).sort((a, b) => b.at - a.at)
+    const notes = Object.values(profile.finds ?? {}).filter(n => !settings.calmAnimals || !frightening(n.name)).sort((a, b) => b.at - a.at)
     const { finds, sources } = counts(profile)
     const player = el('audio', { controls: true, hidden: true, volume: settings.volume })
     const title = el('h3', {}, `${finds} finds · ${sources} sound sources`)
@@ -380,6 +453,21 @@ export class Notebook implements Screen {
     const file = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
     let chosen: Awaited<ReturnType<typeof unpack>> | undefined
     let reading = 0
+    const shared = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
+    shared.onchange = async () => {
+      const file = shared.files?.[0]
+      shared.value = ''
+      if (!file) return
+      try {
+        const copy = await unpack(file)
+        const photos = copy.photos.filter(p => p.width === undefined)
+        const runs = copy.profile.ghosts ?? {}
+        for (const p of photos) store.put({ ...p, id: crypto.randomUUID() })
+        this.game.profile.guests = { ...this.game.profile.guests, ...runs }
+        store.save()
+        note.textContent = 'Added photographs (' + photos.length + ') and runs (' + Object.keys(runs).length + '). Choose Friend in Goals → Races → Race ghost.'
+      } catch { note.textContent = 'Could not read the shared file.' }
+    }
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
       if (!chosen) return
       void store.replace(chosen).then(() => (note.textContent = 'Your copy is back in place.'), () => (note.textContent = 'The copy could not be written. Nothing was lost. Try again.'))
@@ -414,6 +502,10 @@ export class Notebook implements Screen {
       }),
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
+      act('Share best runs', 'Only race ghosts are included.', () => {
+        download(pack({ profile: { ...createProfile(), ghosts: this.game.profile.ghosts }, photos: [] }), 'Race ghosts.bluebound')
+      }),
+      act('Add from a friend', 'Copy ghosts and photographs from a Bluebound file. Your records stay yours.', () => shared.click()),
       act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
         reading++
         chosen = undefined
@@ -427,7 +519,7 @@ export class Notebook implements Screen {
       name.textContent = help.name
       text.textContent = help.text
     })
-    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file), el('div', { className: 'page' }, name, text, note,
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file, shared), el('div', { className: 'page' }, name, text, note,
       el('p', { className: 'small' }, store.persistent ? 'Your progress is kept in this browser.' : 'This browser does not let the game keep anything. Your progress ends with this tab, so keep a copy.'))))
   }
 }
