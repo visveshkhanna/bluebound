@@ -43,6 +43,8 @@ export function leftOut(eye: Readonly<Vec3>, centre: Readonly<Vec3>, yaw: number
   const x = eye.x - centre.x
   const z = eye.z - centre.z
   const long = Math.hypot(x, z)
+  // In a headfirst dive the horizontal projection can reverse as the stroke rolls.
+  if (centre.y - eye.y > long) return CUT.hanging
   // Upright, the eyes are right above the middle of the body.
   if (eye.y - centre.y >= 1.5 * long) return -1
   // Over the shoulder one sees all of oneself.
@@ -180,7 +182,8 @@ export class Avatar implements Character {
     const { animator, table, hair } = this
     animator.glance = this.glance
     animator.pose(s, around, this.manner)
-    this.gear.pose(s, animator.root, animator.posture, around.time)
+    if (s.vitals?.resting) this.gear.object.visible = false
+    else this.gear.pose(s, animator.root, animator.posture, around.time)
     const size = s.height / this.build.height
     this.soak(s, around, size)
     table.place(0, animator.root)

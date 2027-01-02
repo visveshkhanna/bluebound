@@ -37,6 +37,14 @@ Chrome, Edge and Safari draw with WebGPU. Browsers without it fall back to WebGL
 
 Sources and licences are listed beside the files they cover, and under Credits in the game.
 
+## Playing offline
+
+Open the built game over HTTPS or localhost. Explore shows the size of each place and whether it is on this device. Wait for **On device** before disconnecting. Visiting a place downloads it automatically. The first download also saves the shared game files. Use your browser’s install command to open Bluebound as an app.
+
+Close all Bluebound windows and tabs to finish an update. If loading fails, open `/reset` while connected to clear the offline files. This keeps the notebook, progress and settings. Use **Notebook → Save → Keep a copy** before clearing browser data. The copy includes photos and favourites. Device settings stay in the browser.
+
+The development server skips registration. `pnpm build` generates the icons and worker from the finished files in `dist/`. The place index uses each folder’s survey and fish list. Set country, difficulty and activities on the corresponding place in `src/site/places.ts`.
+
 ## Publish to Cloudflare Workers
 
 The game is served as static files, described in `wrangler.jsonc`. Cache rules are in `public/_headers`.

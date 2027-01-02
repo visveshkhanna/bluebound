@@ -1,3 +1,4 @@
+import { phone } from '../input/device'
 import {
   Box3,
   DoubleSide,
@@ -496,8 +497,8 @@ class Surfaces {
   readonly relief: TextureLayers
 
   constructor(fallback: boolean) {
-    this.colours = new TextureLayers(COLOURS, fallback ? 1024 : 2048, true, fallback ? 1 : 2)
-    this.relief = new TextureLayers(RELIEF, 1024, false, 1)
+    this.colours = new TextureLayers(COLOURS, phone || fallback ? 1024 : 2048, true, fallback ? 1 : 2)
+    this.relief = new TextureLayers(RELIEF, phone ? 512 : 1024, false, 1)
   }
 
   surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {

@@ -9,12 +9,13 @@ export function transmission(distance: number) {
 export class WhaleSound {
   private song?: AudioBuffer
   private next = 0
+  private singingUntil = 0
   private readonly side
   private readonly gain
   private readonly filter
 
   constructor(private mix: Mixer) {
-    this.side = mix.stereo(mix.reef, 0)
+    this.side = mix.stereo(mix.field['Whale song'], 0)
     this.filter = mix.filter(this.side, 'lowpass', 800)
     this.gain = mix.bus(this.filter, 0)
     void fetch(import.meta.env.BASE_URL + 'life/humpback.ogg')
@@ -25,6 +26,11 @@ export class WhaleSound {
   }
 
   private distantUntil = 0
+
+  silence() {
+    this.distantUntil = 0
+    this.mix.target(this.gain.gain, 0, 0.02)
+  }
 
   offshore() {
     const now = this.mix.context.currentTime
@@ -50,8 +56,10 @@ export class WhaleSound {
       envelope.gain.linearRampToValueAtTime(0, now + this.song.duration)
       source.connect(envelope)
       source.start(now)
+      this.singingUntil = now + this.song.duration
       this.next = now + this.song.duration + 47 + 19 * Math.sin(time)
     }
+    if (below && now < this.singingUntil && p.y < -4) mix.heard?.('Whale song', p)
   }
 
   update(world: World, time: number, previous: number, ear: Vec3, below: boolean) {

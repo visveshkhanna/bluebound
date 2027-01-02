@@ -75,6 +75,10 @@ export class Senses {
     }
   }
 
+  calm(on: boolean) {
+    if (this.school) this.school.visible = !on
+  }
+
   reset() {
     this.struck = -Infinity
     if (this.stain) this.stain.puffs.visible = false
@@ -143,7 +147,7 @@ export class Senses {
     if (dt) this.streaks(s, time, dt)
     const v = s.vitals!
     const squeeze = s.mode === 'underwater' ? pressure(-s.position.y, s.abilities.maxDepth) : 0
-    const stress = Math.max(strain(v), squeeze * 0.54)
+    const stress = Math.max(strain(v), squeeze * 0.54, (v.ears ?? 0) * 0.21, (v.narcosis ?? 0) * 0.48, v.resting ? 0.55 : 0)
     this.dim += (stress - this.dim) * (1 - Math.exp(-dt * 5))
     const dim = play && this.dim > 0.005 ? this.dim : 0
     const pulse = still ? 0 : dim * 0.05 * Math.max(0, Math.sin(time * 10)) ** 4

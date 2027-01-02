@@ -14,3 +14,12 @@
 
 /life/*
   Cache-Control: public, max-age=0, must-revalidate
+
+/sw.js
+  Cache-Control: no-store
+
+/reset
+  Cache-Control: no-store
+
+/
+  Cache-Control: no-cache

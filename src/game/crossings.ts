@@ -52,11 +52,11 @@ export function crossings(game: Game): Feature {
       const options = [school]
       if (info.honu?.length && speed < 5 && p.y > site.sea.level - 6) options.push('Green turtle')
       if (info.eagleRay && depth > 5 && speed < 5) options.push('Eagle ray')
-      if (info.id === 'trunk-bay' && depth < 20) options.push('barracuda')
+      if (info.id === 'trunk-bay' && !game.settings.calmAnimals && depth < 20) options.push('barracuda')
       const pod = info.offshore && herd.animals.find(a => a.pod && a.plan === 'lane' &&
         Math.hypot(a.position.x - p.x, a.position.z - p.z) < 155)
       if (pod && depth > 8) options.push('dolphins', 'dolphins')
-      if (info.id === 'hanauma-bay' && depth > 10 && p.y < site.sea.level - 0.5) options.push('song')
+      if (info.id === 'hanauma-bay' && !game.settings.calmAnimals && depth > 10 && p.y < site.sea.level - 0.5) options.push('song')
       const choice = chance.pick(options.length > 1 ? options.filter(o => o !== last || o === school) : options)
       left = chance.between(60, 90)
       if (choice === 'dolphins' && pod) {

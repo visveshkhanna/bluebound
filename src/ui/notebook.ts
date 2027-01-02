@@ -1,3 +1,6 @@
+import { counts, labels } from '../game/finds'
+import { frightening } from '../life/calm'
+import { quiet, speak } from './speech'
 import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
@@ -66,7 +69,7 @@ export class Notebook implements Screen {
   private readonly pages = new Map<string, Page[]>()
   private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
-  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Save'], (to, byHand) => this.turn(to, byHand))
+  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save'], (to, byHand) => this.turn(to, byHand))
   private selected: string
   /** The photograph that is open. */
   private opened: Photo | undefined
@@ -147,6 +150,7 @@ export class Notebook implements Screen {
   }
 
   close(): void {
+    quiet()
     this.clear()
   }
 
@@ -168,6 +172,7 @@ export class Notebook implements Screen {
     else if (to === 0) void this.animals()
     else if (to === 1) this.photographs()
     else if (to === 2) this.dives()
+    else if (to === 3) this.finds()
     else this.saves()
     if (focus) this.first()
   }
@@ -182,6 +187,7 @@ export class Notebook implements Screen {
   }
 
   private clear(): void {
+    this.body.querySelector('audio')?.pause()
     this.body.replaceChildren()
     for (const url of this.urls.values()) URL.revokeObjectURL(url)
     this.urls.clear()
@@ -226,6 +232,7 @@ export class Notebook implements Screen {
       }
       if (this.selected !== site || !grid.isConnected) return
     }
+    if (this.game.settings.calmAnimals) pages = pages.filter(p => !frightening(p.name))
     const photos = this.store!.photos
     const met = (p: Page) => photos.get(portrait(site, p.id))
     const order = [...pages.filter(met), ...pages.filter((p) => !met(p))]
@@ -246,11 +253,12 @@ export class Notebook implements Screen {
     const { id, name, latin, note, where } = entry
     const { settings, profile } = this.game
     const seconds = profile.totals[`watched:${id}`] ?? 0
+    speak(settings, name + '. ' + (photo ? note : where ?? 'Not met yet.'))
     const animal = pageOf(id)
     const facts = factsOf(animal, animal.length ?? 1, settings.units)
     const open = (line: Fact) => !!photo && known(line, seconds)
     const sizes = animal.length === undefined ? ['size', 'weight'] : []
-    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && !sizes.includes(line))
+    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && (!settings.calmAnimals || !frightening(facts[line]!)) && !sizes.includes(line))
     const follow = act(this.habitat.id === id ? 'Stop following' : 'Follow on compass', '', () => {
       if (this.habitat.id === id) this.habitat.stop()
       else if (!this.habitat.follow(entry)) {
@@ -267,14 +275,14 @@ export class Notebook implements Screen {
       ...(!photo && this.selected === this.site ? [follow.root] : []),
       ...(photo ? [
         el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, labelOf(animal, line)), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
-        ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
+        ...(known('facts', seconds) ? animal.facts.filter(f => !settings.calmAnimals || !frightening(f)).map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )
   }
 
   private photographs(at?: string): void {
     this.clear()
-    const photos = [...this.store!.photos.values()].filter((p) => p.width === undefined).sort((a, b) => b.at - a.at)
+    const photos = [...this.store!.photos.values()].filter((p) => p.width === undefined && (!this.game.settings.calmAnimals || !p.species.some(frightening))).sort((a, b) => b.at - a.at)
     if (!photos.length) return this.write(el('p', { className: 'empty' }, `No photographs yet. Press ${nameOf(this.game.settings.keys.photo)} while you swim to hold the world still and take one.`))
     const grid = el('div', { className: 'prints' }, ...photos.map((p) => {
       const tile = el('button', { type: 'button', className: 'tile' }, this.image(p, ''), el('span', {}, p.caption || place(p.site)))
@@ -302,7 +310,7 @@ export class Notebook implements Screen {
       this.image(p, p.caption || `${place(p.site)}, ${date(p.at)}`),
       el('div', { className: 'page' }, caption, el('dl', {}, ...facts.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { className: 'lines' }, back.root,
-          act('Save to this computer', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
+          act('Save to this device', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
           act('Delete', '', () => {
             store.delete(p.id)
             this.escape()
@@ -339,6 +347,28 @@ export class Notebook implements Screen {
       el('dl', { className: 'sums' }, ...stats.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
       el('div', { className: 'page dives' }, ...(recent.length > 1 ? [el('div', { className: 'soundings', title: '' }, ...drawn), el('p', { className: 'small' }, `Your last ${recent.length} dives, latest on the right. Longer lines went deeper, down to ${lengthIn(deepest, units, 1)}, and wider ones lasted longer.`)] : []), scroll),
     ))
+  }
+
+  private finds(): void {
+    const { profile, settings } = this.game
+    const notes = Object.values(profile.finds ?? {}).sort((a, b) => b.at - a.at)
+    const { finds, sources } = counts(profile)
+    const player = el('audio', { controls: true, hidden: true, volume: settings.volume })
+    const title = el('h3', {}, `${finds} finds · ${sources} sound sources`)
+    const text = el('p', {}, `Use ${nameOf(settings.keys.use)} beside a find. Take out the recorder with ${nameOf(settings.keys.recorder)}, aim and hold ${nameOf(settings.keys.use)} for three seconds. Each place keeps the latest take of each sound.`)
+    const rows = notes.map(n => act(n.name + ' · ' + labels[n.kind], place(n.site), () => {
+      title.textContent = n.name
+      text.textContent = [place(n.site), date(n.at), labels[n.kind]].join(' · ')
+      player.hidden = !n.audio
+      player.pause()
+      if (n.audio) {
+        player.src = n.audio
+        void player.play().catch(() => { text.textContent += ' · Cannot play this recording here.' })
+      }
+    }).root)
+    this.write(el('div', { className: 'book' },
+      el('div', { className: 'shelf' }, el('div', { className: 'lines' }, ...rows)),
+      el('div', { className: 'page' }, title, text, player)))
   }
 
   private saves(): void {
@@ -382,7 +412,7 @@ export class Notebook implements Screen {
       }),
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
-      act('Erase everything', 'Progress, records and photographs of every place, on this computer.', () => {
+      act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
         reading++
         chosen = undefined
         replace.root.hidden = true

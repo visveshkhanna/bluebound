@@ -28,6 +28,7 @@ export class CameraRig {
   readonly follow = { at: new Vector3(), look: new Vector3(), weight: 0 }
   /** Radians to the left that the view from the eyes turns by itself, towards something the player has not seen. */
   aside = 0
+  gathering?: { target: Vector3; weight: number }
   private glance = 0
   private readonly target = new Vector3()
   private readonly third = new Vector3()
@@ -63,7 +64,7 @@ export class CameraRig {
     const { camera, target, third, first, back } = this
     const settle = (rate: number) => (this.fresh ? 1 : 1 - exp(-rate * dt))
 
-    const goal = this.view === 'first' ? 1 : 0
+    const goal = !s.vitals?.resting && this.view === 'first' ? 1 : 0
     if (this.fresh || this.reducedMotion) this.blend = goal
     else this.blend += max(-dt / 0.45, min(dt / 0.45, goal - this.blend))
 
@@ -148,7 +149,7 @@ export class CameraRig {
     const swimmer = Math.atan2(body.centre.y - third.y, max(0.2, away))
     const frame = FRAME - 0.22 * pushed - 0.2 * min(1, 2 * trail)
     const held = min(swimmer + frame, max(swimmer - frame, pitch))
-    let tilt = held
+    let tilt = s.vitals?.resting ? Math.atan2(s.position.y + 0.24 - third.y, max(0.2, away)) : held
     this.glance = this.reducedMotion ? 0 : this.glance + (this.aside - this.glance) * settle(2.2)
     let way = yaw + beside * 0.75 * (1 - t) + this.glance * t
     if (led > 0) {
@@ -156,6 +157,13 @@ export class CameraRig {
       const turn = Math.atan2(-dx, -dz) - way
       way += Math.atan2(sin(turn), cos(turn)) * led * (1 - t)
       tilt += (Math.atan2(follow.look.y - third.y, Math.hypot(dx, dz)) - tilt) * led
+    }
+    if (this.gathering && !this.reducedMotion && t > 0) {
+      const { target, weight } = this.gathering
+      const dx = first.x - target.x, dz = first.z - target.z
+      const shift = Math.atan2(dx, dz) - way
+      way += Math.atan2(sin(shift), cos(shift)) * weight * t
+      pitch += (Math.atan2(target.y - first.y, Math.hypot(dx, dz)) - pitch) * weight
     }
     camera.rotation.set(tilt + (pitch - tilt) * t, way, 0, 'YXZ')
     this.speed += (Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) - this.speed) * settle(3)

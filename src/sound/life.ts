@@ -61,7 +61,8 @@ export class Life {
       p.y = shoals.now[ROW * i + Y]!
       p.z = shoals.now[ROW * i + Z]!
       if (m.distance(p) > 7) continue
-      const to = m.at(m.reef, p, 2.5)
+      m.heard?.('Parrotfish', p)
+      const to = m.at(m.field.Parrotfish, p, 2.5)
       m.rush(to, 780, 0.25, 0.23)
       for (let k = 0; k < 4; k++) m.rush(to, between(1360, 3150), 0.15, 0.052, k * 0.032)
       m.caption('Parrotfish scraping rock')

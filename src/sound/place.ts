@@ -45,7 +45,7 @@ export class Place {
   private readonly surf
 
   constructor(private m: Mixer, private ground: Ground, private sea: Sea) {
-    this.surf = m.stereo(m.nature, 0)
+    this.surf = m.stereo(m.field.Surf, 0)
     this.bird = m.context.currentTime + 4
   }
 
@@ -87,7 +87,8 @@ export class Place {
     m.rush(m.reef, 235, 0.11, 2.9, 0, 0.37, 0.68)
     const rough = this.ground.brokenAt(ear.x, ear.z)
     if (rough > 0.25 && ear.y - floor < 9) {
-      const to = m.stereo(m.reef, between(-0.8, 0.8))
+      m.heard?.('Snapping shrimp')
+      const to = m.stereo(m.field['Snapping shrimp'], between(-0.8, 0.8))
       const level = 0.18 * rough / (1 + Math.max(0, ear.y - floor) / 3)
       for (let i = 0; i < 6; i++) m.rush(to, between(2600, 8200), level, between(0.009, 0.032), between(0, 0.55), 0.05)
     }
@@ -115,10 +116,12 @@ export class Place {
       const level = 0.005 * night / (1 + Math.abs(ear.y - floor) / 7)
       for (let i = 0; i < 5; i++) m.tone(m.nature, pitch, pitch * 1.045, level, 0.045, i * 0.074)
     }
+    if (m.listening === 'Birds' && this.bird > now + 4) this.bird = now
     if (night > 0.45 || now < this.bird || floor < -4) return
-    this.bird = now + between(13, 35)
+    this.bird = now + (m.listening === 'Birds' ? 3 : between(13, 35))
     const gull = site?.birds?.find(b => b.kind === 'gull' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 120)
-    const to = m.stereo(m.nature, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))
+    m.heard?.('Birds')
+    const to = m.stereo(m.field.Birds, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))
     m.caption(gull ? 'Gulls calling' : 'Shorebirds calling')
     if (gull && m.sample(to, 'gull', 0.11, between(0.88, 1.09), between(1.9, 3.9))) return
     const f = gull ? between(690, 920) : between(1700, 2600)

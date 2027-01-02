@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Repair Bluebound</title>
+<h1>Repair Bluebound</h1>
+<p>Connect to the internet and close other Bluebound tabs first. Your progress and photos stay on this device.</p>
+<button>Clear offline downloads and reload</button>
+<script>
+document.querySelector('button').onclick = async () => {
+  const registration = await navigator.serviceWorker.getRegistration()
+  await registration?.unregister()
+  for (const key of await caches.keys()) if (key.startsWith('bluebound-offline-')) await caches.delete(key)
+  location.replace('/')
+}
+</script></html>

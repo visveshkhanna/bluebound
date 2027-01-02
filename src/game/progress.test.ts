@@ -23,8 +23,8 @@ async function play() {
   const prompt = vi.fn()
   let goals!: Source
   const feature = await progress({
-    site, environment: env, swimmer, world, events, profile, me: 'me', mode: 'play',
-    stage: { add() {}, weather: { choice: 'Clear' } }, notebook: { connect() {} },
+    site, settings: {}, herd: { animals: [] }, environment: env, swimmer, world, events, profile, me: 'me', mode: 'play',
+    stage: { add() {}, ground: { brokenAt: () => 0 }, weather: { choice: 'Clear' } }, notebook: { connect() {} },
     hud: { prompt, race() {} }, controls: {}, choices: {}, play() {},
     open(screen: { source: Source }) { goals = screen.source },
     drop(x: number, z: number) { Object.assign(swimmer.position, { x, z }); swimmer.mode = 'surface' },

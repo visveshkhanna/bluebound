@@ -1,3 +1,4 @@
+import { frightening } from '../life/calm'
 import type { Sex } from '../people/manner'
 import { pictureOf, type Place } from '../site/places'
 import type { Activity } from '../sim/types'
@@ -89,12 +90,12 @@ export class Loading implements Screen, Loads {
   private readonly tip = el('p', { className: 'loading-tip' })
   private go?: () => void
 
-  constructor(private readonly place: Place) {
+  constructor(private readonly place: Place, calm = false) {
     this.bar.setAttribute('role', 'progressbar')
     this.bar.setAttribute('aria-label', `Loading ${place.name}`)
     this.bar.style.setProperty('--parts', '8')
     this.status.setAttribute('role', 'status')
-    const tips = tipsFor(place.id)
+    const tips = tipsFor(place.id).filter(t => !calm || !frightening(t))
     this.tip.textContent = tips[Math.floor(Math.random() * tips.length)]!
     this.root.append(
       el('div', { className: 'loading-column' }, el('h2', {}, place.name), el('p', { className: 'region' }, place.region), this.tip, el('div', { className: 'loading-foot' }, this.status, this.bar)),
@@ -141,7 +142,7 @@ export class Loading implements Screen, Loads {
     const retry = el('button', { type: 'button', className: 'primary' }, 'Try again')
     retry.dataset.item = ''
     retry.onclick = () => location.reload()
-    this.status.replaceChildren(text, retry)
+    this.status.replaceChildren(text, retry, el('a', { href: '/reset' }, 'Repair offline files'))
     retry.focus()
   }
 
@@ -154,7 +155,7 @@ const ACTIVITY_NOTES: Record<Activity, string> = {
   swim: 'Strokes at the surface. The quickest way across the bay.',
   freedive: 'One breath, long glides and quiet company below.',
   snorkel: 'Float face down with a mask and watch the reef go by.',
-  scuba: 'Breathe under water and stay down. Come back up slowly.',
+  scuba: 'Watch air and no-stop time. Rise slowly and pause at 3–6 m. Game simulation only, never for dive planning.',
   surf: 'Paddle out past the break, turn and catch a wave.',
 }
 

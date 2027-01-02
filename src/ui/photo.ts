@@ -1,3 +1,5 @@
+import { scene } from '../input/actions'
+import { device } from '../input/device'
 import { describe, type Keys } from '../input/keys'
 import { el } from './dom'
 
@@ -39,7 +41,9 @@ export class PhotoPanel {
 
   showKeys(mapping: Keys): void {
     const hints = [['Drag', 'look'], ['W A S D', 'move'], ['Space C', 'up / down'], ['Wheel', 'zoom'], ['Enter', 'take'], ['Esc', 'done']] as const
-    this.keys.replaceChildren(...hints.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
+    // The one stick of one hand looks.
+    const still = device.now === 'pad' && (scene.hands === 'left' || scene.hands === 'right')
+    this.keys.replaceChildren(...hints.filter(([key]) => !still || (key !== 'W A S D' && key !== 'Wheel')).map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key, 'photo')), ` ${does}`)))
   }
 
   /** `fov` is the height of the picture in degrees, shown as the lens a photographer would know. */

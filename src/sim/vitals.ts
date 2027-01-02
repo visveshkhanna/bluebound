@@ -34,7 +34,7 @@ export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffect
   a.swimSpeed = (1.3 + 0.4 * skills.swimming) * swim
   a.fastSwimSpeed = (1.9 + 0.45 * skills.swimming) * swim
   a.breath = demand === 1 ? Infinity : (40 + 240 * skills.breath) / load[demand]
-  a.maxDepth = demand === 1 ? Infinity : (7 + 45 * skills.depth + kit.depth) / Math.sqrt(load[demand])
+  a.maxDepth = demand === 1 ? Infinity : s.activity === 'scuba' ? 40 : (7 + 45 * skills.depth + kit.depth) / Math.sqrt(load[demand])
   // Compression of the lungs and neoprene eventually overcomes a freediver's buoyancy.
   const free = s.activity === 'freedive'
   a.lift = (free ? 0.015 - 0.17 * unit((depth - 11.5) / 6) : 0.24) + 0.09 * kit.warmth / (1 + depth / 10) - 0.025 * kit.weight
@@ -80,7 +80,11 @@ export function breathe(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects,
   v.stamina = unit(v.stamina + TICK * (recovery - (push + sprint) * load[demand] / (58 + skills.stamina * 125)))
 
   const squeeze = under ? pressure(work.depth, s.abilities.maxDepth) : 0
-  if (under && !(s.activity === 'scuba' && (v.tank ?? 0) > 0)) {
+  if (swimming && !under && v.flooded === 'tube') {
+    // Lift the face for a breath before there is any risk of going out.
+    if (v.air < 4) delete v.flooded
+    else v.air -= TICK
+  } else if (under && !v.sharing && !(s.activity === 'scuba' && (v.tank ?? 0) > 0)) {
     const panic = unit(1 - v.air / (v.airFull * 0.32)) * (1 - skills.calm)
     const drain = 1 + cost * 0.5 + sprint * 0.45 + push * 0.35 + work.depth * 0.009 + squeeze * 1.6 + panic * 0.35
     v.air = Math.max(0, v.air - TICK * drain)

@@ -20,6 +20,7 @@ function explore(others: boolean) {
   vi.stubGlobal('document', parseHTML('<body></body>').document)
   const home = { info: { id: 'waimea-bay', entries: [{ id: 'beach', name: 'Beach' }], sea: {} } } as Survey
   const actions = {
+    player: () => ({ settings: {}, profile: {} } as import('../game/game').Game),
     choices: { entry: 'beach', activity: 'swim' as const, hour: 12, sea: 0, character: 'man' as const },
     weather: new Weather(), picture() {}, back() {}, units: () => 'metric' as const, changed: vi.fn(), travel: vi.fn(), enter: vi.fn(),
   }

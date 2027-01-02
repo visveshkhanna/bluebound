@@ -3,6 +3,7 @@ import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
 import { highestOn } from '../sim/tide'
 import type { Environment, Intent, Vec3, World } from '../sim/types'
 import type { Entry } from '../site/site'
+import { Equipment } from '../view/character/gear'
 import { Animator } from '../view/character/animator'
 import type { Motions } from '../view/character/motion'
 import { Build } from '../view/character/posture'
@@ -121,6 +122,8 @@ const Z = new Vector3(0, 0, 1)
 export class Company implements Layer {
   readonly object = new Group()
   crowd: Crowd | undefined
+  buddy?: Person
+  private readonly kit = new Equipment(false)
   private level = LEVELS.high
   private towels: Towels | undefined
   private readonly things: Record<Kind, Things>
@@ -153,7 +156,7 @@ export class Company implements Layer {
     this.things = Object.fromEntries(KINDS.map((k) => [k, new Things(k, room, noise)])) as Record<Kind, Things>
     this.shades = new Shades(actors.length + 40)
     for (const troop of [...bodies.man, ...bodies.woman, ...shorts]) this.object.add(troop.mesh)
-    this.object.add(heads.mesh, hair.mesh, dressed.mesh, this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
+    this.object.add(this.kit.object, heads.mesh, hair.mesh, dressed.mesh, this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
   }
 
   static async load(
@@ -163,6 +166,9 @@ export class Company implements Layer {
     const pack = await openPack<CrowdPack>(url)
     const { head } = pack
     const cast = createCast(seed)
+    const diver = cast.find(m => !m.dressed && m.sex === 'man' && !m.guard)!
+    cast.push({ ...diver, id: 'buddy', hat: undefined, glasses: false, trunks: 'short', sleeve: 0.47,
+      full: 0, girth: { upper: 1, legs: 1, waist: 1, neck: 1 }, top: [0.96, 0.32, 0.025], topPattern: 0, bottom: [0.01, 0.04, 0.06] })
     const shapes = new Map<MeshInfo, Promise<Shape>>()
     const shape = (info: MeshInfo) => {
       if (!shapes.has(info)) shapes.set(info, loadShape(pack, info))
@@ -221,9 +227,10 @@ export class Company implements Layer {
   /** Fills the beach around an entry. */
   enter(seed: number, entry: Entry, date?: number): void {
     const { tide } = this.env
-    const crowd = (this.crowd = new Crowd(seed, this.env, entry, this.cast, tide ? highestOn(tide, date) : undefined))
+    const crowd = (this.crowd = new Crowd(seed, this.env, entry, this.cast.slice(0, -1), tide ? highestOn(tide, date) : undefined))
+    this.buddy = crowd.companion(this.cast.at(-1)!)
     for (const actor of this.actors) {
-      const person = crowd.people.find((p) => p.member === actor.member)
+      const person = actor.member === this.buddy.member ? this.buddy : crowd.people.find((p) => p.member === actor.member)
       if (person) {
         actor.person = person
         actor.drawn = new Interpolated({ time: 0, swimmers: { [person.id]: person.body } }, person.id)
@@ -249,6 +256,10 @@ export class Company implements Layer {
     const { crowd } = this
     if (!crowd) return step({})
     for (const a of this.actors) a.drawn?.remember()
+    const buddy = this.buddy!
+    crowd.intents[buddy.id] = buddy.intent
+    if (buddy.away) delete world.swimmers[buddy.id]
+    else world.swimmers[buddy.id] = buddy.body
     crowd.think(world)
     step(crowd.intents)
     crowd.settle()
@@ -317,6 +328,7 @@ export class Company implements Layer {
     this.towels!.update(dt, this.around.groundAt)
     this.placeProps(crowd, camera.position, focus, time)
 
+    this.kit.object.visible = false
     this.actors.forEach((a, row) => {
       const { person } = a
       if (!person || person.away) {
@@ -372,7 +384,8 @@ export class Company implements Layer {
         this.bodies[a.member.sex][a.lod]!.add(row)
         if (a.member.sex === 'man' && a.member.trunks === 'loose') this.shorts[a.lod]!.add(row)
       }
-      if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
+      if (person === this.buddy && far < level.gear) this.kit.pose(s, animator.root, animator.posture, time)
+      else if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
       const away = Math.hypot(x - focus.x, z - focus.z)
       if (y > this.env.sea.level && !person.lifted && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })

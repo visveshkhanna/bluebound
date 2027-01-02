@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
     "deploy:worker": "wrangler deploy",
     "check:worker": "pnpm build && wrangler deploy --dry-run",

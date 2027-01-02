@@ -1,4 +1,4 @@
-import { destination, goals, rewards, type Goal } from '../game/goals'
+import { destination, gentle, goals, rewards, type Goal } from '../game/goals'
 import type { Profile } from '../game/profile'
 import { stopwatch, type Course } from '../game/races'
 import type { Area, Site } from '../site/site'
@@ -8,6 +8,7 @@ import { foot, type Screen } from './screens'
 import { Tabs } from './tabs'
 
 interface GoalSource {
+  calm?(): boolean
   site: Site
   profile: Profile
   courses: readonly Course[]
@@ -75,7 +76,7 @@ export class GoalsScreen implements Screen {
     const { profile, site } = this.source
     const lines = tab === 2
       ? this.source.courses.map((course) => this.race(course))
-      : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(goal))
+      : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(this.source.calm?.() ? gentle(goal) : goal))
     const at = tab === 2 ? 0 : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     lines[at]!.dataset.first = ''

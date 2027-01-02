@@ -1,5 +1,6 @@
 import { Vector3 } from 'three/webgpu'
 import { distanceIn, speedIn } from '../ui/units'
+import { declare } from '../input/actions'
 import { describe } from '../input/keys'
 import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, takeBoard, type Surfing } from '../sim/surf'
 import type { Intent, Swimmer } from '../sim/types'
@@ -115,6 +116,10 @@ export const surf: CreateFeature = async (game) => {
     const { x, z } = lineup(line, undefined, site.sea.level)
     return hypot(game.swimmer.position.x - x, game.swimmer.position.z - z)
   }
+  declare('boat', {
+    when: () => !game.swimmer.passage && (game.swimmer.ride ? game.swimmer.ride.phase === 'paddle' && !!spot() && away() > FAR : atRack()),
+    label: () => (game.swimmer.ride ? 'To the waves' : !game.swimmer.passage && atRack() ? 'Take a board' : 'Board'),
+  })
   /** Skips the long way out, as a friend with a jet ski would. */
   const towOut = () => {
     const to = lineup(spot()!, undefined, site.sea.level)

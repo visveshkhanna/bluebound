@@ -88,7 +88,6 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
   context.textAlign = 'center'
   context.textBaseline = 'middle'
   const taken: [number, number, number][] = []
-  const names: { x: number; y: number; half: number }[] = []
   for (const region of options.waters ?? []) {
     const x = (region.x - west) / step, top = (region.z - north) / step
     if (x < 0 || top < 0 || x > width || top > height) continue
@@ -97,12 +96,12 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
     const depth = -terrain.heightAt(region.x, region.z)
     const dark = depth < 10
     const inside = Math.min(width - half - 10 * u, Math.max(half + 10 * u, x))
-    // Up or down a line where another name is in the way.
-    const clear = (at: number) => names.every((n) => Math.abs(n.y - at) >= 25 * u || Math.abs(n.x - inside) >= n.half + half + 8 * u)
-    const y = [0, -1, 1, -2, 2].map((n) => top + n * 26 * u).find(clear) ?? top
-    names.push({ x: inside, y, half })
-    label(region.name, inside, y, dark ? INK : '#f2f8f4', dark ? 'rgb(214 238 232 / 0.85)' : 'rgb(8 44 66 / 0.85)')
-    for (let d = -half; d <= half; d += 24 * u) taken.push([inside + d, y, 30 * u])
+    // Names that would lie on one another move apart, or are left out on a small chart.
+    const clashes = (at: number) => taken.some(([a, b]) => Math.abs(a - inside) < half + 12 * u && Math.abs(b - at) < 22 * u)
+    const level = [0, 1, -1, 2, -2].map((n) => top + n * 24 * u).find((at) => !clashes(at))
+    if (level === undefined) continue
+    label(region.name, inside, level, dark ? INK : '#f2f8f4', dark ? 'rgb(214 238 232 / 0.85)' : 'rgb(8 44 66 / 0.85)')
+    for (let d = -half; d <= half; d += 24 * u) taken.push([inside + d, level, 30 * u])
   }
   if (options.soundings) {
     const feet = options.soundings === 'imperial'
