@@ -101,7 +101,7 @@ export class Stage {
   readonly ground: Ground
   readonly noise = noiseTexture()
   readonly reef: Reef
-  private readonly forest?: Forest
+  readonly forest?: Forest
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []

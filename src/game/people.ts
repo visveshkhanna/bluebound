@@ -25,7 +25,7 @@ export const people: CreateFeature = (game) => {
   }
 
   events.on('rescued', () => {
-    if (!ours) game.company?.crowd?.wake(game.swimmer)
+    if (!ours && !(game.swimmer.vitals?.resting && game.company?.buddy)) game.company?.crowd?.wake(game.swimmer)
   })
 
   return {

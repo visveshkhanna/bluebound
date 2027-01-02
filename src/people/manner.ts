@@ -8,6 +8,7 @@ export type Act = Ground | 'stand' | 'talk' | 'listen' | 'laugh' | 'wave' | 'fid
 
 /** What the arms and head do on top of an act. */
 export type Gesture =
+  | 'ok' | 'up' | 'low' | 'problem'
   | 'nod' | 'hail' | 'point' | 'shade' | 'shout' | 'whistle' | 'beckon' | 'film' | 'read' | 'lotion' | 'ready' | 'throw' | 'cover' | 'climb'
 
 /** What the swimmer state does not say: what else a person is doing, and where they look. */

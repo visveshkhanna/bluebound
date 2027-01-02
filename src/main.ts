@@ -879,6 +879,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       spots: [...site.info.entries, ...site.info.regions].map((at) => ({ name: at.name, go: () => arrival(at) })),
       switches: [
         { name: 'Breath and strength run out', read: () => trial.limits, write: (on) => (trial.limits = on) },
+        { name: 'Snag on next dive', read: () => trial.snag, write: on => (trial.snag = on) },
+        { name: 'Flood mask on scuba', read: () => trial.flood, write: on => (trial.flood = on) },
+        { name: 'Empty scuba tank', read: () => trial.empty, write: on => (trial.empty = on) },
         { name: 'Nothing can harm you', read: () => trial.god, write: (on) => (trial.god = on) },
         { name: 'Frame rate', read: () => settings.showFps, write(on) {
           settings.showFps = on

@@ -114,3 +114,20 @@ test('invulnerability prevents blackout events even after running out of air', (
     trial.god = false
   }
 })
+
+test('an ill diver comes round lying down, sits up, and can leave after resting', () => {
+  const { game, swimmer, tick } = immersed()
+  const human = { manner: undefined as { act: string } | undefined }
+  Object.assign(game, { human })
+  swimmer.vitals!.resting = true
+  tick()
+  expect(swimmer.mode).toBe('walk')
+  expect(human.manner?.act).toBe('supine')
+  game.world.time = 3
+  tick()
+  expect(human.manner?.act).toBe('back')
+  game.world.time = 13
+  tick()
+  expect(human.manner).toBeUndefined()
+  expect(swimmer.vitals!.resting).toBe(false)
+})

@@ -370,14 +370,14 @@ export class Animator {
     if (kind) this.gesture_ = kind
     const last = this.gesture_
     if (!last) return
-    const { gaze } = manner!
+    const gaze = manner?.gaze
     if (gaze) {
       const c = BONE.chest
       aim.set(gaze.x, gaze.y, gaze.z).applyMatrix4(back.copy(this.root).invert())
       aim.set(aim.x - posture.at[c * 3]!, aim.y - posture.at[c * 3 + 1]! - 0.12, aim.z - posture.at[c * 3 + 2]!)
       aim.applyQuaternion(this.turn.fromArray(posture.turn, c * 4).invert()).normalize()
     }
-    gesture(other, last, { t: around.time - (manner!.since ?? 0), time: around.time, seed, aim, act: manner!.act }, asked)
+    gesture(other, last, { t: around.time - (manner?.since ?? 0), time: around.time, seed, aim, act: manner?.act ?? 'stand' }, asked)
     if (!kind) asked.right = asked.left = asked.bow = 0
     for (const k of ['right', 'left', 'bow'] as const) e[k] += (asked[k] - e[k]) * settle(asked.rate)
     if (e.right + e.left + abs(e.bow) < 0.01) {
