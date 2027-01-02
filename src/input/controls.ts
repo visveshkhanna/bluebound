@@ -34,6 +34,8 @@ export class Controls {
   private locked = false
   private free = false
   private rushing = false
+  private lost = -Infinity
+  private again = 0
 
   constructor(private readonly surface: HTMLElement) {
     const { document, window } = globalThis
@@ -58,6 +60,7 @@ export class Controls {
 
   stop(): void {
     this.active = false
+    clearTimeout(this.again)
     this.clear()
     if (this.locked) document.exitPointerLock()
   }
@@ -98,9 +101,18 @@ export class Controls {
 
   private lock(): void {
     if (this.free) return
-    // Refused right after Escape and in some embedded views. Dragging still turns the view, and
-    // the next click asks again.
-    Promise.resolve(this.surface.requestPointerLock()).catch(() => {})
+    clearTimeout(this.again)
+    // Refused for a moment after Escape, and always in some embedded views. Dragging still turns the
+    // view, and the next click asks again.
+    Promise.resolve(this.surface.requestPointerLock()).catch(() => {
+      const wait = this.lost + 1400 - performance.now()
+      if (wait > 0) this.again = window.setTimeout(() => this.active && !this.locked && this.lock(), wait)
+    })
+  }
+
+  /** Whether the browser has just used an Escape to give the pointer back. Some then pass the same press on. */
+  get spent(): boolean {
+    return performance.now() - this.lost < 250
   }
 
   private release(): void {
@@ -120,6 +132,7 @@ export class Controls {
     this.locked = document.pointerLockElement === this.surface
     // A dialog can open while a request for the pointer is still pending.
     if (this.locked && (!this.active || this.free)) document.exitPointerLock()
+    if (was && !this.locked) this.lost = performance.now()
     if (was && !this.locked && !this.free) this.release()
   }
 

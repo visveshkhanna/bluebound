@@ -29,6 +29,8 @@ export class Screens {
   readonly root = el('div', { className: 'screens' })
   /** Called for the small sounds of moving and choosing. */
   cue: (what: Cue) => void = () => {}
+  /** Whether an Escape that comes now has already been used for something else. */
+  spent: () => boolean = () => false
   /** Called on the way back from the last screen of all. */
   leave: () => void = () => {}
   private readonly tide = new Tide()
@@ -136,6 +138,7 @@ export class Screens {
       e.preventDefault()
       // Or whatever it returns to would take the same press as its own.
       e.stopImmediatePropagation()
+      if (this.spent()) return
       if (front.escape && front.escape() !== false) return
       this.cue('confirm')
       this.back()

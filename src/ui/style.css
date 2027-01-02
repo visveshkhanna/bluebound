@@ -251,19 +251,26 @@ kbd + kbd {
 }
 
 .tide {
-  width: 100vw;
-  height: 100vh;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .band {
+  position: absolute;
+  top: 0;
+  left: -120vw;
+  width: 140vw;
+  height: 100%;
   fill: #06202b;
   stroke: #cfe8e6;
   stroke-width: 1;
   stroke-opacity: 0.55;
+  transform: translate3d(calc(var(--reach) * 100vw), 0, 0);
+  transition: transform 0.5s cubic-bezier(0.22, 0.8, 0.24, 1);
+  will-change: transform;
+}
+
+.band path {
   vector-effect: non-scaling-stroke;
-  transform: translateX(calc(var(--reach) * 1px));
-  transition: transform 0.75s cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
 .band-0 {
@@ -273,24 +280,24 @@ kbd + kbd {
 
 .band-1 {
   fill-opacity: 0.5;
-  transition-delay: 0.05s;
+  transition-duration: 0.56s;
 }
 
 .band-2 {
   fill-opacity: 0.34;
-  transition-delay: 0.1s;
+  transition-duration: 0.62s;
 }
 
 .band-3 {
   fill-opacity: 0.22;
-  transition-delay: 0.15s;
+  transition-duration: 0.68s;
 }
 
 .screen {
   position: absolute;
   inset: 0;
   padding: 3.2rem 4.4vw 1.6rem;
-  animation: surface 0.3s 0.12s backwards;
+  animation: surface 0.16s ease-out;
 }
 
 @keyframes surface {

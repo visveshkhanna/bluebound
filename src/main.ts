@@ -131,6 +131,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   let forced: Partial<Intent> | undefined
   let fixed: Parameters<CameraRig['place']> | undefined
   let last = performance.now()
+  /** Frames still to draw while the world is held still behind a screen. After those the last one stays up. */
+  let fresh = 0
+  const redraw = (frames = 4) => (fresh = Math.max(fresh, frames))
   let density = window.devicePixelRatio
 
   debug.stats.backend = stage.backend
@@ -147,8 +150,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     cameras.reducedMotion = settings.reducedMotion
     cameras.fov = settings.fov
     saveSettings(settings)
+    // Long enough to measure how smoothly it runs now.
+    redraw(90)
   }
   const setPlaying = (on: boolean) => {
+    redraw()
     sound.play(on)
     mode = on ? 'play' : 'pause'
     clock.reset()
@@ -414,6 +420,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const back = () => screens.back()
   screens.leave = () => mode === 'pause' && resume()
+  screens.spent = () => controls.spent
   const home = () => {
     fly(false)
     choices.hour = world.day.hour
@@ -482,6 +489,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     frame(on) {
       model.on = on
       model.turn = 0
+      redraw()
       if (!on) cameras.reset()
     },
     back,
@@ -694,7 +702,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (density !== window.devicePixelRatio) {
       density = window.devicePixelRatio
       stage.setDensity()
+      redraw()
     }
+    const held = mode === 'pause' ? !model.on : mode === 'menu' && screens.front === options
+    if (--fresh < 0 && held && !fixed) return
     if (mode !== 'pause' && mode !== 'photo') {
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
@@ -791,6 +802,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const resize = () => {
     stage.resize(window.innerWidth, window.innerHeight)
     cameras.resize(window.innerWidth / Math.max(1, window.innerHeight))
+    redraw()
   }
   window.addEventListener('resize', resize)
   resize()

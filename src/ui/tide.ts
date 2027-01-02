@@ -18,24 +18,27 @@ function edge(y: number, line: number): number {
  * the screen needs, and goes out again for play.
  */
 export class Tide {
-  readonly root = document.createElementNS(SVG, 'svg')
+  readonly root = document.createElement('div')
   private timer = 0
 
   constructor() {
     const { root } = this
-    root.setAttribute('class', 'tide')
-    root.setAttribute('viewBox', '0 0 1 1')
-    root.setAttribute('preserveAspectRatio', 'none')
+    root.className = 'tide'
     root.setAttribute('aria-hidden', 'true')
     for (let i = GAPS.length - 1; i >= 0; i--) {
       const points = Array.from({ length: 49 }, (_, n) => {
         const y = -0.02 + (n / 48) * 1.04
         return `${edge(y, i).toFixed(4)},${y.toFixed(4)}`
       })
+      // Each is a layer of its own, so that the graphics card can slide it without drawing it again.
+      const band = document.createElementNS(SVG, 'svg')
+      band.setAttribute('class', `band band-${i}`)
+      band.setAttribute('viewBox', '-1.2 0 1.4 1')
+      band.setAttribute('preserveAspectRatio', 'none')
       const path = document.createElementNS(SVG, 'path')
-      path.setAttribute('class', `band band-${i}`)
       path.setAttribute('d', `M-1.6,-0.02 L${points.join(' ')} L-1.6,1.02 Z`)
-      root.append(path)
+      band.append(path)
+      root.append(band)
     }
     this.reach(0)
   }
