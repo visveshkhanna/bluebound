@@ -52,6 +52,10 @@ export class Table {
     this.data[o + 3] = w
   }
 
+  copy(from: number, to: number): void {
+    this.data.copyWithin(to * this.width * 4, from * this.width * 4, (from + 1) * this.width * 4)
+  }
+
   setW(row: number, field: Field, w: number): void {
     this.data[(row * this.width + FIELD[field]) * 4 + 3] = w
   }

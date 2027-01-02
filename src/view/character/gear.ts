@@ -2,7 +2,7 @@ import { CatmullRomCurve3, Group, Matrix4, Mesh, MeshStandardNodeMaterial, TubeG
 import type { Swimmer } from '../../sim/types'
 import { swell } from '../../people/builds'
 import type { Girth } from '../../people/table'
-import { CLOSE } from '../shadows'
+import { CLOSE, SHADE } from '../shadows'
 import * as shapes from './gearShapes'
 import type { Posture } from './posture'
 import { BONE } from './skeleton'
@@ -46,6 +46,7 @@ export class Equipment {
   private readonly wrist = new Group()
   private readonly computer = shapes.computer()
   private surfaced = 0
+  private within = false
   private readonly ahead = { chest: 0, waist: 0 }
   private readonly mask
   private readonly tube = shapes.snorkel()
@@ -83,8 +84,10 @@ export class Equipment {
   }
 
   inside(on: boolean) {
-    this.head.visible = !on
-    this.chest.visible = !on && this.mouth.visible
+    if (on === this.within) return
+    this.within = on
+    // Out of the eyes' sight, and still in the shadow.
+    for (const part of [this.head, this.chest]) part.traverse((o) => o.layers.set(on ? SHADE : CLOSE))
   }
 
   pose(s: Readonly<Swimmer>, root: Matrix4, { at, turn }: Posture, time: number) {

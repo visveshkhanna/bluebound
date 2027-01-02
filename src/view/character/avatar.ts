@@ -5,6 +5,7 @@ import type { Swimmer, Vec3 } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
 import { clearance, figureOf, scaleOf } from '../../people/builds'
 import { Damp } from '../../people/damp'
+import { SHADE } from '../shadows'
 import { personMaterial } from '../../people/materials'
 import { openPack, type Slice } from '../../people/pack'
 import { Table } from '../../people/table'
@@ -67,6 +68,7 @@ export class Avatar implements Character {
   private readonly animator: Animator
   private readonly damp = new Damp()
   private inside = false
+  private hooded = false
   private under = 0
   manner: Manner | undefined
   /** Something to turn the head to, whatever the body is doing. */
@@ -82,6 +84,8 @@ export class Avatar implements Character {
     private readonly table: Table,
     private readonly body: Troop,
     private readonly locks: readonly Troop[],
+    /** The whole body, head and all, which casts the shadow while the view is from its eyes. */
+    private readonly shades: readonly Troop[],
     private readonly hair: Hair | undefined,
     private readonly behind: { value: Vector2 },
     private readonly level: { value: number },
@@ -106,20 +110,21 @@ export class Avatar implements Character {
       get(t.strands, false),
     ])
     const build = new Build(head.joints, TALL[sex])
-    const table = new Table(1, true)
+    const table = new Table(2, true)
     const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
     const behind = uniform(new Vector2(-1, -1))
     const level = uniform(0)
     const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind }), 1)
     const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach!, level }), 1))
     const [solid, fringe] = locks
+    const shades = [new Troop(shape, 0, skin.mesh.material, 1), ...(head.chains ? [new Troop(hairShape, 0, solid!.mesh.material, 1)] : [])]
     // Cropped hair shades nothing that the head does not.
     solid!.mesh.castShadow = !!head.chains
     fringe!.mesh.castShadow = false
     // After the water, which would otherwise be painted over it.
     fringe!.mesh.renderOrder = 3
     const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
-    const avatar = new Avatar(sex, build, motions, table, skin, locks, hair, behind, level)
+    const avatar = new Avatar(sex, build, motions, table, skin, locks, shades, hair, behind, level)
     avatar.tone = head.tone
     avatar.dress()
     return avatar
@@ -161,6 +166,13 @@ export class Avatar implements Character {
       troop.commit()
       this.object.add(troop.mesh)
     }
+    for (const troop of this.shades) {
+      troop.add(1)
+      troop.commit()
+      troop.mesh.layers.set(SHADE)
+      troop.mesh.visible = false
+      this.object.add(troop.mesh)
+    }
   }
 
   replayBody() {
@@ -178,7 +190,14 @@ export class Avatar implements Character {
     this.behind.value.set(side(BONE.handR, BONE.armR), side(BONE.handL, BONE.armL))
     this.gear.inside(on)
     this.inside = this.animator.inside = on
-    for (const { mesh } of this.locks) mesh.visible = !on
+    this.body.mesh.castShadow = !on
+    this.show()
+  }
+
+  private show(): void {
+    const { inside, hooded } = this
+    for (const { mesh } of this.locks) mesh.visible = !inside && !hooded
+    this.shades.forEach(({ mesh }, i) => (mesh.visible = inside && !(i && hooded)))
   }
 
   reset(): void {
@@ -196,13 +215,17 @@ export class Avatar implements Character {
     const size = s.height / this.build.height
     this.soak(s, around, size)
     table.place(0, animator.root)
-    table.bones(0, animator.posture, this.shape.girth[this.sex], this.inside)
-    const hooded = s.gear?.suit === 'dry'
-    for (const { mesh } of this.locks) mesh.visible = !this.inside && !hooded
-    if (hair && !this.inside && !hooded) {
+    table.bones(0, animator.posture, this.shape.girth[this.sex])
+    const hooded = (this.hooded = s.gear?.suit === 'dry')
+    this.show()
+    if (hair && !hooded) {
       hair.update(animator.posture, animator.root, size, this.damp.hair, around, s.gear?.tank === 'tank')
       hair.write(table, 0, animator.root)
     } else hair?.reset()
+    if (this.inside) {
+      table.copy(0, 1)
+      table.bones(0, animator.posture, this.shape.girth[this.sex], true)
+    }
     table.commit()
   }
 
