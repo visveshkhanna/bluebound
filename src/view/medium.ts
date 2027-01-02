@@ -60,6 +60,10 @@ export class Medium {
   private readonly eyeGround = uniform(0)
   /** How much of the sky above the eye is hidden by plants, 0 to 1. */
   readonly canopy = uniform(0)
+  /** 0 to 1, how far the eye is in under a sheet of ice. */
+  readonly iced = uniform(0)
+  /** Where the eye is. */
+  readonly eye = cameraPosition
   /** How much light plants let in at a place on the surface, where there are any. */
   openAbove?: (at: Node<'vec2'>) => Node<'float'>
   /** Share of daylight at the eye, which is less in a cave. */
@@ -183,6 +187,7 @@ export class Medium {
         .mul(shade)
         // Under plants the water is dim, and the light that is left has come through brown leaves.
         .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
+        .mul(mix(vec3(1), vec3(0.3, 0.5, 0.6), this.iced))
       const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
 
       const air = max(distance.sub(wet), 0)

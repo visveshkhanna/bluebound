@@ -100,7 +100,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }) }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }), ...(site.terrain.ice && { ice: site.terrain.ice }) }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }

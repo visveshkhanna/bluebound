@@ -1,0 +1,1017 @@
+{
+ "id": "neko-harbour",
+ "name": "Neko Harbour",
+ "region": "Andvord Bay, Antarctica",
+ "latitude": -64.838,
+ "longitude": -62.533,
+ "seasons": {
+  "warmth": -1.1,
+  "winterSwell": 0,
+  "visitors": [
+   {
+    "species": "Humpback whale",
+    "first": 12,
+    "last": 4,
+    "residents": 0,
+    "note": "Humpback whales feed here December to April."
+   },
+   {
+    "species": "Gentoo penguin",
+    "first": 10,
+    "last": 4,
+    "residents": 14,
+    "note": "Gentoo penguins nest October to March, and most leave for the winter."
+   },
+   {
+    "species": "Leopard seal",
+    "first": 11,
+    "last": 4,
+    "residents": 0,
+    "note": "Leopard seals hunt by the colonies in summer."
+   }
+  ]
+ },
+ "waters": {
+  "body": "sea",
+  "density": 1.027,
+  "altitude": 0,
+  "warmth": {
+   "top": 0.6,
+   "deep": -1.1,
+   "from": 4,
+   "to": 35
+  }
+ },
+ "survey": {
+  "origin": [
+   522355,
+   2808958
+  ]
+ },
+ "grid": {
+  "width": 1600,
+  "height": 1500,
+  "cell": 1,
+  "x": -799.5,
+  "z": -749.5,
+  "base": -260.0
+ },
+ "far": {
+  "width": 1600,
+  "height": 1500,
+  "cell": 6,
+  "x": -4797,
+  "z": -4497,
+  "base": -300.0
+ },
+ "stones": true,
+ "skyline": true,
+ "air": 60000,
+ "bounds": {
+  "water": [
+   [
+    -620,
+    -560
+   ],
+   [
+    -170,
+    -560
+   ],
+   [
+    -60,
+    -420
+   ],
+   [
+    20,
+    -300
+   ],
+   [
+    75,
+    -190
+   ],
+   [
+    130,
+    -128
+   ],
+   [
+    215,
+    -112
+   ],
+   [
+    300,
+    -62
+   ],
+   [
+    330,
+    40
+   ],
+   [
+    -20,
+    70
+   ],
+   [
+    -150,
+    260
+   ],
+   [
+    -60,
+    420
+   ],
+   [
+    -80,
+    640
+   ],
+   [
+    -620,
+    640
+   ]
+  ],
+  "soften": 25,
+  "maxLandHeight": 24
+ },
+ "chart": {
+  "west": -460,
+  "east": 340,
+  "north": -430,
+  "south": 330
+ },
+ "surf": {
+  "x": -60,
+  "z": -60,
+  "size": 900
+ },
+ "sands": [
+  {
+   "west": -60,
+   "east": 60,
+   "north": -40,
+   "south": 40
+  }
+ ],
+ "land": {
+  "grass": [
+   900,
+   901
+  ],
+  "lush": 0,
+  "rock": [
+   0.5,
+   0.47,
+   0.46
+  ],
+  "sand": [
+   0.42,
+   0.42,
+   0.43
+  ],
+  "snow": {
+   "from": 1.1
+  },
+  "pictures": {
+   "rock_face_03": "granite",
+   "coral_ground_02": "granite",
+   "coral_gravel": "lake_pebbles",
+   "dense_sand": "lake_pebbles"
+  }
+ },
+ "plants": {
+  "from": 900,
+  "to": 901,
+  "steep": 0.1,
+  "wood": {
+   "west": 0,
+   "east": 1,
+   "north": 0,
+   "south": 1,
+   "tries": 0,
+   "trees": 0
+  },
+  "hedge": {
+   "west": 0,
+   "east": 1,
+   "north": 0,
+   "south": 1,
+   "tries": 0
+  },
+  "palms": {
+   "west": 0,
+   "east": 0,
+   "north": 0,
+   "south": 0
+  }
+ },
+ "water": {
+  "clear": [
+   17,
+   27
+  ],
+  "look": [
+   0.26,
+   0.042,
+   0.036
+  ],
+  "down": [
+   0.17,
+   0.034,
+   0.032
+  ],
+  "glow": [
+   [
+    0.014,
+    0.15,
+    0.17
+   ],
+   [
+    0.004,
+    0.062,
+    0.1
+   ]
+  ],
+  "beam": [
+   0.16,
+   0.5,
+   0.56
+  ],
+  "ripple": 0.55
+ },
+ "reef": {
+  "cover": 0,
+  "corals": [
+   "#ffffff"
+  ],
+  "growth": "granite"
+ },
+ "entries": [
+  {
+   "id": "landing",
+   "name": "Landing beach",
+   "x": 4,
+   "z": 12,
+   "facing": [
+    -60,
+    -120
+   ]
+  },
+  {
+   "id": "ice-edge",
+   "name": "Ice edge",
+   "x": 96,
+   "z": 8,
+   "facing": [
+    120,
+    -60
+   ]
+  },
+  {
+   "id": "inflatable",
+   "name": "Ship's inflatable",
+   "x": -170,
+   "z": -60,
+   "facing": [
+    0,
+    -250
+   ],
+   "aboard": true,
+   "labelLeft": true
+  }
+ ],
+ "regions": [
+  {
+   "name": "Landing beach",
+   "about": "Cobbles, snow and the noise of penguins. Glaciers fill the far side of the water.",
+   "life": [
+    "Gentoo penguin"
+   ],
+   "x": 0,
+   "z": -14,
+   "radius": 26
+  },
+  {
+   "name": "Under the ice",
+   "about": "A sheet of sea ice covers the head of the cove. A line leads beneath it to a hole.",
+   "life": [
+    "Weddell seal"
+   ],
+   "x": 122,
+   "z": -56,
+   "radius": 24
+  },
+  {
+   "name": "Penguin water",
+   "about": "Penguins wash, play and set off to feed here. Float still and they may come to look at you.",
+   "life": [
+    "Gentoo penguin"
+   ],
+   "x": -95,
+   "z": -40,
+   "radius": 30
+  },
+  {
+   "name": "Brash ice",
+   "about": "Small broken ice from the glacier. It hisses and pops as old air escapes.",
+   "life": [
+    "Crabeater seal"
+   ],
+   "x": 20,
+   "z": -120,
+   "radius": 36
+  },
+  {
+   "name": "The dome",
+   "about": "A small iceberg that has rolled over. Nearly nine tenths of it is under water.",
+   "life": [
+    "Antarctic krill"
+   ],
+   "x": -118,
+   "z": -165,
+   "radius": 26
+  },
+  {
+   "name": "Seal floes",
+   "about": "Flat pieces of sea ice where crabeater seals sleep by day.",
+   "life": [
+    "Crabeater seal"
+   ],
+   "x": -172,
+   "z": -120,
+   "radius": 26
+  },
+  {
+   "name": "The arch",
+   "about": "An iceberg with a gate melted through it. Look from a distance, as ice rolls without warning.",
+   "life": [
+    "Humpback whale"
+   ],
+   "x": -330,
+   "z": -190,
+   "radius": 45
+  },
+  {
+   "name": "Glacier front",
+   "about": "A wall of ice that breaks into the sea. Keep well away from it, and off the beach when a wave comes.",
+   "life": [],
+   "x": 40,
+   "z": -330,
+   "radius": 60
+  },
+  {
+   "name": "Penguin rocks",
+   "about": "Rocky rises, bare of snow early in the year, where gentoos build nests of pebbles.",
+   "life": [
+    "Gentoo penguin"
+   ],
+   "x": -8,
+   "z": 104,
+   "radius": 18
+  },
+  {
+   "name": "Andvord Bay",
+   "about": "Deep, quiet water between mountains. Whales come here to feed.",
+   "life": [
+    "Humpback whale"
+   ],
+   "x": -500,
+   "z": -100,
+   "radius": 80,
+   "offshore": true
+  }
+ ],
+ "moorings": [
+  {
+   "x": -170,
+   "z": -60,
+   "yaw": 0.9
+  }
+ ],
+ "sea": {
+  "name": "Still morning",
+  "note": "Glassy water and drifting ice",
+  "swells": [
+   {
+    "period": 5.2,
+    "heading": 120,
+    "amplitude": 0.03,
+    "phase": 0
+   },
+   {
+    "period": 3.1,
+    "heading": 95,
+    "amplitude": 0.012,
+    "phase": 2
+   }
+  ],
+  "lap": 0.03,
+  "wash": 0.35,
+  "chop": [
+   {
+    "heading": 110,
+    "length": 3.4,
+    "amplitude": 0.006,
+    "phase": 0.4
+   },
+   {
+    "heading": 85,
+    "length": 2.3,
+    "amplitude": 0.00438,
+    "phase": 2
+   },
+   {
+    "heading": 135,
+    "length": 1.7,
+    "amplitude": 0.0033000000000000004,
+    "phase": 4
+   },
+   {
+    "heading": 99,
+    "length": 1.1,
+    "amplitude": 0.00216,
+    "phase": 1
+   }
+  ]
+ },
+ "otherSeas": [
+  {
+   "name": "Wind off the glacier",
+   "note": "Cold gusts and a short chop",
+   "swells": [
+    {
+     "period": 3.4,
+     "heading": 230,
+     "amplitude": 0.085,
+     "phase": 0
+    },
+    {
+     "period": 2.6,
+     "heading": 205,
+     "amplitude": 0.05,
+     "phase": 2
+    }
+   ],
+   "lap": 0.05,
+   "wash": 0.6,
+   "chop": [
+    {
+     "heading": 225,
+     "length": 3.4,
+     "amplitude": 0.024,
+     "phase": 0.4
+    },
+    {
+     "heading": 200,
+     "length": 2.3,
+     "amplitude": 0.01752,
+     "phase": 2
+    },
+    {
+     "heading": 250,
+     "length": 1.7,
+     "amplitude": 0.013200000000000002,
+     "phase": 4
+    },
+    {
+     "heading": 214,
+     "length": 1.1,
+     "amplitude": 0.00864,
+     "phase": 1
+    }
+   ]
+  }
+ ],
+ "fishPack": null,
+ "polar": {
+  "glacier": [
+   [
+    -900,
+    -90
+   ],
+   [
+    260,
+    -50
+   ],
+   [
+    330,
+    -70
+   ],
+   [
+    420,
+    -150
+   ],
+   [
+    700,
+    -330
+   ],
+   [
+    900,
+    -520
+   ]
+  ],
+  "falls": [
+   [
+    128,
+    -300
+   ],
+   [
+    118,
+    -380
+   ],
+   [
+    60,
+    -470
+   ],
+   [
+    -5,
+    -640
+   ]
+  ],
+  "sheet": {
+   "edge": [
+    [
+     112,
+     -76
+    ],
+    [
+     150,
+     -92
+    ],
+    [
+     205,
+     -97
+    ],
+    [
+     250,
+     -89
+    ],
+    [
+     285,
+     -66
+    ],
+    [
+     302,
+     -40
+    ],
+    [
+     298,
+     12
+    ],
+    [
+     240,
+     14
+    ],
+    [
+     170,
+     14
+    ],
+    [
+     118,
+     10
+    ],
+    [
+     104,
+     -10
+    ],
+    [
+     102,
+     -48
+    ]
+   ],
+   "top": 0.34,
+   "under": -0.9,
+   "hole": {
+    "x": 134,
+    "z": -52,
+    "r": 1.25
+   },
+   "line": [
+    [
+     101,
+     -60
+    ],
+    [
+     134,
+     -52
+    ]
+   ]
+  },
+  "bergs": [
+   {
+    "shape": 3,
+    "x": -330,
+    "z": -190,
+    "size": 26,
+    "turn": 0.5
+   },
+   {
+    "shape": 1,
+    "x": -215,
+    "z": -430,
+    "size": 34,
+    "turn": 1.2
+   },
+   {
+    "shape": 5,
+    "x": -195,
+    "z": -245,
+    "size": 21,
+    "turn": 2.4
+   },
+   {
+    "shape": 0,
+    "x": -560,
+    "z": -420,
+    "size": 44,
+    "turn": 0.3
+   },
+   {
+    "shape": 2,
+    "x": -118,
+    "z": -165,
+    "size": 13,
+    "turn": 0.9
+   },
+   {
+    "shape": 4,
+    "x": -420,
+    "z": 60,
+    "size": 18,
+    "turn": 3.6
+   },
+   {
+    "shape": 5,
+    "x": -560,
+    "z": 300,
+    "size": 30,
+    "turn": 5.1
+   },
+   {
+    "shape": 4,
+    "x": 10,
+    "z": -215,
+    "size": 11,
+    "turn": 1.9
+   },
+   {
+    "shape": 1,
+    "x": -300,
+    "z": 420,
+    "size": 24,
+    "turn": 4
+   },
+   {
+    "shape": 0,
+    "x": -1500,
+    "z": -900,
+    "size": 85,
+    "turn": 1.1
+   },
+   {
+    "shape": 1,
+    "x": -1350,
+    "z": 420,
+    "size": 62,
+    "turn": 2
+   },
+   {
+    "shape": 3,
+    "x": -980,
+    "z": -120,
+    "size": 42,
+    "turn": 4.4
+   },
+   {
+    "shape": 0,
+    "x": -2700,
+    "z": 260,
+    "size": 110,
+    "turn": 2.8
+   },
+   {
+    "shape": 5,
+    "x": -2100,
+    "z": -300,
+    "size": 70,
+    "turn": 0.4
+   },
+   {
+    "shape": 2,
+    "x": -760,
+    "z": -700,
+    "size": 36,
+    "turn": 3
+   },
+   {
+    "shape": 4,
+    "x": -1900,
+    "z": 900,
+    "size": 80,
+    "turn": 5.3
+   },
+   {
+    "shape": 1,
+    "x": -900,
+    "z": -1300,
+    "size": 55,
+    "turn": 2.6
+   },
+   {
+    "shape": 6,
+    "x": -62,
+    "z": -74,
+    "size": 2.6,
+    "turn": 0.4
+   },
+   {
+    "shape": 7,
+    "x": -96,
+    "z": -52,
+    "size": 1.9,
+    "turn": 2
+   },
+   {
+    "shape": 6,
+    "x": 52,
+    "z": -118,
+    "size": 3.4,
+    "turn": 3.1
+   },
+   {
+    "shape": 7,
+    "x": -28,
+    "z": -122,
+    "size": 2.2,
+    "turn": 4.4
+   },
+   {
+    "shape": 6,
+    "x": -210,
+    "z": -120,
+    "size": 4.2,
+    "turn": 1.4
+   },
+   {
+    "shape": 7,
+    "x": -150,
+    "z": 70,
+    "size": 2.9,
+    "turn": 0.2
+   },
+   {
+    "shape": 6,
+    "x": -250,
+    "z": 10,
+    "size": 3.3,
+    "turn": 5.5
+   },
+   {
+    "shape": 7,
+    "x": 82,
+    "z": -150,
+    "size": 4.1,
+    "turn": 2.2
+   },
+   {
+    "shape": 7,
+    "x": -20,
+    "z": -58,
+    "size": 1.3,
+    "turn": 1
+   }
+  ],
+  "floes": [
+   {
+    "shape": 8,
+    "x": -128,
+    "z": -82,
+    "size": 5.2,
+    "turn": 0.7
+   },
+   {
+    "shape": 9,
+    "x": -172,
+    "z": -128,
+    "size": 6.4,
+    "turn": 2.2
+   },
+   {
+    "shape": 8,
+    "x": -70,
+    "z": -132,
+    "size": 4.6,
+    "turn": 3.9
+   },
+   {
+    "shape": 9,
+    "x": -246,
+    "z": -62,
+    "size": 7.2,
+    "turn": 5
+   },
+   {
+    "shape": 8,
+    "x": -300,
+    "z": -90,
+    "size": 5.6,
+    "turn": 1.5
+   },
+   {
+    "shape": 9,
+    "x": -205,
+    "z": 110,
+    "size": 6,
+    "turn": 0.3
+   }
+  ],
+  "brash": [
+   {
+    "west": -120,
+    "east": 110,
+    "north": -190,
+    "south": -20,
+    "count": 900
+   },
+   {
+    "west": 40,
+    "east": 160,
+    "north": -330,
+    "south": -120,
+    "count": 1100
+   },
+   {
+    "west": -420,
+    "east": -80,
+    "north": -420,
+    "south": 120,
+    "count": 700
+   }
+  ],
+  "colony": {
+   "nests": [
+    {
+     "x": 14,
+     "z": 150,
+     "r": 34,
+     "count": 34
+    },
+    {
+     "x": -62,
+     "z": 86,
+     "r": 12,
+     "count": 12
+    }
+   ],
+   "way": [
+    [
+     -4,
+     120
+    ],
+    [
+     -18,
+     96
+    ],
+    [
+     -30,
+     70
+    ],
+    [
+     -40,
+     46
+    ],
+    [
+     -44,
+     24
+    ],
+    [
+     -46,
+     12
+    ]
+   ],
+   "landing": {
+    "x": -47,
+    "z": 8
+   },
+   "sea": {
+    "x": -95,
+    "z": -45,
+    "r": 70
+   },
+   "swimming": 16
+  },
+  "seals": [
+   {
+    "species": "Crabeater seal",
+    "on": "floe",
+    "x": -128,
+    "z": -82,
+    "heading": 1.1,
+    "length": 2.4
+   },
+   {
+    "species": "Crabeater seal",
+    "on": "floe",
+    "x": -172.6,
+    "z": -127,
+    "heading": 0.4,
+    "length": 2.3
+   },
+   {
+    "species": "Crabeater seal",
+    "on": "floe",
+    "x": -171,
+    "z": -129.6,
+    "heading": 0.9,
+    "length": 2.5
+   },
+   {
+    "species": "Crabeater seal",
+    "on": "floe",
+    "x": -246,
+    "z": -62,
+    "heading": 4,
+    "length": 2.4
+   },
+   {
+    "species": "Weddell seal",
+    "on": "sheet",
+    "x": 142,
+    "z": -44,
+    "heading": 3.9,
+    "length": 2.9
+   },
+   {
+    "species": "Weddell seal",
+    "on": "snow",
+    "x": 58,
+    "z": 22,
+    "heading": 2.2,
+    "length": 2.8
+   },
+   {
+    "species": "Weddell seal",
+    "on": "sea",
+    "x": 130,
+    "z": -62,
+    "heading": 0,
+    "length": 2.9,
+    "radius": 26,
+    "depth": 7
+   },
+   {
+    "species": "Leopard seal",
+    "on": "floe",
+    "x": -205,
+    "z": 110,
+    "heading": 2.5,
+    "length": 3.1
+   },
+   {
+    "species": "Leopard seal",
+    "on": "sea",
+    "x": -150,
+    "z": -20,
+    "heading": 0,
+    "length": 3.2,
+    "radius": 70,
+    "depth": 4
+   }
+  ],
+  "hut": {
+   "x": 52,
+   "z": 46,
+   "yaw": 0.35
+  },
+  "ship": {
+   "x": -760,
+   "z": -140,
+   "yaw": 0.5
+  },
+  "flags": [
+   [
+    6,
+    26
+   ],
+   [
+    14,
+    40
+   ],
+   [
+    10,
+    58
+   ],
+   [
+    -4,
+    76
+   ],
+   [
+    -10,
+    92
+   ]
+  ]
+ },
+ "credits": [
+  "Land from the Reference Elevation Model of Antarctica, version 2.0, by the Polar Geospatial Center, University of Minnesota, https://www.pgc.umn.edu/data/rema/ (https://creativecommons.org/licenses/by/4.0/). Howat and others, 2022, https://doi.org/10.7910/DVN/EBW8UC. Cropped, joined and resampled.",
+  "Sea floor from the Global Multi-Resolution Topography synthesis, https://www.gmrt.org (https://creativecommons.org/licenses/by/4.0/). Ryan and others, 2009, https://doi.org/10.1029/2008GC002332. Cropped and resampled.",
+  "Approximate: no ship has sounded the last few hundred metres to the shore, so the floor there, in the cove and under the ice, follows a plain slope. The waterline, the face of the glacier and its cracks are shaped by rule from the survey.",
+  "Illustrative: every iceberg, the sea ice and its hole, the stones, the animals, the flags, the ship and where the refuge stands. Heights are above mean sea level. Not for navigation.",
+  "Distances to wildlife follow the visitor guidelines of IAATO and the Antarctic Treaty. Nobody swims beneath sea ice without training, a tended line and a way out.",
+  "Rock and pebbles from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted. Ice, penguins, seals, ship and hut modelled by script for Bluebound."
+ ]
+}

@@ -301,7 +301,7 @@ export class WaterView {
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
         // The rim of something afloat is part its own height and part the bottom's, so the pixels around tell.
         const highest = found.a.toVar()
-        If(distance.lessThan(5), () => {
+        If(distance.lessThan(ground.site.ice ? 600 : 5), () => {
           for (const [x, y] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]] as const) {
             highest.assign(max(highest, look(screenUV.add(bend).add(vec2(x, y).div(screenSize))).a))
           }

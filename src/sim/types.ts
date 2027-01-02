@@ -4,6 +4,7 @@ import type { Surfing } from './surf'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
+import type { Ice } from './ice'
 import type { Sea } from './waves'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
@@ -212,6 +213,8 @@ export interface Environment {
   quiet?: { x: number; z: number; r: number }[]
   /** Present at a built pool. */
   lido?: Lido
+  /** Present among sea ice and icebergs. */
+  ice?: Ice
 }
 
 export const TICK = 1 / 60
