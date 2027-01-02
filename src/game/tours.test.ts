@@ -96,3 +96,9 @@ test.each([true, false])('finish the trail with an ascent only for scuba (%s)', 
   expect(mind.touring).toBe(false)
   expect(game.profile.totals['tour/hanauma-bay/' + game.swimmer.activity]).toBe(1)
 })
+
+test('the surface guide invites a duck dive for a submerged turtle', () => {
+  const { game, tick } = outing(false)
+  tick(6)
+  expect(game.hud.say).toHaveBeenCalledWith(expect.stringMatching(/Duck dive with C.*Green turtle/), 8)
+})

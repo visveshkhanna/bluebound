@@ -191,7 +191,9 @@ export function tours(game: Game, buddy: () => Buddy) {
     subject = sight.at
     mind.signal(p, 'ok', time, a)
     const cue = ['Look here', 'Over this way', 'See it?', 'Watch closely'][(index + variant) % 4]
-    say(sight.name ? cue + ' · ' + sight.name + '. ' + sight.note : sight.note)
+    const dive = !scuba && sight.name && s.mode === 'surface' && deep(sight.at.y) > 0
+    const invitation = dive ? 'Duck dive with ' + nameOf(game.settings.keys.dive) + ' to look below the surface' : cue
+    say(sight.name ? invitation + ' · ' + sight.name + '. ' + sight.note : sight.note)
     // Divers spend longer on each leg in the heavier kit.
     const check = scuba && index === Math.floor(trail.stops.length / 2)
     until = time + (scuba ? check ? 14 : 10 : game.site.info.pool ? 19 : 16)
