@@ -136,6 +136,7 @@ export class Paddlers {
     p.doing = 'surf'
     p.away = true
     p.outing.craft.stored = true
+    Object.assign(p.body.position, this.at(p.outing))
   }
 
   private at({ next, wide }: Outing): Spot {

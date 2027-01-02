@@ -68,3 +68,16 @@ test('a completed goal keeps its reward when the completion date is missing', as
   profile.gear.fins = 'long-fins'
   expect((await unpack(pack({ profile, photos: [] }))).profile.gear.fins).toBe('long-fins')
 })
+
+test('a save from before there were kayaks opens with nothing lost', async () => {
+  const profile = createProfile()
+  profile.skills.swimming = 0.4
+  profile.totals.metres = 1200
+  const file = pack({ profile, photos: [] })
+  const old = structuredClone(profile) as unknown as { skills: Record<string, number> }
+  delete old.skills.paddling
+  delete old.skills.sailing
+  const decoded = await unpack(pack({ profile: old as unknown as typeof profile, photos: [] }))
+  expect(decoded.profile).toEqual((await unpack(file)).profile)
+  expect(decoded.profile.skills).toMatchObject({ swimming: 0.4, paddling: 0, sailing: 0 })
+})

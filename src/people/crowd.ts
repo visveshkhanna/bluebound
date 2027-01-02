@@ -231,7 +231,7 @@ export class Crowd {
     // Kayaks, boards and a dinghy lie here, with the sand towards the water free.
     for (const { x, z, yaw } of launches(env, entry, 3)) {
       this.solid(x - 1.3 * sin(yaw), z - 1.3 * cos(yaw), x + 1.3 * sin(yaw), z + 1.3 * cos(yaw), 0.7, 'craft')
-      this.berths.push({ ax: x + 2 * sin(yaw), az: z + 2 * cos(yaw), bx: x - 14 * sin(yaw), bz: z - 14 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 })
+      this.berths.push({ ax: x + 2 * sin(yaw), az: z + 2 * cos(yaw), bx: x - 9 * sin(yaw), bz: z - 9 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 })
     }
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
@@ -285,7 +285,7 @@ export class Crowd {
     const { entry } = this
     const yaw = this.beach.seaward(entry.x, entry.z)
     const path = { ax: entry.x, az: entry.z, bx: entry.x - 40 * sin(yaw), bz: entry.z - 40 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 }
-    return gap(path, x, z) < room || this.berths.some((b) => gap(b, x, z) < min(room, 2.4))
+    return gap(path, x, z) < room || this.berths.some((b) => gap(b, x, z) < min(room, 1.9))
   }
 
   private put(kind: Prop['kind'], x: number, z: number, yaw: number, out = true): Prop {
@@ -338,7 +338,7 @@ export class Crowd {
       // People sit closer together where there is little sand.
       const roomy = (apart: number) => sand.filter((s) => this.free(s.x, s.z, apart + size * 0.55))
       const wide = roomy(3.2)
-      const near = wide.length ? wide : roomy(2.3)
+      const near = wide.length ? wide : ([2.3, 1.7].map(roomy).find((s) => s.length) ?? [])
       if (!near.length) break
       // Closer to the entry is likelier, so the crowd thins out along the beach.
       const at = near[Math.floor(chance.next() ** 1.5 * near.length)]!
