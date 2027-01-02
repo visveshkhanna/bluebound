@@ -939,9 +939,7 @@ body {
     font-size: 0.92rem;
   }
 
-  .thumbs .study-page canvas,
-  .thumbs .study-page dt:nth-of-type(n + 4),
-  .thumbs .study-page dd:nth-of-type(n + 4) {
+  .thumbs .study-page canvas {
     display: none;
   }
 
