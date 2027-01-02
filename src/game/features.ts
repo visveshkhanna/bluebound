@@ -24,6 +24,9 @@ import { tubing } from './tubing'
 
 export function conditions(game: Game): Feature {
   return {
+    name: 'weather',
+    keep: () => game.stage.weather.keep(),
+    resume(state) { game.stage.weather.resume(state) },
     tick() {
       const { stage, world } = game
       stage.weather.advance(TICK)

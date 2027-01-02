@@ -866,6 +866,10 @@ h1 + .where {
   width: min(100%, var(--tall) * var(--ratio));
 }
 
+.explore-chart:has(.forecast:not([hidden])) .sheet {
+  width: min(100%, (var(--tall) - 3rem) * var(--ratio));
+}
+
 .explore-plan .lines {
   width: auto;
   margin: 0;

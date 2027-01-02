@@ -6,7 +6,7 @@ import { asPlace, learn, placeBy, sceneOf } from '../site/coast/scenes'
 import { pictureOf, type Place } from '../site/places'
 import { isCraft } from '../sim/craft'
 import { WORDS } from '../site/waters'
-import { skies, skyName, type Weather } from '../view/weather'
+import { forecast, skies, skyName, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
 import { currentMonth, months, season } from '../site/seasons'
 import { clockFace, type Calendar } from './daylight'
@@ -194,7 +194,12 @@ export class ExploreScreen implements Screen {
     }
     const tide = tideOf(info)
     const table = new TideTable(actions.units)
-    const show = () => table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
+    const outlook = el('p', { className: 'small forecast' })
+    const show = () => {
+      table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
+      outlook.hidden = skies[plan.sky] !== 'Changing'
+      if (!outlook.hidden) outlook.textContent = forecast(info, currentMonth(actions.calendar?.read()), plan.sea, this.here ? actions.weather.seconds : 0)
+    }
     show()
     const label = this.go.root.querySelector('.line-name')!
     const why = el('p', { className: 'explore-why', role: 'status' })
@@ -268,7 +273,7 @@ export class ExploreScreen implements Screen {
       if (aboard || plan.start === 'boat') plan.start = aboard ? 'boat' : 'shore'
       renew()
     }),
-      el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])),
+      el('div', { className: 'explore-when' }, el('div', {}, outlook, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])),
       ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []))
     renew()
     this.grant()
