@@ -96,7 +96,8 @@ export class GoalsScreen implements Screen {
     if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {
       this.page.replaceChildren(el('h3', {}, 'Race ghost'), el('p', {}, 'Press to cycle through your best run, a friend and off. Finish once to record a ghost. Share or import runs in Notebook → Save.'))
     }, () => this.source.switchGhost?.()))
-    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
+    const active = this.source.racing()
+    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => active ? c === active : c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     lines[at]!.dataset.first = ''
     this.list.replaceChildren(...lines)

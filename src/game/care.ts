@@ -89,7 +89,7 @@ export function care(game: Game): Feature {
         if (v.flooded === 'mask') trial.flood = false
         cue('Water gurgling', 540, 0.45)
       }
-      if (!taught && demand >= 3 && state.depth > 0.65 && settings.hints && !v.out) {
+      if (!taught && s.ride?.phase !== 'wipeout' && demand >= 3 && state.depth > 0.65 && settings.hints && !v.out) {
         taught = true
         hud.say('Hold ' + nameOf(settings.keys.care) + ' as you descend to keep your ears clear.', 5)
       }

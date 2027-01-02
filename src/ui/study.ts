@@ -2,6 +2,8 @@ import type { Creature, Mood } from '../sim/types'
 import type { Page } from './traits'
 import { lengthIn, speedIn, weightIn, type Units } from './units'
 
+export const recognitionRange = (length: number) => 4 + length * 0.9
+
 /** Seconds of watching after which each thing about an animal is known. */
 export const LEARNED = {
   size: 1.5, speed: 1.5, health: 3, stamina: 3, temperament: 4, tolerance: 6, danger: 6, weight: 9, topSpeed: 9, diet: 12, fears: 12, lifespan: 15, status: 15, facts: 18,

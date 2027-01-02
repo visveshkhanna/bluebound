@@ -442,7 +442,8 @@ export class Herd {
     const species = VISITORS[this.place.info.id]
     if (demand !== this.demand) {
       this.demand = demand
-      visit.due = world.time + 60 * gap(visit, demand)
+      const first = demand >= 3 && !this.animals.some(a => a.kind === 'hunter') ? among(visit, 90, 180) / (demand - 2) : 60 * gap(visit, demand)
+      visit.due = world.time + first
     }
     if (this.ticks % 60) return
     const me = player && this.people.get(player.id)
@@ -453,7 +454,7 @@ export class Herd {
     }
     visit.due -= scene.dusk * 0.8
     if (!species || world.time < visit.due) return
-    if (!me?.wet || this.animals.some((a) => a.kind === 'hunter')) {
+    if (!me?.wet || this.place.sea.level - this.place.terrain.heightAt(me.x, me.z) < 3 || this.animals.some((a) => a.kind === 'hunter')) {
       visit.due = world.time + 15
       return
     }
@@ -566,8 +567,7 @@ export class Herd {
     return undefined
   }
 
-  /** The player shoves away whatever is at arm's length. Returns it if there was anything. */
-  push(world: World, { id, yaw, pitch }: NonNullable<Moment['player']>): Animal | undefined {
+  inReach({ id, yaw, pitch }: NonNullable<Moment['player']>): Animal | undefined {
     const p = this.people.get(id)
     if (!p?.wet) return undefined
     let best: Animal | undefined
@@ -588,6 +588,13 @@ export class Herd {
       nearest = gap
       best = a
     }
+    return best
+  }
+
+  push(world: World, player: NonNullable<Moment['player']>): Animal | undefined {
+    const { id } = player
+    const best = this.inReach(player)
+    const p = this.people.get(id)!
     if (!best) return undefined
     const a = best
     if (a.kind === 'hunter') {

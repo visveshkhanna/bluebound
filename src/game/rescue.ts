@@ -8,6 +8,7 @@ import { gullGeometry } from '../view/shore/birds'
 import { beachObject } from '../view/finds'
 import { remember } from './finds'
 import type { Game } from './game'
+import { lengthIn } from '../ui/units'
 import { aside } from './lookout'
 import { direction, distanceTo, offerUse } from './use'
 
@@ -42,9 +43,11 @@ export class Rescue {
     game.stage.scene.add(this.snag, this.float, this.cord)
     const use = () => {
       this.engaged = true
+      if (game.controls.activity === 'surf') game.controls.activity = game.choices.activity = 'swim'
       game.sound.ui('confirm')
     }
     offerUse(game, () => {
+      if (!this.following) return
       if (this.bird?.visible && !this.lifted) {
         const distance = distanceTo(game, this.exit)
         if (distance <= 1.7) return { distance, label: this.hint, use }
@@ -56,6 +59,12 @@ export class Rescue {
       return { distance, label: this.hint, use }
     })
     game.startRescue = species => this.begin(species)
+  }
+
+  get following() {
+    const { profile, guidance, hud } = this.game
+    const id = profile.tracked
+    return !guidance && !hud.raceTarget && (!id || id === 'none' || id === 'release' || profile.goals[id]?.done)
   }
 
   private sendHome() {
@@ -73,7 +82,7 @@ export class Rescue {
     if (!crowd) return
     const gap = (p: Person) => Math.hypot(p.body.position.x - a.position.x, p.body.position.z - a.position.z)
     const guard = crowd.people.find(p => p.member.guard && !p.away && p.duty && !p.duty.guest)
-    const volunteer = crowd.people.filter(p => !p.away && !p.surf && !p.duty && !p.member.dressed)
+    const volunteer = crowd.people.filter(p => !p.away && !p.surf && !p.outing && !p.duty && !p.member.dressed)
       .sort((a, b) => gap(a) - gap(b))[0]
     const helper = guard && (!volunteer || gap(guard) < gap(volunteer) + 38) ? guard : volunteer
     if (!helper) return
@@ -91,6 +100,7 @@ export class Rescue {
 
   reset() {
     this.sendHome()
+    this.game.liftingNet = false
     if (this.bird) this.bird.visible = false
     this.engaged = false
     this.lifted = 0
@@ -150,12 +160,29 @@ export class Rescue {
 
   get target() { return this.bird?.visible ? this.exit : undefined }
 
+  get destination() {
+    if (this.bird?.visible && !this.lifted) return { name: 'Loose net', at: this.exit }
+    if (this.animal) return { name: 'Orange float', at: this.animal.position }
+  }
+
+  private look(at: { x: number; y: number; z: number }) {
+    const { controls, swimmer, settings } = this.game
+    if (settings.reducedMotion || this.game.guidance) return
+    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5)
+    const p = swimmer.position
+    controls.yaw += aside(p, controls.yaw, at) * 5 * TICK
+    const pitch = Math.atan2(at.y - p.y - (this.bird?.visible ? 1.5 : 0), Math.hypot(at.x - p.x, at.z - p.z))
+    controls.pitch += (Math.max(-0.55, pitch) - controls.pitch) * 5 * TICK
+  }
+
   private openNet(free: boolean) {
     const { game, exit } = this
     const { world, swimmer, controls, profile, sound } = game
     const bird = this.bird!
     if (this.lifted) {
       const t = world.time - this.lifted
+      game.liftingNet = t < 3
+      if (game.liftingNet) this.look(bird.position)
       bird.position.y += TICK * Math.min(3, t * 2)
       bird.translateZ(-TICK * Math.min(8, t * 4))
       bird.rotation.z = 0.15 * Math.sin(4 * t)
@@ -168,6 +195,8 @@ export class Rescue {
     const calm = world.time >= this.ready
     bird.rotation.z = (calm ? 0.03 : 0.24) * Math.sin(world.time * 9)
     this.held = near && calm && free && controls.holding('use') && !swimmer.vitals?.out ? this.held + TICK : 0
+    game.liftingNet = this.held > 0
+    if (game.liftingNet) this.look(bird.position)
     this.hint = !near ? 'Loose net · ' + direction(game, exit) : !calm ? 'Stand still by the loose end' : 'Hold to lift net · ' + Math.ceil(2 - this.held) + ' s'
     if (this.held < 2) return
     this.lifted = world.time
@@ -192,9 +221,10 @@ export class Rescue {
     const a = this.animal
     if (!a) {
       if (this.next === Infinity) return
-      if (world.time >= this.next || (profile.tracked === 'release' && !profile.goals.release?.done && world.time > 2)) {
+      const requested = profile.tracked === 'release' && !profile.goals.release?.done
+      if (this.following && (world.time >= this.next || (requested && world.time > 2))) {
         this.next = Infinity
-        if (!this.begin() && profile.tracked === 'release') {
+        if (!this.begin() && requested) {
           hud.say('No wildlife rescue calls at this place. Try a coastal bay.', 5)
           profile.tracked = undefined
         }
@@ -208,8 +238,16 @@ export class Rescue {
       const p = this.helper?.body.position
       const gap = p ? Math.hypot(p.x - a.position.x, p.z - a.position.z) : 0
       const close = distance < (a.kind === 'lion' ? 46 : 5)
-      this.hint = close ? 'Back up to give the team room' : gap > 2.5 ? 'Responder on the way · Keep clear' : 'Rescue team working · Keep clear'
-      if (close || gap > 2.5) return
+      const left = Math.ceil(55 - (world.time - this.called))
+      const room = close ? 'Back up' : 'Keep clear'
+      if (!this.alongside && gap > 2.5 && left > 0) {
+        const eta = Math.ceil(gap / 1.6)
+        const wait = eta > left ? 'Backup in ' + left + ' s' : '~' + eta + ' s'
+        this.hint = `Responder · ${lengthIn(gap, game.settings.units)} away · ${wait} · ${room}`
+        return
+      }
+      this.hint = (gap > 2.5 ? 'Offshore team' : 'Rescue team') + ' working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
+      if (distance <= this.range(a) && this.alongside > 3 && this.following) this.look(a.position)
       this.alongside += TICK
       if (this.alongside < 5) return
       this.sendHome()
@@ -221,7 +259,13 @@ export class Rescue {
       remember(profile, site + '/help/' + a.species, { site, at: Date.now(), name: a.species, kind: 'help' })
       game.save()
       sound.ui('chime')
-      hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
+      if (this.following) hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
+      else hud.toast({ title: a.species, text: 'Released by the rescue team' })
+      return
+    }
+    if (!this.following) {
+      this.held = 0
+      this.hint = ''
       return
     }
     const v = swimmer.velocity

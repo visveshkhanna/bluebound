@@ -8,7 +8,7 @@ import { CameraRig } from './cameras'
 test.each(['surface', 'underwater'] as const)('a boat never swallows the camera of a swimmer beside it: %s', (mode) => {
   const boat = createBoat({ x: 0, z: 0, yaw: 0.6 })
   const terrain = { heightAt: () => -8 }
-  const s = createSwimmer('me', { position: [0, 0], facing: [0, 1] } as never, { terrain } as never)
+  const s = createSwimmer('me', { x: 0, z: 0, facing: [0, 1] } as never, { terrain } as never)
   s.mode = mode
   s.prone = 1
   const around = { dt: 1 / 60, time: 0, groundAt: () => -8, waterAt: () => 0 }
@@ -28,7 +28,7 @@ test.each(['surface', 'underwater'] as const)('a boat never swallows the camera 
 })
 
 test('the view from the eyes turns a little towards something unseen, and not with reduced motion', () => {
-  const s = createSwimmer('me', { position: [0, 0], facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
+  const s = createSwimmer('me', { x: 0, z: 0, facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
   const at = new Vector3(0, -2, 0)
   const turned = (view: 'first' | 'third', reducedMotion: boolean) => {
     const rig = Object.assign(new CameraRig(), { view, reducedMotion, aside: 0.17 })
@@ -41,7 +41,7 @@ test('the view from the eyes turns a little towards something unseen, and not wi
 })
 
 test('the eyes stay above the water while swimming, and go down with the swimmer who looks down to dive', () => {
-  const s = createSwimmer('me', { position: [0, 0], facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
+  const s = createSwimmer('me', { x: 0, z: 0, facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
   Object.assign(s, { mode: 'surface', prone: 1 })
   const eye = new Vector3(0, -0.1, -0.7)
   const height = (pitch: number) => {
@@ -51,4 +51,21 @@ test('the eyes stay above the water while swimming, and go down with the swimmer
   }
   for (const pitch of [0.3, 0, -0.55]) expect(height(pitch), `${pitch}`).toBeCloseTo(0.14)
   for (const pitch of [-0.85, -1.2, -1.5]) expect(height(pitch), `${pitch}`).toBeCloseTo(eye.y)
+})
+
+test('a release at depth comes into view beside the swimmer and the camera returns afterwards', () => {
+  const s = createSwimmer('me', { x: 0, z: 0, facing: [0, 1] } as never, { terrain: { heightAt: () => -8 } } as never)
+  Object.assign(s, { mode: 'surface', prone: 1 })
+  const centre = new Vector3(0, -0.2, 0)
+  const rig = new CameraRig()
+  const turtle = new Vector3(1, -4, -3)
+  const frame = () => rig.update(s, { centre, eye: centre } as Character, 0, -0.4, { dt: 1 / 60, time: 0, groundAt: () => -8, waterAt: () => 0 })
+  frame()
+  rig.watch(turtle, 2)
+  for (let i = 0; i < 90; i++) frame()
+  const point = turtle.clone().project(rig.camera)
+  expect(Math.hypot(point.x, point.y)).toBeLessThan(0.05)
+  expect(rig.camera.position.y).toBeLessThan(-0.5)
+  for (let i = 0; i < 120; i++) frame()
+  expect(rig.camera.position.y).toBeGreaterThan(0)
 })

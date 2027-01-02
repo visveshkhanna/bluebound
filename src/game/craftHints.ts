@@ -1,8 +1,8 @@
 import type { Crew } from '../sim/craft'
 
 /** Keys worth knowing aboard something small, for the line at the foot of the screen. */
-export function craftHints(c: Readonly<Crew>): [key: string, does: string][] {
-  const last: [string, string][] = [['G', 'get off'], ['R', 'anchor'], ['V', 'view'], ['Esc', 'pause']]
+export function craftHints(c: Readonly<Crew>, racing = false): [key: string, does: string][] {
+  const last: [string, string][] = racing ? [['M', 'give up race']] : [['G', 'get off'], ['R', 'anchor'], ['V', 'view'], ['Esc', 'pause']]
   if (c.phase !== 'ride') return []
   if (c.kind === 'sail') {
     return c.byHand
