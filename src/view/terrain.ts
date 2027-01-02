@@ -324,7 +324,10 @@ function createMaterial(
     const warp = broad.ba.sub(0.5).mul(0.52).toVar()
     const uv = p.add(warp).toVar()
     const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12).toVar()
-    const damp = () => maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false).rgb
+    const damp = () => {
+      const { rgb } = maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
+      return polar ? vec3(0.62, 0.68, 0.76).mul(rgb.dot(vec3(0.3, 0.59, 0.11)).mul(0.75)) : rgb
+    }
     const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21))).toVar()
 
     const bottom = vec3(0).toVar()

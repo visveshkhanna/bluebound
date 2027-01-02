@@ -61,8 +61,9 @@ export class Skyline implements Layer {
     const ridgeAt = atan(direction.x, direction.z)
     const height = info.w.mul(info.x).mul(info.z)
     const rock = smoothstep(560, 980, height)
-    const streak = sin(ridgeAt.mul(310)).mul(sin(ridgeAt.mul(127).add(height.div(90)))).mul(0.5).add(0.5)
-    const bare = snowy ? mix(vec3(0.72, 0.79, 0.88), vec3(0.12, 0.13, 0.155), smoothstep(0.62, 0.86, streak).mul(smoothstep(60, 260, height))) : mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
+    // Ribs of dark rock between gullies, none as long or as wide as the next.
+    const rib = sin(ridgeAt.mul(173).add(sin(ridgeAt.mul(41)).mul(3)).add(height.div(190))).add(sin(ridgeAt.mul(389).sub(height.div(260)).add(sin(ridgeAt.mul(97)).mul(2.4))).mul(0.7)).add(sin(ridgeAt.mul(907).add(height.div(75))).mul(0.3)).mul(0.25).add(0.5)
+    const bare = snowy ? mix(vec3(0.72, 0.79, 0.88), vec3(0.13, 0.145, 0.175), smoothstep(0.5, 0.82, rib).mul(smoothstep(40, 300, height)).mul(0.9)) : mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
     const facing = dot(normalize(vec3(direction.x.negate(), 0.9, direction.z.negate())), sun).max(0)
     const lit = bare.mul(direct.mul(facing.mul(0.24)).add(ambient.mul(0.75)))
     const clear = exp(info.z.div(sky.light.visibility).pow(1.1).negate())

@@ -31,7 +31,7 @@ export class Brash implements Layer {
         const x = a.west + random() * (a.east - a.west), z = a.north + random() * (a.south - a.north)
         const stream = Math.sin(x * 0.045 + 2.1 * Math.sin(z * 0.023)) + Math.sin(z * 0.06 - x * 0.021)
         if (random() > 0.16 + Math.max(0, stream) * 0.75) continue
-        const r = 0.09 + 0.75 * random() ** 4
+        const r = 0.1 + 0.95 * random() ** 3.4
         if (ground.heightAt(x, z) > -r * 1.5 || ice.cover(x, z) > -r - 0.3 || ice.nearest({ x, y: 0, z }, 6) < r + 0.6) continue
         this.list.push({ x, z, r, turn: random() * 6.28, shape: n % 2 })
         n++

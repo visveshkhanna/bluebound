@@ -140,8 +140,8 @@ export class Body {
       this.recovery = this.beat = this.glide = 0
       this.nextBreath = m.context.currentTime + 1
     } else if (!s.vitals?.out) {
-      if (water && !this.water && !s.passage) m.splash(Math.min(2, 0.52 + this.descent * 0.25 + s.effort * 0.22))
-      if (s.grounded && step !== this.step && s.effort > 0.1 && !s.passage) this.footsteps(s, step)
+      if (water && !this.water && !s.passage && s.crew?.phase !== 'leave') m.splash(Math.min(2, 0.52 + this.descent * 0.25 + s.effort * 0.22))
+      if (s.grounded && step !== this.step && s.effort > 0.1 && !s.passage && (!s.crew || s.crew.phase === 'haul')) this.footsteps(s, step)
       if (s.prone > 0.5 && s.effort > 0.08 && !s.passage && (!s.ride || s.ride.phase === 'paddle')) {
         if (s.mode === 'surface' && s.activity !== 'snorkel' && s.activity !== 'scuba' && handEntry(this.phase, s.phase, s.stroke)) {
           m.splash(0.62 * s.effort, m.stereo(m.close, s.stroke === 'breaststroke' ? 0 : s.phase < 0.5 ? -0.45 : 0.45))

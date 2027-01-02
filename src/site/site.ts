@@ -332,6 +332,14 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
 
 /** Where animals rest ashore, with room around them. */
 export function quietOf(info: SiteInfo): Environment['quiet'] {
+  const { polar } = info
+  if (polar) {
+    return [
+      ...polar.colony.nests.map(({ x, z, r }) => ({ x, z, r: r + 5 })),
+      ...polar.seals.filter((s) => s.on === 'snow').map(({ x, z }) => ({ x, z, r: 15 })),
+      { ...polar.hut, r: 4 },
+    ]
+  }
   return info.seaLions?.filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 }))
 }
 

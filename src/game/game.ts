@@ -2,6 +2,7 @@ import type { Action, Controls } from '../input/controls'
 import type { Company } from '../people/company'
 import type { Herd } from '../life/minds/herd'
 import type { Site } from '../site/site'
+import type { Craft } from '../sim/craft'
 import type { Environment, Intent, Swimmer, Vec3, World } from '../sim/types'
 import type { BaySound } from '../sound/bay'
 import type { Sight } from '../ui/atlas'
@@ -48,6 +49,8 @@ export interface Game {
   /** Animals the drone can find and the notebook can recognise. */
   readonly sights: Sight[]
   readonly world: World
+  /** Kayaks, boards and dinghies as drawn this frame. */
+  readonly flotilla: readonly Craft[]
   readonly swimmer: Swimmer
   /** The player as drawn this frame, between two steps. */
   readonly drawn: Readonly<Swimmer>

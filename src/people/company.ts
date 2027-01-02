@@ -4,6 +4,7 @@ import type { Environment, Intent, World } from '../sim/types'
 import type { Entry } from '../site/site'
 import { Equipment } from '../view/character/gear'
 import { Animator } from '../view/character/animator'
+import type { Held } from '../view/character/crew'
 import type { Motions } from '../view/character/motion'
 import { Build } from '../view/character/posture'
 import { Rig } from '../view/character/rig'
@@ -21,6 +22,7 @@ import { loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } fr
 import type { Sex } from './manner'
 import { personMaterial } from './materials'
 import { openPack, type Slice } from './pack'
+import { DRYSUIT, wrapUp } from './warm'
 import { Table } from './table'
 import { Things, type Kind } from './things'
 import { Towels } from './towels'
@@ -71,7 +73,7 @@ const LEVELS: Record<Quality, { detail: readonly [number, number, number]; calm:
   medium: { detail: [6, 20, 55], calm: 1, gear: 70 },
   high: { detail: [10, 36, 90], calm: 0.5, gear: 160 },
 }
-const KINDS: readonly Kind[] = ['straw', 'cap', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower', 'phone', 'book', 'ball']
+const KINDS: readonly Kind[] = ['straw', 'cap', 'beanie', 'hood', 'glasses', 'mask', 'fin', 'bag', 'umbrella', 'chair', 'tower', 'phone', 'book', 'ball']
 const BAGS = [[0.55, 0.45, 0.28], [0.08, 0.14, 0.24], [0.6, 0.55, 0.46], [0.5, 0.14, 0.1], [0.1, 0.25, 0.22]] as const
 const SHADES = [[0.5, 0.05, 0.04], [0.04, 0.16, 0.36], [0.03, 0.28, 0.27], [0.66, 0.42, 0.06], [0.08, 0.2, 0.07]] as const
 const COVERS = [[0.4, 0.06, 0.04], [0.03, 0.12, 0.3], [0.5, 0.35, 0.06], [0.05, 0.2, 0.12]] as const
@@ -109,6 +111,7 @@ interface Actor {
   shown: number
   /** Their surfboard, for those who have one. */
   board?: { at: Carried; ankle: Vector3 }
+  held?: Held
 }
 
 /** Metres from the player over which real shadows give way to painted ones. */
@@ -155,7 +158,7 @@ export class Company implements Layer {
     this.things = Object.fromEntries(KINDS.map((k) => [k, new Things(k, room, noise)])) as Record<Kind, Things>
     this.shades = new Shades(actors.length + 40)
     for (const troop of [...bodies.man, ...bodies.woman, ...shorts]) this.object.add(troop.mesh)
-    this.object.add(this.kit.object, heads.mesh, hair.mesh, dressed.mesh, this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
+    this.object.add(this.kit.object, heads.mesh, hair.mesh, ...(cast.some((m) => m.dressed) ? [dressed.mesh] : []), this.shades.mesh, ...KINDS.map((k) => this.things[k].mesh))
   }
 
   static async load(
@@ -164,10 +167,10 @@ export class Company implements Layer {
   ): Promise<Company> {
     const pack = await openPack<CrowdPack>(url)
     const { head } = pack
-    const cast = createCast(seed)
+    const cast = env.ice ? wrapUp(createCast(seed), seed) : createCast(seed)
     const diver = cast.find(m => !m.dressed && m.sex === 'man' && !m.guard)!
     cast.push({ ...diver, id: 'buddy', hat: undefined, glasses: false, trunks: 'short', sleeve: 0.47,
-      full: 0, girth: { upper: 1, legs: 1, waist: 1, neck: 1 }, top: [0.96, 0.32, 0.025], topPattern: 0, bottom: [0.01, 0.04, 0.06] })
+      full: 0, girth: { upper: 1, legs: 1, waist: 1, neck: 1 }, top: [0.96, 0.32, 0.025], topPattern: env.ice ? DRYSUIT : 0, bottom: [0.01, 0.04, 0.06] })
     const shapes = new Map<MeshInfo, Promise<Shape>>()
     const shape = (info: MeshInfo) => {
       if (!shapes.has(info)) shapes.set(info, loadShape(pack, info))
@@ -192,7 +195,7 @@ export class Company implements Layer {
     }
     const bodyOf = async (sex: Sex) => {
       const b = head.bodies[sex]
-      return troops(b.mesh, personMaterial('skin', table, pics, { body: b.tone, chest: b.tone, chestLayer: b.chest, reach: reach.build, builds: true, crowd: true }))
+      return troops(b.mesh, personMaterial('skin', table, pics, { body: b.tone, chest: b.tone, chestLayer: b.chest, reach: reach.build, builds: true, crowd: true, warm: !!env.ice }))
     }
     const bodies = { man: await bodyOf('man'), woman: await bodyOf('woman') }
     const shorts = await troops(head.garments.shorts.mesh, personMaterial('shorts', table, pics, { reach: reach.build, builds: true, crowd: true }))
@@ -217,7 +220,7 @@ export class Company implements Layer {
     }
     return new Company(
       env, around, noise, cast, actors, builds, table, bodies, shorts,
-      new Patchwork(parts.heads, personMaterial('skin', table, { head: headColour, headDetail, noise }, { reach: reach.face, crowd: true, collar: [head.bodies.woman.collar, head.bodies.man.collar] })),
+      new Patchwork(parts.heads, personMaterial('skin', table, { head: headColour, headDetail, noise }, { reach: reach.face, crowd: true, warm: !!env.ice, collar: [head.bodies.woman.collar, head.bodies.man.collar] })),
       new Patchwork(parts.hair, personMaterial('cards', table, { head: cards, noise })),
       new Patchwork(parts.dressed, personMaterial('skin', table, pics, { dressed: true, reach: reach.face, crowd: true })),
     )
@@ -303,6 +306,25 @@ export class Company implements Layer {
     return at
   }
 
+  /** What someone on a kayak, a board or a dinghy holds, if they are in sight. */
+  held(id: string): Held | undefined {
+    const a = this.actors.find((a) => a.person?.id === id)
+    const last = a && a.shown >= 0 ? a.animator.held : undefined
+    if (!last) return undefined
+    const { x, y, z } = a!.drawn!.now.position
+    const by = this.v.set(x, y, z).sub(a!.posedAt)
+    const now = (a!.held ??= { right: new Vector3(), left: new Vector3() })
+    now.right.copy(last.right).add(by)
+    now.left.copy(last.left).add(by)
+    if (last.paddle) {
+      const e = (now.paddle ??= new Matrix4()).copy(last.paddle).elements
+      e[12]! += by.x
+      e[13]! += by.y
+      e[14]! += by.z
+    } else delete now.paddle
+    return now
+  }
+
   /** Places everyone between two ticks. */
   blend(t: number): void {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
@@ -354,7 +376,7 @@ export class Company implements Layer {
       const edge = (at: number, lod: number) => far > at * (a.lod > lod ? 0.92 : 1.05)
       a.lod = edge(distant, 2) ? 3 : edge(mid, 1) ? 2 : edge(near, 0) ? 1 : 0
       const still = s.prone < 0.5 && Math.hypot(s.velocity.x, s.velocity.z) < 0.1
-      const quick = s.ride && s.ride.phase !== 'paddle' && s.ride.phase !== 'carry'
+      const quick = s.crew || s.ride && s.ride.phase !== 'paddle' && s.ride.phase !== 'carry'
       const every = Math.min(quick ? 2 : 12, Math.floor((far / 16) * level.calm * (still ? 1.6 : 1)) + 1)
       const { animator, damp, posedAt } = a
       if (a.shown < 0 || --a.wait <= 0) {
@@ -381,7 +403,7 @@ export class Company implements Layer {
       if (person === this.buddy && far < level.gear) this.kit.pose(s, animator.root, animator.posture, time)
       else if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
       const away = Math.hypot(x - focus.x, z - focus.z)
-      if (y > 0 && !person.lifted && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
+      if (y > 0 && !person.lifted && !s.crew && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
     this.placeBalls(crowd, time)
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
@@ -395,7 +417,7 @@ export class Company implements Layer {
   private show(a: Actor, lod: number): void {
     a.shown = lod
     if (a.head >= 0) this.heads.want(a.head, lod)
-    if (a.hair >= 0) this.hair.want(a.hair, lod)
+    if (a.hair >= 0) this.hair.want(a.hair, a.member.warm === 'dry' ? -1 : lod)
     if (a.dressed >= 0) this.dressed.want(a.dressed, lod)
   }
 
@@ -417,9 +439,14 @@ export class Company implements Layer {
     const { member, skull } = a
     const build = this.builds[member.sex]
     const rest = build.at
-    const bare = member.hat && !person.surf && skull.fits && !person.geared && person.body.prone < 0.1 && a.damp.hair < 0.3
+    const bare = member.hat && !person.surf && !person.outing && skull.fits && !person.geared && person.body.prone < 0.1 && a.damp.hair < 0.3
     const head = BONE.head * 3
-    if (bare || (member.glasses && !person.surf) || person.geared) {
+    if (member.warm === 'parka') {
+      const at = BONE.chest * 3
+      m.makeTranslation(-rest[at]!, rest[BONE.neck * 3 + 1]! - rest[at + 1]! - 0.005, rest[BONE.neck * 3 + 2]! - rest[at + 2]! + 0.02)
+      things.hood.add(m.premultiply(this.hang(a, BONE.chest, dx, dy, dz)), member.top)
+    }
+    if (bare || (member.glasses && !person.surf && !person.outing) || person.geared) {
       const on = this.hang(a, BONE.head, dx, dy, dz)
       if (bare) {
         m.compose(
@@ -429,7 +456,7 @@ export class Company implements Layer {
         )
         things[member.hat!].add(m.premultiply(on), member.accent)
       }
-      if (person.geared || (member.glasses && !person.surf && person.body.prone < 0.1)) {
+      if (person.geared || (member.glasses && !person.surf && !person.outing && person.body.prone < 0.1)) {
         const eye = BONE.eyeR * 3
         m.makeTranslation(-rest[head]!, rest[eye + 1]! - rest[head + 1]!, rest[eye + 2]! - rest[head + 2]! - (person.geared ? 0.006 : 0))
         things[person.geared ? 'mask' : 'glasses'].add(m.premultiply(on), GEAR[Math.floor(person.seed * GEAR.length)]!)

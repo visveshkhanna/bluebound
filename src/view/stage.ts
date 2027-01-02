@@ -24,6 +24,7 @@ import { Lens } from './lens'
 import { Pool } from './pool/pool'
 import { polar } from './polar/polar'
 import type { Boat } from '../sim/boat'
+import type { Craft } from '../sim/craft'
 import { skiff } from './skiff'
 import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
@@ -112,6 +113,7 @@ export class Stage {
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
+  crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
   private rain?: Rain
   private readonly water: WaterView
@@ -191,7 +193,7 @@ export class Stage {
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
-    if (site.stones) this.add(new Boulders(site.stones, fallback))
+    if (site.stones) this.add(new Boulders(site.stones, fallback, !!site.info.polar))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
     if (site.skyline) this.add(new Skyline(site.skyline, this.medium, !!site.info.polar))
@@ -384,6 +386,7 @@ export class Stage {
     this.surf.update(this.time, dt, camera.position)
     this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
     this.water.hulls(this.boats)
+    this.water.hollow(this.crafts, camera.position)
     this.water.face(camera)
     if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)

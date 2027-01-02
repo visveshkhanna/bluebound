@@ -82,6 +82,11 @@ export function scatter(game: Game, root: Group, seed: number) {
     return { name, object, at, key, drift, lift, shade }
   }
   const bin = place('Bin', binAt ?? path ?? dry.find(p => Math.hypot(e.x - p.x, e.z - p.z) > 5) ?? offset(-4, 3), 'bin')
+  // Everything that is landed on a place like this goes back to the ship.
+  if (info.polar) {
+    bin.at.x += 1e5
+    return { pieces: [], bin }
+  }
   const pieces: ReturnType<typeof place>[] = []
   const space = (p: Spot) => !pieces.some(({ at }) => Math.hypot(at.x - p.x, at.z - p.z) < 0.5)
   const pick = (spots: Spot[], fallback: Spot, count = spots.length) => {
@@ -228,7 +233,7 @@ export function cleanup(game: Game): Feature {
     for (const item of beach.pieces) {
       if (!item.object.visible || profile.finds?.[item.key]?.kind === 'look') continue
       const d = distanceTo(game, item.at)
-      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride) offer(item.at, (leaveBehind(site, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
+      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride && !game.swimmer.crew) offer(item.at, (leaveBehind(site, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
     }
     const ring = carried('lost')
     if (!ring && !bag.visible) return best
