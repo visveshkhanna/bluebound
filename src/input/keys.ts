@@ -8,7 +8,7 @@ export const defaults = {
   use: 'KeyE', recorder: 'KeyO',
   photo: 'KeyP', notebook: 'KeyN',
   inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH', care: 'KeyY', buddy: 'KeyU',
-  auto: 'Digit1', more: 'Digit2',
+  auto: 'Digit1', more: 'Digit2', level: 'Digit3',
   lookLeft: 'Digit7', lookRight: 'Digit8', lookUp: 'Digit9', lookDown: 'Digit0',
 }
 /** Held rather than pressed once. */

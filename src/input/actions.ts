@@ -1,6 +1,6 @@
 import type { Game } from '../game/game'
 import { paired } from '../people/buddy'
-import type { Hands } from './device'
+import { device, type Hands } from './device'
 import type { Binding } from './keys'
 
 /**
@@ -120,6 +120,7 @@ declare('buddy', {
 declare('use', { label: 'Use' })
 declare('recorder', { label: 'Recorder' })
 declare('skip', { pad: 'view', when: (g) => !g.hud.guide.root.hidden, label: 'Skip guide' })
+declare('level', { label: 'Centre', when: (g) => g.settings.tilt && device.now === 'touch' })
 declare('auto', { label: 'Go' })
 declare('inspect', { label: 'Study' })
 declare('camera', { label: 'View' })

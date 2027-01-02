@@ -47,6 +47,9 @@ export interface Settings extends Graphics {
   rumble: boolean
   touchLook: number
   touchSize: number
+  /** Looking round by turning the device itself. */
+  tilt: boolean
+  tiltLook: number
   /** Where the stick on a touch screen is. */
   stickSide: 'left' | 'right'
   /** Whether play on a touch screen fills it. */
@@ -109,7 +112,7 @@ export function createSettings(): Settings {
     sensitivity: 1, invert: false, sprint: 'hold',
     holds: 'hold', hands: 'both',
     pad: { ...PAD_LAYOUT }, padLook: 1, deadZone: 0.15, padSticks: 'usual', padNames: 'auto', rumble: true,
-    touchLook: 1, touchSize: 1, stickSide: 'left', fullScreen: true,
+    touchLook: 1, touchSize: 1, stickSide: 'left', fullScreen: true, tilt: false, tiltLook: 1,
     quality: USUAL, custom: false, ...presetOf(USUAL),
     fov: 58, frameLimit: 0, showFps: false,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -127,10 +130,10 @@ export function createSettings(): Settings {
 const RANGES = {
   speechRate: [0.5, 2], speechVolume: [0, 1],
   volume: [0, 1], nature: [0, 1], music: [0, 1], voices: [0, 1], interface: [0, 1],
-  textSize: [0.8, 1.5], sensitivity: [0.2, 3], padLook: [0.2, 3], touchLook: [0.2, 3], deadZone: [0.05, 0.5], touchSize: [0.8, 1.4], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
+  textSize: [0.8, 1.5], sensitivity: [0.2, 3], padLook: [0.2, 3], touchLook: [0.2, 3], tiltLook: [0.5, 3], deadZone: [0.05, 0.5], touchSize: [0.8, 1.4], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'byHand', 'rumble', 'fullScreen'] as const
+const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'byHand', 'rumble', 'fullScreen', 'tilt'] as const
 
 const CHOICES = {
   ghost: ['Best', 'Friend', 'Off'],

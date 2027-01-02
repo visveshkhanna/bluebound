@@ -8,6 +8,8 @@ import { KEY_NAMES } from '../ui/options'
 import { QuickScreen, type QuickItem } from '../ui/quick'
 import type { Screens } from '../ui/screens'
 import { TouchControls } from '../ui/touch'
+import { saveSettings } from '../ui/settings'
+import { Tilt } from '../input/tilt'
 import type { Action } from '../input/controls'
 import type { Feature, Game } from './game'
 
@@ -27,6 +29,7 @@ export class Handling implements Feature {
   private readonly touch: TouchControls
   private readonly quick: QuickScreen
   private readonly steps = new Repeat()
+  private readonly tilt = new Tilt()
   /** What each controller button that is down has hold of, so that it lets go of the same. */
   private readonly grips = new Map<PadButton, Binding>()
   private playing = false
@@ -83,6 +86,8 @@ export class Handling implements Feature {
         else if (type === 'pointerdown' || Math.hypot(e.movementX, e.movementY) > 2) device.use('keys')
       }, true)
     }
+    // Safari asks anew on every visit, and only after a tap.
+    window.addEventListener('click', () => settings.tilt && !this.tilt.on && void this.tilting(), true)
     device.changed(() => this.changed())
     // Safari zooms with two fingers whatever the page says.
     for (const type of ['gesturestart', 'gesturechange']) document.addEventListener(type, (e) => e.preventDefault(), { passive: false })
@@ -112,13 +117,31 @@ export class Handling implements Feature {
     scene.pad = settings.pad
     names.keys = settings.keys
     if (settings.padNames !== 'auto') names.pad = settings.padNames
+    if (!settings.tilt && this.tilt.on) this.tilt.stop()
     const { dataset, style } = document.documentElement
     dataset.hands = settings.hands
     dataset.stick = settings.stickSide
     style.setProperty('--touch', String(settings.touchSize))
   }
 
+  /** Starts looking by tilt, and turns the setting off again where that cannot be. */
+  async tilting(): Promise<string> {
+    const { settings, hud } = this.game
+    const now = await this.tilt.start()
+    if (now === 'on') return 'On. Hold the device as you like and turn it to look round.'
+    settings.tilt = false
+    saveSettings(settings)
+    const text = now === 'denied' ? 'The browser did not allow it. Allow motion for this page in its settings, then turn this on again.' : 'No motion sensor answered, so the view stays with your finger.'
+    if (this.game.mode === 'play') hud.say(text, 5)
+    return text
+  }
+
   action(action: Action): boolean {
+    if (action === 'level') {
+      this.tilt.rest()
+      this.game.controls.turn(0, -this.game.controls.pitch)
+      return true
+    }
     if (action === 'more') {
       this.game.open(this.quick)
       return true
@@ -135,8 +158,13 @@ export class Handling implements Feature {
     this.last = now
     const playing = game.mode === 'play' || game.mode === 'photo'
     if (playing !== this.playing) this.turned(playing)
-    if (!playing) return
+    if (!playing) return this.tilt.rest()
     game.controls.glance(seconds)
+    if (this.tilt.on && device.now === 'touch') {
+      const { yaw, pitch } = this.tilt.take(seconds)
+      const { tiltLook } = game.settings
+      if (yaw || pitch) game.controls.turn(yaw * tiltLook, pitch * tiltLook)
+    }
     if (now - this.since < 90) return
     this.since = now
     this.refresh()
@@ -144,6 +172,7 @@ export class Handling implements Feature {
 
   /** The world is held still, and no frames may come for a while. */
   rest(): void {
+    this.tilt.rest()
     if (this.playing) this.turned(false)
   }
 
