@@ -1,3 +1,4 @@
+import { hauling } from '../sim/ledge'
 import { expect, test } from 'vitest'
 import type { Entry } from '../site/site'
 import { createSwimmer, createWorld } from '../sim/step'
@@ -40,4 +41,15 @@ test('drawing between ticks blends motion and never writes to the simulation', (
   expect(drawn.now.position.x).toBeCloseTo(1)
   expect(Math.min(drawn.now.phase, 1 - drawn.now.phase)).toBeCloseTo(0)
   expect(world).toEqual(before)
+})
+
+test('the drawn swimmer leaves the climbing pose at the top of a ledge', () => {
+  const world = createWorld()
+  const s = world.swimmers.me = createSwimmer('me', entry, env)
+  s.haul = { time: 1.49, fromX: 0, fromY: 0, fromZ: 0, toX: 1, toY: 1, toZ: 0 }
+  const drawn = new Interpolated(world, 'me')
+  hauling(s, undefined, env)
+  expect(s.haul).toBeUndefined()
+  drawn.blend(1)
+  expect(drawn.now.haul).toBeUndefined()
 })
