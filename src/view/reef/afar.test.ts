@@ -47,3 +47,38 @@ test('rocks made late rise instead of appearing', () => {
   expect(seen(afar, 40)).toBe(1)
   expect(afar.build(eye, 200, 0.3, 1, false)).toBe(false)
 })
+
+test('a stretch of reef is made over several frames and comes out the same', () => {
+  const drawn = (afar: Afar) => {
+    const rows: number[] = []
+    const camera = new PerspectiveCamera(120, 1, 0.1, 1000)
+    camera.position.set(18, 30, 18)
+    camera.lookAt(18, -2, 18.01)
+    camera.updateMatrixWorld()
+    const frustum = new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    afar.draw(camera.position, 0, Infinity, () => 900, 900, frustum, new Sphere(), (_kind, _form, from, at) => rows.push(from[at + 12]!, from[at + 14]!))
+    return rows
+  }
+  let cells = 0
+  const slow = (i: number, j: number) => {
+    cells++
+    const until = performance.now() + 0.3
+    while (performance.now() < until);
+    return [rock(i * 6 + 3, j * 6 + 3, 1)]
+  }
+  const grey = () => ({ r: 1, g: 1, b: 1 })
+  const eye = new Vector3(18, 0, 18)
+  const pieces = new Afar(6, slow, grey)
+  let most = 0
+  let frames = 0
+  do {
+    const before = cells
+    pieces.build(eye, 10, 0.3, 1, false)
+    most = Math.max(most, cells - before)
+  } while (++frames < 400 && (drawn(pieces).length < 72 || cells % 36))
+  for (let i = 0; i < 10; i++) pieces.build(eye, 10, 0.3, 1, false)
+  expect(most).toBeLessThan(12)
+  const whole = new Afar(6, slow, grey)
+  whole.build(eye, 10, 0, 1e4, true)
+  expect(drawn(pieces)).toEqual(drawn(whole))
+})
