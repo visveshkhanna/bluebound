@@ -88,6 +88,7 @@ describe('walls of buildings', () => {
     for (const b of reachable) {
       const [x, z] = middle(b.outline)
       const p = walls.near(x, z)
+      expect(walls.near(x, z)).toEqual(p)
       expect(walls.keepOut({ ...p }, 0.4)).toBe(false)
       expect(Math.hypot(p.x - x, p.z - z)).toBeLessThan(40)
     }
