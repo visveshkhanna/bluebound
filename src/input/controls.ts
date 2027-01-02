@@ -1,3 +1,4 @@
+import { Signals } from './signals'
 import { bindings, defaults, physical, pressed, type Keys, type Press } from './keys'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
@@ -16,6 +17,8 @@ const MAX_JUMP = 350
 
 /** Keyboard and mouse. Listens only while active, and holds no key it cannot see released. */
 export class Controls {
+  readonly signals = new Signals()
+  private dismissed = -Infinity
   keys: Keys = { ...defaults }
   onLook = () => {}
   yaw = 0
@@ -84,6 +87,7 @@ export class Controls {
       (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
     const intent: Intent = {
       board: !!on('boat'),
+      care: !!on('care'),
       dive: !!on('dive'),
       forward: on('forward', 'ArrowUp') - on('back', 'ArrowDown'),
       strafe: on('right', 'ArrowRight') - on('left', 'ArrowLeft'),
@@ -122,6 +126,7 @@ export class Controls {
   }
 
   private clear = (): void => {
+    this.signals.close()
     this.tapped.clear()
     this.held.clear()
     this.rushing = false
@@ -133,12 +138,29 @@ export class Controls {
     // A dialog can open while a request for the pointer is still pending.
     if (this.locked && (!this.active || this.free)) document.exitPointerLock()
     if (was && !this.locked) this.lost = performance.now()
-    if (was && !this.locked && !this.free) this.release()
+    if (was && !this.locked && !this.free) {
+      if (this.signals.open) this.dismiss()
+      else if (performance.now() - this.dismissed > 250) this.release()
+    }
+  }
+
+  private dismiss() {
+    this.signals.close()
+    this.dismissed = performance.now()
   }
 
   private down = (e: KeyboardEvent): void => {
     if (!this.active) return
+    if (this.signals.open && (e.code === 'Escape' || physical(e.code) === this.keys.buddy || /^Digit[1-8]$/.test(e.code))) {
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code === 'Escape') this.dismiss()
+      else if (physical(e.code) === this.keys.buddy) this.signals.close()
+      else this.signals.pick(Number(e.code.slice(-1)) - 1)
+      return
+    }
     if (e.code === 'Escape') {
+      if (performance.now() - this.dismissed < 250) return
       e.preventDefault()
       this.release()
       return
@@ -156,7 +178,10 @@ export class Controls {
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'debug' || (action && pressed(action))) {
       e.preventDefault()
-      if (!e.repeat) this.onAction(action)
+      if (!e.repeat) {
+        if (action === 'care') this.held.add(code)
+        this.onAction(action)
+      }
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
       e.preventDefault()
       if (!e.repeat) this.tapped.add(code)
@@ -167,6 +192,7 @@ export class Controls {
   }
 
   private up = (e: KeyboardEvent): void => {
+    if (physical(e.code) === this.keys.buddy) this.signals.release(performance.now())
     this.held.delete(e.code)
     if (!e.shiftKey) this.held.delete('ShiftLeft')
   }

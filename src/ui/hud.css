@@ -338,6 +338,8 @@
 
 .gauge-computer {
   display: grid;
+  min-width: max-content;
+  justify-self: end;
   grid-template-columns: 1fr auto;
   gap: 0.1rem 0.8rem;
   margin-top: 0.5rem;
@@ -1024,4 +1026,42 @@ button.quiet {
   .hud {
     --toast-width: min(17rem, 37vw - 1.8rem);
   }
+}
+
+.buddy-signals {
+  position: absolute;
+  top: 50%;
+  left: 2vw;
+  transform: translateY(-50%);
+  width: max-content;
+  max-width: 83vw;
+  max-height: 78vh;
+  overflow: auto;
+  padding: 0.9em 1.2em;
+  border-left: 2px solid var(--breath);
+  background: rgb(2 25 36 / 86%);
+  color: var(--foam);
+  font-size: clamp(12px, 1.1vw, 17px);
+  line-height: 1.8;
+}
+
+.buddy-signals strong {
+  display: block;
+  white-space: nowrap;
+  color: var(--breath);
+  margin-bottom: 0.3em;
+}
+
+.buddy-signals kbd {
+  display: inline-block;
+  width: 1.65em;
+  color: var(--land);
+  font: inherit;
+  font-weight: bold;
+}
+
+.buddy-signals small {
+  display: block;
+  margin-top: 0.4em;
+  color: var(--dim);
 }

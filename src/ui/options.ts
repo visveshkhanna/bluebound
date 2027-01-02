@@ -12,7 +12,7 @@ export const KEY_NAMES: Record<Binding, string> = {
   photo: 'Take photos', notebook: 'Notebook',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
-  care: 'Equalise, clear or untangle', buddy: 'Signal dive buddy',
+  care: 'Equalise, clear or untangle', buddy: 'Buddy OK / hold for signals',
 }
 
 const DEMANDS: readonly { value: Demand; label: string; help: string }[] = [

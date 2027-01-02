@@ -29,7 +29,7 @@ export class Buddy {
 
   join(p: Person, s: Swimmer, floor: (x: number, z: number) => number, rescue = false) {
     const b = p.body
-    const side = s.yaw - (rescue ? 1.1 : 0.85)
+    const side = s.yaw - (rescue ? 1.1 : 1.94)
     const x = s.position.x - sin(side) * (rescue ? 1.2 : 2.7)
     const z = s.position.z - cos(side) * (rescue ? 1.2 : 2.7)
     const y = floor(x, z)
@@ -38,6 +38,7 @@ export class Buddy {
     Object.assign(b, { mode: y < -1.5 ? b.position.y < -0.4 ? 'underwater' : 'surface' : 'walk',
       prone: Number(y < -1.5), grounded: y >= -1.5, yaw: side + Math.PI, pitch: 0, jacket: 0 })
     Object.assign(b.abilities, { walkSpeed: 1.8, runSpeed: 5, swimSpeed: 1.7 })
+    Object.assign(p.intent, { yaw: b.yaw, forward: 0, strafe: 0, vertical: 0, fast: false })
     p.away = false
     p.act = rescue ? 'knees' : 'stand'
     p.gesture = undefined
@@ -51,7 +52,6 @@ export class Buddy {
     this.beside = time + 6
     p.body.gear = undefined
     p.gaze = s.position
-    Object.assign(p.intent, { forward: 0, vertical: 0, yaw: p.body.yaw })
     this.reserve = 1
   }
 
@@ -62,7 +62,7 @@ export class Buddy {
     this.sight = gaze
   }
 
-  think(p: Person, s: Swimmer, world: World, visibility: number, floor: (x: number, z: number) => number, problem: boolean) {
+  think(p: Person, s: Swimmer, world: World, visibility: number, floor: (x: number, z: number) => number, problem: boolean, unlimited = false) {
     const { time } = world
     const v = s.vitals!
     const b = p.body, a = s.position, at = b.position, i = p.intent
@@ -86,9 +86,11 @@ export class Buddy {
     const empty = scuba && v.tank === 0 && s.mode === 'underwater'
     const help = !!v.out || problem || empty || this.order === 'help'
     const watch = s.activity === 'freedive' && !v.out && !problem
-    if (s.mode === 'walk') this.reserve = 1
-    if (scuba && b.mode === 'underwater') {
-      v.sharing = empty && distance < 2.3 && this.reserve > 0
+    if (watch && s.mode === 'underwater' && b.mode === 'surface') p.act = 'snorkel'
+    if (s.mode === 'walk' || unlimited) this.reserve = 1
+    if (!unlimited && scuba && b.mode === 'underwater') {
+      const requested = this.order === 'help' && (v.tank ?? 1) < 0.21 && s.mode === 'underwater'
+      v.sharing = (empty || requested) && distance < 2.3 && this.reserve > 0
       this.reserve = max(0, this.reserve - TICK * (1 + max(0, -at.y) / 10) * (v.sharing ? 34 : 13) / 144000)
     }
     const low = scuba ? min(v.tank ?? 1, this.reserve) < 0.21 : v.air < v.airFull * 0.35
@@ -99,7 +101,7 @@ export class Buddy {
       message = alert === 'low' ? 'Low air. Let’s go up' : alert === 'up' ? 'Time to go up' : 'Problem. I’m coming over'
     }
     this.warned = alert
-    if (v.sharing && !shared) message = 'Take my spare regulator. Rise with me'
+    if (v.sharing && !shared) message = 'Take my spare regulator'
     if (time >= this.until) p.gesture = undefined
     if (!help && !low && time >= this.next && !p.gesture && distance < visibility) {
       this.next = time + 8
@@ -152,14 +154,19 @@ export class Buddy {
     const face = p.gesture && this.sight ? this.sight : a
     p.gaze = face
     const stop = way < (help ? 0.35 : 0.7)
+    const moving = hypot(s.velocity.x, s.velocity.z) > 0.3
     const alongside = v.sharing && way < 0.85
-    i.yaw = alongside ? s.yaw : stop ? atan2(at.x - face.x, at.z - face.z) : atan2(-dx, -dz)
+    const target = alongside || (stop && moving && this.order === 'follow' && !help) ? s.yaw :
+      stop ? atan2(at.x - face.x, at.z - face.z) : atan2(-dx, -dz)
+    const turn = atan2(sin(target - i.yaw), cos(target - i.yaw))
+    i.yaw += max(-3.8 * TICK, min(3.8 * TICK, turn))
     i.forward = stop ? 0 : min(1, way * 0.62)
     i.strafe = 0
     if (alongside) {
       i.forward = max(-1, min(1, -dx * sin(s.yaw) - dz * cos(s.yaw)))
       i.strafe = max(-1, min(1, dx * cos(s.yaw) - dz * sin(s.yaw)))
     }
+    if (!alongside) i.forward *= max(0, cos(turn))
     i.fast = way > 3 || help || Math.abs(dy) > 0.7
     i.pitch = watch ? 0 : max(-0.65, min(0.65, dy * 0.6))
     i.vertical = watch || s.mode !== 'underwater' ? b.mode === 'underwater' ? 1 : 0 :

@@ -74,6 +74,7 @@ export class Interface implements Feature {
       return Math.abs(left) < ASIDE ? '' : Math.abs(left) > 2.3 ? ' from behind' : left > 0 ? ' from the left' : ' from the right'
     }
     events.on('seen', ({ species }) => this.met(species))
+    events.on('rescued', () => this.alarms.clear())
     events.on('noticed', ({ creature, species, mood }) => {
       const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
       if (mood === 'curious') return
