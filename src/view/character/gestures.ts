@@ -76,9 +76,9 @@ export function gesture(pose: Pose, kind: Gesture, { t, time, seed, aim, act }: 
       return
     }
     case 'gather': {
-      const reach = between(0, 0.3, t) * between(0.95, 0.48, t)
-      place(right, [aim.x * 0.3 * reach, aim.y * 0.4 * reach, -0.36 - 0.14 * reach],
-        [0.7, -1, 0.3], [0, -1, 0], between(0.32, 0.52, t))
+      const reach = between(0, 0.48, t) * (1 - between(0.83, 1.44, t))
+      place(right, [aim.x * 0.36 * reach, -0.22 + (aim.y * 0.5 + 0.22) * reach, -0.3 + (aim.z * 0.52 + 0.3) * reach],
+        [0.7, -1, 0.3], [0, -1, 0], between(0.58, 0.78, t) * 1.25)
       out.right = 1
       out.bow = 0.48 * reach
       out.rate = 12

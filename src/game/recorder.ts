@@ -40,16 +40,40 @@ export class Recorder {
   private whale = -Infinity
   private fish = -Infinity
   private saved = false
+  private meter?: AnalyserNode
+  private channel?: AudioNode
+  private samples = new Float32Array(2048)
+  private peak = 0
+
+  private level(node: AudioNode) {
+    if (!this.meter) this.meter = node.context.createAnalyser()
+    if (this.channel !== node) {
+      this.channel?.disconnect(this.meter)
+      node.connect(this.meter)
+      this.channel = node
+      this.peak = 0
+    }
+    this.meter.getFloatTimeDomainData(this.samples)
+    let peak = this.peak * 0.91
+    for (const v of this.samples) peak = Math.max(peak, Math.abs(v))
+    this.peak = peak
+    const bars = Math.min(10, Math.round(Math.log1p(peak * 500) * 2))
+    return '▮'.repeat(bars) + '·'.repeat(10 - bars)
+  }
 
   constructor(private game: Game) {}
 
   stop() {
     this.finish?.(false)
     this.finish = undefined
+    this.saved = false
+    this.whale = this.fish = -Infinity
     if (this.mixer) {
       this.mixer.listening = undefined
       this.mixer.heard = undefined
     }
+    if (this.meter) this.channel?.disconnect(this.meter)
+    this.channel = undefined
     this.out = false
   }
 
@@ -93,7 +117,8 @@ export class Recorder {
     m.listening = held ? target : undefined
     if (this.saved) return 'Release to record again'
     if (!target) return game.swimmer.mode === 'underwater' ? 'Aim down over reef or towards a singer' : 'Aim out to sea or up for birds'
-    if (!held) return 'Hold to record · ' + target
+    const level = this.level(m.field[target])
+    if (!held) return target + '  ' + level + '  Hold to record'
     if (!this.finish) {
       this.started = now
       this.signal = target === 'Surf'
@@ -120,6 +145,6 @@ export class Recorder {
       this.saved = true
       if (!this.signal) hud.say('No call this time. Listen for a bird by day or a fish feeding.', 4, true)
     }
-    return target + ' · ' + (this.signal ? 'Recording ' : 'Listening ') + Math.ceil(3 - elapsed) + ' s'
+    return target + '  ' + level + '  ' + (this.signal ? 'Recording ' : 'Listening ') + Math.ceil(3 - elapsed) + ' s'
   }
 }

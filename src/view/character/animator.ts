@@ -282,13 +282,22 @@ export class Animator {
     if (rides > 0) mixPose(p, surfer!.pose, rides)
     const dive = s.passage?.dive && (s.passage.phase === 'flight' || s.passage.phase === 'glide')
     const lean = lay + ((dive ? PI / 2 - s.pitch : 0.12) - lay) * aboard
+    const gathering = manner?.gesture === 'gather' && manner.since !== undefined && manner.gaze
+    const elapsed = around.time - (manner?.since ?? around.time)
+    const grasp = gathering ? between(0, 0.62, elapsed) * (1 - between(0.82, 1.52, elapsed)) : 0
+    const crouch = grasp * (1 - swim) * (1 - aboard) * (1 - rides)
+    if (crouch > 0) {
+      onGround(this.ground, 'fours', hips, time, seed)
+      this.ground.trunk.flex += 0.36
+      mixGrounded(p, this.ground, crouch, hips)
+    }
     const tilt = swim * (lean + (-PI / 2 + 0.05 - lay) * e.calm) + p.trunk.lean * (1 - swim * e.calm)
     p.trunk.turn += turning * 0.14 * swim
     p.trunk.bend += turning * (0.07 * swim - 0.05 * (1 - swim))
     p.trunk.pike += fold
 
     // Recorded poses give way before the body starts to tilt.
-    const dry = (1 - aboard) * (1 - rides) * (1 - swim) * (1 - between(0, 0.22, e.sand))
+    const dry = (1 - crouch) * (1 - aboard) * (1 - rides) * (1 - swim) * (1 - between(0, 0.22, e.sand))
     towards('wade', between(0.3, 0.52, s.immersion) * (1 - e.chair), 6)
     const landRise = dry > 0 ? this.land(s, around, dx, dz, aside, act, seed, dry) : 0
 
@@ -329,7 +338,7 @@ export class Animator {
       hands(spare, this.other, 0)
       posture.mix(spare, wading * 0.9, ...ARMS)
     }
-    this.hands(around, manner, seed, settle)
+    this.hands(around, manner, seed, settle, crouch)
     if (ride?.phase === 'carry' && surfer) surfer.carry(ride, this.rig, posture, spare, this.root, s.yaw, size, this.girth, around.groundAt, around.time)
     posture.pace(this.paced, this.fresh ? Infinity : QUICKEST * dt, BONE.clavR, dry < 1 ? BONE.toesL + 1 : ARMS[1])
     this.face(s, around, manner, seed, swim, low)
@@ -351,6 +360,17 @@ export class Animator {
       .multiplyScalar(size)
       .add(this.centre)
 
+    if (grasp > 0 && gathering) {
+      const target = this.aim.copy(gathering)
+      this.offset.fromArray(posture.at, BONE.fingersR * 3).applyMatrix4(this.root)
+      target.sub(this.offset).multiplyScalar(grasp)
+      this.root.elements[12]! += target.x
+      this.root.elements[13]! += target.y
+      this.root.elements[14]! += target.z
+      this.offset.fromArray(posture.at, BONE.lids * 3).applyMatrix4(this.root)
+      this.eye.lerp(this.offset, grasp)
+      this.centre.lerp(this.aim.setFromMatrixPosition(this.root), grasp)
+    }
     if (rides > 0) {
       surfer!.tie(posture, this.root)
       this.offset.fromArray(posture.at, BONE.head * 3)
@@ -364,7 +384,7 @@ export class Animator {
   }
 
   /** Lays a gesture over whatever the arms are doing. */
-  private hands(around: Surroundings, manner: Manner | undefined, seed: number, settle: (rate: number) => number): void {
+  private hands(around: Surroundings, manner: Manner | undefined, seed: number, settle: (rate: number) => number, crouch: number): void {
     const { ease: e, asked, other, spare, posture, aim } = this
     const kind = manner?.gesture
     if (kind) this.gesture_ = kind
@@ -378,6 +398,12 @@ export class Animator {
       aim.applyQuaternion(this.turn.fromArray(posture.turn, c * 4).invert()).normalize()
     }
     gesture(other, last, { t: around.time - (manner?.since ?? 0), time: around.time, seed, aim, act: manner?.act ?? 'stand' }, asked)
+    if (crouch > 0) {
+      const arm = other.right
+      arm.handX *= 1 - crouch
+      arm.handY += (-0.105 - arm.handY) * crouch
+      arm.handZ += (-0.54 - arm.handZ) * crouch
+    }
     if (!kind) asked.right = asked.left = asked.bow = 0
     for (const k of ['right', 'left', 'bow'] as const) e[k] += (asked[k] - e[k]) * settle(asked.rate)
     if (e.right + e.left + abs(e.bow) < 0.01) {
