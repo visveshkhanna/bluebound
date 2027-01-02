@@ -1,7 +1,7 @@
 import { Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Sphere, Vector3, type Texture } from 'three/webgpu'
 import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
 import { highestOn } from '../sim/tide'
-import type { Environment, Intent, World } from '../sim/types'
+import type { Environment, Intent, Vec3, World } from '../sim/types'
 import type { Entry } from '../site/site'
 import { Animator } from '../view/character/animator'
 import type { Motions } from '../view/character/motion'
@@ -295,6 +295,10 @@ export class Company implements Layer {
   }
 
   /** Places everyone between two ticks. */
+  carry(by: (p: Vec3) => void): void {
+    for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.carry(by)
+  }
+
   blend(t: number): void {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
   }

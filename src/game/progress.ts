@@ -98,7 +98,7 @@ export const progress: CreateFeature = async game => {
     update({ seen: species })
   })
   events.on('photo', ({ blob, species, at, depth, activity }) => {
-    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, -game.swimmer.position.y),
+    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, game.site.sea.level - game.swimmer.position.y),
       activity: activity ?? game.swimmer.activity, species, caption: '' })
     update({ photo: species })
     persist()
@@ -143,7 +143,7 @@ export const progress: CreateFeature = async game => {
     controls.activity = game.choices.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
-    game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw), 0)
+    game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw))
     swim.reset()
     race = new Race(course, profile.records[course.id]?.value)
     buoys.show(course, 1)

@@ -268,8 +268,9 @@ export class Interface implements Feature {
   /** Whether the water is clear enough to make it out. Leaves its place in `spot`. */
   private near(w: Watched, ease: number): boolean {
     const eye = this.game.cameras.camera.position
+    const { level } = this.game.site.sea
     w.where(this.spot)
-    const wet = eye.y < 0.1 || this.spot.y < -0.3
+    const wet = eye.y < level + 0.1 || this.spot.y < level - 0.3
     return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 5) * ease
   }
 

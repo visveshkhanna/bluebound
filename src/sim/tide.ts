@@ -1,5 +1,5 @@
 import { SOME_DAY, type Day } from './day'
-import type { Environment, World } from './types'
+import type { Environment, Terrain, Vec3, World } from './types'
 
 /**
  * The tide as tide tables work it out: a sum of waves, each raised by one rhythm of the moon or the sun. Their heights
@@ -162,6 +162,12 @@ export function follow(level: number, goal: number, seconds: number): number {
   // Eases out, so that the last of it does not stop dead.
   const most = min(HASTE, 0.002 + Math.abs(gap) * 0.9) * seconds
   return Math.abs(gap) <= most ? goal : level + Math.sign(gap) * most
+}
+
+/** Moves whatever floats or swims with the water when that goes from one level to another at once. What stands on the ground stays there. */
+export const lifted = (terrain: Pick<Terrain, 'heightAt'>, from: number, to: number) => (p: Vec3): void => {
+  const floor = terrain.heightAt(p.x, p.z)
+  if (floor < from) p.y += (to - from) * Math.min(1, max(0, (p.y - floor) / (from - floor)))
 }
 
 /** Brings the sea towards where the tide should have it, by so many seconds, or all the way. */

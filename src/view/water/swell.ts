@@ -68,6 +68,8 @@ export class SwellNodes {
   private readonly surfed: boolean
   /** Height of still water. */
   readonly level = uniform(0)
+  /** Height up to which the shore is wet from the water that was there before. */
+  readonly damp = uniform(0)
   /** How much of the waves is that of the sea at its mean, lowest and highest. */
   private readonly stage = uniform(new Vector3(1, 0, 0))
   /** The first rows of the stage in `breaks` that the sea is on its way to, and how far along it is. */

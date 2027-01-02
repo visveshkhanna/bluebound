@@ -23,6 +23,8 @@ export interface Sight {
 
 interface AtlasActions {
   groundAt(x: number, z: number): number
+  /** Height of still water. */
+  level(): number
   /** Whether a spot on the water is part of the place. */
   inside(x: number, z: number): boolean
   /** Flies the drone to where a spot can be seen. */
@@ -68,7 +70,7 @@ export class Atlas {
     for (const region of regions) {
       const at = { x: region.x, y: 0, z: region.z }
       const tag = this.tag(region.name, 'atlas-region', () => this.pickRegion(region))
-      this.marks.push({ tag, where: () => at, reach: Infinity, shifts: SHIFTS })
+      this.marks.push({ tag, where: () => ((at.y = actions.level()), at), reach: Infinity, shifts: SHIFTS })
     }
     this.root.append(this.canvas, ...this.marks.map((m) => m.tag), this.pin, this.card)
 
@@ -180,13 +182,13 @@ export class Atlas {
       ['Depth', this.depth(region)],
       ['Lives here', region.life.join(', ')],
       ...(here.length ? ([['Here now', here.join(', ')]] as [string, string][]) : []),
-    ], { x: region.x, y: 0, z: region.z }, region.radius)
+    ], { x: region.x, y: this.actions.level(), z: region.z }, region.radius)
   }
 
   private pickSight(sight: Sight): void {
     this.chosen = this.pinned = undefined
-    const at = sight.where()
-    this.fill(sight.name, sight.about ?? '', at.y < -0.2 ? [['Depth', `${(-at.y).toFixed(1)} m down`]] : [], sight, sight.size ?? 3)
+    const down = this.actions.level() - sight.where().y
+    this.fill(sight.name, sight.about ?? '', down > 0.2 ? [['Depth', `${down.toFixed(1)} m down`]] : [], sight, sight.size ?? 3)
   }
 
   private pickPoint(u: number, v: number): void {
@@ -195,17 +197,18 @@ export class Atlas {
     const from = camera.position
     p.set(u, v, 0.5).unproject(camera).sub(from).normalize()
     // Walks along the line of sight to the water or the ground, whichever comes first.
+    const level = this.actions.level()
     let t = 0
     for (let i = 0; i < 400; i++) {
       const y = from.y + p.y * t
-      const top = Math.max(0, this.actions.groundAt(from.x + p.x * t, from.z + p.z * t))
+      const top = Math.max(level, this.actions.groundAt(from.x + p.x * t, from.z + p.z * t))
       if (y <= top + 0.05) break
       t += Math.max(0.2, (y - top) * 0.4)
       if (t > 4000) return this.close()
     }
-    const at = { x: from.x + p.x * t, y: 0, z: from.z + p.z * t }
-    const ground = this.actions.groundAt(at.x, at.z)
-    if (from.y < 0.5 || ground > 4) return this.close()
+    const at = { x: from.x + p.x * t, y: level, z: from.z + p.z * t }
+    const ground = this.actions.groundAt(at.x, at.z) - level
+    if (from.y < level + 0.5 || ground > 4) return this.close()
     this.chosen = undefined
     this.pinned = at
     const out = ground < 0 && !this.actions.inside(at.x, at.z)
@@ -216,7 +219,7 @@ export class Atlas {
     const all: number[] = []
     for (let i = 0; i < 60; i++) {
       const r = radius * 0.9 * Math.sqrt(i / 60)
-      const d = -this.actions.groundAt(x + r * Math.cos(i * 2.4), z + r * Math.sin(i * 2.4))
+      const d = this.actions.level() - this.actions.groundAt(x + r * Math.cos(i * 2.4), z + r * Math.sin(i * 2.4))
       if (d > 0) all.push(d)
     }
     all.sort((a, b) => a - b)

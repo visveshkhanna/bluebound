@@ -1,5 +1,5 @@
 import type { Visitor } from '../fish/shoals'
-import { TICK, type Bounds, type Terrain, type World } from '../../sim/types'
+import { TICK, type Bounds, type Terrain, type Vec3, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 import type { SiteInfo } from '../../site/site'
 import { traitsOf, VISITORS, type Species } from '../traits'
@@ -73,6 +73,9 @@ interface Start {
   rank?: number
   home?: Partial<Animal['home']>
 }
+
+/** Heights of ledges that sea lions rest on. */
+const LEDGE = [1.6, 3.4] as const
 
 /** An animal between two ticks. Whatever is not blended it reads from the animal itself. */
 interface Trail {
@@ -162,6 +165,7 @@ export class Herd {
       a.stance = h.pose
       a.began = -99
       a.until = among(a, 2, 45)
+      this.haulOut(a, rank)
       this.ground(a)
     }
     for (const h of info.leopardSharks ?? []) {
@@ -183,6 +187,26 @@ export class Herd {
     for (const a of this.animals) MINDS[a.kind].live(a, this.scene)
     this.remember()
     this.blend(1)
+  }
+
+  /** Finds a ledge near `a` that the highest tides leave dry. */
+  private haulOut(a: Animal, rank: number): void {
+    const { terrain } = this.place
+    const { x, z } = a.position
+    const free = (u: number, v: number) => this.animals.every((o) => o === a || !o.stance || hypot(o.position.x - u, o.position.z - v) > 1.9)
+    let best = terrain.heightAt(x, z) > LEDGE[0] ? 0 : Infinity
+    for (let n = 1; best > 0 && n < 260; n++) {
+      const away = 0.9 * Math.sqrt(n), turn = n * 2.4 + rank
+      const u = x + away * cos(turn), v = z + away * sin(turn)
+      const y = terrain.heightAt(u, v)
+      if (y < LEDGE[0] || y > LEDGE[1] || !free(u, v) || (terrain.roofAt?.(u, v) ?? Infinity) < Infinity) continue
+      const rough = abs(terrain.heightAt(u + 0.8, v) - terrain.heightAt(u - 0.8, v)) + abs(terrain.heightAt(u, v + 0.8) - terrain.heightAt(u, v - 0.8))
+      const cost = away + 22 * rough
+      if (cost >= best) continue
+      best = cost
+      a.position.x = u
+      a.position.z = v
+    }
   }
 
   private offshore(world: World, { nursery, singer, traveller, spinners }: NonNullable<SiteInfo['offshore']>): void {
@@ -306,6 +330,13 @@ export class Herd {
   }
 
   /** Brings `drawn` to a point between the last two ticks. */
+  carry(by: (p: Vec3) => void): void {
+    for (const a of this.animals) {
+      const { before, now } = this.trails.get(a.id)!
+      for (const { position } of [a, before, now]) by(position)
+    }
+  }
+
   blend(t: number): void {
     for (const a of this.animals) {
       const { before, now } = this.trails.get(a.id)!

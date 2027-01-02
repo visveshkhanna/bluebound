@@ -139,7 +139,7 @@ export class MapScreen implements Screen {
       ['Waters visited', `${seen} of ${info.regions.length}`],
       ['Animals marked', String(found.length)],
       ['Nearest way out', distanceIn(closest, units)],
-      ['Water below you', lengthIn(Math.max(0, -site.terrain.heightAt(position.x, position.z)), units)],
+      ['Water below you', lengthIn(Math.max(0, site.sea.level - site.terrain.heightAt(position.x, position.z)), units)],
     ]
     const bar = el('div', { className: 'map-scale' }, el('span', { className: 'scale' }), el('span', {}, distanceIn(scale, units)))
     bar.style.setProperty('--share', String(scale / (area.east - area.west)))
@@ -172,7 +172,7 @@ export class MapScreen implements Screen {
         if (stop) button(region.name, () => {
           if (held(game)) return
           if (boat) boat.pickup = undefined
-          game.drop(stop.x, stop.z, 0)
+          game.drop(stop.x, stop.z)
           game.play()
         })
       }

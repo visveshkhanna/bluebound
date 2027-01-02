@@ -1,4 +1,5 @@
-import { shift } from './sim/day'
+import { shift, today } from './sim/day'
+import { dampAt, flood, follow, levelAt, lifted, tideOf } from './sim/tide'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
@@ -90,7 +91,7 @@ interface Bodies {
 }
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
-  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info) }
+  const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), tide: tideOf(site.info.id) }
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }
@@ -224,17 +225,19 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       },
     ]
   }
-  const drop = (x: number, z: number, y = 0) => {
+  const drop = (x: number, z: number, y = Infinity) => {
+    const { level } = site.sea
     if (site.terrain.walls) ({ x, z } = site.terrain.walls.near(x, z))
     const s = world.swimmers[ME]!
-    if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
+    if (site.terrain.heightAt(x, z) < level) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
     const floor = site.terrain.heightAt(x, z)
     // Deep enough to swim in, or to join an animal that is well under.
-    const swims = -floor > s.height * (y < -0.8 ? LIE_DOWN : AFLOAT)
-    Object.assign(s.position, { x, y: swims ? Math.min(-0.17, Math.max(y, floor + 0.5)) : floor, z })
+    const under = y < level - 0.8
+    const swims = level - floor > s.height * (under ? LIE_DOWN : AFLOAT)
+    Object.assign(s.position, { x, y: swims ? Math.min(level - 0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
-    Object.assign(s, swims ? { prone: 1, mode: y < -0.8 ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
+    Object.assign(s, swims ? { prone: 1, mode: under ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })
     place()
   }
   /** What the waves are scaled by, as set from the drone. */
@@ -272,10 +275,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       return to.x === x && to.z === z
     },
     groundAt: stage.landAt,
+    level: () => site.sea.level,
     fly: ({ x, y, z }, far) => visit(x, y, z, controls.yaw, far * 1.3, far * 0.35 + 0.2),
     swim({ x, y, z }) {
       fly(false)
-      const animal = y < -0.2
+      const animal = y < site.sea.level - 0.2
       // Next to an animal, turned so that it shows past the swimmer's own body.
       if (animal) controls.yaw = world.swimmers[ME]!.yaw = Math.PI / 2 + 0.6
       drop(x + (animal ? 2.6 : 0), z, y)
@@ -287,7 +291,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       about: 'Climb the ladder, take the wheel and jump in wherever you like.',
       size: 9,
       where: () => fleet.now[i]!,
-      land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: 0 }),
+      land: () => ({ ...point(fleet.now[i]!, 2.4, 1.35), y: Infinity }),
     }),
   )
   const notebook = new Notebook(site.info.id)
@@ -572,6 +576,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     mode = 'menu'
     world = createWorld()
     world.day.hour = choices.hour
+    world.day.date = today()
+    flood(world, environment)
     torch = false
     world.boats = (site.info.moorings ?? []).map(createBoat)
     fleet = new Fleet(world.boats)
@@ -581,7 +587,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     // Turned towards the picture until the walk begins.
     swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
-    company?.enter(SEED, entry())
+    company?.enter(SEED, entry(), world.day.date)
     herd.enter(world)
     attention.reset()
     notebook.observe([])
@@ -613,6 +619,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
 
   const enter = () => {
+    // The hour was changed since, and the water has yet to follow.
+    if (mode === 'menu' && environment.tide && Math.abs(levelAt(environment.tide, world.day) - site.sea.level) > 0.2) arrive()
     const swimmer = world.swimmers[ME]!
     controls.yaw = swimmer.yaw = createSwimmer(ME, entry(), environment).yaw
     controls.pitch = -0.08
@@ -685,6 +693,19 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }
   }
 
+  /** Keeps the shore wet up to where the sea has lately been, and moves the sea itself while the world is held still. */
+  let damp = -Infinity
+  const wash = (seconds: number, held: boolean) => {
+    const { tide } = environment
+    if (!tide) return
+    const from = site.sea.level
+    if (held) flood(world, environment, seconds)
+    const { level } = site.sea
+    if (level !== from) for (const some of [drawn, fleet, herd, company, fish?.shoals]) some?.carry(lifted(site.terrain, from, level))
+    damp = Math.max(level, mode === 'menu' || damp === -Infinity ? dampAt(tide, world.day) : follow(damp, dampAt(tide, world.day), seconds))
+    stage.damp = damp
+  }
+
   const focus = new Vector3()
   const around = { dt: 0, time: 0, groundAt: stage.groundAt, roofAt: stage.roofAt, topAt: stage.topAt, waterAt: stage.waterAt }
 
@@ -714,6 +735,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       company?.blend(t)
       fish?.blend(t)
     } else around.dt = 0
+    wash(Math.min(seconds, 0.1), mode === 'photo' || (flying && !rate))
     around.time = drawn.time
     for (const f of added) f.frame?.(around.dt, drawn.time)
     if (mode === 'photo') stage.weather.advance(seconds)
@@ -750,7 +772,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     human.setFirstPerson(!fixed && mode !== 'menu' && mode !== 'photo' && !flying && cameras.insideHead, cameras.camera.rotation.y)
     // Shadows, ripples and foam are finest around here.
     focus.copy(flying ? cameras.camera.position : human.centre)
-    if (flying) focus.y = Math.min(focus.y, Math.max(0, stage.groundAt(focus.x, focus.z)) + 20)
+    if (flying) focus.y = Math.min(focus.y, Math.max(site.sea.level, stage.groundAt(focus.x, focus.z)) + 20)
     stage.diveLight(human.eye, cameras.camera, torch && !flying && drawn.now.mode === 'underwater')
     stage.draw(cameras.camera, focus, around.dt)
     if (shutter) develop()
@@ -815,7 +837,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const fill = async () => {
     const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
     await stage.prepare(loaded.object, cameras.camera)
-    loaded.enter(SEED, entry())
+    loaded.enter(SEED, entry(), world.day.date)
     company = loaded
     stage.add(loaded)
     gather()

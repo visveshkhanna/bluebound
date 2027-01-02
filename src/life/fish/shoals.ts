@@ -1,5 +1,5 @@
 import { Chance } from '../../people/chance'
-import { TICK, type Terrain } from '../../sim/types'
+import { TICK, type Terrain, type Vec3 } from '../../sim/types'
 import type { Candidate } from '../notice'
 import type { Sea } from '../../sim/waves'
 import { KINDS, type FishInfo, type Kind, type KindId, type Resident } from './species'
@@ -289,6 +289,21 @@ export class Shoals {
           // A few at a time, so that no tick is slow.
           if (!all) return
         }
+      }
+    }
+  }
+
+  private readonly spot: Vec3 = { x: 0, y: 0, z: 0 }
+  carry(by: (p: Vec3) => void): void {
+    const { now, before, spot } = this
+    for (const rows of [now, before]) {
+      for (let i = 0; i < this.top; i++) {
+        if (!this.alive[i]) continue
+        spot.x = rows[i * ROW + X]!
+        spot.y = rows[i * ROW + Y]!
+        spot.z = rows[i * ROW + Z]!
+        by(spot)
+        rows[i * ROW + Y] = spot.y
       }
     }
   }

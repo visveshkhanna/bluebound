@@ -110,9 +110,9 @@ export class BaySound {
       if (!this.body) {
         m.load()
         if (this.site?.birds?.some(b => b.kind === 'gull')) m.prepare('gull')
-        this.body = new Body(m, this.ground)
+        this.body = new Body(m, this.ground, this.sea)
         this.place = new Place(m, this.ground, this.sea)
-        this.life = new Life(m)
+        this.life = new Life(m, this.sea)
         if (this.offshore || this.site?.id === 'hanauma-bay') this.whales = new WhaleSound(m)
       }
       this.volume()

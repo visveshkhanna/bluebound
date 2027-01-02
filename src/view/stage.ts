@@ -169,7 +169,7 @@ export class Stage {
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback)
+    this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback, this.medium.swell)
     this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
     if (site.info.kelp) {
       this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
@@ -302,6 +302,11 @@ export class Stage {
   landAt = (x: number, z: number): number => this.ground.landAt(x, z)
   roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
   topAt = (x: number, z: number, room: number): number => this.ground.site.walls?.topAt(x, z, room) ?? -Infinity
+
+  /** Height up to which the shore is wet, above the sea or level with it. */
+  set damp(height: number) {
+    this.medium.swell.damp.value = height
+  }
 
   /** Call after the sea of the site has changed size. */
   refreshSea(): void {
