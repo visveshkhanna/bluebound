@@ -593,6 +593,12 @@ body {
 }
 
 /* Fingers are wider than the scale they drag. */
+[data-device='touch'] .goal-line[data-action]:focus small::before {
+  content: 'Tap again';
+  display: block;
+  color: var(--land);
+}
+
 [data-device='touch'] .line:not(.goal-line) .scale {
   height: 1.3rem;
 }

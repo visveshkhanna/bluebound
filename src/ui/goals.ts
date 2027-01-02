@@ -121,6 +121,7 @@ export class GoalsScreen implements Screen {
     const line = el('button', { type: 'button', className: 'line goal-line' }, el('span', { className: 'line-name' }, name), el('small', {}, state), scale)
     line.dataset.item = ''
     line.dataset.id = id
+    if (state !== 'Blocked' && state !== 'Done') line.dataset.action = state || 'Follow'
     line.onfocus = page
     line.onclick = () => {
       go()
