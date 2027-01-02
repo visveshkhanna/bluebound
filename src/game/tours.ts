@@ -118,6 +118,7 @@ export function tours(game: Game, buddy: () => Buddy) {
       label('Descend to ' + depth.toFixed(1) + ' m · ' + nameOf(game.settings.keys.dive) + ' dive · ' + nameOf(game.settings.keys.care) + ' equalise')
       if (time >= nextHint) {
         mind.signal(p, 'point', time, { ...b, y: floor(b) })
+        if (nextHint && s.mode !== 'underwater') say('Hold ' + nameOf(game.settings.keys.dive) + ' to go down with me, and ' + nameOf(game.settings.keys.care) + ' to clear your ears.')
         nextHint = time + 10
       }
       if (time < until || s.mode !== 'underwater' || depth - deep(a.y) > 0.9 || Math.abs(depth - deep(b.y)) > 1) return

@@ -276,7 +276,9 @@ export class Hud {
     this.goal.replaceChildren(el('strong', {}, name), el('span', {}, label), el('span', { className: 'small' }, hint))
   }
 
-  follow(goal: { name: string; progress: number } | undefined): void {
+  /** A goal shows for a while when it changes, and for as long as it goes on if it is `steady`. */
+  follow(goal: { name: string; progress: number } | undefined, steady = false): void {
+    if (goal && steady) this.goaling.show(this.last, 1)
     const text = goal ? `${goal.name}${Math.round(goal.progress * 100)}` : ''
     if (text === this.goalText) return
     this.goalText = text
