@@ -136,3 +136,12 @@ test('sharing saves the remaining cylinder air while the dive clock keeps runnin
   logDive(d, s, 0, false)
   expect(d.tank).toBeLessThan(0.12)
 })
+
+test('a wipeout never asks the rider to equalise', () => {
+  const s = dive(), care = new DiveCare()
+  Object.assign(s, { ride: { phase: 'wipeout' } })
+  s.position.y = -5
+  care.step(s, 0, 5, 0, 1, '', false)
+  expect(care.ears).toBe(0)
+  expect(care.blocked).toBe(false)
+})
