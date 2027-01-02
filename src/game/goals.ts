@@ -234,6 +234,7 @@ export function gentle(goal: Goal): Goal {
       steps[0] = region('Swim out from the Cove', 'The Cove')
       return { ...goal, steps, story: 'Beyond the ledges, tall kelp casts a shifting shadow across the reef.' }
     case 'song':
+      steps[1] = { ...steps[1]!, text: 'Take the boat out to the offshore marker' }
       steps[2] = region('Slip underwater and listen to the ocean', 'Whale waters', under)
       return { ...goal, steps, name: 'Offshore sounds', story: 'Listen for the waves fading as you slip below the surface.' }
     default:

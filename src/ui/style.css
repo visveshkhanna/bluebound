@@ -1701,22 +1701,56 @@ input::placeholder {
 .finder .place { padding: .3rem .6rem; }
 .download { grid-column: 1 / -1; color: var(--dim); padding-left: .2rem; }
 .download button { font-size: .8rem; }
-.pins { position: relative; aspect-ratio: 2; background: url(/world.svg) center / cover; margin: 2rem 0 1rem; }
+.empty-results :is(.explore-chart, .world, .explore-plan > .lines, .explore-plan > .primary) { display: none; }
+.pins {
+  position: relative;
+  aspect-ratio: 2;
+  background: #103d53 url(/world.svg) repeat-x;
+  margin: 2rem 0 1rem;
+  overflow: hidden;
+  border: 1px solid var(--dim);
+}
 .pins button {
   position: absolute;
-  transform: translate(-50%, -50%);
-  background: var(--foam);
-  border: .2rem solid #103d53;
-  border-radius: 50%;
-  padding: 0;
-  width: 1.2rem;
-  height: 1.2rem;
+  transform: translateY(-50%);
+  margin-inline: .35rem;
+  padding: .16rem .38rem;
+  background: var(--ink);
+  border: 1px solid var(--dim);
+  color: var(--foam);
+  font-size: .8rem;
+  max-width: 38%;
+  min-height: 13%;
+  line-height: 1.1;
 }
-.pins button[aria-pressed=true], .pins button:focus { background: var(--land); outline: 2px solid white; }
+.pins button[aria-pressed=true], .pins button:focus { background: var(--land); color: var(--ink); z-index: 2; }
 .pins i { position: absolute; width: 1px; background: var(--land); }
+.pins b {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: .6rem;
+  height: .6rem;
+  background: var(--land);
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+.world p { color: var(--foam); }
 .line[aria-label='Guide voice'] .pips { display: none; }
 .line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
 .line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }
 
 .explore-plan:has([aria-label="Month"]) { gap: .55rem; }
 .explore-plan [aria-label="Month"] .pips { display: none; }
+.spell:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: .18rem;
+  margin-block: .5rem;
+}
+.spell button {
+  padding: .3rem 0;
+  min-width: 0;
+  font-size: .89rem;
+}
+.spell button:nth-last-child(3) { font-size: .62rem; }
+.spell button:nth-last-child(-n+2) { grid-column: span 4; }

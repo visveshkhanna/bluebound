@@ -147,10 +147,7 @@ export class Options implements Screen {
       read: () => settings[key],
       write: (value: Settings[K]) => {
         settings[key] = value
-        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) {
-          quiet()
-          speak(settings, 'Welcome to Bluebound.')
-        }
+        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) quiet()
         actions.changed()
       },
     })
@@ -241,6 +238,7 @@ export class Options implements Screen {
         ], ...keep('voice') }),
         slide({ name: 'Reading speed', help: 'How quickly the guide speaks.', from: 0.5, to: 2, step: 0.1, text: n => n.toFixed(1) + '×', parts: 15, ...keep('speechRate') }),
         slide({ name: 'Guide volume', help: 'The loudness of the spoken guide.', from: 0, to: 1, step: 0.05, text: percent, ...keep('speechVolume') }),
+        act('Test guide voice', 'With the spoken guide on, listen to a sample.', () => speak(settings, 'Move the mouse to look around.')),
         slide({ name: 'Menus and chimes', help: 'Sounds of these screens, and the chimes for animals and goals.', from: 0, to: 1, step: 0.05, text: percent, ...keep('interface') }),
       ]),
       tab('controls', 'Controls', HAND_KEYS, [

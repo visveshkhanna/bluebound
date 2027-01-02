@@ -1,46 +1,70 @@
 const prefix = 'bluebound-offline-'
-const name = prefix + version
+const name = prefix + 'content'
 const groups = new Map()
+const key = path => path + '?digest=' + files[path].hash
 for (const path of Object.keys(files)) {
   const group = path.match(/^\/sites\/([^/]+)\//)?.[1] ?? ''
   if (!groups.has(group)) groups.set(group, [])
   groups.get(group).push(path)
 }
 
-async function verified(path) {
-  const response = await fetch(path, { cache: 'no-store' })
-  if (!response.ok) throw Error(path)
+async function matches(path, response) {
   const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())
   const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
-  if (hash !== files[path].hash) throw Error('Build changed')
+  return hash === files[path].hash
+}
+
+const fetching = new Map()
+async function read(path) {
+  const response = await fetch(path, { cache: 'no-store' })
+  if (!response.ok || !await matches(path, response)) throw Error('Missing or changed file: ' + path)
   return response
 }
 
+async function verified(path) {
+  if (!fetching.has(path)) fetching.set(path, read(path).finally(() => fetching.delete(path)))
+  return (await fetching.get(path)).clone()
+}
+
+// A build only reads its own digests. Failed installs leave the active build intact.
 async function fill(cache, paths) {
-  for (const path of paths) {
-    if (!await cache.match(path)) await cache.put(path, await verified(path))
+  const added = []
+  try {
+    for (const path of paths) {
+      if (await cache.match(key(path))) continue
+      await cache.put(key(path), await verified(path))
+      added.push(key(path))
+    }
+  } catch (error) {
+    await Promise.all(added.map(k => cache.delete(k)))
+    throw error
   }
 }
 
 async function install() {
   const cache = await caches.open(name)
-  const old = (await caches.keys()).filter(k => k.startsWith(prefix) && k !== name)
-  await fill(cache, groups.get(''))
-  for (const key of old) {
-    const previous = await caches.open(key)
-    for (const [id, paths] of groups) {
-      if (id && await previous.match('/sites/' + id + '/site.json')) await fill(cache, paths)
+  // Import verified entries from older, per-build caches without fetching them.
+  for (const old of await caches.keys()) {
+    if (!old.startsWith(prefix) || old === name) continue
+    const previous = await caches.open(old)
+    for (const request of await previous.keys()) {
+      const path = new URL(request.url).pathname
+      if (!Object.hasOwn(files, path) || await cache.match(key(path))) continue
+      const hit = await previous.match(request)
+      if (hit && await matches(path, hit)) await cache.put(key(path), hit)
     }
   }
+  await fill(cache, groups.get(''))
 }
 
-// Let the last tab using the old build close before switching all files together.
-self.addEventListener('install', event => event.waitUntil(install().catch(async error => {
-  await caches.delete(name)
-  throw error
-})))
+self.addEventListener('install', event => event.waitUntil(install()))
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  for (const key of await caches.keys()) if (key.startsWith(prefix) && key !== name) await caches.delete(key)
+  const cache = await caches.open(name)
+  for (const request of await cache.keys()) {
+    const url = new URL(request.url)
+    if (files[url.pathname]?.hash !== url.searchParams.get('digest')) await cache.delete(request)
+  }
+  for (const old of await caches.keys()) if (old.startsWith(prefix) && old !== name) await caches.delete(old)
 })()))
 
 self.addEventListener('fetch', event => {
@@ -48,11 +72,10 @@ self.addEventListener('fetch', event => {
   const path = url.pathname
   if (event.request.method !== 'GET' || url.origin !== location.origin || !Object.hasOwn(files, path)) return
   event.respondWith((async () => {
-    const cache = await caches.open(name)
-    const hit = await cache.match(path)
-    if (hit) return hit
     try {
-      return await verified(path)
+      const cache = await caches.open(name)
+      const hit = await cache.match(key(path))
+      return hit ?? await verified(path)
     } catch {
       if (path === '/') return Response.redirect(new URL('/reset', location.origin))
       return Response.error()
@@ -64,13 +87,23 @@ let pending = Promise.resolve()
 self.addEventListener('message', event => {
   const { action, id } = event.data
   const port = event.ports[0]
-  if (!port || !id || !groups.has(id)) return
+  if (!port) return
+  if (action === 'switch') {
+    event.waitUntil((async () => {
+      const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (tabs.some(tab => tab.id !== event.source.id)) return port.postMessage(false)
+      await self.skipWaiting()
+      port.postMessage(true)
+    })())
+    return
+  }
+  if (!id || !groups.has(id)) return port.postMessage(null)
   pending = pending.then(async () => {
     const cache = await caches.open(name)
     const paths = groups.get(id)
     if (action === 'download') await fill(cache, paths)
-    if (action === 'remove') await Promise.all(paths.map(path => cache.delete(path)))
-    const saved = (await Promise.all(paths.map(path => cache.match(path)))).every(Boolean)
+    if (action === 'remove') await Promise.all(paths.map(path => cache.delete(key(path))))
+    const saved = (await Promise.all(paths.map(path => cache.match(key(path))))).every(Boolean)
     port.postMessage({ saved, size: paths.reduce((n, path) => n + files[path].size, 0) })
   }).catch(() => port.postMessage(null))
   event.waitUntil(pending)
