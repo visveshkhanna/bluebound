@@ -13,7 +13,9 @@ const WIDE = SIDE + 2 * PAD
 const STEEPEST = 1.25
 const SPAN = CELL / STEPS
 const SHORE = 0.5
-const MOST = 400
+const MOST = 600
+/** Tiles each way that stay when the store is full. Fish and animals ask no further off than this. */
+const KEPT = 9
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)))
@@ -62,7 +64,7 @@ export class ReefBed implements Bed {
     let top = ground < 0 ? ground + this.unevenness(x, z, ground) : ground
     const i = Math.floor(x / CELL)
     const j = Math.floor(z / CELL)
-    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const head of this.grown(a, b)) top = Math.max(top, over(head, x, z, 0))
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const head of this.grown(a, b)) top = Math.max(top, over(head, Math.cos(head.angle), Math.sin(head.angle), x, z, 0))
     return top
   }
 
@@ -80,17 +82,26 @@ export class ReefBed implements Bed {
     const v = (z / 5) * size - 0.5
     const a = Math.floor(u)
     const b = Math.floor(v)
-    const wrap = (n: number) => ((n % size) + size) % size
-    const at = (i: number, j: number) => relief[(wrap(j) * size + wrap(i)) * 4 + 2]! / 255
-    const north = at(a, b) + (at(a + 1, b) - at(a, b)) * (u - a)
-    const south = at(a, b + 1) + (at(a + 1, b + 1) - at(a, b + 1)) * (u - a)
+    const west = ((a % size) + size) % size
+    const east = west + 1 === size ? 0 : west + 1
+    const top = (((b % size) + size) % size) * size
+    const low = top + size === size * size ? 0 : top + size
+    const nw = relief[(top + west) * 4 + 2]! / 255
+    const sw = relief[(low + west) * 4 + 2]! / 255
+    const north = nw + (relief[(top + east) * 4 + 2]! / 255 - nw) * (u - a)
+    const south = sw + (relief[(low + east) * 4 + 2]! / 255 - sw) * (u - a)
     return (north + (south - north) * (v - b) - 0.5) * (smooth(1.4, 3, -y) * this.ground.brokenAt(x, z) * 0.19 + 0.03)
   }
 
   private raise(i: number, j: number, key: number): Float32Array {
-    if (this.tiles.size > MOST) {
-      this.tiles.clear()
-      this.heads.clear()
+    if (this.tiles.size >= MOST) {
+      // Dropping them all would have everything around the swimmer made again within one tick.
+      for (const store of [this.tiles, this.heads]) {
+        for (const k of store.keys()) {
+          const a = Math.round(k / 65536)
+          if (Math.max(Math.abs(a - i), Math.abs(k - a * 65536 - j)) > KEPT) store.delete(k)
+        }
+      }
     }
     const { site } = this.ground
     const left = i * CELL - PAD * SPAN
@@ -151,22 +162,22 @@ function cover(tile: Float32Array, head: Head, left: number, near: number): void
   const a1 = Math.min(WIDE - 1, Math.floor((head.x + r - left) / SPAN + 1))
   const b0 = Math.max(0, Math.ceil((head.z - r - near) / SPAN - 1))
   const b1 = Math.min(WIDE - 1, Math.floor((head.z + r - near) / SPAN + 1))
+  const c = Math.cos(head.angle)
+  const s = Math.sin(head.angle)
   for (let b = b0; b <= b1; b++) {
     for (let a = a0; a <= a1; a++) {
       const at = b * WIDE + a
-      tile[at] = Math.max(tile[at]!, over(head, left + a * SPAN, near + b * SPAN, SPAN * 0.4))
+      tile[at] = Math.max(tile[at]!, over(head, c, s, left + a * SPAN, near + b * SPAN, SPAN * 0.4))
     }
   }
 }
 
-/** Height of a head above a place, as far as `slack` past its edge. */
-function over(head: Head, x: number, z: number, slack: number): number {
+/** Height of a head turned by the cosine `c` and sine `s` above a place, as far as `slack` past its edge. */
+function over(head: Head, c: number, s: number, x: number, z: number, slack: number): number {
   const r = head.r * 1.14
   const dx = x - head.x
   const dz = z - head.z
   if (Math.abs(dx) > r + slack * 2 || Math.abs(dz) > r + slack * 2) return -Infinity
-  const c = Math.cos(head.angle)
-  const s = Math.sin(head.angle)
   const u = Math.max(0, Math.abs(c * dx - s * dz) - slack) / r
   const v = Math.max(0, Math.abs(s * dx + c * dz) - slack) / (r * Math.max(0.3, head.aspect))
   const d = u * u + v * v

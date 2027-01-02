@@ -1,6 +1,7 @@
 import { Mesh, SkinnedMesh, type Object3D, type Skeleton } from 'three/webgpu'
 import type { Animal } from '../../../life/minds/animal'
 import type { Site } from '../../../site/site'
+import { makeBulky } from '../../medium'
 import type { Frame, Stage } from '../../stage'
 
 /** The picture of one animal. */
@@ -20,6 +21,13 @@ export interface Kin {
 }
 
 export type LoadKin = (site: Site, stage: Stage) => Kin | Promise<Kin>
+
+/** Lets the whole of an animal be made out as far off as one its size would be. */
+export function looms(object: Object3D, length: number) {
+  object.traverse((o) => {
+    if (o instanceof Mesh && o.material.fog !== false) makeBulky(o.material, length)
+  })
+}
 
 export function release(body: Body) {
   const rigs = new Set<Skeleton>()
