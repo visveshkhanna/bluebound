@@ -188,7 +188,7 @@ test('both responders keep their jobs until someone reaches the line and draws i
   second.body.position.x = 1
   run(245)
   expect(second.gesture).toBe('gather')
-  expect(first.duty).toMatchObject({ wildlife: { x: -3.8 } })
+  expect(first.duty).toMatchObject({ wildlife: { x: 4.8 } })
   expect(animal.snagged).toBe(true)
   run(65)
   expect(animal.snagged).toBe(false)

@@ -320,8 +320,8 @@ export class Rescue {
         const { x, z } = nearest.body.position
         const angle = Math.atan2(x - a.position.x, z - a.position.z)
         this.standby.copy(a.position)
-        this.standby.x -= 3.8 * Math.sin(angle)
-        this.standby.z -= 3.8 * Math.cos(angle)
+        this.standby.x += 4.8 * Math.sin(angle)
+        this.standby.z += 4.8 * Math.cos(angle)
         other.duty!.wildlife = this.standby
       }
       if (gap > 2.5) {
