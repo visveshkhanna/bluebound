@@ -654,7 +654,7 @@ export class CraftsView implements Layer {
         object.add(it.root)
       }
       const { root, paddle, rig } = it
-      const seen = hypot(c.x - camera.position.x, c.z - camera.position.z) < (c.kind === 'sail' ? 1600 : 700)
+      const seen = !c.stored && hypot(c.x - camera.position.x, c.z - camera.position.z) < (c.kind === 'sail' ? 1600 : 700)
       root.visible = seen
       if (paddle) paddle.visible = seen
       if (!seen) return

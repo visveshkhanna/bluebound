@@ -6,6 +6,7 @@ import type { Settings } from '../ui/settings'
 import type { Ground } from '../view/ground'
 import type { Fish } from '../view/life/fish/fish'
 import { Body } from './body'
+import { CraftSound } from './crafts'
 import { Life } from './life'
 import { between, Mixer } from './mixer'
 import { Place } from './place'
@@ -18,6 +19,7 @@ export class BaySound {
   private mix?: Mixer
   private whales?: WhaleSound
   private life?: Life
+  private crafts?: CraftSound
   private place?: Place
   private last = -1
   private submerged = -1
@@ -113,6 +115,7 @@ export class BaySound {
         this.body = new Body(m, this.ground)
         this.place = new Place(m, this.ground, this.sea)
         this.life = new Life(m)
+        this.crafts = new CraftSound(m)
         if (this.offshore || this.site?.id === 'hanauma-bay') this.whales = new WhaleSound(m)
       }
       this.volume()
@@ -229,6 +232,7 @@ export class BaySound {
       this.lastBoat = -1
     }
     if (!drone) this.body?.update(s, time, gait, below, reset || switched)
+    this.crafts?.update(world, drone ? '' : s.id, time, before, reset || switched)
     this.life?.update(world, s.id, time, before, below, drone, night, this.fish)
     this.place?.update(ear, time, floor, depth, night, rain, this.site)
   }

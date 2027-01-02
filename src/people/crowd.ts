@@ -8,6 +8,7 @@ import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
 import { launches } from '../sim/launch'
+import { Paddlers, paddlersOf, roundTrip, type Outing } from './paddlers'
 import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
 
@@ -125,6 +126,8 @@ export interface Person extends Manner {
   duty: Duty | undefined
   /** For those who came to surf. */
   surf: Surf | undefined
+  /** For those out on a kayak or a board. */
+  outing: Outing | undefined
   /** Took their things home. */
   packed: boolean
   veer: number
@@ -190,6 +193,7 @@ export class Crowd {
   readonly games: Game[] = []
   private readonly lifeguard: Lifeguard
   private readonly lineup: Lineup | undefined
+  private readonly paddlers: Paddlers | undefined
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
   private laughed = -Infinity
@@ -232,8 +236,15 @@ export class Crowd {
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
     const surfers = surfersOf(cast, entry, env, seed)
-    this.settleParties(cast.filter((m) => !surfers.includes(m)))
+    const trip = roundTrip(env, entry)
+    const paddlers = trip ? paddlersOf(cast.filter((m) => !surfers.includes(m)), seed) : []
+    this.settleParties(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m)))
     this.begin()
+    if (trip && paddlers.length) {
+      this.paddlers = new Paddlers(this, env, trip, seed)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of paddlers) this.paddlers.join(this.person(m, party, undefined))
+    }
     if (surfers.length) {
       this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
       const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
@@ -386,7 +397,7 @@ export class Crowd {
       id: member.id, member, body, place, party, seed: chance.next(), act: 'stand', doing: 'rest', away: false, carrying: false, geared: false, lifted: 0,
       intent: { forward: 0, strafe: 0, vertical: 0, yaw: body.yaw, pitch: 0, fast: false, stroke: body.stroke, activity: 'swim' },
       mind, tasks: [], actUntil: 0, after: undefined, busyUntil: 0, veer: 0, gesture: undefined, since: 0, habit: undefined, habitUntil: 0,
-      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, packed: false,
+      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, outing: undefined, packed: false,
       stuck: { x: 0, z: 0, since: 0, tries: 0 },
     }
     party.members.push(p)
@@ -458,8 +469,10 @@ export class Crowd {
     for (const game of this.games) this.play(game)
     if (this.games.some((g) => this.finished(g))) this.games.splice(0, this.games.length, ...this.games.filter((g) => !this.finished(g)))
     this.lineup?.begin(world, this.guests, jumped)
+    this.paddlers?.begin(world, this.guests, jumped)
     this.people.forEach((p, i) => {
       if (p.surf) this.lineup!.think(p, world, this.guests, i % THINK)
+      else if (p.outing) this.paddlers!.think(p, world, this.guests, i % THINK)
       else if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.lifeguard.climb(p)
       this.intents[p.id] = p.intent

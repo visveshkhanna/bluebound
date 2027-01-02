@@ -87,6 +87,8 @@ export interface Craft {
   splash?: Vec3 & { time: number; power: number }
   /** World time at which the boom last slammed across. */
   gybed?: number
+  /** Put away for the day, and nowhere to be seen. */
+  stored?: boolean
 }
 
 export type Blade = 'forward' | 'back' | 'sweep' | 'rest'
@@ -587,6 +589,7 @@ export function craftsStep(world: World, intents: Readonly<Record<string, Intent
   if (!crafts) return
   for (let i = 0; i < crafts.length; i++) {
     const c = crafts[i]!
+    if (c.stored) continue
     const rider = c.rider ? world.swimmers[c.rider] : undefined
     if (c.rider && rider?.crew?.craft !== i) c.rider = undefined
     const crew = c.rider ? rider!.crew! : undefined
@@ -621,6 +624,7 @@ function shove(c: Craft, x: number, z: number, room: number, share: number): num
 }
 
 function part(a: Craft, b: Craft): void {
+  if (b.stored) return
   const room = 0.3 * (HULLS[a.kind].length + HULLS[b.kind].length)
   if (abs(a.x - b.x) > room || abs(a.z - b.z) > room) return
   const { x, z } = a
@@ -632,7 +636,7 @@ function part(a: Craft, b: Craft): void {
 export function within(world: World, s: Swimmer, reach = 1.5): number {
   let best = -1, least = Infinity
   world.crafts?.forEach((c, i) => {
-    if (c.rider) return
+    if (c.rider || c.stored) return
     const h = HULLS[c.kind]
     const dx = s.position.x - c.x, dz = s.position.z - c.z
     if (dx * dx + dz * dz > 36) return
