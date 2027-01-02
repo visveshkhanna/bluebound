@@ -1234,3 +1234,31 @@ button.quiet {
 .hud:has(.dive-warning:not([hidden])) :is(.study, .toasts, .kit, .guide, .hints) {
   display: none;
 }
+
+@media (max-height: 500px), (max-width: 900px) {
+  .hud:is(.urgent, :has(.dive-warning:not([hidden]))) :is(.goal, .gauge canvas, .compass) {
+    display: none;
+  }
+
+  .hud:is(.urgent, :has(.dive-warning:not([hidden]))) .gauge {
+    top: 0.6rem;
+    right: 0.6rem;
+    translate: none;
+    width: 27vw;
+    font-size: min(1rem, 3.8vh);
+  }
+
+  .hud:is(.urgent, :has(.dive-warning:not([hidden]))) .gauge-depth {
+    font-size: 1.3em;
+  }
+
+  .hud:is(.urgent, :has(.dive-warning:not([hidden]))) :is(.notice.on, .dive-warning) {
+    box-sizing: border-box;
+    max-width: 60vw;
+    margin-right: 30vw;
+  }
+
+  .hud .dive-warning {
+    left: 35%;
+  }
+}
