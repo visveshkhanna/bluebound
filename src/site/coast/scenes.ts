@@ -10,6 +10,8 @@ export interface Scene extends Point {
   region: string
   /** Known once it was built. */
   body?: 'sea' | 'lake'
+  /** What can be done there that cannot be done everywhere, once that is known. */
+  does?: readonly string[]
 }
 
 const PATTERN = /^near_(-?\d{1,2}\.\d{3})_(-?\d{1,3}\.\d{3})$/
@@ -45,8 +47,8 @@ export function sceneOf(id: string): Scene | undefined {
 }
 
 /** How a scene is shown among the places. */
-export const asPlace = ({ id, name, region, body }: Scene): Place => ({
-  id, name, region, approximate: true, ...(body === 'lake' && { body }),
+export const asPlace = ({ id, name, region, body, does }: Scene): Place => ({
+  id, name, region, approximate: true, ...(body === 'lake' && { body }), ...(does && { does }),
   line: 'The coastline, hills and climate are real. The details near the shore are invented.',
 })
 
@@ -78,7 +80,7 @@ const text = (v: unknown, most: number): v is string => typeof v === 'string' &&
 
 export function readScene(v: unknown): Scene | undefined {
   if (!v || typeof v !== 'object') return
-  const { id, name, region, body } = v as Record<string, unknown>
+  const { id, name, region, body, does } = v as Record<string, unknown>
   const point = typeof id === 'string' ? pointOf(id) : undefined
-  return point && text(name, 80) && text(region, 120) ? { ...point, id: id as string, name, region, ...((body === 'sea' || body === 'lake') && { body }) } : undefined
+  return point && text(name, 80) && text(region, 120) ? { ...point, id: id as string, name, region, ...((body === 'sea' || body === 'lake') && { body }), ...(Array.isArray(does) && does.length < 9 && does.every((d) => text(d, 20)) && { does }) } : undefined
 }

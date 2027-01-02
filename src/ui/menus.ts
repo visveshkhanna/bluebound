@@ -117,10 +117,10 @@ export class Loading implements Screen, Loads {
   }
 
   /** Everything is there. Browsers hide the pointer only after a key or a click. */
-  arrived(go: () => void): void {
+  arrived(go: () => void, label = 'Walk in'): void {
     this.go = go
     this.bar.hidden = true
-    const button = el('button', { type: 'button', className: 'primary', autofocus: true }, 'Walk in')
+    const button = el('button', { type: 'button', className: 'primary', autofocus: true }, label)
     button.dataset.item = ''
     button.onclick = () => this.begin()
     this.status.replaceChildren('Press any key')

@@ -6,7 +6,8 @@ import type { Activity } from '../sim/types'
 import { races } from './races'
 import { activities } from './activities'
 import { gearList, owns } from './gear'
-import { forgetMoment, useGeneration } from './moment'
+import { brief, keeping, keepSettingsOnly } from './keeping'
+import { dropBrief, forgetMoment, useGeneration } from './moment'
 import { createProfile, type Dive, type Profile, type Skill, type Visit } from './profile'
 
 export interface Photo {
@@ -274,7 +275,18 @@ async function replay(db: IDBDatabase) {
   return generation.result ?? ''
 }
 
+/** What was done in this tab since it stopped keeping progress for good, if anything. */
+function briefly(): Profile | undefined {
+  try {
+    const text = keeping() === 'all' ? null : brief.read('profile')
+    return text ? readProfile(JSON.parse(text)) : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function lastVisit(): Promise<Visit | undefined> {
+  if (keeping() === 'guest') return briefly()?.visit
   let db
   try {
     db = await open()
@@ -282,7 +294,7 @@ export async function lastVisit(): Promise<Visit | undefined> {
     const tx = db.transaction('profile')
     const request = tx.objectStore('profile').get('player')
     await done(tx)
-    return readProfile(request.result).visit
+    return (briefly() ?? readProfile(request.result)).visit
   } catch {
     return undefined
   } finally {
@@ -383,24 +395,28 @@ export class Store {
   onLook = () => {}
   onHide = () => {}
 
-  get persistent() { return !!this.db }
+  get persistent() { return !!this.db && keeping() === 'all' }
 
   constructor(readonly profile: Profile, private notice: (text: string) => void) {}
 
   async load(): Promise<void> {
-    try {
-      this.db = await open()
-      await this.refresh()
-    } catch {
-      this.fallback()
+    if (keeping() !== 'guest') {
+      try {
+        this.db = await open()
+        await this.refresh()
+      } catch {
+        this.fallback()
+      }
     }
+    const since = briefly()
+    if (since) this.apply({ profile: since, photos: [...this.photos.values()] }, this.generation)
     const hide = () => {
       this.onHide()
       void this.flush()
     }
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) hide()
-      else void this.refresh().catch(() => this.fallback())
+      else if (keeping() === 'all') void this.refresh().catch(() => this.fallback())
     })
     window.addEventListener('pagehide', hide)
   }
@@ -430,7 +446,7 @@ export class Store {
     if (replaced) this.onReplace()
   }
 
-  private async refresh() {
+  private async refresh(afresh = false) {
     if (!this.db) return
     const writes = this.writes
     await replay(this.db)
@@ -442,11 +458,11 @@ export class Store {
     if (writes !== this.writes) return
     const stamp = generation.result ?? ''
     const saved = readProfile(p.result)
-    if (stamp !== this.generation) {
+    if (afresh || stamp !== this.generation) {
       this.changed.clear()
       this.captions.clear()
     }
-    const profile = stamp === this.generation ? combine(structuredClone(saved), this.before, this.profile) : saved
+    const profile = !afresh && stamp === this.generation ? combine(structuredClone(saved), this.before, this.profile) : saved
     const pending = new Map([...this.changed, ...this.captions].map(id => [id, this.photos.get(id)]))
     this.apply({ profile, photos: photos.result.filter(picture) }, stamp)
     if (profile !== saved) this.before = saved
@@ -485,6 +501,7 @@ export class Store {
   async flush(): Promise<void> {
     clearTimeout(this.timer)
     this.timer = undefined
+    if (keeping() !== 'all') return brief.write('profile', JSON.stringify(this.profile))
     if (!this.db) return
     const now = structuredClone(this.profile)
     const before = this.before
@@ -509,6 +526,23 @@ export class Store {
     } catch {
       this.fallback()
     }
+  }
+
+  /** Stops keeping progress, or starts again from what was kept before that. */
+  async settingsOnly(on: boolean): Promise<void> {
+    if (keeping() === 'guest' || on === (keeping() === 'settings')) return
+    if (on) {
+      await this.flush()
+      keepSettingsOnly(true)
+      dropBrief()
+      return
+    }
+    clearTimeout(this.timer)
+    this.timer = undefined
+    brief.remove('profile')
+    dropBrief()
+    keepSettingsOnly(false)
+    await this.refresh(true).catch(() => this.fallback())
   }
 
   async addShared(copy: Save) {
@@ -547,7 +581,7 @@ export class Store {
 
   async export(trimmed?: () => void): Promise<Blob> {
     await this.flush()
-    await this.refresh().catch(() => this.fallback())
+    if (keeping() === 'all') await this.refresh().catch(() => this.fallback())
     return pack({ profile: this.profile, photos: [...this.photos.values()] }, trimmed)
   }
 
@@ -567,6 +601,7 @@ export class Store {
     }
     this.changed.clear()
     this.captions.clear()
+    brief.remove('profile')
     this.apply(save, generation)
     forgetMoment()
   }

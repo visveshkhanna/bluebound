@@ -829,7 +829,21 @@ body {
   }
 
   .explore-chart .sheet {
-    --tall: calc(100vh - 44px - 3rem);
+    --tall: calc(100vh - 44px - 6.5rem);
+  }
+
+  .explore-how {
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .explore-how .line {
+    grid-template-columns: 1fr;
+    padding-inline: 0.4rem;
+  }
+
+  .explore-how .line-name {
+    display: none;
   }
 
   .map {

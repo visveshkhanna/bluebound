@@ -7,7 +7,8 @@ import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
 import { foot, type Screen } from './screens'
 import { Tabs } from './tabs'
-import { createSettings, FRAME_LIMITS, presetOf, type Demand, type Graphics, type Settings } from './settings'
+import { guest } from '../game/keeping'
+import { createSettings, HELD, FRAME_LIMITS, presetOf, type Demand, type Graphics, type Settings } from './settings'
 
 export const KEY_NAMES: Record<Binding, string> = {
   forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
@@ -61,6 +62,10 @@ interface OptionActions {
   replay?: (() => void) | undefined
   /** Starts looking by tilt and returns what became of it, for the player to read. */
   tilt?(): Promise<string>
+  /** Opens the family settings. */
+  family?(): void
+  /** Whether progress is kept from now on. */
+  keeping?(what: Settings['keep']): void
   /** Pixels that the picture is drawn with, and frames shown in the last second. */
   measure(): { width: number; height: number; fps: number }
   back(): void
@@ -150,9 +155,11 @@ export class Options implements Screen {
     const local = voices()
     const { settings, actions } = this
     const words = WORDS[actions.body]
+    const held = (help: string) => () => (settings.family ? 'The family settings hold this. A grown-up can turn them off under “Family settings” on the Game tab.' : help)
     const keep = <K extends keyof Settings>(key: K) => ({
       read: () => settings[key],
       write: (value: Settings[K]) => {
+        if (settings.family && (HELD as readonly string[]).includes(key)) return
         settings[key] = value
         if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) quiet()
         actions.changed()
@@ -213,12 +220,26 @@ export class Options implements Screen {
 
     return [
       tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'strokes', 'byHand'], [
-        pick({ name: 'Demand', help: `How much the ${words.water} asks of you.`, options: demands(words), ...keep('demand') }),
+        pick({ name: 'Demand', help: held(`How much the ${words.water} asks of you.`), options: demands(words), ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
         pick({ name: 'Swimming strokes', help: 'Manual lets you time every pull and kick when swimming, snorkelling or freediving. Good rhythm glides far and saves breath.', options: [{ value: 'assisted', label: 'Assisted' }, { value: 'manual', label: 'Manual' }], ...keep('strokes') }),
         flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
+        ...(guest || !actions.keeping ? [] : [pick<Settings['keep']>({
+          name: 'Keep', help: 'What stays on this device after you close the game.',
+          options: [
+            { value: 'all', label: 'Everything', help: 'Progress, records, photographs and the place where you stopped.' },
+            { value: 'settings', label: 'Settings only', help: 'What you do from now on ends with this tab. What was kept earlier stays as it is, and comes back when you keep everything again.' },
+          ],
+          read: () => settings.keep,
+          write: (value) => {
+            settings.keep = value
+            actions.keeping!(value)
+            actions.changed()
+          },
+        })]),
+        act('Family settings', 'Gentle danger, calm animals and shallow water, held in place until a grown-up changes them. Four digits can lock them. That is a convenience, not security.', () => actions.family?.()),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false
           settings.hints = true
@@ -305,8 +326,8 @@ export class Options implements Screen {
         ...bindings.map((k) => this.keyRow(k)),
       ]),
       tab('comfort', 'Comfort', ['calmAnimals', 'shallow', 'textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
-        flip({ name: 'Calm animals', help: 'Keeps threatening animals and large visitors away. Stories offer other ways to finish.', ...keep('calmAnimals') }),
-        flip({ name: 'Avoid deep water', help: 'While swimming, turn gently back towards shore as the bottom drops to six metres.', ...keep('shallow') }),
+        flip({ name: 'Calm animals', help: held('Keeps threatening animals and large visitors away. Stories offer other ways to finish.'), ...keep('calmAnimals') }),
+        flip({ name: 'Avoid deep water', help: held('While swimming, turn gently back towards shore as the bottom drops to six metres. Kayaks, boards and dinghies drift back too, and the boat stays at its mooring.'), ...keep('shallow') }),
         slide({ name: 'Text size', help: 'For every screen and everything shown while you swim.', from: 0.8, to: 1.5, step: 0.05, text: percent, parts: 14, ...keep('textSize') }),
         flip({ name: 'Reduce motion', help: 'Steadies the camera and lets screens change without sliding.', ...keep('reducedMotion') }),
         flip({ name: 'Look round', help: 'In first person, the view turns a little by itself towards a large animal that comes near out of sight. Never with reduced motion.', ...keep('lookRound') }),

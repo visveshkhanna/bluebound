@@ -1,9 +1,9 @@
-import type { Visit } from '../game/profile'
+import type { Trip } from '../game/profile'
 
 const KEY = 'bluebound.trip'
 
 /** Hands a plan on to the page of another place, which then goes straight in. */
-export function leaveFor(visit: Visit): void {
+export function leaveFor(visit: Trip): void {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(visit))
   } catch {
@@ -12,11 +12,11 @@ export function leaveFor(visit: Visit): void {
 }
 
 /** The plan this page was opened with, once. */
-export function takeTrip(): Visit | undefined {
+export function takeTrip(): Trip | undefined {
   try {
     const plan = sessionStorage.getItem(KEY)
     sessionStorage.removeItem(KEY)
-    return plan ? (JSON.parse(plan) as Visit) : undefined
+    return plan ? (JSON.parse(plan) as Trip) : undefined
   } catch {
     return undefined
   }

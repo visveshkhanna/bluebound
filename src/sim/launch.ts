@@ -1,7 +1,7 @@
-import type { Entry } from '../site/site'
-import { HULLS, seaward, type CraftKind } from './craft'
+import type { Entry, SiteInfo } from '../site/site'
+import { CRAFTS, HULLS, seaward, type CraftKind } from './craft'
 import { edge } from './step'
-import type { Environment } from './types'
+import type { Environment, Terrain } from './types'
 
 /** Where a craft lies on the sand, pointing at the water. */
 export interface Launch {
@@ -16,7 +16,7 @@ const { sin, cos, hypot } = Math
 const ROOM: Record<CraftKind, number> = { kayak: 70, paddleboard: 45, sail: 160 }
 
 /** Why a craft cannot be used at a place at all, or nothing. */
-export function refusal({ bounds, sea, ice }: Pick<Environment, 'bounds' | 'ice'> & Partial<Pick<Environment, 'sea'>>, kind: CraftKind): string {
+export function refusal({ bounds, sea, ice }: Pick<Environment, 'bounds'> & { sea?: { river?: unknown } | undefined; ice?: unknown }, kind: CraftKind): string {
   if (sea?.river && kind === 'sail') return 'Trees keep the wind off this river. Take a kayak or a board instead.'
   if (ice && kind === 'sail') return 'Nobody sails a dinghy among drifting ice. Take a kayak.'
   const xs = bounds.water.map(([x]) => x), zs = bounds.water.map(([, z]) => z)
@@ -74,6 +74,16 @@ export function launchAt(env: Environment, entries: readonly Entry[], from: { x:
   }
   return undefined
 }
+
+/** Why a craft cannot be launched at a place, by its survey alone. Small waves stand in for those of the day. */
+export function grounded({ info, terrain }: { info: Pick<SiteInfo, 'bounds' | 'river' | 'polar' | 'entries'>; terrain: Pick<Terrain, 'heightAt'> }, kind: CraftKind): string {
+  const { bounds, entries } = info
+  const no = refusal({ bounds, sea: { river: info.river }, ice: info.polar }, kind)
+  if (no) return no
+  const env = { bounds, terrain, sea: { level: 0, reach: () => 0.3 } } as unknown as Environment
+  return launchAt(env, entries, entries[0]!, CRAFTS.length) ? '' : NO_BEACH
+}
+export const NO_BEACH = 'There is no beach here to launch it from.'
 
 /** How far a hull reaches from its middle, in metres. */
 export const reachOf = (kind: CraftKind) => HULLS[kind].length / 2

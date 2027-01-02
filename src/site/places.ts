@@ -9,6 +9,8 @@ export interface Place {
   country?: string
   difficulty?: string
   activities?: string[]
+  /** What not every place offers: surf, kayak, paddleboard, sail, tube or boat. A test holds the surveyed ones to the rules of the game. */
+  does?: readonly string[]
   /** What makes it worth a visit. */
   line: string
   /** The sea unless given. */
@@ -19,38 +21,38 @@ export interface Place {
 
 export const PLACES: readonly Place[] = [
   {
-    id: 'hanauma-bay', country: 'United States USA', difficulty: 'easy',
+    id: 'hanauma-bay', does: ['kayak', 'paddleboard', 'sail', 'boat'], country: 'United States USA', difficulty: 'easy',
     name: 'Hanauma Bay',
     region: 'Oʻahu, Hawaiʻi',
     line: 'A calm bay in an old crater, with a shallow reef full of fish and turtles. The easiest place to start.',
   },
   {
-    id: 'waimea-bay', country: 'United States USA', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
+    id: 'waimea-bay', does: ['surf', 'kayak', 'paddleboard', 'sail', 'boat'], country: 'United States USA', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
     name: 'Waimea Bay',
     region: 'Oʻahu, Hawaiʻi',
     line: 'Big winter waves on the North Shore, a rock to jump from, and deep blue water to reach by boat.',
   },
   {
-    id: 'la-jolla', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
+    id: 'la-jolla', does: ['surf', 'kayak', 'paddleboard', 'sail', 'boat'], country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
     name: 'La Jolla Cove and Shores',
     region: 'San Diego, California',
     line: 'A cove under sandstone cliffs, a tall kelp forest to swim through, and a sand flat that ends at a dark canyon.',
   },
   {
-    id: 'trunk-bay', country: 'United States USA', difficulty: 'easy',
+    id: 'trunk-bay', does: ['kayak', 'paddleboard', 'sail', 'boat'], country: 'United States USA', difficulty: 'easy',
     name: 'Trunk Bay',
     region: 'St John, U.S. Virgin Islands',
     line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',
   },
   {
-    id: 'sand-harbor', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'lake'],
+    id: 'sand-harbor', does: ['kayak', 'paddleboard', 'sail', 'boat'], country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'lake'],
     name: 'Sand Harbor',
     region: 'Lake Tahoe, Nevada',
     line: 'A cold, clear mountain lake. Swim between granite boulders under tall pines, then out over deep blue water.',
     body: 'lake',
   },
   {
-    id: 'ginnie-springs', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'river', 'spring', 'tubing', 'cavern', 'cave diving'],
+    id: 'ginnie-springs', does: ['kayak', 'paddleboard', 'tube'], country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'river', 'spring', 'tubing', 'cavern', 'cave diving'],
     name: 'Ginnie Springs',
     region: 'Santa Fe River, Florida',
     line: 'Springs as clear as air meet a river as brown as tea. Drift with the current under cypress trees, or follow a line into a cave.',
@@ -64,7 +66,7 @@ export const PLACES: readonly Place[] = [
     body: 'pool',
   },
   {
-    id: 'neko-harbour', country: 'Antarctica', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'ice', 'penguins', 'seals', 'cold water'],
+    id: 'neko-harbour', does: ['kayak', 'paddleboard', 'boat'], country: 'Antarctica', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'ice', 'penguins', 'seals', 'cold water'],
     name: 'Neko Harbour',
     region: 'Andvord Bay, Antarctica',
     line: 'Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice to a hole of light.',

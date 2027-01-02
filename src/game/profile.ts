@@ -25,6 +25,11 @@ export interface Visit {
   pace?: number
 }
 
+/** A visit planned at another place, and how it begins. */
+export interface Trip extends Visit {
+  begin?: import('./doing').Begin
+}
+
 export interface Dive {
   site: string
   activity: Activity

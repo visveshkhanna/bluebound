@@ -2,6 +2,7 @@ import { PAD_BUTTONS, PAD_LAYOUT, type PadLayout } from '../input/actions'
 import { handheld, phone, type Hands } from '../input/device'
 import { assign, bindings, defaults, type Keys, type PadNames } from '../input/keys'
 import type { Sex } from '../people/manner'
+import { brief, guest } from '../game/keeping'
 import type { Stance } from '../sim/surf'
 import type { Quality } from '../view/stage'
 
@@ -86,6 +87,23 @@ export interface Settings extends Graphics {
   strokes: 'assisted' | 'manual'
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
+  /** Whether progress is kept as well. */
+  keep: 'all' | 'settings'
+  /** Set while a grown-up holds the gentle settings in place. */
+  family?: Family | undefined
+}
+
+export interface Family {
+  /** What was set before. */
+  before: Pick<Settings, 'demand' | 'calmAnimals' | 'shallow'>
+  /** Scrambled, as people use the same digits elsewhere. Empty without one. */
+  code: string
+}
+export const HELD = ['demand', 'calmAnimals', 'shallow'] as const
+
+/** Puts back what the family settings hold, whatever changed it. */
+export function hold(settings: Settings): void {
+  if (settings.family) Object.assign(settings, { demand: 1, calmAnimals: true, shallow: true })
 }
 
 const KEY = 'bluebound.settings'
@@ -124,6 +142,7 @@ export function createSettings(): Settings {
     byHand: false,
     strokes: 'assisted',
     demand: 3,
+    keep: 'all',
   }
 }
 
@@ -138,7 +157,7 @@ const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 
 const CHOICES = {
   ghost: ['Best', 'Friend', 'Off'],
   month: Array.from({ length: 13 }, (_, i) => i),
-  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'], strokes: ['assisted', 'manual'],
+  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'], keep: ['all', 'settings'], strokes: ['assisted', 'manual'],
   shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
   frameLimit: FRAME_LIMITS,
 } as const satisfies Partial<Record<keyof Settings, readonly (string | number)[]>>
@@ -146,7 +165,7 @@ const CHOICES = {
 export function loadSettings(): Settings {
   const settings = createSettings()
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>
+    const saved = JSON.parse((guest ? brief.read('settings') : null) ?? localStorage.getItem(KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>
     const quality = QUALITIES.find((q) => q === saved.quality)
     // The parts follow the preset in settings saved before there were any.
     if (quality) Object.assign(settings, { quality }, presetOf(quality))
@@ -176,6 +195,12 @@ export function loadSettings(): Settings {
       if (b !== 'menu' && use && (Object.hasOwn(defaults, use) || ['act', 'pause', 'none'].includes(use))) settings.pad[b] = use
     }
     if (Number.isInteger(saved.demand)) settings.demand = Math.min(5, Math.max(1, saved.demand as number)) as Demand
+    const { code, before } = (saved.family ?? {}) as Partial<Family>
+    if (typeof code === 'string' && code.length < 40) {
+      const { demand, calmAnimals, shallow } = before ?? {}
+      settings.family = { code, before: { demand: demand && [1, 2, 3, 4, 5].includes(demand) ? demand : 3, calmAnimals: calmAnimals === true, shallow: shallow === true } }
+    }
+    hold(settings)
   } catch {
     // Storage can be blocked or damaged. Defaults are fine.
   }
@@ -183,6 +208,7 @@ export function loadSettings(): Settings {
 }
 
 export function saveSettings(settings: Settings): void {
+  if (guest) return brief.write('settings', JSON.stringify(settings))
   try {
     localStorage.setItem(KEY, JSON.stringify(settings))
   } catch {

@@ -1,6 +1,7 @@
 import type { Boat } from '../sim/boat'
 import { CRAFTS, type Craft } from '../sim/craft'
 import type { Day } from '../sim/day'
+import { brief, keeping } from './keeping'
 import { layer } from '../sim/step'
 import type { Activity, Environment, Stroke, Swimmer, World } from '../sim/types'
 
@@ -66,13 +67,25 @@ export function readMoment(raw: unknown): Moment | undefined {
   return fits && sane(rest) ? (raw as unknown as Moment) : undefined
 }
 
+/** Where notes go: for good, or until this tab closes. */
+const notes = {
+  read(key: string): string | null {
+    if (keeping() === 'guest') return brief.read(key)
+    return (keeping() === 'settings' ? brief.read(key) : null) ?? localStorage.getItem(key)
+  },
+  write(key: string, text: string) {
+    if (keeping() === 'all') localStorage.setItem(key, text)
+    else brief.write(key, text)
+  },
+}
+
 export function lastMoment(): Moment | undefined {
   try {
     let serialized = held
     let marker: string | null = null
     try {
-      marker = localStorage.getItem(GENERATION)
-      serialized ??= localStorage.getItem(KEY) ?? undefined
+      marker = notes.read(GENERATION)
+      serialized ??= notes.read(KEY) ?? undefined
     } catch {}
     if (marker !== null && marker !== profileGeneration) return
     const saved = JSON.parse(serialized ?? 'null')
@@ -88,17 +101,27 @@ export function keepMoment(moment: Moment, generation = profileGeneration): void
   if (generation !== profileGeneration) return
   held = JSON.stringify({ ...moment, generation })
   try {
-    const marker = localStorage.getItem(GENERATION)
+    const marker = notes.read(GENERATION)
     if (marker !== null && marker !== generation) return
-    localStorage.setItem(KEY, held)
+    notes.write(KEY, held)
   } catch {
     // It then lasts for as long as the page does.
   }
 }
 
+/** Forgets what is only kept for this tab, as when everything is to be kept again. */
+export function dropBrief(): void {
+  held = undefined
+  brief.remove(KEY)
+  brief.remove(GENERATION)
+}
+
 export function forgetMoment(): void {
   held = undefined
   try {
+    brief.remove(KEY)
+    brief.remove(GENERATION)
+    if (keeping() === 'guest') return brief.write(GENERATION, profileGeneration)
     localStorage.removeItem(KEY)
     localStorage.setItem(GENERATION, profileGeneration)
   } catch {

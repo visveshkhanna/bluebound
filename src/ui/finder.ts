@@ -8,7 +8,7 @@ import type { Names } from '../site/coast/names'
 import { asPlace, learn, sceneOf, type Scene } from '../site/coast/scenes'
 import type { Point } from '../site/coast/world'
 import { PLACES, type Place } from '../site/places'
-import { CLOSEST, search, typedPoint } from '../site/search'
+import { CLOSEST, offers, search, typedPoint } from '../site/search'
 import { el } from './dom'
 import { offline, supported } from './offline'
 
@@ -37,8 +37,10 @@ export class Finder {
   private toggle = button('World map', () => this.showMap(!!this.map.hidden))
   private statuses = new Map<string, HTMLElement>()
   private selected = ''
+  /** What the search asks to do. */
+  private doing: readonly string[] = []
 
-  constructor(private player: () => Game, private choose: (p: Place) => void, private chart: HTMLElement) {
+  constructor(private player: () => Game, private choose: (p: Place, doing?: string) => void, private chart: HTMLElement) {
     this.query.dataset.item = ''
     this.query.setAttribute('aria-label', 'Search places by name, region, country, animal, activity, difficulty or coordinates')
     this.query.oninput = () => this.filter()
@@ -115,25 +117,26 @@ export class Finder {
     const { profile, settings } = this.player()
     const fav = (p: Place) => !!profile.favourites?.includes(p.id)
     const query = this.query.value
-    const { results: surveyed, label } = search(PLACES.filter(p => !this.only || fav(p)), query, settings.calmAnimals)
+    const { results: surveyed, label, doing = [] } = search(PLACES.filter(p => !this.only || fav(p)), query, settings.calmAnimals)
     const wanted = query.trim().toLowerCase()
     const made = Object.values(profile.scenes ?? {}).map(s => asPlace(sceneOf(s.id) ?? s)).reverse()
-      .filter(p => (!this.only || fav(p)) && (!wanted || (p.name + ' ' + p.region).toLowerCase().includes(wanted))).slice(0, wanted || this.only ? 20 : 5)
-    const exact = !!wanted && made.some(p => p.name.toLowerCase() === wanted)
+      .filter(p => (!this.only || fav(p)) && (!wanted || (p.name + ' ' + p.region).toLowerCase().includes(wanted) || doing.length && doing.every(d => offers(p, d)))).slice(0, wanted || this.only ? 20 : 5)
+    const exact = !!wanted && !doing.length && made.some(p => p.name.toLowerCase() === wanted)
     const guess = label === CLOSEST
     const results = exact && !guess ? [...made, ...surveyed] : made.length && (guess || this.only && !surveyed.length) ? made : [...surveyed, ...made]
     this.favourites.setAttribute('aria-pressed', String(this.only))
-    this.message.textContent = exact || guess && made.length ? '' : results.length ? label : 'Star a place to keep it here.'
+    this.message.textContent = exact || guess && made.length ? '' : results.length ? label : label || 'Star a place to keep it here.'
+    this.doing = doing
     this.offer(query, guess)
     this.list.replaceChildren()
     this.world.set(results, spot)
-    if (!keep && (query || this.only) && results[0] && !results[0].approximate) this.choose(results[0])
+    if (!keep && (query || this.only) && results[0] && !results[0].approximate) this.choose(results[0], doing[0])
     this.chart.parentElement?.classList.toggle('empty-results', !results.length)
     for (const p of results) {
       const { id, name } = p
       const select = () => {
         this.showMap(false)
-        this.choose(p)
+        this.choose(p, doing[0])
         place.focus()
       }
       const place = button('', select)
@@ -189,7 +192,7 @@ export class Finder {
     if (!found.length) return
     this.offers.hidden = false
     // A coast of just this name comes before places that only mention it or are spelt a little like it.
-    if (guess || found[0]!.name.toLowerCase() === query.trim().toLowerCase()) {
+    if (guess || !this.doing.length && found[0]!.name.toLowerCase() === query.trim().toLowerCase()) {
       this.list.before(this.offers)
       this.message.textContent = ''
     } else this.list.after(this.offers)
@@ -214,7 +217,8 @@ export class Finder {
   built(id: string) {
     const scene = sceneOf(id)
     const { profile } = this.player()
-    if (!scene || profile.scenes?.[id]) return
+    const old = profile.scenes?.[id]
+    if (!scene || old && String(old.does) === String(scene.does)) return
     ;(profile.scenes ??= {})[id] = scene
     this.player().save()
     this.statuses.delete(id)
