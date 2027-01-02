@@ -155,7 +155,8 @@ export class Rescue {
       if (!this.bird) {
         this.bird = new Mesh(gullGeometry(), new MeshStandardNodeMaterial({ side: DoubleSide, vertexColors: true }))
         this.net = beachObject('Net')
-        game.stage.scene.add(this.bird, this.net)
+        game.stage.join(this.bird)
+        game.stage.join(this.net)
       }
       const e = info.entries.find(entry => entry.id === game.choices.entry)!
       const a = Math.atan2(e.x - e.facing[0], e.z - e.facing[1])

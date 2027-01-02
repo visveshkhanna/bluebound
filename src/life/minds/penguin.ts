@@ -153,7 +153,7 @@ export function thinkPenguin(a: Animal, s: Scene): void {
     a.goal.z = p.z + cos(away) * 60
   }
   const { person, gap, press } = notice(a, SELF, s)
-  const { landing, sea } = s.polar!.colony
+  const { sea } = s.polar!.colony
   if (!foe && press > 1.3 && a.plan !== 'travel') {
     feel(a, 'flee', s.time, person!.id)
     const away = atan2(p.x - person!.x, p.z - person!.z)
@@ -182,13 +182,12 @@ export function thinkPenguin(a: Animal, s: Scene): void {
     const next = luck(a)
     if (a.plan === 'raft') {
       if (next < 0.2 && a.rank % 3) {
-        a.goal.x = landing.x + among(a, -3, 3)
-        a.goal.z = landing.z - 7
+        beyond(a, s.polar!.colony, 7, among(a, -3, 3))
         plan(a, 'home', s, 60)
       } else wander(a, s, next < 0.72 ? 'dive' : 'travel', among(a, 24, 50))
     } else if (a.plan === 'home' && far < 6) {
       plan(a, 'land', s, 9)
-      a.goal.z = landing.z + 12
+      beyond(a, s.polar!.colony, -12, 0)
     } else raft(a, s)
     head(a, a.goal.x, a.goal.z)
   }
@@ -207,6 +206,14 @@ export function thinkPenguin(a: Animal, s: Scene): void {
     a.aim.y = s.sea.level - 0.45
   }
   if (a.plan !== 'land') a.aim.yaw = clearWay(a, s, a.aim.yaw, 1.4 + a.speed * 0.7)
+}
+
+/** Heads for so many metres out to sea from where the colony lands, and so many aside. Less than none is ashore. */
+function beyond(a: Animal, { way, landing }: ColonyPlan, out: number, aside: number): void {
+  const [x, z] = way.at(-1)!
+  const u = landing.x - x, v = landing.z - z, long = hypot(u, v) || 1
+  a.goal.x = landing.x + (u * out - v * aside) / long
+  a.goal.z = landing.z + (v * out + u * aside) / long
 }
 
 function walk(a: Animal, s: Scene): void {
@@ -278,10 +285,8 @@ function walk(a: Animal, s: Scene): void {
       const went = s.animals.some((b) => b.kind === 'penguin' && b.plan === 'plunge' && hypot(b.position.x - p.x, b.position.z - p.z) < 9)
       const waiting = s.animals.reduce((n, b) => n + Number(b.kind === 'penguin' && b.plan === 'brink' && hypot(b.position.x - p.x, b.position.z - p.z) < 9), 0)
       if (!(went && luck(a) < 0.4) && !(s.time > a.until || (waiting > 3 && luck(a) < 0.03))) return
-      const { landing } = s.polar!.colony
       plan(a, 'enter', s)
-      a.goal.x = landing.x + among(a, -2, 2)
-      a.goal.z = landing.z - 22
+      beyond(a, s.polar!.colony, 22, among(a, -2, 2))
     }
   }
 }
@@ -369,7 +374,7 @@ export function livePenguin(a: Animal, s: Scene): void {
     const u = round / LEAP.air, v = (round - LEAP.air) / (1 - LEAP.air)
     const y = round < LEAP.air ? 4 * LEAP.high * u * (1 - u) * fast : -deep * sin(PI * v) * (0.4 + 0.6 * fast)
     const before = p.y
-    p.y += (surface + y - 0.05 - p.y) * ease(26)
+    p.y = max(p.y + (surface + y - 0.05 - p.y) * ease(26), s.topAt(p.x, p.z) + 0.1)
     const climb = (p.y - before) / TICK
     a.pitch += (clamp(atan2(climb, max(1.5, a.speed)), -0.9, 0.9) - a.pitch) * ease(14)
     a.roll *= 1 - ease(5)

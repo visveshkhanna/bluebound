@@ -3,6 +3,7 @@ import type { Visitor } from '../fish/shoals'
 import { TICK, type Bounds, type Terrain, type Vec3, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 import type { Ice } from '../../sim/ice'
+import { planOf, type PodHome, type SealHome } from '../../site/sealife'
 import type { SiteInfo } from '../../site/site'
 import { traitsOf, type Species } from '../traits'
 import {
@@ -17,6 +18,7 @@ import { inside, open } from './move'
 import { liveEagle, liveStingray, thinkEagle, thinkStingray } from './rays'
 import { forget, visibility } from './senses'
 import { livePenguin, nestSpots, onWay, thinkPenguin, wayLength } from './penguin'
+import { livePod, thinkPod } from './pod'
 import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
@@ -37,6 +39,7 @@ const MINDS: Record<Kind, { think(a: Animal, s: Scene): void; live(a: Animal, s:
   hunter: { think: thinkHunter, live: liveHunter },
   penguin: { think: thinkPenguin, live: livePenguin },
   seal: { think: thinkSeal, live: liveSeal },
+  pod: { think: thinkPod, live: livePod },
 }
 
 const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
@@ -50,18 +53,22 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
   hunter: { push: 2.1, turn: 0.55, climb: 0.5, deep: 0.1, wide: 0.13, draft: 1.5, idle: 0.9, stride: 1.9, glide: 0.25, bank: 1.1 },
   penguin: { push: 5, turn: 2.4, climb: 1.05, deep: 0.14, wide: 0.17, draft: 0.55, idle: 2.5, stride: 3.6, glide: 0.5, bank: 1.4 },
   seal: { push: 2.6, turn: 1, climb: 0.8, deep: 0.12, wide: 0.13, draft: 1.3, idle: 1.4, stride: 1.7, glide: 0.85, bank: 1.1 },
+  pod: { push: 1.3, turn: 0.5, climb: 0.5, deep: 0.1, wide: 0.12, draft: 4, idle: 1.1, stride: 1.9, glide: 0.35, bank: 0.6 },
 }
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', Manatee: 'turtle', 'Suwannee cooter': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
   'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Antarctic minke whale': 'whale', 'Spinner dolphin': 'dolphin',
-  'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal',
+  'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal', 'Harbour seal': 'seal', 'Ringed seal': 'seal', 'Brown fur seal': 'lion',
+  'Harbour porpoise': 'pod', 'Killer whale': 'pod', Beluga: 'pod',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
 }
 
 /** Where a species is built unlike the rest of its kind. */
 const OWN: Readonly<Partial<Record<Species, Partial<Build>>>> = {
   Manatee: { push: 0.6, turn: 0.4, deep: 0.12, wide: 0.16, draft: 1.15, stride: 1.9, bank: 0.3 },
+  'Killer whale': { turn: 0.24, draft: 9, idle: 0.5, stride: 0.55 },
+  Beluga: { turn: 0.34, draft: 5.5, idle: 0.8, stride: 0.9 },
   'Suwannee cooter': { turn: 1.1, deep: 0.16, draft: 0.45, idle: 1.6, stride: 7, bank: 0.3 },
 }
 
@@ -69,7 +76,7 @@ const OWN: Readonly<Partial<Record<Species, Partial<Build>>>> = {
 const VISITS = [[14, 26], [12, 24], [9, 20], [5, 11], [2.5, 6]] as const
 
 export interface Place {
-  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'grazers' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'hunter' | 'grayWhale' | 'polar'>
+  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'grazers' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'hunter' | 'grayWhale' | 'polar' | 'seals' | 'pods' | 'frost'>
   terrain: Pick<Terrain, 'heightAt' | 'roofAt'> & { ice?: Ice }
   sea: Pick<Sea, 'height' | 'level'>
 }
@@ -127,7 +134,7 @@ export class Herd {
       topAt: (x, z) => terrain.heightAt(x, z),
       time: 0, light: 1, dusk: 0, demand: 3, people: [], boats: [], crafts: [], animals: this.animals, news: this.news,
       find: (id) => this.byId.get(id),
-      ...(info.polar && { polar: info.polar }), ...(terrain.ice && { ice: terrain.ice }),
+      ...((info.polar ?? info.frost) && { polar: info.polar ?? planOf(info.frost!) }), ...(terrain.ice && { ice: terrain.ice }),
     }
   }
 
@@ -182,9 +189,9 @@ export class Herd {
       this.add(world, 'Eagle ray', { x: x + radius, z, y: sea.level - depth, yaw: 0, home: { x, z, radius, depth } })
     }
     for (const [rank, h] of (info.seaLions ?? []).entries()) {
-      const a = this.add(world, 'California sea lion', { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, home: { radius: h.pose === 'swim' ? h.radius : 0 } })
+      const a = this.add(world, h.species ?? 'California sea lion', { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, home: { radius: h.pose === 'swim' ? h.radius : 0 } })
       a.clock = h.offset
-      a.tone = (h.pose === 'swim' ? 0.82 : 0.89) + 0.35 * sin(h.offset)
+      a.tone = ((h.pose === 'swim' ? 0.82 : 0.89) + 0.35 * sin(h.offset)) * (h.species ? 0.72 : 1)
       if (h.pose === 'swim') continue
       a.stance = h.pose
       a.began = -99
@@ -214,6 +221,9 @@ export class Herd {
     }
     if (info.offshore) this.offshore(world, info.offshore)
     if (info.polar) this.frozen(world, info.polar)
+    if (info.frost?.colony) this.frozen(world, this.scene.polar!)
+    if (info.seals) this.haul(world, info.seals)
+    for (const h of info.pods ?? []) this.pod(world, h)
     if (this.season) {
       const [near, far] = info.water?.clear ?? [7, 20]
       this.scene.clear = [near * this.season.clarity, far * this.season.clarity]
@@ -261,8 +271,48 @@ export class Herd {
       c.age = 0.1
       plan(c, 'potter', world, among(c, 1, 9))
     }
+    this.haul(world, seals)
+    for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
+    for (const h of whales) {
+      const a = this.add(world, h.species ?? 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
+      a.role = 'traveller'
+      a.tone = 0.9
+      if (h.species) a.clock = 290
+      a.pose.lift = h.depth
+      a.build.draft = h.length * 1.05
+      a.speed = 1.2
+    }
+  }
+
+  private pod(world: World, { species, x, z, heading, run, radius, depth, count }: PodHome): void {
+    let chief: Animal | undefined
+    for (let rank = 0; rank < count; rank++) {
+      const a = this.add(world, species, { x: x + rank * 2, z: z + rank * 2, y: this.place.sea.level - depth, yaw: heading, rank, home: { x, z, radius, heading, run, depth } })
+      a.tone = 0.94 + 0.1 * sin(rank * 2.4 + x)
+      a.speed = a.build.cruise
+      a.pose.dive = depth
+      if (species === 'Killer whale') {
+        // Only grown males have the tallest fin.
+        a.sex = rank === 1 ? 'male' : 'female'
+        a.length = a.sex === 'male' ? 7.2 : 5.4 + (rank % 3) * 0.3
+      }
+      if (chief) a.leader = chief.id
+      else {
+        chief = a
+        a.pod = { x, z, yaw: heading, speed: a.build.cruise }
+        a.goal.x = x + sin(heading) * run * 0.5
+        a.goal.z = z + cos(heading) * run * 0.5
+        plan(a, 'lane', world)
+      }
+      a.clock = 20
+    }
+  }
+
+  private haul(world: World, seals: readonly SealHome[]): void {
+    const { terrain } = this.place
     for (const [rank, h] of seals.entries()) {
-      const a = this.add(world, h.species, { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, ...(h.on === 'sea' && { y: -h.depth, home: { radius: h.radius, depth: h.depth } }) })
+      const { radius = 20, depth = 4 } = h
+      const a = this.add(world, h.species, { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, ...(h.on === 'sea' && { y: -depth, home: { radius, depth } }) })
       a.air = among(a, 40, 90)
       if (h.on === 'sea') {
         if (h.species === 'Weddell seal') a.build.ice = true
@@ -279,21 +329,16 @@ export class Herd {
         a.home.radius = floe.size
         a.home.run = 1
       } else if (h.on === 'sheet') a.on = 'sheet'
-      if (h.on === 'snow') {
+      if (h.on === 'shore' && h.door) {
+        a.door = h.door
+        a.home.depth = depth
+        a.home.radius = radius
+      }
+      if (h.on === 'snow' || h.on === 'shore') {
         const r = h.length * 0.4
         a.pitch = atan2(terrain.heightAt(h.x + r * sin(h.heading), h.z + r * cos(h.heading)) - terrain.heightAt(h.x - r * sin(h.heading), h.z - r * cos(h.heading)), 2 * r)
       }
       plan(a, 'doze', world, among(a, 2, 30))
-    }
-    for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
-    for (const h of whales) {
-      const a = this.add(world, h.species ?? 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
-      a.role = 'traveller'
-      a.tone = 0.9
-      if (h.species) a.clock = 290
-      a.pose.lift = h.depth
-      a.build.draft = h.length * 1.05
-      a.speed = 1.2
     }
   }
 
@@ -799,7 +844,7 @@ export class Herd {
   threats(out: { x: number; y: number; z: number; r: number }[]): void {
     let n = 0
     for (const a of this.animals) {
-      if (a.stance || (a.kind !== 'hunter' && a.kind !== 'lion' && a.kind !== 'dolphin' && a.kind !== 'seal')) continue
+      if (a.stance || (a.kind !== 'hunter' && a.kind !== 'lion' && a.kind !== 'dolphin' && a.kind !== 'seal' && a.kind !== 'pod')) continue
       const t = (out[n++] ??= { x: 0, y: 0, z: 0, r: 0 })
       t.x = a.position.x
       t.y = a.position.y

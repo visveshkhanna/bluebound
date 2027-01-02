@@ -3,7 +3,8 @@ import { Group, Vector2, type Texture, type Vector3 } from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import type { Swimmer, Vec3 } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
-import { clearance, figureOf, scaleOf } from '../../people/builds'
+import { clearance, figureOf, scaleOf, worn } from '../../people/builds'
+import { fuller, shoulders } from '../../people/fuller'
 import { Damp } from '../../people/damp'
 import { SHADE } from '../shadows'
 import { personMaterial } from '../../people/materials'
@@ -75,7 +76,8 @@ export class Avatar implements Character {
   glance: Vec3 | undefined
   private tone: readonly number[] = [1, 1, 1]
   private cut = swimwearOf()
-  private shape = figureOf()
+  private girth = worn(figureOf(), 'man')
+  private soft = 0
 
   private constructor(
     readonly sex: Sex,
@@ -89,6 +91,8 @@ export class Avatar implements Character {
     private readonly hair: Hair | undefined,
     private readonly behind: { value: Vector2 },
     private readonly level: { value: number },
+    /** Works out the heavier shape of the body. */
+    private fill: (() => void) | undefined,
   ) {
     this.gear = new Equipment(sex === 'woman')
     this.object.add(this.gear.object)
@@ -114,7 +118,7 @@ export class Avatar implements Character {
     const pics = { body, head: face, bodyDetail, headDetail, mask, noise, strands }
     const behind = uniform(new Vector2(-1, -1))
     const level = uniform(0)
-    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind }), 1)
+    const skin = new Troop(shape, 0, personMaterial('skin', table, pics, { body: head.tone, reach: head.mesh.reach!, eyes: { at: head.eyes.map((e) => e.at), iris: IRIS[sex] }, behind, shoulders: shoulders(head.joints) }), 1)
     const locks = (['hair', 'fringe'] as const).map((stuff, lod) => new Troop(hairShape, lod, personMaterial(stuff, table, pics, { reach: head.hair.reach!, level }), 1))
     const [solid, fringe] = locks
     const shades = [new Troop(shape, 0, skin.mesh.material, 1), ...(head.chains ? [new Troop(hairShape, 0, solid!.mesh.material, 1)] : [])]
@@ -124,7 +128,7 @@ export class Avatar implements Character {
     // After the water, which would otherwise be painted over it.
     fringe!.mesh.renderOrder = 3
     const hair = head.chains ? new Hair(head.chains.points, head.chains.links, build.pivot) : undefined
-    const avatar = new Avatar(sex, build, motions, table, skin, locks, shades, hair, behind, level)
+    const avatar = new Avatar(sex, build, motions, table, skin, locks, shades, hair, behind, level, () => fuller(shape, head.joints, sex))
     avatar.tone = head.tone
     avatar.dress()
     return avatar
@@ -152,10 +156,17 @@ export class Avatar implements Character {
     const accent = !look.swimwearPattern && !look.swimwearColour && man ? [0.03, 0.09, 0.16] : pattern === 3 || pattern === 4 ? cloth.map((c) => (light ? c * 0.3 : c * 0.5 + 0.1)) : light ? [0.03, 0.06, 0.1] : [0.62, 0.55, 0.42]
     table.set(0, 'hat', accent[0]!, accent[1]!, accent[2]!, 0)
     this.cut = swimwearOf(look.swimwear)
-    this.shape = figureOf(look.build)
+    const figure = figureOf(look.build)
+    this.girth = worn(figure, sex)
+    this.soft = figure.soft
+    if (figure.full && this.fill) {
+      this.fill()
+      this.fill = undefined
+    }
+    table.set(0, 'build', figure.full, 0, 0, 0)
     this.height = this.build.height * scaleOf(look.height)
-    this.animator.girth = clearance(this.shape.girth[sex])
-    this.gear.fit(this.shape.girth[sex])
+    this.animator.girth = clearance(this.girth, figure.full)
+    this.gear.fit(this.girth, figure.full)
   }
 
   private dress(): void {
@@ -215,7 +226,7 @@ export class Avatar implements Character {
     const size = s.height / this.build.height
     this.soak(s, around, size)
     table.place(0, animator.root)
-    table.bones(0, animator.posture, this.shape.girth[this.sex])
+    table.bones(0, animator.posture, this.girth)
     const hooded = (this.hooded = s.gear?.suit === 'dry')
     this.show()
     if (hair && !hooded) {
@@ -224,7 +235,7 @@ export class Avatar implements Character {
     } else hair?.reset()
     if (this.inside) {
       table.copy(0, 1)
-      table.bones(0, animator.posture, this.shape.girth[this.sex], true)
+      table.bones(0, animator.posture, this.girth, true)
     }
     table.commit()
   }
@@ -234,7 +245,7 @@ export class Avatar implements Character {
     damp.update(s, around, size, this.eye.y)
     table.setW(0, 'skin', damp.skin)
     const { long, shirt } = this.cut
-    table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), this.shape.soft, damp.line)
+    table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), this.soft, damp.line)
     table.setW(0, 'hat', damp.hairShare)
     const { x, y, z } = this.eye
     this.level.value = around.waterAt(x, z)

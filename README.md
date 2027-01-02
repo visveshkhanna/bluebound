@@ -1,6 +1,6 @@
 # Bluebound
 
-![A surfer rides the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
+![A surfer rides across the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
 
 **[Play it at bluebound.visvesh.dev](https://bluebound.visvesh.dev)**
 
@@ -23,8 +23,12 @@ Every picture on this page was taken in the game.
 
 | | |
 |---|---|
-| ![A green turtle swims over a coral reef, with sunlight falling through the water](docs/images/turtle.webp) | ![The sun low over a mountain lake, with hills on the far shore](docs/images/dusk.webp) |
-| A green turtle at Hanauma Bay | Evening at Sand Harbor |
+| ![A snorkeller watches a green turtle swim over a coral reef](docs/images/turtle.webp) | ![Two scuba divers swim between tall strands of kelp](docs/images/kelp.webp) |
+| Snorkelling with a green turtle at Hanauma Bay | Diving in the kelp forest off La Jolla |
+| ![A person paddles a kayak over clear shallow water, with pines and a low sun behind](docs/images/kayak.webp) | ![The sun low over a mountain lake, with hills on the far shore](docs/images/dusk.webp) |
+| Kayaking on Lake Tahoe | Evening at Sand Harbor |
+| ![Explore, with the list of places, a map and the plan for an outing](docs/images/explore.webp) | ![Dev mode, flying over Hanauma Bay with a panel for the time, tide, weather and waves](docs/images/dev-mode.webp) |
+| Choosing a place, an activity and the conditions | Dev mode, over Hanauma Bay |
 
 ## Places
 
@@ -32,11 +36,11 @@ Every picture on this page was taken in the game.
 |---|---|
 | ![A sandy bay below cliffs, with a shallow reef in clear water](docs/images/hanauma-bay.webp) | ![Waves break along a wide beach below green hills](docs/images/waimea-bay.webp) |
 | **Hanauma Bay**, Oʻahu, Hawaiʻi. A calm bay in an old crater, with a shallow reef full of fish and turtles. | **Waimea Bay**, Oʻahu, Hawaiʻi. Big winter waves, a rock to jump from, and deep blue water to reach by boat. |
-| ![A freediver swims between tall strands of kelp](docs/images/la-jolla.webp) | ![A person sails a dinghy past a beach below wooded hills](docs/images/trunk-bay.webp) |
+| ![A cove below cliffs, houses and palms, with the sun low behind them](docs/images/la-jolla.webp) | ![A person sails a dinghy past a beach below wooded hills](docs/images/trunk-bay.webp) |
 | **La Jolla Cove and Shores**, San Diego, California. A cove under sandstone cliffs, a kelp forest, and a sand flat that ends at a canyon. | **Trunk Bay**, St John, U.S. Virgin Islands. White sand, turtle grass and an underwater trail around a rocky cay. |
-| ![A person paddles a kayak over a clear lake in evening light, with pines behind](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
+| ![Rounded granite boulders and a lone pine in clear, shallow water](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
 | **Sand Harbor**, Lake Tahoe, Nevada. A cold, clear mountain lake with granite boulders under tall pines. | **Ginnie Springs**, Santa Fe River, Florida. Clear springs meet a brown river. Drift under cypress trees, or follow a line into a cave. |
-| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![Two divers follow a line beneath sea ice, with light falling through holes in it](docs/images/neko-harbour.webp) |
+| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![A gentoo penguin walks up a snowy path, with a bay of icebergs and a glacier behind](docs/images/neko-harbour.webp) |
 | **Fifty Metre Pool**. An invented practice pool in the sun. Learn the strokes, hold your breath, or race the clock. | **Neko Harbour**, Andvord Bay, Antarctica. Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice. |
 
 Parts that no survey covers are approximate, such as the caves at Ginnie Springs and the sea floor close to shore at Neko Harbour. Credits in the game say what is measured and what is not. Bluebound is not for navigation, and is no guide to real conditions.

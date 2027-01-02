@@ -4,6 +4,7 @@ import type { CreateFeature, Feature, Game } from './game'
 import { cavern } from './cavern'
 import { craft } from './craft'
 import { cleanup } from './cleanup'
+import { coldLife } from './coldLife'
 import { crossings } from './crossings'
 import { apnea } from './apnea'
 import { body } from './body'
@@ -35,4 +36,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, shallows, progress, strokes, craft, surf, dive, apnea, care, buddy, cavern, body, polar, minds, lookout, crossings, smallLife, people, tides, tubing, sounds, cleanup]
+export const features: readonly CreateFeature[] = [conditions, shallows, progress, strokes, craft, surf, dive, apnea, care, buddy, cavern, body, polar, minds, lookout, crossings, smallLife, coldLife, people, tides, tubing, sounds, cleanup]

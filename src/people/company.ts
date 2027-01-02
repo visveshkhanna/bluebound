@@ -257,7 +257,7 @@ export class Company implements Layer {
       this.towels.mesh.material.dispose()
     }
     this.towels = new Towels(crowd.props.filter((p) => p.kind === 'towel'), this.noise)
-    this.object.add(this.towels.mesh)
+    if (this.towels.mesh.geometry.index!.count) this.object.add(this.towels.mesh)
   }
 
   setQuality(quality: Quality): void {

@@ -45,7 +45,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
-import { bloom } from 'three/addons/tsl/display/BloomNode.js'
+import { Glare } from './glare'
 import type { Medium } from './medium'
 import type { Ripples } from './water/ripples'
 
@@ -62,6 +62,7 @@ export class Lens {
   private readonly halfQuad: QuadMesh
   private readonly screen: QuadMesh
   private readonly plain: QuadMesh
+  private readonly glare: Glare
   private readonly exposure = uniform(1)
   private readonly tan = uniform(new Vector2())
   /** Turns a depth sample back into metres. */
@@ -86,6 +87,7 @@ export class Lens {
   constructor(medium: Medium, ripples: Ripples, samples: number) {
     this.target = new RenderTarget(1, 1, { type: HalfFloatType, samples })
     this.target.depthTexture = new DepthTexture(1, 1, FloatType)
+    this.glare = new Glare(this.target.texture, 0.16, 1.5)
     this.half.texture.minFilter = this.half.texture.magFilter = LinearFilter
     this.camera = { matrix: uniform('mat4') as unknown as Node<'mat4'>, position: uniform('vec3') as unknown as Node<'vec3'> }
 
@@ -173,7 +175,6 @@ export class Lens {
 
     const develop = (fancy: boolean) => {
       const source = texture(this.target.texture)
-      const glare = fancy ? bloom(source as unknown as Node<'vec4'>, 0.16, 0.55, 1.5) : undefined
       return Fn(() => {
         const uv = screenUV.toVar()
         // Where the water line crosses the glass it clings, bends the view and darkens it.
@@ -206,7 +207,7 @@ export class Lens {
           colour.addAssign(vec3(...medium.water.beam).mul(direct).mul(beam.div(4.1)))
           colour.addAssign(vec3(0.008, 0.023, 0.027).mul(scatter).mul(water))
           colour.assign(max(colour, vec3(0)))
-          colour.addAssign((glare as unknown as Node<'vec4'>).rgb)
+          colour.addAssign(this.glare.light)
         }
         const edge = exp(pow(h.add(0.0011).div(0.0011), 2).negate())
         colour.mulAssign(float(1).sub(band.mul(0.22)).sub(edge.mul(0.12)))
@@ -257,6 +258,7 @@ export class Lens {
     if (this.target.width !== x || this.target.height !== y) {
       this.target.setSize(x, y)
       this.half.setSize(Math.ceil(x / 2), Math.ceil(y / 2))
+      this.glare.setSize(x, y)
       this.texel.value.set(2 / x, 2 / y)
       this.grain.value.set(1 / this.half.width, 1 / this.half.height)
     }
@@ -265,6 +267,7 @@ export class Lens {
     if (this.fancy) {
       renderer.setRenderTarget(this.half)
       this.halfQuad.render(renderer)
+      this.glare.render(renderer)
     }
     renderer.setRenderTarget(null)
     ;(this.fancy ? this.screen : this.plain).render(renderer)

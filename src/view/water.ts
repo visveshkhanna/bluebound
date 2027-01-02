@@ -34,6 +34,8 @@ import {
   Fn,
   frontFacing,
   If,
+  Break,
+  Loop,
   length,
   log2,
   max,
@@ -150,6 +152,15 @@ export class WaterView {
   /** The small craft nearest to the eye: its place and heading, then half its length and width. */
   private readonly craft = { at: uniform(new Vector4(1e5, 1e5, 1, 0)), size: uniform(new Vector2(1, 1)) }
 
+  /** Where the nearest people are, whom the water around them mirrors. */
+  private readonly near = Array.from({ length: 4 }, () => uniform(new Vector2(1e5, 1e5)))
+
+  mirror(people: Iterable<{ position: { x: number; z: number } }>, eye: { x: number; z: number }): void {
+    const away = (p: { x: number; z: number }) => Math.hypot(p.x - eye.x, p.z - eye.z)
+    const found = [...people].map((b) => b.position).filter((p) => away(p) < 16).sort((a, b) => away(a) - away(b))
+    this.near.forEach((n, i) => n.value.set(found[i]?.x ?? 1e5, found[i]?.z ?? 1e5))
+  }
+
   /** Leaves out the sea behind the eye. */
   face(camera: Camera): void {
     const { geometry } = this.mesh
@@ -258,6 +269,15 @@ export class WaterView {
       return blocked.mul(smoothstep(0.48, 0.33, direction.y))
     })() as unknown as Node<'float'>)
 
+    // Only water on this side of somebody mirrors what is seen of them.
+    const before = varying(Fn(() => {
+      const onward = normalize(xz.sub(cameraPosition.xz))
+      return this.near.reduce<Node<'float'>>((most, n) => {
+        const to = n.sub(xz)
+        return max(most, smoothstep(2.6, 1.9, length(to)).mul(smoothstep(-0.05, 0.1, dot(to, onward))))
+      }, float(0))
+    })() as unknown as Node<'float'>)
+
     material.outputNode = Fn(() => {
       const at = rest.toVar()
       const seabed = ground.height(at).toVar()
@@ -330,8 +350,12 @@ export class WaterView {
         // Under a mere film it hardly bends at all, or its waterline would show as a cut.
         const afloat = step(-0.05, under).mul(smoothstep(0.55, 0.4, under.div(max(depth, 0.01)))).toVar()
         // Where a body comes through, the water climbs it a little and holds a broken line of froth.
-        const rim = afloat.mul(smoothstep(0.032, 0.01, under)).mul(smoothstep(-0.012, 0.004, under)).mul(smoothstep(14, 5, distance))
-        foam.assign(max(foam, rim.mul(smoothstep(0.38, 0.62, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.5)))
+        const rim = afloat.mul(smoothstep(0.032, 0.01, under)).mul(smoothstep(-0.012, 0.004, under)).mul(smoothstep(14, 5, distance)).toVar()
+        // A cliff comes through as steeply as a leg does, but goes on behind.
+        If(rim.greaterThan(0.01), () => {
+          rim.mulAssign(step(ground.height(at.sub(normalize(view.xz).mul(0.8))), surface.sub(0.25)))
+        })
+        foam.assign(max(foam, rim.mul(smoothstep(0.42, 0.7, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.32)))
         bend.mulAssign(mix(float(1), min(smoothstep(0, 0.25, under).mul(0.012).div(length(bend).max(1e-4)), 1), afloat))
         const found = look(screenUV.add(bend)).toVar()
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
@@ -344,7 +368,23 @@ export class WaterView {
         })
         const body = medium.seen(medium.glow(float(1), seabed, brown).mul(0.35), positionWorld, positionWorld.y, seabed, daylit, brown)
         // What just breaks the surface may still lie behind the flat cells it is drawn with.
-        const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.6), 0.02)).mul(float(1).sub(past))).toVar()
+        const lowest = min(reach.mul(-0.6), 0.02).toVar()
+        const clear = step(highest, lowest).mul(float(1).sub(past)).toVar()
+        const plain = straight.rgb.toVar()
+        // Something in front is in the way of the bent ray. It passes beside that if it is narrow, and else bends as far as it can, or the thing would trail a box as wide as itself.
+        If(clear.lessThan(0.5).and(under.greaterThan(0.05)).and(afloat.lessThan(0.5)), () => {
+          const free = float(0).toVar()
+          for (const part of [0.5, 0.25, 0.125, 0.0625]) {
+            const next = free.add(part)
+            free.addAssign(step(look(screenUV.add(bend.mul(next))).a, lowest).mul(part))
+          }
+          plain.assign(look(screenUV.add(bend.mul(free.mul(0.94)))).rgb)
+          for (const aside of [0.034, -0.034, 0.014, -0.014]) {
+            const beside = look(screenUV.add(bend).add(vec2(aside, 0))).toVar()
+            plain.assign(mix(plain, beside.rgb, step(beside.a, lowest)))
+          }
+        })
+        const floor = mix(mix(body, plain, step(-0.05, under)), found.rgb, clear).toVar()
         floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
 
         // Light that comes through the back of a wave as it stands up.
@@ -365,6 +405,26 @@ export class WaterView {
         const mirror = sky.radiance(lifted, blur).toVar()
         const shoreHit = this.reflected(relief, lifted, onScreen, look).toVar()
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
+        If(before.greaterThan(0.01), () => {
+          // What is seen where the mirrored ray passes, at the height it passes, is what it meets.
+          const met = float(0).toVar()
+          const body = vec3(0).toVar()
+          const t = float(0.06).toVar()
+          Loop(8, () => {
+            const p = positionWorld.add(lifted.mul(t)).toVar()
+            const spot = onScreen(p)
+            const there = look(spot.uv).toVar()
+            const off = abs(there.a.sub(p.y.sub(medium.eyeLevel)))
+            const hit = spot.shown.mul(smoothstep(t.mul(0.16).add(0.1), t.mul(0.1).add(0.05), off)).mul(smoothstep(0, 0.03, there.a)).toVar()
+            If(hit.greaterThan(0.01), () => {
+              body.assign(there.rgb)
+              met.assign(hit)
+              Break()
+            })
+            t.mulAssign(1.62)
+          })
+          mirror.assign(mix(mirror, body, met.mul(before)))
+        })
         if (roofed) {
           If(daylit.lessThan(0.98), () => {
             // In a cave the mirror holds its walls and its bright mouth, both of which are in the picture or dark.
@@ -430,7 +490,9 @@ export class WaterView {
         const standing = step(-0.5, whole.a).mul(smoothstep(2.6, 2.2, whole.a)).mul(smoothstep(0.55, 0.2, medium.eyeLevel.sub(cameraPosition.y)))
           // Height over angle is distance: the far beach is not someone standing here.
           .mul(step(whole.a.add(medium.eyeLevel).sub(cameraPosition.y), ray.y.mul(14).add(0.04)))
-        out.assign(vec4(mix(seenBelow, whole.rgb, standing), 1))
+        // Under the land the surface runs on, folded any way, and must not show through a gap in the rock.
+        const wet = smoothstep(0, 0.012, depth)
+        out.assign(vec4(mix(seenBelow, whole.rgb, standing).mul(wet), wet))
       })
       If(sky.light.rain.greaterThan(0), () => {
         const light = mix(tint, ambient, step(0, view.y))

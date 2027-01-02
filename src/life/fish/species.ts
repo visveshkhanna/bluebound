@@ -1,4 +1,5 @@
 import { caribbean } from './caribbean'
+import { cold } from './cold'
 import { lake } from './lake'
 import { polar } from './polar'
 import { river } from './river'
@@ -59,6 +60,7 @@ const wrasse = { stroke: 'oar', habit: 'roam', spacing: 4, tilt: 0.6, supple: 0.
 
 export const KINDS = {
   ...caribbean,
+  ...cold,
   ...lake,
   ...polar,
   ...river,

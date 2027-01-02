@@ -103,6 +103,9 @@ export class Shadows {
   private frame = 0
   private readonly lastLight = new Vector3()
   private readonly drawn = new Vector3(Infinity, 0, 0)
+  /** Large maps that wait for a frame of their own, and whether all have been drawn once. */
+  private readonly due = { middle: false, whole: false }
+  private begun = false
 
   constructor(sun: DirectionalLight, ground: Ground) {
     this.near = new Map(NEAR, sun)
@@ -154,6 +157,7 @@ export class Shadows {
   }
 
   setPixels(pixels: number): void {
+    this.begun = false
     for (const map of this.maps) map.lamp.shadow.mapSize.setScalar(pixels)
     this.redraw()
   }
@@ -186,19 +190,36 @@ export class Shadows {
       this.redraw()
     }
     const first = !Number.isFinite(this.drawn.x)
-    // At full speed they take turns: a shadow a frame or two late cannot be told.
-    const slow = dt === 0 || dt > 0.02
-    const turn = this.frame++ % 4
     const draw = (map: Map, at: Vector3, back: number) => {
       map.aim(at, back, direction)
       map.lamp.shadow.needsUpdate = true
     }
-    if (first || slow || turn % 2 === 0) draw(this.near, focus, 60)
-    if (first || turn === 1 || (slow && turn === 3)) draw(this.crowd, focus, 160)
-    if (this.drawn.distanceTo(focus) < STRIDE) return
-    this.drawn.copy(focus)
-    draw(this.middle, focus, 950)
-    if (first) draw(this.whole, centre, 950)
+    if (first || this.drawn.distanceTo(focus) >= STRIDE) {
+      this.drawn.copy(focus)
+      this.due.middle = true
+      this.due.whole ||= first
+    }
+    // The land and its plants are much to draw, so their maps never fall on the same frame as another.
+    if (this.begun && dt > 0) {
+      if (this.due.middle) {
+        this.due.middle = false
+        return draw(this.middle, focus, 950)
+      }
+      if (this.due.whole) {
+        this.due.whole = false
+        return draw(this.whole, centre, 950)
+      }
+    }
+    // At full speed they take turns: a shadow a frame or two late cannot be told.
+    const slow = dt === 0 || dt > 0.02
+    const turn = this.frame++ % 4
+    const all = first || !this.begun
+    if (all || slow || turn % 2 === 0) draw(this.near, focus, 60)
+    if (all || turn === 1 || (slow && turn === 3)) draw(this.crowd, focus, 160)
+    if (this.due.middle) draw(this.middle, focus, 950)
+    if (this.due.whole) draw(this.whole, centre, 950)
+    this.due.middle = this.due.whole = false
+    this.begun = true
   }
 }
 

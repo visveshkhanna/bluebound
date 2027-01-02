@@ -83,6 +83,36 @@ export const TRAITS = {
     senses: { sight: 28, hearing: 60, smell: 1 }, space: 2.4, danger: 3, bite: 0, fears: 'Killer whales', status: 'Least concern',
     facts: ['Eats more krill than anything else, for all its size and teeth.', 'Has offered penguins to divers, as if they could not feed themselves.', 'An open mouth is a warning. Stay together, keep facing it and leave the water slowly.'],
   },
+  'Harbour seal': {
+    temperament: 'curious', diet: 'Sand eels, herring, flatfish and squid', length: [1.35, 1.8], mass: [55, 130], lifespan: 28, cruise: 1.3, burst: 5.2,
+    senses: { sight: 18, hearing: 40, smell: 1 }, space: 2.2, danger: 1, bite: 0, fears: 'Killer whales, and people who come close on land', status: 'Least concern',
+    facts: ['Follows the trail that a fish leaves in the water with its whiskers, even blindfolded.', 'Can sleep upright in the sea like a floating bottle.', 'Pups swim within an hour of being born.'],
+  },
+  'Ringed seal': {
+    temperament: 'timid', diet: 'Polar cod and small crustaceans', length: [1.1, 1.5], mass: [50, 90], lifespan: 30, cruise: 1.2, burst: 5,
+    senses: { sight: 20, hearing: 45, smell: 2 }, space: 5, danger: 1, bite: 0, fears: 'Polar bears and killer whales', status: 'Least concern',
+    facts: ['Keeps breathing holes open all winter with the strong claws of its front flippers.', 'Sleeps for less than a minute at a time on the ice, and looks round in between.', 'The smallest of all seals of the sea.'],
+  },
+  'Brown fur seal': {
+    temperament: 'curious', diet: 'Fish and squid', length: [1.5, 2.2], mass: [60, 300], lifespan: 20, cruise: 1.9, burst: 7.5,
+    senses: { sight: 24, hearing: 40, smell: 2 }, space: 1.7, danger: 2, bite: 0.06, fears: 'White sharks', status: 'Least concern',
+    facts: ['Two coats of fur keep a layer of air against the skin.', 'Floats with one flipper in the air to warm or cool itself.', 'The largest of the fur seals.'],
+  },
+  'Harbour porpoise': {
+    temperament: 'timid', diet: 'Sand eels, herring and young cod', length: [1.4, 1.8], mass: [45, 70], lifespan: 12, cruise: 1.5, burst: 6,
+    senses: { sight: 12, hearing: 120, smell: 0 }, space: 26, danger: 0, bite: 0, fears: 'Killer whales, boats and noise', status: 'Least concern',
+    facts: ['Has to eat almost all the time to keep warm, and may catch hundreds of small fish in an hour.', 'Clicks at a pitch far above what people or killer whales can hear.', 'Its teeth are shaped like tiny spades, not pegs as those of dolphins are.'],
+  },
+  'Killer whale': {
+    temperament: 'calm', diet: 'Fish, seals or whales, depending on the family', length: [5.2, 7.6], mass: [2600, 5400], lifespan: 60, cruise: 1.9, burst: 14,
+    senses: { sight: 22, hearing: 300, smell: 0 }, space: 45, danger: 2, bite: 0, fears: 'Nothing but people', status: 'Near threatened',
+    facts: ['No wild one is known to have killed a person.', 'Each family has its own way of hunting, which the young learn from the old.', 'The fin of a grown male can stand 1.8 metres high.'],
+  },
+  Beluga: {
+    temperament: 'curious', diet: 'Polar cod, squid, shrimps and worms', length: [3.3, 4.6], mass: [700, 1400], lifespan: 50, cruise: 1.3, burst: 6,
+    senses: { sight: 16, hearing: 250, smell: 0 }, space: 9, danger: 1, bite: 0, fears: 'Killer whales and polar bears', status: 'Least concern',
+    facts: ['Sailors called it the canary of the sea.', 'Can turn its head, as the bones of its neck are not grown together.', 'Changes the shape of its forehead to aim its clicks.'],
+  },
   'Leopard shark': {
     temperament: 'timid', diet: 'Crabs, clams, worms and fish eggs', length: [1.2, 1.5], mass: [7, 18], lifespan: 30, cruise: 0.61, burst: 3.2,
     senses: { sight: 11, hearing: 16, smell: 30 }, space: 4.2, danger: 0, bite: 0, fears: 'People, sea lions and larger sharks', status: 'Least concern',

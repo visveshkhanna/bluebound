@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshStandardNodeMaterial, Texture } from 'three/webgpu'
+import { type Object3D, Group, Mesh, MeshStandardNodeMaterial, Texture } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
 import type { Person } from '../people/crowd'
 import type { Game } from './game'
@@ -10,7 +10,7 @@ test('the rescue board lies flat on the water, waits through the dive and comes 
   const scene = new Group()
   const game = {
     swimmer: { position: { x: 14, z: 0 } },
-    stage: { scene, waterAt: () => 0, groundAt: () => -4 },
+    stage: { scene, join: (o: Object3D) => scene.add(o), waterAt: () => 0, groundAt: () => -4 },
     site: { info: {} }, company: { crowd: { props: [{ kind: 'tower', x: 0, z: -2.1, yaw: 0 }] } },
   } as unknown as Game
   const team = new Response(game)
@@ -38,7 +38,7 @@ test('the rescue board lies flat on the water, waits through the dive and comes 
 test('replacing a team releases the board and its paint once, leaving other boards alone', () => {
   const scene = new Group()
   const game = {
-    stage: { scene, groundAt: () => 0 }, site: { info: {} },
+    stage: { scene, join: (o: Object3D) => scene.add(o), groundAt: () => 0 }, site: { info: {} },
     company: { crowd: { props: [{ kind: 'tower', x: 0, z: 0, yaw: 0 }] } },
   } as unknown as Game
   const team = new Response(game)

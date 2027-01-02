@@ -190,7 +190,7 @@ export class Ripples {
 
   constructor(private readonly sky: Daylight) {
     this.tiles = TILES.map((t, i) => new Tile(t, 256, 11 + i * 7))
-    this.caustics = new Caustics(this.tiles[1]!.target.texture, TILES[1].size, 512, 420, sky)
+    this.caustics = new Caustics(this.tiles[1]!.target.texture, TILES[1].size, 512, 300, sky)
   }
 
   render(renderer: WebGPURenderer, time: number): void {

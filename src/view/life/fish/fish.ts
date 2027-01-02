@@ -140,7 +140,7 @@ export class Fish implements Layer {
     const leapt = !(Math.hypot(me.x - x, me.z - z) < this.level.radius / 2)
     me.x = x
     me.z = z
-    if (leapt || this.stale) this.shoals.enter(time, this.watchers)
+    if (leapt || this.stale) this.shoals.enter(time, this.watchers, !this.stale)
     this.stale = false
     this.shoals.remember()
     this.shoals.tick(time, this.watchers)

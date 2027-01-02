@@ -356,8 +356,10 @@ export class Limbs {
     const z = at('z')
     const { water, random } = this
     if (near && along < 0.5) {
-      const beat = sin(lap * 11 + i * 2.1) * (0.7 + 0.5 * sin(lap * 1.7 + i))
-      water.touch(x, z, radius * 1.1, 3.4 * beat * (1 - along / 0.5) * dt, 0)
+      // In small bursts that never keep time, as waves come by.
+      const burst = max(0, sin(lap * 1.9 + i * 2.3) + 0.8 * sin(lap * 3.13 + i)) * 0.6
+      const beat = (sin(lap * 11 + i * 2.1) + 0.7 * sin(lap * 16.3 + i)) * burst
+      water.touch(x, z, radius * 1.1, (p.from < 2 ? 5 : 9) * beat * (1 - along / 0.5) * dt, 0)
     }
     if (along < 0.12) return
     // Piled up in front, drawn down behind.

@@ -18,6 +18,7 @@ import { tideOf } from '../sim/tide'
 import type { Units } from './units'
 import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
+import { icy } from '../site/sealife'
 
 interface ExploreActions {
   calendar?: Calendar
@@ -246,7 +247,7 @@ export class ExploreScreen implements Screen {
     const days = [info.sea, ...(info.otherSeas ?? [])]
     const rows = [
       ...(days.length > 1 ? [pick({ name: this.place.body && this.place.body !== 'sea' ? 'Water' : 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name === 'January swell' ? 'Usual swell' : d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
-      pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: skyName(label_, !!info.polar) })), read: () => plan.sky, write: (v) => set('sky', v) }),
+      pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: skyName(label_, icy(info)) })), read: () => plan.sky, write: (v) => set('sky', v) }),
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
       pick({ name: 'Clock', help: '', options: PACES, read: () => plan.pace ?? 0, write: (v) => set('pace', v) }),
     ]
