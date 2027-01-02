@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
 import type { Game } from './game'
@@ -154,4 +154,14 @@ test('the rescue prompt yields to the tour and comes back afterwards', () => {
   game.guidance = undefined
   run(2)
   expect(nearest(game)).toBeDefined()
+})
+
+test('a completed rescue does not prompt another trip to the coast', () => {
+  const { run, game, profile, animals } = incident()
+  animals.length = 0
+  profile.goals.release = { progress: 1, done: 1 }
+  const say = vi.spyOn(game.hud, 'say')
+  game.world.time += 300
+  run(2)
+  expect(say).not.toHaveBeenCalled()
 })

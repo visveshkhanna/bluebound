@@ -221,9 +221,10 @@ export class Rescue {
     const a = this.animal
     if (!a) {
       if (this.next === Infinity) return
-      if (this.following && (world.time >= this.next || (profile.tracked === 'release' && !profile.goals.release?.done && world.time > 2))) {
+      const requested = profile.tracked === 'release' && !profile.goals.release?.done
+      if (this.following && (world.time >= this.next || (requested && world.time > 2))) {
         this.next = Infinity
-        if (!this.begin() && profile.tracked === 'release') {
+        if (!this.begin() && requested) {
           hud.say('No wildlife rescue calls at this place. Try a coastal bay.', 5)
           profile.tracked = undefined
         }
