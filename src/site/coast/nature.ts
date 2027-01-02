@@ -17,9 +17,12 @@ export type Realm =
 /** The isthmus and the two Americas lie between the oceans along this line. */
 const atlantic = ({ latitude: a, longitude: o }: Point) => o > (a > 18 ? -98 : a > 15 ? -94 : a > 10.5 ? -85.5 : a > 9 ? -83 : a > 7 ? -77.3 : -70)
 
+/** Coasts that carry sea ice or icebergs for much of the year, though their sea may be milder in summer, or too little measured to tell: Greenland, Arctic Canada, northern Alaska and Siberia. */
+const FROZEN: readonly (readonly [number, number, number, number])[] = [[59.5, 84, -74, -25], [66.7, 84, -25, -15], [58, 84, -128, -63.5], [51, 66, -95.5, -76.5], [68, 84, -168, -120], [69, 82, 50, 180], [66.5, 74, 160, -168]]
+
 export function realmOf(p: Point, { cold, warm }: Climate): Realm {
   const { latitude: a, longitude: o } = p
-  if (warm < 5) return 'polar'
+  if (warm < 5 || FROZEN.some((b) => within(p, ...b))) return 'polar'
   if (within(p, 17, 30, -180, -153)) return 'hawaii'
   if (within(p, 12, 30.2, 32, 43.5)) return 'redSea'
   if (o > -130 && o < -30 && atlantic(p)) {
@@ -169,6 +172,11 @@ export function natureOf(shore: Shore, world: World): Nature {
     climate.peak = latitude < 0 ? 2 : 8
   }
   const realm = realmOf(p, climate)
+  if (realm === 'polar' && body === 'sea') {
+    climate.warm = min(climate.warm, 4.5)
+    climate.cold = min(climate.cold, -0.5)
+    climate.deep = min(climate.deep, 1)
+  }
   const { cold, warm, rain } = climate
   const box = (b: readonly [number, number, number, number, ...number[]]) => within(p, b[0], b[1], b[2], b[3])
   const coral = body === 'lake' || cold < 17 ? 0 : max(0, ...REEFS.filter(box).map((b) => b[4])) * smooth(17, 21, cold)

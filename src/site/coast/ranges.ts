@@ -19,6 +19,8 @@ export interface ColdLife {
   eiders: boolean
   /** Drifting ice, and on which side of the world. */
   ice?: 'north' | 'south'
+  /** Whether glaciers near by send great icebergs out to sea. */
+  great?: boolean
 }
 
 const south = (p: Point) => p.latitude < 0
@@ -52,7 +54,7 @@ export function coldLife(p: Point, realm: Realm, { cold, warm }: Climate): ColdL
   const seal = ice ? (ice === 'south' ? 'Crabeater seal' : 'Ringed seal')
     : (atlantic && a > 48.5 && !within(p, 58, 66, 16, 31)) || pacific || (realm === 'california' && a > 31) || (england && a > 40) ? 'Harbour seal' : undefined
   return {
-    ...(seal && { seal }), pods, floor, ...(crab && { crab }), ...(ice && { ice }),
+    ...(seal && { seal }), pods, floor, ...(crab && { crab }), ...(ice && { ice, great: ice === 'south' || within(p, 59.5, 84, -74, -15) }),
     furSeals: (cape(p) && cold < 17) || within(p, -44, -33.5, 143, 153),
     moons: !ice && cold < 21 && warm < 29 && realm !== 'redSea', manes: (atlantic && a > 50) || (pacific && a > 42) || ice === 'north' || (england && a > 41),
     puffins: (atlantic && a > 50 && !within(p, 50, 58, 3, 31) && !within(p, 50, 51.6, -2.2, 3) && !baltic(p)) || within(p, 43, 60, -68, -50), eiders: (atlantic && a > 51) || ice === 'north' || (england && a > 41),

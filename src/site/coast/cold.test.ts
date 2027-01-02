@@ -16,6 +16,7 @@ import { pagesOf } from '../sealife'
 import { buildSite } from '../site'
 import { buildScene, type Built } from './build'
 import { Field } from './field'
+import { realmOf } from './nature'
 import { Names, type NameFile } from './names'
 import { mend } from './shore'
 import { SIDE, type Tiles } from './tiles'
@@ -67,6 +68,12 @@ test('each ocean has its own animals, and every one of them has a page', async (
     for (const name of [...(b!.info.seals ?? []), ...(b!.info.pods ?? [])].map((s) => s.species)) expect(LARGE[name], name).toBeDefined()
     for (const name of pagesOf(b!.info.small)) expect(SMALL[name], name).toBeDefined()
   }
+})
+
+test('coasts that icebergs reach are polar, and milder ones at the same latitude are not', () => {
+  const realm = (latitude: number, longitude: number) => realmOf({ latitude, longitude }, world.climateAt({ latitude, longitude }))
+  for (const [a, o] of [[69.22, -51.12], [64.17, -51.75], [72.7, -78], [71.3, -156.8], [71.6, 128.9], [78.2, 15.6], [-64.8, -62.9]]) expect(realm(a!, o!), `${a}, ${o}`).toBe('polar')
+  for (const [a, o] of [[64.15, -21.9], [65.7, -18.1], [69.6, 18.9], [71.1, 25.7], [47.6, -52.7], [58.3, -134.4]]) expect(realm(a!, o!), `${a}, ${o}`).not.toBe('polar')
 })
 
 test('only polar seas carry ice, and it keeps clear of the beach, the boats and the races', async () => {
