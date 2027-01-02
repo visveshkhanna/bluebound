@@ -4,6 +4,7 @@
   "region": "Oʻahu, Hawaiʻi",
   "latitude": 21.27,
   "longitude": -157.69,
+  "waters": {"warmth": {"top": 25.5, "deep": 24, "from": 15, "to": 45}},
   "grid": {
     "width": 1600,
     "height": 1500,

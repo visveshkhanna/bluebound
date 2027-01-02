@@ -51,3 +51,11 @@ Great barracuda by Dan Schofield — https://www.inaturalist.org/photos/45922952
 
 california.bin — Original fish made with scripts/fish/california.py.
 lion-lie.glb, lion-sit.glb and lion-swim.glb — Original sea lion models made with scripts/fish/cove.py.
+
+lake.bin
+Fish of Lake Tahoe from paintings and photographs, traced, recoloured and animated.
+Rainbow trout by Eric Engbretson, US Fish and Wildlife Service — https://commons.wikimedia.org/wiki/File:Oncorhynchus_mykiss.jpg (public domain).
+Brown trout by Duane Raver, US Fish and Wildlife Service — https://commons.wikimedia.org/wiki/File:Bachforelle_Zeichnung.jpg (public domain).
+Lake trout by Timothy Knepp, US Fish and Wildlife Service — https://commons.wikimedia.org/wiki/File:Lake_trout_fishes_salvelinus_namaycush.jpg (public domain).
+Redside, a close relative of the Lahontan redside, by Derek D. Houston — https://commons.wikimedia.org/wiki/File:Redside_Shiner.png (CC0 1.0).
+Kokanee salmon: the outline of the rainbow trout above, with silver skin drawn by scripts/fish/build.py.

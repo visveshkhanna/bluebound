@@ -241,7 +241,7 @@ export class WaterView {
 
       // Wind reaches the sheltered flats less than the open bay, and in moving patches.
       const gust = texture(lace, at.div(340)).a.mul(0.7).add(texture(lace, at.div(97)).a.mul(0.5))
-      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, seabed.negate())).mul(gust.add(0.45)).toVar()
+      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, seabed.negate())).mul(gust.add(0.45)).mul(medium.water.ripple).toVar()
       const sway = swell.sway(at, s, seabed).toVar()
       const fine = ripples.slope(at.sub(sway.mul(0.6)), calm).toVar()
       const marks = shore.at(at).toVar()

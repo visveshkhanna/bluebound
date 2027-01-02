@@ -1,3 +1,4 @@
+import { readSite } from '../site/fixture'
 import { activities } from './activities'
 import { expect, test } from 'vitest'
 import type { Game } from './game'
@@ -5,7 +6,7 @@ import { createProfile } from './profile'
 import { boardsOf, surfs } from './surf'
 
 const play = (swimmer: object, activity = 'surf', id = 'waimea-bay') =>
-  ({ controls: { activity }, swimmer: { mode: 'surface', ...swimmer }, site: { info: { id } } }) as unknown as Game
+  ({ controls: { activity }, swimmer: { mode: 'surface', ...swimmer }, site: { info: readSite(id).info } }) as unknown as Game
 
 test('a board is not picked up under water, and not lost there either', () => {
   expect(surfs(play({}))).toBe(true)

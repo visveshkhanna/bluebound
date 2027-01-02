@@ -4,6 +4,7 @@
   "region": "St John, U.S. Virgin Islands",
   "latitude": 18.355,
   "longitude": -64.768,
+  "waters": {"warmth": {"top": 28, "deep": 26.5, "from": 20, "to": 50}},
   "grid": {"width": 1600, "height": 1600, "cell": 1, "x": -799.5, "z": -799.5, "base": -24},
   "fishPack": "caribbean.bin",
   "bounds": {

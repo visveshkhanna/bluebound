@@ -63,6 +63,10 @@ export class Recorder {
 
   constructor(private game: Game) {}
 
+  private get body() { return this.game.site.info.waters?.body ?? 'sea' }
+
+  private called(source: Source) { return source === 'Surf' && this.body !== 'sea' ? 'Lapping water' : source }
+
   stop() {
     this.finish?.(false)
     this.finish = undefined
@@ -84,7 +88,7 @@ export class Recorder {
     if (swimmer.mode === 'underwater') {
       if (!this.game.settings.calmAnimals && now - this.whale < 0.4 && controls.pitch > -0.4) return 'Whale song'
       if (now - this.fish < 4 && controls.pitch < 0.1) return 'Parrotfish'
-      if (controls.pitch < -0.25 && stage.ground.brokenAt(p.x, p.z) > 0.25 && p.y - stage.groundAt(p.x, p.z) < 9) return 'Snapping shrimp'
+      if (this.body === 'sea' && controls.pitch < -0.25 && stage.ground.brokenAt(p.x, p.z) > 0.25 && p.y - stage.groundAt(p.x, p.z) < 9) return 'Snapping shrimp'
     } else {
       if (controls.pitch > 0.34) return 'Birds'
       const entry = site.info.entries.find(e => e.id === choices.entry)!
@@ -116,9 +120,9 @@ export class Recorder {
     this.source = target
     m.listening = held ? target : undefined
     if (this.saved) return 'Release to record again'
-    if (!target) return game.swimmer.mode === 'underwater' ? 'Aim down over reef or towards a singer' : 'Aim out to sea or up for birds'
+    if (!target) return game.swimmer.mode === 'underwater' ? this.body === 'sea' ? 'Aim down over reef or towards a singer' : 'Little sings down here. Listen at the surface' : 'Aim out over the water or up for birds'
     const level = this.level(m.field[target])
-    if (!held) return target + '  ' + level + '  Hold to record'
+    if (!held) return this.called(target) + '  ' + level + '  Hold to record'
     if (!this.finish) {
       this.started = now
       this.signal = target === 'Surf'
@@ -128,10 +132,10 @@ export class Recorder {
       try {
         this.finish = capture(m, target, audio => {
           if (profile.finds !== previous) return
-          remember(profile, site + '/' + target, { site, at: Date.now(), name: target, kind: 'sound', audio })
+          remember(profile, site + '/' + target, { site, at: Date.now(), name: this.called(target), kind: 'sound', audio })
           game.save()
           sound.ui('chime')
-          hud.say(target + ' saved in Notebook › Finds', 3, true)
+          hud.say(this.called(target) + ' saved in Notebook › Finds', 3, true)
         }, failed)
       } catch {
         failed()
@@ -145,6 +149,6 @@ export class Recorder {
       this.saved = true
       if (!this.signal) hud.say('No call this time. Listen for a bird by day or a fish feeding.', 4, true)
     }
-    return target + '  ' + level + '  ' + (this.signal ? 'Recording ' : 'Listening ') + Math.ceil(3 - elapsed) + ' s'
+    return this.called(target) + '  ' + level + '  ' + (this.signal ? 'Recording ' : 'Listening ') + Math.ceil(3 - elapsed) + ' s'
   }
 }

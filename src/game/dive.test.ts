@@ -32,7 +32,7 @@ test('only effects for items in matching slots apply, once each', () => {
 test('the tank and dive computer agree during flight and when limits are off', async () => {
   const swimmer = { activity: 'scuba', position: { x: 0, y: -4, z: 0 }, mode: 'underwater', velocity: { y: 0 }, effort: 0, vitals: fresh() }
   const game = {
-    stage: { add() {}, renderer: { domElement: { style: {} } } },
+    site: { info: {} }, stage: { add() {}, renderer: { domElement: { style: {} } } },
     profile: createProfile(), choices: { activity: 'scuba' }, controls: { activity: 'scuba' },
     settings: { demand: 3 }, environment: { terrain: { heightAt: () => -10 }, sea: { height: () => 0 } },
     world: { time: 1 }, swimmer, mode: 'play', flying: false,
@@ -58,7 +58,7 @@ test('the tank and dive computer agree during flight and when limits are off', a
 
 test('changing activity with the keyboard survives a change of entry', async () => {
   const game = {
-    stage: { add() {}, renderer: { domElement: { style: {} } } }, hud: { say() {} },
+    site: { info: {} }, stage: { add() {}, renderer: { domElement: { style: {} } } }, hud: { say() {} },
     profile: createProfile(), choices: { activity: 'swim' }, controls: { activity: 'swim' },
     swimmer: { activity: 'swim' },
   }
