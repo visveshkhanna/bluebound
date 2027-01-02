@@ -8,6 +8,7 @@ import {
   normalize, normalLocal, normalMap, normalView, normalGeometry, normalViewGeometry, positionGeometry, positionView, positionViewDirection, positionWorld, pow, select, sin, smoothstep, step,
   texture, textureLoad, uv, varying, varyingProperty, vec2, vec3, vec4, atan,
 } from 'three/tsl'
+import { BUILD_REACH } from './fuller'
 import { FIELD, FIRST_BONE, type Field, type Table } from './table'
 
 /** What a mesh is made of. `skin` covers bodies and heads with any painted clothes. `fringe` is the see-through edge of `hair`. */
@@ -39,6 +40,8 @@ export interface Tones {
   level?: Node<'float'>
   /** Metres that the mesh's extra shape spans: a smile on skin, clinging when wet on hair. */
   reach?: number
+  /** Height up to which the spare shape of the player is a heavier body instead of a smile. */
+  shoulders?: number
   /** One of the crowd, whose eyes, build and clothes are in the table. */
   crowd?: boolean
   /** How a woman's and a man's chest differ from their plain tone where a head joins it. */
@@ -249,7 +252,9 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const part = varying(marks.x.mul(255)) as unknown as Float
   // Coverage samples can lie outside a sliver of a triangle, where these would run far past their range.
   const held = (mark: Float) => clamp(varying(mark) as unknown as Float) as Float
-  const eye = tones.builds ? float(0) : held(marks.y)
+  const onBody = step(positionGeometry.y.mul(1.2).add(0.95), tones.shoulders ?? 0) as unknown as Float
+  // On a body this number belongs to its heavier shape.
+  const eye = tones.builds ? float(0) : held((tones.eyes ? marks.y.mul(onBody.oneMinus()) : marks.y) as Float)
   const shade = held(marks.z)
   const rim = held(marks.w)
   const at = uv()
@@ -271,9 +276,16 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     ;(n as unknown as { addAssign(v: Vec3): void }).addAssign(vec3(marks.y.mul(2).sub(1), attribute<'vec4'>('normal', 'vec4').w, step_.w).mul(full) as Vec3)
     return p.add(step_.xyz.mul(full.mul(tones.reach!))) as Vec3
   }
+  /** The player's one spare shape is a smile on the head and a heavier build below it. */
+  const both = (p: Vec3, n: Vec3) => {
+    const spare = attribute<'vec4'>('morph', 'vec4')
+    const full = field('build').x.mul(onBody)
+    ;(n as unknown as { addAssign(v: Vec3): void }).addAssign(vec3(marks.y.mul(2).sub(1), attribute<'vec4'>('normal', 'vec4').w, spare.w).mul(full) as Vec3)
+    return p.add(spare.xyz.mul(mix(field('head').w.mul(tones.reach!), full.mul(BUILD_REACH), onBody))) as Vec3
+  }
   // Wet locks draw together and hang straighter. Under water their strands drift apart.
   const cling = mix(field('skin').w.mul(field('hat').w).mul(0.85), float(-0.4), field('layers').x)
-  const shaped = tones.builds ? heavier : tones.reach ? shapeBy(loose ? cling : field('head').w) : undefined
+  const shaped = tones.builds ? heavier : tones.eyes ? both : tones.reach ? shapeBy(loose ? cling : field('head').w) : undefined
   // The player's own suit is a number beside the body's layers, everyone else's a pattern of their clothes.
   const wears = (tones.eyes ? step(2.5, layers.y).mul(DRYSUIT) : field('top').w) as Float
   const [brow, front] = tones.eyes ? [float(tones.eyes.at[0]![1]!), float(tones.eyes.at[0]![2]!)] : [field('eyes').y, field('eyes').z]

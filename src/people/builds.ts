@@ -6,7 +6,7 @@ export interface Figure {
   name: Record<Sex, string>
   /** How much wider than modelled. */
   girth: Record<Sex, Girth>
-  /** From slim, a little below 0, to heavy at 1, for bodies that have a heavier shape to turn into. */
+  /** From slim, a little below 0, to heavy at 1. */
   full: number
   /** How far the lines of trained muscle are smoothed away. */
   soft: number
@@ -24,6 +24,13 @@ export const FIGURES: readonly Figure[] = [
   { id: 'full', name: { man: 'Heavy', woman: 'Full' }, girth: { man: girth(1.11, 1.32, 1.13, 1.1), woman: girth(1.1, 1.24, 1.19, 1.06) }, full: 0.95, soft: 1 },
 ]
 export const figureOf = (id?: string): Figure => FIGURES.find((f) => f.id === id) ?? FIGURES[0]!
+
+/** Part of the weight of a heavy build is in the shape that a body turns into, and the rest in its bones. */
+export function worn({ girth, full }: Figure, sex: Sex): Girth {
+  const share = full > 0.2 ? 0.45 : 1
+  const g = girth[sex]
+  return { upper: 1 + (g.upper - 1) * share, waist: 1 + (g.waist - 1) * share, legs: 1 + (g.legs - 1) * share, neck: 1 + (g.neck - 1) * share }
+}
 
 /** Heights against the modelled one. */
 export const HEIGHTS = [
