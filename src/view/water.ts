@@ -150,6 +150,15 @@ export class WaterView {
   /** The small craft nearest to the eye: its place and heading, then half its length and width. */
   private readonly craft = { at: uniform(new Vector4(1e5, 1e5, 1, 0)), size: uniform(new Vector2(1, 1)) }
 
+  /** Where the nearest people are, whom the water around them mirrors. */
+  private readonly near = Array.from({ length: 4 }, () => uniform(new Vector2(1e5, 1e5)))
+
+  mirror(people: Iterable<{ position: { x: number; z: number } }>, eye: { x: number; z: number }): void {
+    const away = (p: { x: number; z: number }) => Math.hypot(p.x - eye.x, p.z - eye.z)
+    const found = [...people].map((b) => b.position).filter((p) => away(p) < 16).sort((a, b) => away(a) - away(b))
+    this.near.forEach((n, i) => n.value.set(found[i]?.x ?? 1e5, found[i]?.z ?? 1e5))
+  }
+
   /** Leaves out the sea behind the eye. */
   face(camera: Camera): void {
     const { geometry } = this.mesh
@@ -335,7 +344,7 @@ export class WaterView {
         If(rim.greaterThan(0.01), () => {
           rim.mulAssign(step(ground.height(at.sub(normalize(view.xz).mul(0.8))), surface.sub(0.25)))
         })
-        foam.assign(max(foam, rim.mul(smoothstep(0.38, 0.62, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.5)))
+        foam.assign(max(foam, rim.mul(smoothstep(0.42, 0.7, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.32)))
         bend.mulAssign(mix(float(1), min(smoothstep(0, 0.25, under).mul(0.012).div(length(bend).max(1e-4)), 1), afloat))
         const found = look(screenUV.add(bend)).toVar()
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
@@ -351,7 +360,7 @@ export class WaterView {
         const lowest = min(reach.mul(-0.6), 0.02).toVar()
         const clear = step(highest, lowest).mul(float(1).sub(past)).toVar()
         const plain = straight.rgb.toVar()
-        // Something in front is in the way of the bent ray. It bends as far as it can beside that, or the thing would trail a box as wide as itself.
+        // Something in front is in the way of the bent ray. It passes beside that if it is narrow, and else bends as far as it can, or the thing would trail a box as wide as itself.
         If(clear.lessThan(0.5).and(under.greaterThan(0.05)).and(afloat.lessThan(0.5)), () => {
           const free = float(0).toVar()
           for (const part of [0.5, 0.25, 0.125, 0.0625]) {
@@ -359,6 +368,10 @@ export class WaterView {
             free.addAssign(step(look(screenUV.add(bend.mul(next))).a, lowest).mul(part))
           }
           plain.assign(look(screenUV.add(bend.mul(free.mul(0.94)))).rgb)
+          for (const aside of [0.034, -0.034, 0.014, -0.014]) {
+            const beside = look(screenUV.add(bend).add(vec2(aside, 0))).toVar()
+            plain.assign(mix(plain, beside.rgb, step(beside.a, lowest)))
+          }
         })
         const floor = mix(mix(body, plain, step(-0.05, under)), found.rgb, clear).toVar()
         floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
@@ -381,6 +394,27 @@ export class WaterView {
         const mirror = sky.radiance(lifted, blur).toVar()
         const shoreHit = this.reflected(relief, lifted, onScreen, look).toVar()
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
+        // Only water on this side of somebody mirrors what is seen of them.
+        const onward = normalize(view.xz).negate().toVar()
+        const before = this.near.reduce<Node<'float'>>((most, n) => {
+          const to = n.sub(at)
+          return max(most, smoothstep(2.6, 1.9, length(to)).mul(smoothstep(-0.05, 0.1, dot(to, onward))))
+        }, float(0)).toVar()
+        If(before.greaterThan(0.01), () => {
+          // What is seen where the mirrored ray passes, at the height it passes, is what it meets.
+          const met = float(0).toVar()
+          const body = vec3(0).toVar()
+          for (const t of [0.06, 0.14, 0.24, 0.36, 0.52, 0.72, 1, 1.4, 1.9]) {
+            const p = positionWorld.add(lifted.mul(t)).toVar()
+            const high = p.y.sub(medium.eyeLevel)
+            const spot = onScreen(p)
+            const there = look(spot.uv).toVar()
+            const hit = step(met, 0.01).mul(spot.shown).mul(smoothstep(0.1 + t * 0.16, 0.05 + t * 0.1, abs(there.a.sub(high)))).mul(smoothstep(0, 0.03, there.a)).toVar()
+            body.assign(mix(body, there.rgb, step(0.01, hit)))
+            met.assign(max(met, hit))
+          }
+          mirror.assign(mix(mirror, body, met.mul(before)))
+        })
         if (roofed) {
           If(daylit.lessThan(0.98), () => {
             // In a cave the mirror holds its walls and its bright mouth, both of which are in the picture or dark.

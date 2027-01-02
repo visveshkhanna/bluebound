@@ -450,6 +450,7 @@ export class Stage {
     this.water.hulls(this.boats)
     this.water.hollow(this.crafts, camera.position)
     this.water.face(camera)
+    this.water.mirror(this.bathers, camera.position)
     if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)
     this.limbs.follow(this.bathers, this.figure, dt, focus)
