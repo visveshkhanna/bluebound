@@ -277,8 +277,7 @@ export class Crowd {
     // Out of their depth if they can be. Some beaches stay chest deep a long way out.
     const swims = (most: number, far: number, gap: number, count: number) => {
       const spots = (least: number) => spaced(beach.find(entry, (h, d, s) => h < -least && h > -most && d < -12 && d > -far && mild(s)), gap, count)
-      const deep = spots(1.6)
-      return deep.length ? deep : spots(1.25)
+      return spots(1.7)
     }
     this.calm = lido ? spaced(beach.find(entry, (h, d, s) => h < -1.25 && h > -2 && d < -2 && lido.lanes.every(([a]) => abs(a.x - s.x) > 1.6)), 4, 8) : swims(2.6, 70, 9, 10)
     this.reef = lido ? [] : swims(3.2, 80, 12, 14)
@@ -499,6 +498,7 @@ export class Crowd {
     const t = p.tasks[0]
     if (t?.kind === 'swim') {
       const s = t.points[0]!
+      if (this.env.sea.level - ground(s) <= AFLOAT * p.body.height) return
       Object.assign(position, { x: s.x, z: s.z, y: this.env.sea.level - 0.15 })
       Object.assign(p.body, { prone: 1, mode: 'surface', grounded: false })
     } else if (t?.kind === 'do') {
@@ -921,8 +921,6 @@ export class Crowd {
           this.head(p, t.points[t.next]!, 1, true)
           intent.fast = true
           intent.forward = max(0.4, intent.forward)
-          const goal = t.points[t.next]!
-          if (hypot(goal.x - x, goal.z - z) < 3 && this.beach.heightAt(goal.x, goal.z) > -AFLOAT * body.height) intent.vertical = -1
           return false
         }
         if (t.group) {

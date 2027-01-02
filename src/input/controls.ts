@@ -26,6 +26,7 @@ const MAX_JUMP = 350
  * while active, and holds no key it cannot see released.
  */
 export class Controls {
+  inputCount = 0
   readonly signals = new Signals()
   private dismissed = -Infinity
   keys: Keys = { ...defaults }
@@ -70,6 +71,7 @@ export class Controls {
     document.addEventListener('visibilitychange', () => document.hidden && this.release())
     document.addEventListener('pointerlockchange', this.lockChanged)
     document.addEventListener('mousemove', this.move)
+    surface.addEventListener('pointerdown', () => { if (this.active) this.inputCount++ })
     surface.addEventListener('click', () => this.active && !this.locked && this.lock())
     surface.addEventListener('wheel', this.wheel, { passive: false })
     surface.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -121,6 +123,7 @@ export class Controls {
       return void this.grasped.delete(key)
     }
     if (!this.active) return
+    this.inputCount++
     this.began(key)
     if (this.latches(key)) return
     this.grasped.add(key)
@@ -129,6 +132,7 @@ export class Controls {
 
   press(action: Press): void {
     if (!this.active) return
+    this.inputCount++
     if (action === 'auto') this.steady = !this.steady
     this.onAction(action)
   }
@@ -152,7 +156,7 @@ export class Controls {
   /** Turns the view, in radians to the left and up. */
   turn(left: number, up: number): void {
     if (!this.active) return
-    if (left || up) this.onLook()
+    if (left || up) { this.inputCount++; this.onLook() }
     this.yaw += left
     this.pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, this.pitch + up))
   }
@@ -278,6 +282,7 @@ export class Controls {
 
   private down = (e: KeyboardEvent): void => {
     if (!this.active) return
+    this.inputCount++
     if (this.signals.open && (e.code === 'Escape' || physical(e.code) === this.keys.buddy || /^Digit[1-8]$/.test(e.code))) {
       e.preventDefault()
       if (e.repeat) return
@@ -337,6 +342,7 @@ export class Controls {
     if (!this.active || (!this.locked && !(e.buttons & 1 && e.target === this.surface))) return
     if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return
     if (e.movementX || e.movementY) {
+      this.inputCount++
       if (!this.locked && !this.free) this.dragged = true
       this.onLook()
     }
@@ -348,6 +354,7 @@ export class Controls {
 
   private wheel = (e: WheelEvent): void => {
     e.preventDefault()
+    if (this.active) this.inputCount++
     if (this.active) this.onZoom(Math.sign(e.deltaY))
   }
 }

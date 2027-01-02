@@ -1,9 +1,10 @@
+import { held as travelHold } from './travel'
 import { surfHeat } from './heat'
 import { Vector3 } from 'three/webgpu'
 import { distanceIn, speedIn } from '../ui/units'
 import { declare } from '../input/actions'
 import { describe } from '../input/keys'
-import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, takeBoard, type Surfing } from '../sim/surf'
+import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, surferIntent, takeBoard, type Surfing } from '../sim/surf'
 import type { Intent, Swimmer } from '../sim/types'
 import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
@@ -139,7 +140,27 @@ export const surf: CreateFeature = async (game) => {
     return true
   }
 
-  const heat = surfHeat(game, towOut)
+  let automatic: number | undefined
+  const heat = surfHeat(game, () => { automatic = undefined; towOut() })
+  const blocked = () => !spot() ? 'Choose breaking waves in Explore.' : game.flying ? 'Land the drone first.' :
+    heat.on ? 'Leave the surf heat first.' : game.swimmer.ride?.phase === 'paddle' || game.swimmer.ride?.phase === 'carry' ? '' : travelHold(game)
+  ;(game.outings ??= []).push({
+    id: 'guided-surf', name: 'Guided surf ride',
+    state: () => automatic !== undefined ? 'Take over' : blocked() ? 'Blocked' : 'Start',
+    story: () => automatic !== undefined ? 'Take the controls and keep surfing.' : blocked() ||
+      'Watch your surfer line up, paddle and stand for one wave. Use any control to take over immediately.',
+    go() {
+      if (automatic !== undefined) { automatic = undefined; game.play(); return }
+      if (blocked()) return
+      game.play()
+      game.notebook.habitat.stop()
+      controls.activity = game.choices.activity = game.swimmer.activity = 'surf'
+      towOut()
+      automatic = controls.inputCount
+      hud.say('Guided ride · Any control takes over', 5)
+    },
+  })
+
   const advise = (r: Surfing) => {
     const line = spot()
     if (!line) return say('flat', 'No waves to surf today. Choose a day with swell.')
@@ -360,6 +381,7 @@ const { units } = settings
       }
       if (on && !r && s.mode !== 'underwater') r = give()
       if (!r) {
+        automatic = undefined
         heat.stop()
         follow.weight = max(0, follow.weight - 0.02)
         return
@@ -369,6 +391,7 @@ const { units } = settings
       if (r.phase === 'carry' || r.phase === 'paddle') r.stance = settings.stance
       r.skill = profile.skills.surfing
       if (r.done && r.done !== shown) {
+        automatic = undefined
         shown = r.done
         finish(r.done)
         heat.score(r.done, r.done.how === 'out')
@@ -380,10 +403,21 @@ const { units } = settings
         controls.yaw -= wrap(controls.yaw - s.yaw) * (1 - exp(-2.2 / 60))
       }
       heading = s.yaw
-      if (!game.flying && game.world.time >= (r.paddleUntil ?? 0)) advise(r)
+      if (automatic !== undefined && (game.flying || !on || r.phase === 'wipeout')) automatic = undefined
+      if (automatic !== undefined) {
+        controls.yaw = s.yaw
+        const label = r.phase === 'stand' ? 'Riding the face' : r.caught ? 'Standing up' : r.sit > 0.5 ? 'Waiting for a wave' : 'Paddling into position'
+        say(label, label + ' · Any control takes over', 5)
+      } else if (!game.flying && game.world.time >= (r.paddleUntil ?? 0)) advise(r)
     },
     intent(intent: Intent): Intent {
       const s = game.swimmer
+      if (automatic !== undefined) {
+        if (controls.inputCount === automatic && !intent.forward && !intent.strafe && !intent.vertical && !intent.fast && !intent.board && intent.activity === 'surf')
+          return surferIntent(s, game.world, environment, 0.8, 3)
+        automatic = undefined
+        hud.say('You have control', 2)
+      }
       const press = !!intent.board && !held
       held = !!intent.board
       if (s.vitals?.out) return intent

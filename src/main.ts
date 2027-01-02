@@ -27,7 +27,7 @@ import { Herd } from './life/minds/herd'
 import { FISH, LARGE, placeOf } from './life/catalogue'
 import { traitsOf } from './life/traits'
 import { Attention, LINGER, type Candidate } from './life/notice'
-import { AFLOAT, createSwimmer, createWorld, LIE_DOWN, step, within } from './sim/step'
+import { AFLOAT, createSwimmer, createWorld, step, within } from './sim/step'
 import type { Environment, Gear, Intent, Swimmer, Vec3, World } from './sim/types'
 import { Atlas } from './ui/atlas'
 import { el } from './ui/dom'
@@ -130,9 +130,6 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const hud = new Hud(settings, !!site.info.moorings?.length)
   const sound = new BaySound(settings, stage.ground, site.sea, !!site.info.offshore)
   controls.onLook = () => { if (!flying) hud.guide.look() }
-  canvas.addEventListener('click', () => {
-    if (!flying && !hud.guide.root.hidden && document.pointerLockElement === canvas) hud.guide.skip()
-  })
   const debug = new DebugOverlay()
   const added: Feature[] = []
   const clock = new FixedClock()
@@ -293,7 +290,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const floor = Math.max(top, site.terrain.heightAt(x, z))
     // Deep enough to swim in, or to join an animal that is well under.
     const under = y < level - 0.8
-    const swims = level - floor > s.height * (under ? LIE_DOWN : AFLOAT)
+    const swims = level - floor > s.height * AFLOAT
     Object.assign(s.position, { x, y: swims ? Math.min(level - 0.17, Math.max(y, floor + 0.5)) : floor, z })
     Object.assign(s.velocity, { x: 0, y: 0, z: 0 })
     Object.assign(s, swims ? { prone: 1, mode: under ? 'underwater' : 'surface', grounded: false } : { prone: 0, mode: 'walk', grounded: true })

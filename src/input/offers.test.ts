@@ -33,7 +33,7 @@ test('the buttons on a touch screen change with what a swimmer can do', () => {
 })
 
 test('a boat, its ladder and its helm each bring their own button', () => {
-  expect(at({ nearBoat: 'b' })).toContainEqual({ does: ['boat'], label: 'Board at the ladder', kind: 'here' })
+  expect(at({ nearBoat: true }).some(o => o.does.includes('boat'))).toBe(false)
   expect(labels({ ladder: {} })).toContain('Climb aboard')
   const helm = at({ passage: { phase: 'helm' } })
   expect(helm.find((o) => o.label === 'Dive')?.does).toEqual(['dive', 'boat'])

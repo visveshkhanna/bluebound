@@ -1,3 +1,4 @@
+import { AFLOAT } from '../sim/step'
 import { coming, createComing, lineup, RIDEABLE, surferIntent, takeBoard, type Aim } from '../sim/surf'
 import type { Environment, Swimmer, World } from '../sim/types'
 import { bearings, RETREAT, type Break } from '../sim/waves'
@@ -128,8 +129,10 @@ export class Lineup {
   private place(p: Person, surf: Surf): void {
     const { body } = p
     const yaw = atan2(this.way.nx, this.way.nz) + this.chance.between(-0.6, 0.6)
-    Object.assign(body.position, { x: surf.seat.x, y: this.env.sea.level, z: surf.seat.z })
-    Object.assign(body, { yaw, prone: 1, mode: 'surface', grounded: false })
+    const floor = this.env.terrain.heightAt(surf.seat.x, surf.seat.z)
+    const afloat = this.env.sea.level - floor > AFLOAT * body.height
+    Object.assign(body.position, { x: surf.seat.x, y: afloat ? this.env.sea.level : floor, z: surf.seat.z })
+    Object.assign(body, { yaw, prone: Number(afloat), mode: afloat ? 'surface' : 'wade', grounded: !afloat })
     Object.assign(surf, { stage: 'out', goes: false, round: false })
     p.intent.yaw = yaw
     p.away = false

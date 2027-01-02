@@ -29,6 +29,7 @@ export class Rescue {
   private helper?: Person
   private backup?: Person
   private team?: Response
+  private readonly standby = new Vector3()
   private readonly grasp = new Vector3()
   private readonly loose = new Vector3()
   private readonly liftedFrom = new Vector3()
@@ -293,7 +294,7 @@ export class Rescue {
     const ray = a.kind === 'eagle' || a.kind === 'stingray'
     if (this.called) {
       const gapTo = (p: Person) => Math.hypot(p.body.position.x - a.position.x, p.body.position.z - a.position.z, (p.body.position.y ?? 0) - a.position.y)
-      const responders = [this.helper, this.backup].filter((p): p is Person => !!p && !p.away && p.duty?.wildlife === a.position)
+      const responders = [this.helper, this.backup].filter((p): p is Person => !!p && !p.away && (p.duty?.wildlife === a.position || p.duty?.wildlife === this.standby))
       const nearest = this.worker && responders.includes(this.worker) && gapTo(this.worker) <= 2.5
         ? this.worker : responders.sort((p, q) => gapTo(p) - gapTo(q))[0]
       const room = distance < (a.kind === 'lion' ? 46 : 5) ? 'Back up' : 'Keep clear'
@@ -313,10 +314,26 @@ export class Rescue {
         return
       }
       const gap = gapTo(nearest)
+      nearest.duty!.wildlife = a.position
+      const other = responders.find(p => p !== nearest)
+      if (other && gap < 9 && other.duty!.wildlife !== this.standby) {
+        const { x, z } = nearest.body.position
+        const angle = Math.atan2(x - a.position.x, z - a.position.z)
+        this.standby.copy(a.position)
+        this.standby.x += 4.8 * Math.sin(angle)
+        this.standby.z += 4.8 * Math.cos(angle)
+        other.duty!.wildlife = this.standby
+      }
       if (gap > 2.5) {
         const wait = responders.length > 1 ? 'Backup on the way' : 'Approaching'
         this.hint = `Responder · ${lengthIn(gap, game.settings.units)} away · ${wait} · ${room}`
         return
+      }
+      if (this.flank === undefined) {
+        const { x, z } = nearest.body.position
+        const angle = Math.atan2(x - a.position.x, z - a.position.z)
+        const side = (swimmer.position.x - x) * Math.cos(angle) - (swimmer.position.z - z) * Math.sin(angle)
+        this.flank = angle + (side < 0 ? Math.PI : 0)
       }
       if (distance <= this.range(a) && this.following) this.look(a.position)
       if (!game.company?.figure(nearest.id)) {
@@ -324,12 +341,6 @@ export class Rescue {
         return
       }
       this.hint = 'Rescue team working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
-      if (this.flank === undefined) {
-        const { x, z } = nearest.body.position
-        const angle = Math.atan2(x - a.position.x, z - a.position.z)
-        const side = (swimmer.position.x - x) * Math.cos(angle) - (swimmer.position.z - z) * Math.sin(angle)
-        this.flank = angle + (side < 0 ? Math.PI : 0)
-      }
       this.grasp.copy(a.position)
       this.grasp.y += 0.08 + 0.05 * Math.sin(world.time * 8) + Math.max(0, this.alongside - 3.5) * 0.45
       gatherLine(nearest, this.grasp, world.time, this.alongside)

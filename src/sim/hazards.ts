@@ -88,7 +88,7 @@ export function hazards(
   state.reef = reef ? state.reef + TICK : 0
   state.wash = wash ? state.wash + TICK : 0
   state.jelly = distance < 4 ? state.jelly + TICK : 0
-  v.unsafe = state.jelly > 0 || state.wash > 0 || state.reef > 0 || time < state.tumble
+  v.unsafe = state.jelly > 0 ? 'jellyfish' : state.wash > 0 || time < state.tumble ? 'shore break' : state.reef > 0 && 'reef'
   if (!wet) return
   if (state.jelly === TICK) return 'Box jellyfish nearby. Give them room.'
   if (state.wash === TICK) return 'Heavy shore break. Watch the next set.'

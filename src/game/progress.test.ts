@@ -44,7 +44,7 @@ test('starting a race cannot surface a diver or evade a blackout', async () => {
   expect(goals.held()).toContain('Surface')
   swimmer.mode = 'surface'
   swimmer.vitals!.out = { at: 1, by: 'breath' }
-  expect(goals.held()).toContain('danger')
+  expect(goals.held()).toContain('wait for rescue')
 })
 
 test('the prompt at the buoy follows starts and stops even without moving', async () => {

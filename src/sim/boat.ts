@@ -1,5 +1,5 @@
 import { autopilot, type Pickup } from './pickup'
-import { LIE_DOWN } from './step'
+import { AFLOAT } from './step'
 import { TICK as dt, type Environment, type Intent, type Swimmer, type Vec3, type World } from './types'
 
 export interface Mooring {
@@ -182,12 +182,16 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
   s.boardHeld = input?.board
   s.ladder = false
   s.nearBoat = false
+  s.ladderAt = undefined
   const boats = world.boats ?? []
   for (let i = 0; !s.passage && i < boats.length; i++) {
     const b = boats[i]!
     const dx = p.x - b.x,
       dz = p.z - b.z
-    if (!b.pilot && dx * dx + dz * dz < 144) s.nearBoat = true
+    if (!b.pilot && dx * dx + dz * dz < 144) {
+      s.nearBoat = true
+      s.ladderAt = point(b, 1.6, 1.35)
+    }
     if (dx * dx + dz * dz > 25) continue
     const x = dx * cos(b.yaw) - dz * sin(b.yaw),
       z = dx * sin(b.yaw) + dz * cos(b.yaw)
@@ -290,7 +294,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
     const surface = env.sea.height(p.x, p.z, world.time, floor)
     const before = s.prone
     s.prone = a.dive ? (flight ? ease(t / 0.44) : 1) : flight ? 0 : ease(t / 0.55)
-    const shallow = floor > env.sea.level - LIE_DOWN * s.height
+    const shallow = floor > env.sea.level - AFLOAT * s.height
     if (!flight && shallow) s.prone = a.dive ? 1 - ease(t / 0.78) : 0
     p.y += (s.prone - before) * s.height * 0.55
     s.pitch = a.dive ? -0.91 * (flight ? ease((t - 0.23) / 0.34) : 1 - ease(t / 0.8)) : 0

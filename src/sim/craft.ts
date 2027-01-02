@@ -1,4 +1,4 @@
-import { edge } from './step'
+import { AFLOAT, edge } from './step'
 import { TICK as dt, type Environment, type Intent, type Swimmer, type Vec3, type World } from './types'
 import { createFace } from './waves'
 import { windAt } from './wind'
@@ -961,7 +961,7 @@ function deeper({ terrain }: Environment, c: Craft, h: Hull): -1 | 1 {
 }
 
 function release(world: World, s: Swimmer, _c: Craft, depth: number): void {
-  const swims = depth > 1.1
+  const swims = depth > AFLOAT * s.height
   s.mode = swims ? 'surface' : depth > 0.05 ? 'wade' : 'walk'
   s.grounded = !swims
   s.velocity.y = swims ? min(0, s.velocity.y * 0.4) : 0

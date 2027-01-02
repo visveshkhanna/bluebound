@@ -57,9 +57,16 @@ test('drag look leaves the boarding key visible beside a boat', () => {
   try {
     const hud = new Hud(createSettings(), true)
     hud.root.hidden = false
-    const swimmer = { mode: 'surface', abilities: {}, nearBoat: true } as Swimmer
+    const swimmer = { mode: 'surface', abilities: {}, nearBoat: true, position: { x: 0, y: 0, z: 0 }, ladderAt: { x: 4, z: 0 } } as Swimmer
     hud.update(swimmer, 5, 1, false)
+    expect(hud.root.querySelector('.prompt')?.textContent).toContain('90°')
+    expect(hud.offered).toBeUndefined()
+    expect(hintsFor(swimmer, 5)).toContainEqual(['C', 'dive'])
+    swimmer.ladder = true
+    hud.update(swimmer, 5, 1.5, false)
     expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('G')
+    swimmer.ladder = false
+    swimmer.ladderAt = undefined
     swimmer.nearBoat = false
     hud.update(swimmer, 5, 2, false)
     expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('Click')
@@ -78,4 +85,39 @@ test('a craft race keeps steering and the way out, without offering anchor or di
     expect(hints.R).toBeUndefined()
     expect(Object.fromEntries(hintsFor(swimmer, 5))).toMatchObject({ G: 'get off', R: 'anchor' })
   }
+})
+
+test('urgent warnings interrupt discoveries and study holds the queue until closed', () => {
+  const { document } = parseHTML('<html></html>')
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('window', { innerHeight: 360, setTimeout })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  try {
+    const hud = new Hud(createSettings(), true)
+    hud.root.hidden = false
+    const update = () => hud.update({ mode: 'surface', abilities: {} } as Swimmer, 5, 1)
+    for (const title of ['Turtle', 'Shark', 'Ray']) hud.toast({ title, text: 'Seen' })
+    update()
+    expect(hud.root.querySelectorAll('.toast')).toHaveLength(1)
+    hud.say('Equalise now', 4, true)
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    expect(hud.root.querySelector('.notice')?.textContent).toBe('Equalise now')
+    const panel = document.createElement('div')
+    panel.className = 'study'
+    hud.root.append(panel)
+    hud.root.classList.remove('urgent')
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    panel.hidden = true
+    const warning = document.createElement('output')
+    warning.className = 'dive-warning'
+    hud.root.append(warning)
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    warning.hidden = true
+    update()
+    expect(hud.root.querySelector('.toast strong')?.textContent).toBe('Turtle')
+    hud.clear()
+  } finally { vi.unstubAllGlobals() }
 })

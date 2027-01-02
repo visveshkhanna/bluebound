@@ -1,4 +1,4 @@
-import { within } from './step'
+import { AFLOAT, within } from './step'
 import { TICK as dt, type Environment, type Intent, type Ride, type Swimmer, type Vec3, type World } from './types'
 import { bearings, createFace, createLip, dropped, lipOf, RETREAT, type Arriving, type Break } from './waves'
 
@@ -46,6 +46,10 @@ export type Fall = 'late' | 'nose' | 'lip' | 'foam' | 'balance'
 
 /** One ride, from standing up to the end of it. */
 export interface Tally {
+  cutback?: boolean
+  turnStage?: number
+  tubeRide?: boolean
+  underLip?: number
   carved?: number
   critical?: number
   began: number
@@ -113,9 +117,6 @@ const ramp = (from: number, to: number, v: number) => {
 const wrap = (a: number) => Math.atan2(sin(a), cos(a))
 const axis = (v = 0) => (Number.isFinite(v) ? clamp(v, -1, 1) : 0)
 
-/** Water at rest this deep is enough to lie down on a board in, and this little puts a rider back on their feet. */
-const FLOATS = 0.5
-const DEEP = 0.95
 const AGROUND = 0.34
 /** Metres of cord between ankle and board. */
 export const LEASH = 2.6
@@ -273,14 +274,11 @@ function lay(s: Swimmer, r: Surfing): void {
   r.yaw = s.yaw
 }
 
-function carry(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environment, time: number): boolean {
+function carry(s: Swimmer, r: Surfing, env: Environment, time: number): boolean {
   const { position: p } = s
   const floor = env.terrain.heightAt(p.x, p.z)
   const still = env.sea.level - floor
-  const depth = level(env, p.x, p.z, time) - floor
-  const moving = input && (input.forward !== 0 || input.strafe !== 0)
-  const lies = (still > DEEP && moving) || still > 1.25 || (depth > FLOATS && still > 0.35 && (input?.vertical ?? 0) < -0.1)
-  if (s.mode !== 'surface' && s.mode !== 'underwater' && !lies) {
+  if (s.mode !== 'surface' && s.mode !== 'underwater' && still <= AFLOAT * s.height) {
     lay(s, r)
     r.at.y = p.y
     r.mount = 1
@@ -578,6 +576,9 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
     }
     if (upset > 2 && tall > 1.2) r.fall = 'lip'
   }
+  const clean = !popping && !r.leaving && sea.on && moved > 2 && r.balance > 0.45 && sea.foam < 0.5
+  const alongFace = peel ? openSide(peel.spot, nx, nz) * (sin(s.yaw) * nz - cos(s.yaw) * nx) : 0
+  tricks(tally, clean, alongFace, r.tube)
   if (r.tube) {
     tally.tube += dt
     // Only someone folded up small has room in there.
@@ -692,7 +693,7 @@ export function surfing(s: Swimmer, input: Intent | undefined, world: World, env
   s.activity = 'surf'
   switch (r.phase) {
     case 'carry':
-      return carry(s, r, input, env, time)
+      return carry(s, r, env, time)
     case 'paddle':
       paddle(s, r, input, env, time)
       // While getting back on, the board turns in under the body instead of being there at once.
@@ -804,3 +805,14 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
   return mine
 }
 const next = createComing()
+
+/** Travel out on the shoulder, turn back toward the curl and regain the open face. */
+export function tricks(t: Tally, clean: boolean, along: number, tube: boolean) {
+  t.underLip = clean && tube ? (t.underLip ?? 0) + dt : 0
+  if (t.underLip >= 0.4) t.tubeRide = true
+  if (!clean) t.turnStage = 0
+  else if (along > 0.35) {
+    if (t.turnStage === 2) t.cutback = true
+    t.turnStage = 1
+  } else if (along < -0.25 && t.turnStage === 1) t.turnStage = 2
+}
