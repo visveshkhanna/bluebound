@@ -34,6 +34,8 @@ import {
   Fn,
   frontFacing,
   If,
+  Break,
+  Loop,
   length,
   log2,
   max,
@@ -267,6 +269,15 @@ export class WaterView {
       return blocked.mul(smoothstep(0.48, 0.33, direction.y))
     })() as unknown as Node<'float'>)
 
+    // Only water on this side of somebody mirrors what is seen of them.
+    const before = varying(Fn(() => {
+      const onward = normalize(positionLocal.xz)
+      return this.near.reduce<Node<'float'>>((most, n) => {
+        const to = n.sub(xz)
+        return max(most, smoothstep(2.6, 1.9, length(to)).mul(smoothstep(-0.05, 0.1, dot(to, onward))))
+      }, float(0))
+    })() as unknown as Node<'float'>)
+
     material.outputNode = Fn(() => {
       const at = rest.toVar()
       const seabed = ground.height(at).toVar()
@@ -394,25 +405,24 @@ export class WaterView {
         const mirror = sky.radiance(lifted, blur).toVar()
         const shoreHit = this.reflected(relief, lifted, onScreen, look).toVar()
         mirror.assign(mix(mirror, shoreHit.rgb, shoreHit.a))
-        // Only water on this side of somebody mirrors what is seen of them.
-        const onward = normalize(view.xz).negate().toVar()
-        const before = this.near.reduce<Node<'float'>>((most, n) => {
-          const to = n.sub(at)
-          return max(most, smoothstep(2.6, 1.9, length(to)).mul(smoothstep(-0.05, 0.1, dot(to, onward))))
-        }, float(0)).toVar()
         If(before.greaterThan(0.01), () => {
           // What is seen where the mirrored ray passes, at the height it passes, is what it meets.
           const met = float(0).toVar()
           const body = vec3(0).toVar()
-          for (const t of [0.06, 0.14, 0.24, 0.36, 0.52, 0.72, 1, 1.4, 1.9]) {
+          const t = float(0.06).toVar()
+          Loop(8, () => {
             const p = positionWorld.add(lifted.mul(t)).toVar()
-            const high = p.y.sub(medium.eyeLevel)
             const spot = onScreen(p)
             const there = look(spot.uv).toVar()
-            const hit = step(met, 0.01).mul(spot.shown).mul(smoothstep(0.1 + t * 0.16, 0.05 + t * 0.1, abs(there.a.sub(high)))).mul(smoothstep(0, 0.03, there.a)).toVar()
-            body.assign(mix(body, there.rgb, step(0.01, hit)))
-            met.assign(max(met, hit))
-          }
+            const off = abs(there.a.sub(p.y.sub(medium.eyeLevel)))
+            const hit = spot.shown.mul(smoothstep(t.mul(0.16).add(0.1), t.mul(0.1).add(0.05), off)).mul(smoothstep(0, 0.03, there.a)).toVar()
+            If(hit.greaterThan(0.01), () => {
+              body.assign(there.rgb)
+              met.assign(hit)
+              Break()
+            })
+            t.mulAssign(1.62)
+          })
           mirror.assign(mix(mirror, body, met.mul(before)))
         })
         if (roofed) {

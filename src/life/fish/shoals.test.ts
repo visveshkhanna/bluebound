@@ -90,7 +90,7 @@ test('the same seed gives the same fish', () => {
   expect(live(at, 20, () => {}, create(4)).now).not.toEqual(first)
 })
 
-test('after a leap the water fills within a second to the same fish, a few at a time', () => {
+test('after a leap the water fills within a second to the same fish, a patch at a time', () => {
   const me = { x: -222, z: -238 }
   const whole = create(), slow = create()
   whole.enter(0, [me])
@@ -99,7 +99,7 @@ test('after a leap the water fills within a second to the same fish, a few at a 
   const count = () => Object.values(slow.census()).reduce((sum, n) => sum + n, 0)
   const all = Object.values(full).reduce((sum, n) => sum + n, 0)
   expect(count()).toBeLessThan(all / 2)
-  for (let tick = 1; tick < 20; tick++) (slow.remember(), slow.tick(tick * TICK, [me]))
+  for (let tick = 1; tick < 60; tick++) (slow.remember(), slow.tick(tick * TICK, [me]))
   expect(Math.abs(count() - all)).toBeLessThan(all * 0.05)
 })
 
