@@ -2,6 +2,8 @@
 
 ![A surfer rides across the face of a turquoise wave as it breaks behind them](docs/images/hero.webp)
 
+**[Play it at bluebound.visvesh.dev](https://bluebound.visvesh.dev)**
+
 Bluebound is a water game that runs in the browser. Walk in from the beach, then swim, dive, surf, paddle or sail at real places. The shape of the land and the sea floor comes from public survey data wherever it exists, and the animals are the ones that live there.
 
 Everything runs on the player's own computer. There is no server, account or tracking, and progress stays in the browser.
