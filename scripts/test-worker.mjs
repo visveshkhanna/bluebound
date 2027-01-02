@@ -29,7 +29,7 @@ try {
   const lost = await fetch(`${base}/nowhere`)
   check(lost.status === 404 && (await lost.text()).includes('Nothing but water'), 'an unknown address gets the 404 page')
 
-  browser = await chromium.launch({ channel: 'chrome', headless: false })
+  browser = await chromium.launch({ channel: 'chrome', headless: !process.env.HEADED, args: ['--mute-audio'] })
   check((await fetch(base + '/sw.js')).headers.get('cache-control')?.includes('no-store'), 'worker is checked for changes')
   const manifest = await (await fetch(base + '/game.webmanifest')).json()
   for (const icon of manifest.icons) check((await fetch(base + icon.src)).ok, icon.src)
