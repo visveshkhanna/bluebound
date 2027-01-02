@@ -86,7 +86,7 @@ export class Descent {
     if (this.phase === 'done') return
     if (s.vitals?.out) return this.end('red', 'blackout')
     const off = Math.hypot(s.position.x - at.x, s.position.z - at.z)
-    if (off > STRAY || s.passage || s.ride || s.crew || s.mode === 'walk' || s.mode === 'wade') return this.end('left', 'left')
+    if (s.activity !== 'freedive' || off > STRAY || s.passage || s.ride || s.crew || s.mode === 'walk' || s.mode === 'wade') return this.end('left', 'left')
     const under = s.mode === 'underwater'
     if (this.phase === 'ready') {
       const was = this.clock
