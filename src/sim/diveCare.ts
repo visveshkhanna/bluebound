@@ -2,6 +2,8 @@ import { TICK, type Intent, type Swimmer } from './types'
 
 export class DiveCare {
   private balanced = 0
+  private holding = false
+  private assisted = false
   private wet = 0
   private leak = 0
   private quiet = 0
@@ -15,6 +17,7 @@ export class DiveCare {
   blocked = false
 
   move(input: Intent, fog: number): Intent {
+    this.holding = !!input.care
     this.moving = !!(input.forward || input.strafe || input.vertical)
     if (this.snag) return { ...input, forward: 0, strafe: 0, vertical: 0, fast: false, dive: false }
     if (!fog && !this.blocked) return input
@@ -35,10 +38,11 @@ export class DiveCare {
       delete v.flooded
       return what === 'tube' ? 'Snorkel clear' : 'Mask clear'
     }
-    if (this.ears > 0.05) {
+    if (s.mode === 'underwater' || s.mode === 'surface') {
+      this.assisted = true
       this.balanced = this.depth
       this.ears = v.ears = 0
-      this.blocked = false
+      this.blocked = this.depth >= 40 && s.activity === 'scuba'
       return 'Equalised'
     }
     return 'Ears clear'
@@ -54,16 +58,20 @@ export class DiveCare {
     const v = s.vitals!
     const under = s.mode === 'underwater' && !s.passage
     const manual = demand >= 3
+    if (!under && this.depth > 0) this.assisted = false
     this.depth = under ? Math.max(0, water - s.position.y) : 0
-    this.balanced = manual ? Math.min(this.depth, this.balanced) : this.depth
-    const interval = (4.5 - 0.6 * demand + skill * 1.3) * (1 + this.balanced / 13)
+    if (!manual || (!under && s.mode !== 'surface')) this.assisted = false
+    if (this.holding && manual) this.assisted = true
+    this.balanced = manual && !this.holding ? Math.min(this.depth, this.balanced) : this.depth
+    const base = demand === 5 ? 1.6 : demand === 4 ? 2.8 : 4.2
+    const interval = base * (1 + skill * 0.85) * (1 + this.balanced / 14) * (this.assisted ? 1.35 : 1)
     this.ears = v.ears = Math.min(1, (this.depth - this.balanced) / interval)
     this.blocked = this.ears >= 1 || (demand > 1 && this.depth >= 40 && s.activity === 'scuba')
     if (this.blocked) {
       s.velocity.y = Math.max(0, s.velocity.y)
       if (s.jacket) s.jacket = Math.max(0, s.jacket)
     }
-    if (!manual || !under && s.mode !== 'surface') delete v.flooded
+    if (!manual || (!under && s.mode !== 'surface')) delete v.flooded
     if (s.gear?.mask !== 'snorkel' && v.flooded === 'tube') delete v.flooded
     if (s.activity !== 'scuba' && v.flooded === 'mask') delete v.flooded
     if (manual && s.gear?.mask === 'snorkel' && under) this.wet += TICK

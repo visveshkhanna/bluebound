@@ -1,4 +1,6 @@
-import { bindings, defaults, physical, pressed, type Keys, type Press } from './keys'
+import { device, type Hands } from './device'
+import { bindings, defaults, physical, pressed, sustained, type Binding, type Keys, type Press } from './keys'
+import { Signals } from './signals'
 import type { Activity, Intent, Stroke } from '../sim/types'
 
 export type Action = Press | 'debug'
@@ -8,14 +10,24 @@ export interface LookSettings {
   invert: boolean
   /** Whether one press keeps running or swimming fast, until the next one or until stopping. */
   sprint?: 'hold' | 'toggle'
+  /** The same for rising and diving while under way in the water. */
+  holds?: 'hold' | 'toggle'
+  hands?: Hands
 }
 
 const MAX_PITCH = 1.5
+const whole = (n: number) => Math.min(1, Math.max(-1, n))
 /** Chrome sometimes reports one huge jump as the pointer locks. */
 const MAX_JUMP = 350
 
-/** Keyboard and mouse. Listens only while active, and holds no key it cannot see released. */
+/**
+ * The one place where the player's wishes come together. Keyboard and mouse are read here. Controllers
+ * and fingers say what they do in the same words: `hold`, `press`, `lean` and `turn`. Listens only
+ * while active, and holds no key it cannot see released.
+ */
 export class Controls {
+  readonly signals = new Signals()
+  private dismissed = -Infinity
   keys: Keys = { ...defaults }
   onLook = () => {}
   yaw = 0
@@ -34,6 +46,15 @@ export class Controls {
   private locked = false
   private free = false
   private rushing = false
+  /** Held down by something other than a key. */
+  private readonly grasped = new Set<Binding>()
+  /** Started with one press, until the next. */
+  private readonly latched = new Set<Binding>()
+  private readonly stick = { x: 0, y: 0 }
+  private steady = false
+  private glide = { yaw: 0, pitch: 0 }
+  /** Whether one press may keep the swimmer rising or diving. Set by whoever knows where the swimmer is. */
+  lasting: { rise: boolean; dive: boolean } = { rise: false, dive: false }
   private lost = -Infinity
   private again = 0
 
@@ -76,25 +97,112 @@ export class Controls {
 
   /** Whether the mouse turns the view without being held down. */
   get captured(): boolean {
-    return this.locked || this.free
+    return this.locked || this.free || this.loose
   }
 
-  holding(key: keyof Keys): boolean {
-    return this.held.has(this.keys[key])
+  /** Played without the mouse, or with a pointer that has to stay in sight. */
+  private get loose(): boolean {
+    return device.now !== 'keys' || this.look.hands === 'mouse'
+  }
+
+  /** Whether it is being done: held down, or kept going by an earlier press. */
+  holding(key: Binding): boolean {
+    return this.held.has(this.keys[key]) || this.grasped.has(key) || this.latched.has(key) ||
+      (key === 'fast' && this.lastsFast && this.rushing) || (key === 'auto' && this.steady)
+  }
+
+  /** Takes hold of something, or lets go of it. */
+  hold(key: Binding, on: boolean): void {
+    if (!on) {
+      if (key === 'buddy') this.signals.release(performance.now())
+      return void this.grasped.delete(key)
+    }
+    if (!this.active) return
+    this.began(key)
+    if (this.latches(key)) return
+    this.grasped.add(key)
+    this.tapped.add(this.keys[key])
+  }
+
+  press(action: Press): void {
+    if (!this.active) return
+    if (action === 'auto') this.steady = !this.steady
+    this.onAction(action)
+  }
+
+  /** Right and forward, each from -1 to 1. */
+  lean(x: number, y: number): void {
+    if (!this.active) x = y = 0
+    if (Math.abs(y) > 0.6 && Math.abs(this.stick.y) <= 0.6) this.steady = false
+    this.stick.x = x
+    this.stick.y = y
+  }
+
+  /** Turns the view, in radians to the left and up. */
+  turn(left: number, up: number): void {
+    if (!this.active) return
+    if (left || up) this.onLook()
+    this.yaw += left
+    this.pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, this.pitch + up))
+  }
+
+  /** Leaves the game for the pause screen, as Escape does. */
+  leave(): void {
+    this.release()
+  }
+
+  /** Turns the view by the keys for it. Call once a frame. */
+  glance(seconds: number): void {
+    const { glide } = this
+    const on = (key: Binding) => Number(this.held.has(this.keys[key]) || this.grasped.has(key))
+    const ease = 1 - Math.exp(-9 * seconds)
+    glide.yaw += (on('lookLeft') - on('lookRight') - glide.yaw) * ease
+    glide.pitch += (on('lookUp') - on('lookDown') - glide.pitch) * ease
+    if (Math.abs(glide.yaw) + Math.abs(glide.pitch) < 0.01) return
+    const pace = seconds * this.look.sensitivity
+    this.turn(glide.yaw * 1.9 * pace, glide.pitch * 1.2 * pace)
+  }
+
+  /** Lets go of what one press has kept going, once it has done its work. */
+  settle(): void {
+    if (!this.lasting.rise) this.latched.delete('rise')
+    if (!this.lasting.dive) this.latched.delete('dive')
+  }
+
+  private get lastsFast(): boolean {
+    return this.look.sprint === 'toggle' || this.handed || device.now === 'touch'
+  }
+
+  private get handed(): boolean {
+    return !!this.look.hands && this.look.hands !== 'both'
+  }
+
+  private latches(key: Binding): boolean {
+    return (this.look.holds === 'toggle' || this.handed) && (key === 'rise' || key === 'dive') && this.lasting[key]
+  }
+
+  private began(key: Binding): void {
+    if (key === 'fast') this.rushing = !this.rushing
+    if (key === 'forward' || key === 'back') this.steady = false
+    if (key !== 'rise' && key !== 'dive') return
+    const on = this.latches(key) && !this.latched.has(key)
+    this.latched.clear()
+    if (on) this.latched.add(key)
   }
 
   read(): Intent {
-    const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
+    const on = (key: keyof Keys, arrow = '') => Number(this.grasped.has(key) || this.latched.has(key) || this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
       (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
     const intent: Intent = {
       board: !!on('boat'),
+      care: !!on('care'),
       dive: !!on('dive'),
-      forward: on('forward', 'ArrowUp') - on('back', 'ArrowDown'),
-      strafe: on('right', 'ArrowRight') - on('left', 'ArrowLeft'),
+      forward: whole(on('forward', 'ArrowUp') - on('back', 'ArrowDown') + this.stick.y + Number(this.steady)),
+      strafe: whole(on('right', 'ArrowRight') - on('left', 'ArrowLeft') + this.stick.x),
       vertical: on('rise') - Number(on('dive') || this.held.has('ControlLeft') || this.held.has('ControlRight')),
       yaw: this.yaw,
       pitch: this.pitch,
-      fast: this.look.sprint === 'toggle' ? this.rushing : !!on('fast'),
+      fast: this.lastsFast ? this.rushing : !!on('fast'),
       stroke: this.stroke,
       activity: this.activity,
     }
@@ -104,7 +212,7 @@ export class Controls {
   }
 
   private lock(): void {
-    if (this.free) return
+    if (this.free || this.loose) return
     clearTimeout(this.again)
     // Refused for a moment after Escape, and always in some embedded views. Dragging still turns the
     // view, and the next click asks again.
@@ -126,9 +234,13 @@ export class Controls {
   }
 
   private clear = (): void => {
+    this.signals.close()
     this.tapped.clear()
     this.held.clear()
-    this.rushing = false
+    this.rushing = this.steady = false
+    this.grasped.clear()
+    this.latched.clear()
+    this.stick.x = this.stick.y = this.glide.yaw = this.glide.pitch = 0
   }
 
   private lockChanged = (): void => {
@@ -137,12 +249,29 @@ export class Controls {
     // A dialog can open while a request for the pointer is still pending.
     if (this.locked && (!this.active || this.free)) document.exitPointerLock()
     if (was && !this.locked) this.lost = performance.now()
-    if (was && !this.locked && !this.free) this.release()
+    if (was && !this.locked && !this.free) {
+      if (this.signals.open) this.dismiss()
+      else if (performance.now() - this.dismissed > 250) this.release()
+    }
+  }
+
+  private dismiss() {
+    this.signals.close()
+    this.dismissed = performance.now()
   }
 
   private down = (e: KeyboardEvent): void => {
     if (!this.active) return
+    if (this.signals.open && (e.code === 'Escape' || physical(e.code) === this.keys.buddy || /^Digit[1-8]$/.test(e.code))) {
+      e.preventDefault()
+      if (e.repeat) return
+      if (e.code === 'Escape') this.dismiss()
+      else if (physical(e.code) === this.keys.buddy) this.signals.close()
+      else this.signals.pick(Number(e.code.slice(-1)) - 1)
+      return
+    }
     if (e.code === 'Escape') {
+      if (performance.now() - this.dismissed < 250) return
       e.preventDefault()
       this.release()
       return
@@ -160,18 +289,23 @@ export class Controls {
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'debug' || (action && pressed(action))) {
       e.preventDefault()
-      if (!e.repeat && action === 'use') this.held.add(code)
-      if (!e.repeat) this.onAction(action)
+      if (e.repeat) return
+      if (action === 'debug') return this.onAction(action)
+      if (sustained(action)) this.held.add(code)
+      this.press(action)
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
       e.preventDefault()
+      if (!e.repeat && action) this.began(action)
+      if (code === 'ArrowUp' || code === 'ArrowDown') this.steady = false
+      if (action && this.latches(action)) return
       if (!e.repeat) this.tapped.add(code)
-      if (!e.repeat && action === 'fast') this.rushing = !this.rushing
       this.held.add(e.code)
       this.held.add(code)
     }
   }
 
   private up = (e: KeyboardEvent): void => {
+    if (physical(e.code) === this.keys.buddy) this.signals.release(performance.now())
     this.held.delete(e.code)
     if (!e.shiftKey) this.held.delete('ShiftLeft')
   }

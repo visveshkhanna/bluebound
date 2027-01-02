@@ -27,6 +27,8 @@ test('pressure eases on rising, builds more slowly with practice and clears auto
   s.position.y = -1
   expect(feel()).toBeLessThan(novice)
   s.position.y = -3
+  expect(feel()).toBeLessThan(1)
+  s.position.y = -4.3
   expect(feel()).toBe(1)
   expect(care.blocked).toBe(true)
   care.clear(s, 2)
@@ -103,4 +105,34 @@ test('drift mode never blocks descent or charges extreme exposure', () => {
   expect(log.noStop).toBe(Infinity)
   expect(log.safetyStop).toBe(0)
   expect(log.tank).toBe(1)
+})
+
+test('an early tap extends the next interval, holding keeps equalising without bypassing maximum depth', () => {
+  const s = dive(), care = new DiveCare()
+  const descend = (depth: number, held: boolean) => {
+    care.move({ care: held, vertical: -1 } as Intent, 0)
+    s.position.y = -depth
+    care.step(s, 0, 3, 0, 1, '', false)
+  }
+  descend(0.5, false)
+  care.clear(s, 1)
+  descend(5.5, false)
+  expect(care.blocked).toBe(false)
+  for (let d = 6; d <= 40; d++) {
+    descend(d, true)
+    expect(care.ears).toBe(0)
+    expect(care.blocked).toBe(d === 40)
+  }
+})
+
+test('sharing saves the remaining cylinder air while the dive clock keeps running', () => {
+  const s = dive(), d = newDive()
+  s.vitals!.sharing = true
+  d.tank = 0.12
+  logDive(d, s, 0, false)
+  expect(d.tank).toBe(0.12)
+  expect(d.bottomTime).toBeGreaterThan(0)
+  s.vitals!.sharing = false
+  logDive(d, s, 0, false)
+  expect(d.tank).toBeLessThan(0.12)
 })

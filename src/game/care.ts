@@ -4,6 +4,7 @@ import { DiveCare } from '../sim/diveCare'
 import { lostLines } from '../view/lostLine'
 import { el } from '../ui/dom'
 import type { Feature, Game } from './game'
+import { diveData } from './dive'
 import { trial } from './trial'
 
 export function care(game: Game): Feature {
@@ -19,6 +20,7 @@ export function care(game: Game): Feature {
   hud.root.prepend(lens)
   let state = new DiveCare()
   let next = 0
+  let taught = false
   function cue(label: string, frequency: number, duration: number) {
     const m = game.sound.active
     if (!m) return
@@ -87,7 +89,11 @@ export function care(game: Game): Feature {
         if (v.flooded === 'mask') trial.flood = false
         cue('Water gurgling', 540, 0.45)
       }
-      if (state.ears > 0.27 && time >= next) {
+      if (!taught && demand >= 3 && state.depth > 0.65 && settings.hints && !v.out) {
+        taught = true
+        hud.say('Hold ' + nameOf(settings.keys.care) + ' as you descend to keep your ears clear.', 5)
+      }
+      if (state.ears > 0.24 && time >= next) {
         cue('Pressure in your ears', 115, 0.68)
         next = time + 2.2
       }
@@ -97,11 +103,13 @@ export function care(game: Game): Feature {
       const key = nameOf(settings.keys.care)
       const wet = v.flooded === 'mask' && game.cameras.insideHead
       if (lens.hidden === wet) lens.hidden = !wet
+      const stop = s.activity === 'scuba' && diveData.safetyStop > 0 && state.depth > 0 && state.depth <= 6
       const hint = v.out ? '' : state.snag ? state.snag + (s.gear?.knife ? ' · ' + key + ' cut free' :
         (state.tight > 0.5 ? ' tightening' : '') + ' · Stop, then ' + key + ' to untangle') :
         v.flooded ? key + (v.flooded === 'tube' ? ' · Blow out snorkel' : ' · Clear flooded mask') :
-        state.depth >= 39.8 && s.activity === 'scuba' && settings.demand > 1 ? 'Depth limit · Rise slowly' :
-        state.ears > 0.54 ? 'Ear pressure ' + Math.round(state.ears * 100) + '% · ' + key + ' equalise or rise' :
+        state.depth >= 39.8 && s.activity === 'scuba' && settings.demand > 1 && trial.limits ? 'Depth limit · Rise slowly' :
+        state.ears > 0.42 ? 'Ear pressure ' + Math.round(state.ears * 100) + '% · Hold ' + key + ' or rise' :
+        stop ? (v.sharing ? 'Breathing from buddy' : 'Safety stop') + (state.depth < 3 ? ' · Ease down to resume the stop' : ' · Hover here') :
         nearby ? 'Loose fishing line · Give the orange float room' :
         v.sharing ? 'Breathing from buddy · Rise together' :
         (v.narcosis ?? 0) > 0.18 ? 'Narcosis · Rise slowly to clear your head' : ''

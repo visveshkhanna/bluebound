@@ -1,6 +1,6 @@
 import { cueOf, instruction, speak } from './speech'
 import { lengthIn } from './units'
-import { describe } from '../input/keys'
+import { describe, tucked } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
@@ -16,10 +16,12 @@ import { DepthGauge, Fading, Meters } from './vitals'
 type Hint = [key: string, does: string]
 
 const PAUSE: Hint = ['Esc', 'pause']
-const KEEP: readonly Hint[] = [['Z', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear'], ['O', 'recorder']]
+/** Always there, and so kept apart from what has just become useful. */
+export const KEEP: readonly Hint[] = [['Z', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear'], ['O', 'recorder']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
-export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
+export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3): Hint[] {
+  if (s.vitals?.resting || s.vitals?.out) return []
   if (s.passage?.phase === 'helm') {
     const helm: Hint[] = [['W S', 'throttle'], ['A D', 'steer'], ['G / Space', 'jump']]
     if (s.activity !== 'scuba') helm.push(['C + G', 'dive'])
@@ -32,7 +34,8 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
   }
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
-  const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'buddy']] : []
+  const ears: Hint[] = demand >= 3 ? [['Y', 'hold to equalise']] : []
+  const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'OK / hold to signal']] : []
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
   const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
   const stroke = s.stroke === 'freestyle' ? frog : flutter
@@ -56,7 +59,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
       return [
         ['W', 'swim where you look'],
         ['Space', 'rise'],
-        ['C', 'deeper'], ['Y', 'equalise'], ...diving,
+        ['C', 'deeper'], ...ears, ...diving,
         ['T', 'torch'],
         ['Q', stroke],
         ...KEEP,
@@ -92,6 +95,9 @@ export class Hud {
   private readonly racing = new RaceDisplay()
   boatCall = ''
   use?: Hint
+  /** What can be done now, as the keys are named to begin with. */
+  hinted: readonly Hint[] = []
+  offered: Hint | undefined
   private readonly hints = el('p', { className: 'hints' })
   private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
@@ -152,26 +158,33 @@ export class Hud {
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
-    const prompt = this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra)
+    this.offered = s.vitals?.resting ? undefined : this.use ?? promptFor(s) ?? this.extra
+    const prompt = s.vitals?.resting ? undefined : this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : this.offered)
     const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
     if (text !== this.prompted) {
-      const changed = cueOf(text) !== cueOf(this.prompted)
+      const meter = /[▮·]{10}/
+      const changed = cueOf(text.replace(meter, '')) !== cueOf(this.prompted.replace(meter, ''))
       this.prompted = text
-      if (changed && prompt && (captured || this.use) && this.settings.hints && this.guide.root.hidden) speak(this.settings, instruction(describe(this.settings.keys, prompt[0]), prompt[1]))
+      if (changed && prompt && (captured || this.use) && this.settings.hints && this.guide.root.hidden) {
+        speak(this.settings, instruction(describe(this.settings.keys, prompt[0]), prompt[1].replace(meter, '')))
+      }
       this.action.hidden = !prompt
       if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
     }
 
-    const hints = hintsFor(s, depth)
+    const hints = hintsFor(s, depth, this.settings.demand)
     if (this.boatCall) hints.unshift(['R', this.boatCall])
-    const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
+    this.hinted = hints
+    const shown = hints.filter((h) => !KEEP.includes(h) && !tucked(h[0]))
+    if (shown.length < hints.length) shown.splice(-1, 0, ['2', 'more'])
+    const named = shown.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
     const key = named.join()
     if (key !== this.shown) {
       this.shown = key
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
+    const mode = `${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) {
       this.hinting.show(now, HINTS)
       if (!this.use && this.settings.hints && this.guide.root.hidden) speak(this.settings, named.slice(0, 3).map(([k, action]) => instruction(k, action)).join('. '))
@@ -182,7 +195,7 @@ export class Hud {
     this.kitting.update(now)
     this.goaling.update(now)
     this.last = now
-    if (this.waiting.length && this.toasts.childElementCount < 2) this.raise(this.waiting.shift()!)
+    if (this.waiting.length && this.toasts.childElementCount < (window.innerHeight < 500 ? 1 : 2)) this.raise(this.waiting.shift()!)
   }
 
   clear(): void {

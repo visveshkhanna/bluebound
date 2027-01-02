@@ -87,5 +87,5 @@ export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number
   const inflation = Math.max(0, (s.jacket ?? 0) - d.lastFill)
   d.lastFill = s.jacket ?? 0
   const litres = ((16 + 22 * s.effort) * TICK / 60 + inflation) * pressure
-  if (s.activity === 'scuba') d.tank = Math.max(0, d.tank - litres / 2400)
+  if (s.activity === 'scuba' && !s.vitals?.sharing) d.tank = Math.max(0, d.tank - litres / 2400)
 }

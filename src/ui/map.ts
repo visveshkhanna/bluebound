@@ -1,6 +1,7 @@
 import { frightening } from '../life/calm'
 import type { Game } from '../game/game'
 import { held, landing, requestBoat } from '../game/travel'
+import { device } from '../input/device'
 import { nameOf } from '../input/keys'
 import type { Area, Region, Site } from '../site/site'
 import type { Vec3 } from '../sim/types'
@@ -90,7 +91,7 @@ export class MapScreen implements Screen {
     const key = [near, units, Math.round(wide), rem].join()
     if (this.drawn !== key) {
       const across = Math.round(Math.min(1700, 1150 * shape))
-      const sheet_ = sheet(drawChart(site, area, across, { letter: (rem * across) / wide,  soundings: units, waters: info.regions.filter((r) => near ? !r.offshore : r.offshore || r.radius > 60) }))
+      const sheet_ = sheet(drawChart(site, area, across, { letter: (rem * across * (wide < 460 ? 0.8 : 1)) / wide,  soundings: units, waters: info.regions.filter((r) => near ? !r.offshore : r.offshore || r.radius > 60) }))
       this.holder.replaceChildren(sheet_)
       this.face = sheet_.firstElementChild as HTMLElement
       this.drawn = key
@@ -117,7 +118,8 @@ export class MapScreen implements Screen {
     for (const region of info.regions) if (source.visited(region)) pin('visited', region.x, region.z)
     // Names go over the land, where they hide nothing.
     for (const e of info.entries) {
-      const left = e.x - aside * 1.9 > area.west && site.terrain.heightAt(e.x - aside, e.z) > site.terrain.heightAt(e.x + aside, e.z)
+      const room = ((e.x - area.west) / (area.east - area.west)) * wide
+      const left = e.x - aside * 1.9 > area.west && room > (e.name.length * 0.52 + 2) * rem && site.terrain.heightAt(e.x - aside, e.z) > site.terrain.heightAt(e.x + aside, e.z)
       pin(left ? 'way left' : 'way above', e.x, e.z, e.name)
     }
     const boats = source.boats()
@@ -159,7 +161,7 @@ export class MapScreen implements Screen {
     }
     if (search) this.title.append(el('p', { className: 'small' }, 'Search area · ' + search.name))
     if (boat && !boat.pilot && !game.swimmer.passage) {
-      button((boat.pickup ? 'Stop boat' : 'Call boat') + ' · ' + nameOf(game.settings.keys.call), () => {
+      button((boat.pickup ? 'Stop boat' : 'Call boat') + (device.now === 'keys' ? ' · ' + nameOf(game.settings.keys.call) : ''), () => {
         requestBoat(game)
         game.play()
       })

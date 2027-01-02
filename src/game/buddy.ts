@@ -1,18 +1,26 @@
-import { nameOf } from '../input/keys'
+import { device } from '../input/device'
+import { nameOf, padCap } from '../input/keys'
 import { Buddy, paired } from '../people/buddy'
 import type { Gesture } from '../people/manner'
 import { el } from '../ui/dom'
-import { Menu, type MenuItem } from '../ui/menus'
-import { foot } from '../ui/screens'
+import type { Signal } from '../input/signals'
 import { lengthIn } from '../ui/units'
 import type { Feature, Game } from './game'
+import { trial } from './trial'
 import { aside } from './lookout'
 
 export function buddy(game: Game): Feature {
   let mind = new Buddy()
   const { environment, events, hud, settings, profile } = game
   const floor = (x: number, z: number) => environment.terrain.heightAt(x, z)
+  const { signals } = game.controls
+  const heading = el('strong')
+  const choices = el('div')
+  const footer = el('small')
+  const panel = el('section', { className: 'buddy-signals', hidden: true }, heading, choices, footer)
+  hud.root.append(panel)
   let until = 0
+  let openedFor = ''
   const count = (key: string) => {
     profile.totals[key] = (profile.totals[key] ?? 0) + 1
     game.save()
@@ -33,10 +41,9 @@ export function buddy(game: Game): Feature {
       return
     }
     const a = s.position, b = p.body.position
-    const distance = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
-    const choose = (name: string, order: Buddy['order'], gesture: Gesture, note: string): MenuItem => ({
-      name, note: () => note, go() {
-        game.play()
+    const choose = (name: string, order: Buddy['order'], gesture: Gesture, note: string): Signal => ({
+      name, send() {
+        if (game.swimmer !== s || s.vitals?.out || s.vitals?.resting || s.passage || !paired(s.activity)) return
         mind.order = order
         mind.anchor = { ...b }
         if (order === 'home') {
@@ -67,23 +74,50 @@ export function buddy(game: Game): Feature {
     if (s.activity === 'scuba') items.splice(3, 0, choose('Low air', 'help', 'low', 'I’ll bring my spare regulator'))
     if (region) {
       mind.goal = region
-      items.splice(1, 0, choose('Lead me', 'lead', 'point', 'Follow me to ' + region.name))
+      items.splice(1, 0, choose('Lead to ' + region.name, 'lead', 'point', 'Follow me to ' + region.name))
     }
+    openedFor = s.activity
+    signals.show(items, performance.now())
+    const numbers = device.now === 'keys'
+    choices.replaceChildren(...items.map(({ name }, index) => {
+      const button = el('button', { type: 'button', tabIndex: -1 }, ...(numbers ? [el('kbd', {}, String(index + 1))] : []), name)
+      button.onclick = () => signals.pick(index)
+      return button
+    }))
+    footer.textContent = device.now === 'pad' ? `${padCap('up')} ${padCap('down')} choose · ${padCap('south')} send · ${padCap('east')} close` :
+      numbers ? nameOf(settings.keys.buddy) + ' or Esc to close' : 'Tap one, or Buddy to close'
+  }
+
+  function updatePanel() {
+    const { swimmer: s, company } = game
+    const p = company?.buddy
+    if (!signals.open && panel.hidden) return
+    if (!p || p.away || s.activity !== openedFor || s.passage || s.vitals?.out || s.vitals?.resting || game.flying || game.mode !== 'play') signals.close()
+    if (panel.hidden === signals.visible) panel.hidden = !signals.visible
+    if (!p || panel.hidden) return
+    if (device.now === 'pad') for (let i = 0; i < choices.children.length; i++) choices.children[i]!.classList.toggle('lit', i === signals.at)
+    const a = s.position, b = p.body.position
+    const distance = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
     const air = s.activity === 'scuba' ? ' · Air ' + Math.round(mind.reserve * 100) + '%' : ''
     const side = aside(a, game.controls.yaw, b)
     const where = Math.abs(side) > 2.3 ? 'behind' : Math.abs(side) < 0.6 ? 'ahead' : side > 0 ? 'left' : 'right'
     const title = 'Buddy · ' + lengthIn(distance, settings.units) + ' ' + where + air
-    const screen = new Menu(0.6, 'Dive buddy', el('h2', {}, title), items, foot([['Enter', 'Signal']], { label: 'Back', go: game.back }))
-    game.open(Object.assign(screen, { binding: 'buddy' as const }))
+    if (heading.textContent !== title) heading.textContent = title
   }
   return {
+    frame: updatePanel,
     arrive() {
+      signals.close()
       mind = new Buddy()
       until = 0
       game.human.manner = undefined
     },
     action(action) {
       if (action !== 'buddy') return false
+      if (signals.open) {
+        signals.close()
+        return true
+      }
       if (!game.swimmer.vitals?.out && !game.swimmer.vitals?.resting) menu()
       return true
     },
@@ -96,9 +130,10 @@ export function buddy(game: Game): Feature {
       }
       const p = company?.buddy
       if (!p) return
-      const message = mind.think(p, s, world, game.murk, floor, !!s.vitals?.snagged || (!!s.vitals?.flooded && s.mode === 'underwater'))
+      const message = mind.think(p, s, world, game.murk, floor,
+        !!s.vitals?.snagged || (!!s.vitals?.flooded && s.mode === 'underwater'), settings.demand === 1 || !trial.limits)
       if (message && !s.vitals?.out) {
-        hud.say('Buddy · ' + message + ' · ' + nameOf(settings.keys.buddy) + ' signal', 4)
+        hud.say('Buddy · ' + message + ' · ' + nameOf(settings.keys.buddy) + ' OK · hold for signals', 4)
         game.sound.active?.caption('Buddy signals · ' + message)
       }
     },
