@@ -38,7 +38,7 @@ Every picture on this page was taken in the game.
 | **La Jolla Cove and Shores**, San Diego, California. A cove under sandstone cliffs, a kelp forest, and a sand flat that ends at a canyon. | **Trunk Bay**, St John, U.S. Virgin Islands. White sand, turtle grass and an underwater trail around a rocky cay. |
 | ![Rounded granite boulders and a lone pine in clear, shallow water](docs/images/sand-harbor.webp) | ![A manatee swims over eelgrass in clear water](docs/images/ginnie-springs.webp) |
 | **Sand Harbor**, Lake Tahoe, Nevada. A cold, clear mountain lake with granite boulders under tall pines. | **Ginnie Springs**, Santa Fe River, Florida. Clear springs meet a brown river. Drift under cypress trees, or follow a line into a cave. |
-| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![Two divers follow a line beneath sea ice, with light falling through holes in it](docs/images/neko-harbour.webp) |
+| ![A swimmer does freestyle between the lane lines of an outdoor pool](docs/images/fifty-metre-pool.webp) | ![A gentoo penguin walks up a snowy path, with a bay of icebergs and a glacier behind](docs/images/neko-harbour.webp) |
 | **Fifty Metre Pool**. An invented practice pool in the sun. Learn the strokes, hold your breath, or race the clock. | **Neko Harbour**, Andvord Bay, Antarctica. Swim among icebergs and penguins in a dry suit, then follow a line under the sea ice. |
 
 Parts that no survey covers are approximate, such as the caves at Ginnie Springs and the sea floor close to shore at Neko Harbour. Credits in the game say what is measured and what is not. Bluebound is not for navigation, and is no guide to real conditions.
