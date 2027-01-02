@@ -311,9 +311,10 @@ function createMaterial(
   const outward = survey.rg.mul(255).sub(128).div(127).toVar()
   const sheer = smoothstep(0.5, 0.82, length(outward)).mul(upland)
   const box = ground.site.caves?.box
-  const aside = box ? max(xz.x.sub(box.x + box.width * box.cell), float(box.x).sub(xz.x), xz.y.sub(box.z + box.height * box.cell), float(box.z).sub(xz.y)) : float(99)
+  // Firefox refuses to work out a blend of plain numbers, so without a box there is none.
+  const aside = box ? smoothstep(1, 12, max(xz.x.sub(box.x + box.width * box.cell), float(box.x).sub(xz.x), xz.y.sub(box.z + box.height * box.cell), float(box.z).sub(xz.y))) : float(1)
   const ledge = texture(noise, vec2(xz.x.add(xz.y).div(260), h.div(67))).b.add(texture(noise, xz.div(139)).b).sub(1)
-  const moved = xz.add(outward.mul(ledge.mul(4.4).clamp(-PUSHED, PUSHED)).mul(sheer).mul(smoothstep(1, 12, aside)))
+  const moved = xz.add(outward.mul(ledge.mul(4.4).clamp(-PUSHED, PUSHED)).mul(sheer).mul(aside))
   material.positionNode = vec3(moved.x, surfaceHeight, moved.y)
 
   const p = positionWorld.xz
