@@ -75,7 +75,7 @@ A **Guest outing** from the main menu leaves your own notebook, records and swim
 
 ## Run it
 
-You need Node 22 or later and pnpm.
+You need Node 22.19 or later and pnpm.
 
 ```sh
 pnpm install
@@ -126,15 +126,20 @@ The development server skips registration. `pnpm build` generates the icons and 
 
 ## Publish to Cloudflare Workers
 
-The game is served as static files, described in `wrangler.jsonc`. Cache rules, and the one outside address the game may fetch from, are in `public/_headers`.
+The game is served as static files, described in `wrangler.jsonc`. Cache rules, and the one outside address the game may fetch from, are in `public/_headers`. `.node-version` and `package.json` fix the versions of Node and pnpm that the build uses.
 
-From your own computer: `pnpm exec wrangler login`, then `pnpm build && pnpm deploy:worker`.
+To publish on every push to `main`:
 
-To publish on every push, connect the repository under Workers Builds in the Cloudflare dashboard:
+1. In the Cloudflare dashboard, open **Workers & Pages**, create an application and import this repository from GitHub.
+2. Name the Worker `bluebound`, the same as in `wrangler.jsonc`, or the build fails.
+3. Enter these settings, then deploy. No variables or secrets are needed.
 
 | Setting | Value |
 |---|---|
+| Production branch | `main` |
 | Root directory | `/` |
 | Build command | `pnpm build` |
 | Deploy command | `npx wrangler deploy` |
 | Deploy command for other branches | `npx wrangler versions upload` |
+
+Or publish once from your own computer: `pnpm exec wrangler login`, then `pnpm build && pnpm deploy:worker`. `pnpm check:worker` tries the same without sending anything.
