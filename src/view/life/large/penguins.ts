@@ -88,7 +88,7 @@ function plumage(noise: Parameters<typeof texture>[0]) {
   const down = mix(vec3(0.2, 0.21, 0.225), vec3(0.72, 0.72, 0.7), smoothstep(0.03, -0.02, p.y.sub(smoothstep(0.26, 0.3, p.z).mul(0.03)))).mul(fleck.b.mul(0.5).add(0.72))
   colour = mix(colour, down, chick.mul(float(1).sub(max(max(bill, ball), foot))))
   material.colorNode = colour.mul(clamp(looks.x, 0.8, 1.15))
-  material.roughnessNode = mix(mix(float(0.62), float(0.95), chick), float(0.12), ball).sub(bill.mul(0.25))
+  material.roughnessNode = mix(mix(float(0.86), float(0.95), chick), float(0.12), ball).sub(bill.mul(0.25))
   material.normalNode = ruffled(normalView as unknown as V3, fleck.rgb as unknown as V3, mix(float(0.16), float(0.5), chick).mul(float(1).sub(max(ball, bill))))
   return material
 }

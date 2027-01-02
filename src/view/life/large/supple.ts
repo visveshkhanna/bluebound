@@ -77,9 +77,21 @@ export function mirrored(g: BufferGeometry): BufferGeometry {
   return out
 }
 
+/** Turns the faces of a closed shape outwards, whichever way it was laid out. */
+function outward(g: BufferGeometry): void {
+  const p = g.getAttribute('position'), index = g.getIndex()!.array
+  let volume = 0
+  for (let n = 0; n < index.length; n += 3) {
+    const [a, b, c] = [index[n]!, index[n + 1]!, index[n + 2]!]
+    volume += p.getX(a) * (p.getY(b) * p.getZ(c) - p.getZ(b) * p.getY(c)) + p.getY(a) * (p.getZ(b) * p.getX(c) - p.getX(b) * p.getZ(c)) + p.getZ(a) * (p.getX(b) * p.getY(c) - p.getY(b) * p.getX(c))
+  }
+  if (volume < 0) for (let n = 0; n < index.length; n += 3) [index[n], index[n + 1]] = [index[n + 1]!, index[n]!]
+}
+
 export function seal(parts: readonly BufferGeometry[]): BufferGeometry {
   const done = parts.map((g) => {
     const m = mergeVertices(g, 1e-6)
+    outward(m)
     m.computeVertexNormals()
     return m
   })

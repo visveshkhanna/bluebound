@@ -40,6 +40,8 @@ export class Ice {
   readonly over: Terrain
   private readonly solids: Solid[]
   private above?: Environment
+  /** West, east, north and south of the sheet, with room for its ragged edge. */
+  private readonly around: readonly [number, number, number, number]
 
   constructor(
     readonly plan: PolarPlan,
@@ -47,6 +49,8 @@ export class Ice {
     bed: Pick<Terrain, 'heightAt'>,
   ) {
     this.sheet = plan.sheet
+    const xs = plan.sheet.edge.map(([x]) => x), zs = plan.sheet.edge.map(([, z]) => z)
+    this.around = [min(...xs) - 4, max(...xs) + 4, min(...zs) - 4, max(...zs) + 4]
     this.solids = [...plan.bergs, ...plan.floes].map((p) => {
       const { field, low, top, deep, kind } = shapes.shapes[p.shape]!
       return { ...p, c: cos(p.turn), s: sin(p.turn), field, low, top, deep, flat: kind === 'floe' }
@@ -70,14 +74,20 @@ export class Ice {
     return coverOf(this.sheet, x, z)
   }
 
+  /** Whether a place is clear of the sheet, which is far quicker to tell than how far off it is. */
+  private beyond(x: number, z: number): boolean {
+    const [west, east, north, south] = this.around
+    return x < west || x > east || z < north || z > south
+  }
+
   /** Top of the sheet, or nothing where there is none. */
   topAt(x: number, z: number): number {
-    return this.cover(x, z) > 0 ? this.sheet.top : -Infinity
+    return !this.beyond(x, z) && this.cover(x, z) > 0 ? this.sheet.top : -Infinity
   }
 
   /** Its underside, which curves up towards the edge. */
   underAt(x: number, z: number): number {
-    const d = this.cover(x, z)
+    const d = this.beyond(x, z) ? 0 : this.cover(x, z)
     if (d <= 0) return Infinity
     const t = max(0, 1 - d / RIM)
     return this.sheet.under + t * t * 0.6
@@ -85,6 +95,7 @@ export class Ice {
 
   /** Whether the sheet is ground to somebody rather than a roof. */
   holds({ position: { x, y, z }, mode, prone }: Pick<Swimmer, 'position' | 'mode' | 'prone'>): boolean {
+    if (this.beyond(x, z)) return false
     // Swimmers can haul themselves out, and walkers take no higher a step than they would on land.
     return mode !== 'underwater' && y > (prone > 0.5 ? -0.95 : this.sheet.top - 0.5) && this.cover(x, z) > -2.5
   }
@@ -136,7 +147,8 @@ export class Ice {
   keepOut(p: Vec3, r: number, v?: Vec3): boolean {
     let touched = false
     for (const q of this.solids) {
-      if (hypot(p.x - q.x, p.z - q.z) > q.size * 1.3 + r || p.y > q.top * q.size + r || p.y < q.deep * q.size - r) continue
+      const dx = p.x - q.x, dz = p.z - q.z, reach = q.size * 1.3 + r
+      if (dx * dx + dz * dz > reach * reach || p.y > q.top * q.size + r || p.y < q.deep * q.size - r) continue
       const d = this.distance(q, p.x, p.y, p.z)
       if (d >= r) continue
       const e = 0.05 * q.size
