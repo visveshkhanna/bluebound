@@ -78,8 +78,8 @@ function trunk(): BufferGeometry {
   const parts = [tint(g, 0xffffff).toNonIndexed()]
   const dot = (x: number, y: number, z: number, r: number, hex: number, flat = 1) => parts.push(tint(new SphereGeometry(r, 10, 8).scale(1, 1, flat).translate(x, y, z), hex).toNonIndexed())
   for (const side of [-1, 1]) {
-    dot(side * 0.0605, 0.018, 0.412, 0.0062, 0x120d0a)
-    dot(side * 0.017, 0.016, 0.481, 0.0062, 0x1c1613, 0.5)
+    dot(side * 0.0613, 0.018, 0.412, 0.0038, 0x1a130f)
+    dot(side * 0.015, 0.017, 0.4815, 0.0044, 0x453c36, 0.4)
   }
   return mergeGeometries(parts)
 }

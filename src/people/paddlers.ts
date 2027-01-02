@@ -131,8 +131,10 @@ export class Paddlers {
     const { chance } = this
     const kind = n === 1 ? 'paddleboard' : 'kayak'
     const next = Math.floor((n * CORNERS) / 3 + chance.next() * 2) % CORNERS
+    const way = chance.next() < 0.5 ? 1 : -1
     p.outing = {
-      craft: createCraft(kind, 0, 0, 0, n + 1), next, way: chance.next() < 0.5 ? 1 : -1, wide: chance.between(0.66, 0.94),
+      // Between the banks of a river there is no room to meet head on.
+      craft: createCraft(kind, 0, 0, 0, n + 1), next, way: this.env.sea.river ? 1 : way, wide: chance.between(0.66, 0.94),
       rests: 0, tires: chance.between(30, 120), afraid: false,
     }
     p.doing = 'surf'

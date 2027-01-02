@@ -12,7 +12,7 @@ const WHALES = { mother: 'Humpback mother and calf', traveller: 'Travelling hump
 /** What the drone can find and the notebook can recognise. */
 export function herdSights(site: Site, herd: Herd): Sight[] {
   const sights: Sight[] = []
-  for (const { id, species, kind, stance, role, rank } of herd.animals) {
+  for (const { id, species, kind, stance, role, rank, length } of herd.animals) {
     const where = () => herd.seen(id)?.position ?? NOWHERE
     const beside = () => {
       const { x, y, z } = where()
@@ -25,6 +25,8 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
     } else {
       sights.push({
         name: species, where,
+        // A small one has to be near to be known.
+        ...(length < 0.8 && { size: length }),
         ...(stance && { about: 'Resting on the ledge. Watch from a distance.', land: () => ({ ...site.info.entries[0]!, y: Infinity }) }),
       })
     }
