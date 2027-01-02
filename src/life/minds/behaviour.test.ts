@@ -237,6 +237,16 @@ test('a shove at arm’s length breaks off a charge', () => {
   expect(pushed).toBeGreaterThan(3)
 })
 
+test('the first visitor reaches deep water early on standard demand but stays away on easy', () => {
+  for (const demand of [2, 3]) {
+    const { herd, live, float } = bay(day('hanauma-bay'))
+    float(-150, -0.2, -150)
+    herd.animals.length = 0
+    live(185, () => !herd.animals.some(a => a.kind === 'hunter'), demand)
+    expect(herd.animals.some(a => a.kind === 'hunter')).toBe(demand === 3)
+  }
+})
+
 test('predators come by themselves only now and then, and go again', () => {
   const { world, herd, live, float } = bay(day('hanauma-bay'))
   float(-150, -0.2, -150)

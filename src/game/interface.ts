@@ -81,6 +81,11 @@ export class Interface implements Feature {
     }
     events.on('seen', ({ species }) => this.met(species))
     events.on('rescued', () => this.alarms.clear())
+    events.on('defended', ({ species }) => {
+      game.sound.ui('chime')
+      game.sound.active?.caption('A splash as you push away')
+      hud.say('You pushed the ' + spoken(entryOf(species)?.name ?? species) + ' away. Back away slowly.', 4, true)
+    })
     events.on('noticed', ({ creature, species, mood }) => {
       const name = spoken(entryOf(species)?.name ?? species), one = `${/^[aeiou]/.test(name) ? 'An' : 'A'} ${name}`
       if (mood === 'curious') return
