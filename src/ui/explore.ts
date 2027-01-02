@@ -137,7 +137,7 @@ export class ExploreScreen implements Screen {
     name()
     const days = [info.sea, ...(info.otherSeas ?? [])]
     const rows = [
-      ...(days.length > 1 ? [pick({ name: 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
+      ...(days.length > 1 ? [pick({ name: 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name === 'January swell' ? 'Usual swell' : d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
       pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: label_ })), read: () => plan.sky, write: (v) => set('sky', v) }),
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
     ]
