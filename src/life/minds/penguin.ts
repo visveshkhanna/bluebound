@@ -7,7 +7,7 @@ import { notice } from './senses'
 
 const SELF = TRAITS['Gentoo penguin']
 /** Height of the middle of a body above its feet, as a share of its length. */
-const STANDS = 0.42
+const STANDS = 0.315
 /** Metres that they are owed on land. */
 export const ROOM = 5
 /** Seconds from one leap to the next on the way, the share of them in the air, and how high and how deep it goes. */
@@ -41,6 +41,21 @@ export function onWay(way: Way, along: number, aside: number, out: { x: number; 
   }
 }
 
+/** Where each pair has its nest: as a sunflower lays its seeds, so that each is a bill's reach from the next. */
+export function nestSpots({ nests }: ColonyPlan, heightAt: (x: number, z: number) => number): { x: number; z: number }[] {
+  const out: { x: number; z: number }[] = []
+  for (const nest of nests) {
+    for (let n = 0, made = 0; made < nest.count && n < nest.count * 8; n++) {
+      const r = nest.r * 0.82 * Math.sqrt((n + 0.5) / (nest.count * 1.6)), turn = n * 2.39996
+      const x = nest.x + r * sin(turn) + 0.3 * sin(n * 7.1), z = nest.z + r * cos(turn) + 0.3 * cos(n * 5.3)
+      if (heightAt(x, z) < 1.5) continue
+      out.push({ x, z })
+      made++
+    }
+  }
+  return out
+}
+
 /** The nearest person who is not in the water. */
 function visitor(a: Animal, s: Scene, far: number): { who: Person | undefined; gap: number } {
   let who: Person | undefined
@@ -71,7 +86,7 @@ function stand(a: Animal, s: Scene, rate = 9): void {
   const r = 0.3
   const along = s.topAt(x + sin(a.yaw) * r, z + cos(a.yaw) * r) - s.topAt(x - sin(a.yaw) * r, z - cos(a.yaw) * r)
   const flat = a.pose.shift
-  const high = a.length * (STANDS * (1 - flat) + 0.15 * flat)
+  const high = a.length * (STANDS * (1 - flat) + 0.12 * flat)
   a.position.y += (s.topAt(x, z) + high - a.position.y) * ease(rate)
   a.pitch += (flat * atan2(along, 2 * r) - a.pitch) * ease(6)
   a.roll *= 1 - ease(6)

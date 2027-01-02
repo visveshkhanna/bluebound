@@ -57,6 +57,8 @@ export function iceMaterial(noise: Texture, light: Daylight, plain = false): Mes
   const broad = wrap(17, 1.6).toVar()
   const cups = (plain ? broad : wrap(1.7)).toVar()
   const fine = (plain ? broad : wrap(0.43)).toVar()
+  // Further off the small cups run together and only the large ones show.
+  const dish = mix(cups.b, broad.a, smoothstep(5, 16, positionWorld.sub(cameraPosition).length())).toVar()
   const seamed = positionGeometry
   m.colorNode = Fn(() => {
     const under = smoothstep(0.15, -0.25, p.y.add(broad.b.sub(0.5).mul(0.3))).toVar()
@@ -65,10 +67,13 @@ export function iceMaterial(noise: Texture, light: Daylight, plain = false): Mes
     const hidden = worn.x.oneMinus()
     // Water that froze in old cracks is clear, and runs through the piece in flat bands.
     const at = dot(seamed, vec3(0.62, 0.48, -0.62)).add(broad.b.sub(0.5).mul(0.16))
-    const vein = smoothstep(0.03, 0.008, abs(at.sub(0.16))).add(smoothstep(0.018, 0.005, abs(at.add(0.27)))).clamp(0, 1)
-    const blue = clamp(hidden.mul(0.95).add(smoothstep(0.42, 0.72, broad.a).mul(0.42)).add(vein.mul(0.7)).add(under.mul(0.26)).sub(worn.y.mul(0.16)), 0, 1).toVar()
+    const vein = smoothstep(0.014, 0.002, abs(at.sub(0.16))).add(smoothstep(0.008, 0.001, abs(at.add(0.27)))).clamp(0, 1)
+    const blue = clamp(hidden.mul(0.95).add(smoothstep(0.42, 0.72, broad.a).mul(0.42)).add(vein.mul(0.32).mul(snow.mul(0.95).oneMinus())).add(under.mul(0.26)).sub(worn.y.mul(0.16)), 0, 1).toVar()
     const ice = mix(mix(vec3(...ICE.pale), vec3(...ICE.blue), smoothstep(0, 0.7, blue)), vec3(...ICE.deep), smoothstep(0.7, 1, blue)).toVar()
     ice.mulAssign(fine.b.mul(0.24).add(0.9))
+    // Under water it is dished like hammered glass, with runs where air streamed up along it.
+    const runs = look(vec2(p.x.add(p.z).div(1.9), p.y.div(13))).a
+    ice.mulAssign(mix(float(1), smoothstep(0.3, 0.68, dish.mul(0.55).add(broad.a.mul(0.25)).add(runs.mul(0.2))).mul(0.85).add(0.42), under))
     const white = vec3(0.9, 0.935, 0.965)
     return mix(ice, white, max(snow, smoothstep(0.45, 0.2, blue).mul(0.5).mul(under.oneMinus())))
   })()
@@ -87,7 +92,8 @@ export function iceMaterial(noise: Texture, light: Daylight, plain = false): Mes
   const behind = pow(max(dot(view, light.direction), 0), 3).mul(0.8).add(0.2)
   const inner = mix(vec3(0.05, 0.3, 0.44), vec3(0.36, 0.74, 0.84), worn.y)
   const day = light.direct.mul(0.1).add(light.ambient.mul(0.2))
-  m.emissiveNode = inner.mul(day).mul(worn.y.mul(behind).mul(1.5).add(worn.x.oneMinus().mul(0.55)).add(0.1)).mul(smoothstep(-26, 0, p.y).mul(0.7).add(0.3)) as never
+  const hollow = mix(float(1), smoothstep(0.3, 0.66, dish.mul(0.6).add(broad.a.mul(0.4))).mul(0.9).add(0.35).mul(n.y.mul(0.5).add(0.8)), smoothstep(0.1, -0.5, p.y))
+  m.emissiveNode = inner.mul(hollow).mul(day).mul(worn.y.mul(behind).mul(1.5).add(worn.x.oneMinus().mul(0.55)).add(0.1)).mul(smoothstep(-26, 0, p.y).mul(0.7).add(0.3)) as never
   return m
 }
 

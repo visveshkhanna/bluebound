@@ -38,6 +38,7 @@ describe.each(PLACES)('$name', (place) => {
   test('has two or more entries, all on dry, walkable ground', () => {
     expect(info.entries.length).toBeGreaterThan(1)
     for (const entry of info.entries) {
+      if (entry.aboard) continue
       const y = terrain.heightAt(entry.x, entry.z)
       expect(y).toBeGreaterThan(0.5)
       expect(y).toBeLessThan(info.bounds.maxLandHeight)
@@ -48,6 +49,7 @@ describe.each(PLACES)('$name', (place) => {
     for (const { x, z } of info.moorings ?? []) expect(terrain.heightAt(x, z)).toBeLessThan(-0.5)
   })
 
+  // A glacier has walls so steep that two centimetres across them are a hand's width of height.
   test('has no step where the fine ground meets the wide', () => {
     if (!terrain.far) return
     const { x, z, width, height, cell } = info.grid
@@ -58,7 +60,7 @@ describe.each(PLACES)('$name', (place) => {
       const v = z + ((i * 0.618) % 1) * (south - z)
       for (const [ax, az, dx, dz] of [[x, v, 1, 0], [east, v, 1, 0], [u, z, 0, 1], [u, south, 0, 1]] as const) {
         const inside = terrain.heightAt(ax - 0.01 * dx, az - 0.01 * dz)
-        expect(Math.abs(terrain.heightAt(ax + 0.01 * dx, az + 0.01 * dz) - inside)).toBeLessThan(0.12)
+        expect(Math.abs(terrain.heightAt(ax + 0.01 * dx, az + 0.01 * dz) - inside)).toBeLessThan(info.polar ? 0.3 : 0.12)
       }
     }
   })

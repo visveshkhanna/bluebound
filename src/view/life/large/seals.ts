@@ -123,7 +123,7 @@ function coat(plan: Plan, noise: Texture) {
   const [ex, ey, ez] = plan.eye
   const lower = step(1.5, part.w)
   const [hy, hz] = plan.hinge
-  const inside = max(lower.mul(smoothstep(0.55, 0.8, n.y)), step(n.y, -0.55).mul(step(hz - 0.01, p.z)).mul(step(part.w, 1.5)).mul(step(abs(p.y.sub(hy)), 0.012))).toVar()
+  const inside = max(lower.mul(smoothstep(0.55, 0.8, n.y)), step(n.y, -0.55).mul(step(hz - 0.01, p.z)).mul(step(part.w, 1.5)).mul(step(abs(p.y.sub(hy)), 0.012))).mul(smoothstep(0.03, 0.14, looks.w)).toVar()
   const teeth = smoothstep(0.72, 0.86, abs(p.x).div(max(float(0.01), smoothstep(0.5, hz, p.z).mul(0.03).add(0.012)))).mul(inside)
   colour = mix(colour, mix(vec3(0.42, 0.13, 0.13), vec3(0.68, 0.64, 0.52), teeth.mul(0.8)), inside) as V3
   // Nostrils, a dark line for the lips, and wet black eyes in a darker mask.
@@ -159,9 +159,9 @@ const kin = (plan: Plan): LoadKin => (_, stage) => {
       b.flat = 0.42
       b.sweep = 1.15 - pose.shift * 0.9
       b.flap = -0.35 - 0.55 * pose.shift * sin(t * 7)
-      b.nod = pose.neck * (0.62 + 0.06 * sin(t * 0.8)) + 0.02 * sin(t * 0.9) + a.jaw * 0.25
+      b.nod = pose.neck * (0.62 + 0.06 * sin(t * 0.8)) - 0.13 * (1 - pose.neck) + 0.02 * sin(t * 0.9) + a.jaw * 0.25
       b.turn = pose.look * (0.3 + 0.7 * pose.neck) + pose.neck * 0.12 * sin(t * 0.5)
-      b.swayY = 0.035 * smooth(0.6, 0.95, sin(t * 0.21)) + 0.03 * pose.neck
+      b.swayY = -0.04 + 0.07 * smooth(0.6, 0.95, sin(t * 0.21)) + 0.03 * pose.neck
       b.swayX = 0.02 * sin(t * 0.3)
       turn.z += 0.03 * sin(t * 0.13)
       return

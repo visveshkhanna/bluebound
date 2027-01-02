@@ -7,7 +7,7 @@ import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { handheld } from './input/device'
 import { watchLayout } from './input/keys'
-import { createBoat, point } from './sim/boat'
+import { atHelm, createBoat, point } from './sim/boat'
 import { CRAFTS, dropCraft, HULLS, onHull } from './sim/craft'
 import { CALLED } from './game/crafts'
 import { Line3, Vector3 } from 'three/webgpu'
@@ -143,9 +143,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       redraw()
     },
   }
-  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar)
-  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar)
-  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar)
+  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar, !!site.info.polar)
+  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar, !!site.info.polar)
+  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar, !!site.info.polar)
   let torch = false
   let fleet: Fleet
   const flotilla = new Flotilla(() => world.crafts ?? [])
@@ -630,6 +630,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     cameras.reset()
   }
 
+  /** Where the others are, who never begin at sea. */
+  const landing = () => (entry().aboard ? site.info.entries.find((e) => !e.aboard)! : entry())
+
   /** Puts the player on the sand at the chosen entry, among everyone else there. */
   const arrive = () => {
     mode = 'menu'
@@ -643,9 +646,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
     swimmer.height = human.height
     // Turned towards the picture until the walk begins.
-    swimmer.yaw += 2.75
+    if (entry().aboard && world.boats.length) atHelm(swimmer, world, 0)
+    else swimmer.yaw += 2.75
     resting.yaw = swimmer.yaw
-    company?.enter(SEED, entry())
+    company?.enter(SEED, landing())
     herd.enter(world)
     attention.reset()
     notebook.observe([])
@@ -899,7 +903,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const fill = async () => {
     const loaded = await Company.load(`${PEOPLE}crowd.bin`, SEED, motions, stage.noise, environment, stage)
     await stage.prepare(loaded.object, cameras.camera)
-    loaded.enter(SEED, entry())
+    loaded.enter(SEED, landing())
     company = loaded
     stage.add(loaded)
     gather()

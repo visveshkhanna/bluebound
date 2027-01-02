@@ -1522,7 +1522,7 @@ export class Crowd {
           if (ahead(s) < last + 14) continue
           last = ahead(s)
           p.tasks.push({ kind: 'go', x: s.x, z: s.z, near: 1.2, ...(doing === 'jog' ? { gait: 'jog' } : {}) })
-          if (doing === 'stroll' && chance.next() < 0.25) p.tasks.push({ kind: 'do', acts: ['stand', 'fidget'], x: s.x, z: s.z, yaw: beach.seaward(s.x, s.z), lasts: lasts(5, 16), habits: { none: 3, shade: 1, film: 0.6 } })
+          if (doing === 'stroll' && chance.next() < 0.25) p.tasks.push({ kind: 'do', acts: ['stand', 'fidget'], x: s.x + 0.7 * sin(this.people.indexOf(p) * 2.4), z: s.z + 0.7 * cos(this.people.indexOf(p) * 2.4), yaw: beach.seaward(s.x, s.z), lasts: lasts(5, 16), habits: { none: 3, shade: 1, film: 0.6 } })
         }
         // There and back again, and then a moment to breathe.
         if (doing === 'jog' && last > 20) {

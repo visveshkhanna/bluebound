@@ -49,6 +49,9 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
 export const SMALL: Readonly<Record<string, Entry>> = {
   'Signal crayfish': { name: 'Signal crayfish', latin: 'Pacifastacus leniusculus', note: 'Named for the pale patch at the hinge of each claw. Millions live in the lake, and most come out at night.', where: 'Between the boulders, from a few metres down.' },
   Osprey: { name: 'Osprey', latin: 'Pandion haliaetus', note: 'A hawk that lives on fish. It nests on the tops of dead pines near the water.', where: 'Circling over the shore.' },
+  'Antarctic krill': { name: 'Antarctic krill', latin: 'Euphausia superba', note: 'A finger-long crustacean that feeds nearly everything here. All the krill together weigh about as much as all the people on Earth.', where: 'In loose swarms beside icebergs and under the edge of the sea ice.' },
+  'Red sea star': { name: 'Red sea star', latin: 'Odontaster validus', note: 'It eats almost anything, slowly. In water this cold it may live for a hundred years.', where: 'On the bottom, from a few metres down.' },
+  'Antarctic sea urchin': { name: 'Antarctic sea urchin', latin: 'Sterechinus neumayeri', note: 'It covers itself with bits of weed and shell, perhaps to keep anemones off.', where: 'On stones and among the brown weeds.' },
   'Common merganser': { name: 'Common merganser', latin: 'Mergus merganser', note: 'A diving duck with a saw-edged bill. A mother may lead more than a dozen young.', where: 'Paddling near the boulders.' },
 }
 

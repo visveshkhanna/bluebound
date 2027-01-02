@@ -61,9 +61,10 @@ export class Skyline implements Layer {
     const ridgeAt = atan(direction.x, direction.z)
     const height = info.w.mul(info.x).mul(info.z)
     const rock = smoothstep(560, 980, height)
-    // Ribs of dark rock between gullies, none as long or as wide as the next.
-    const rib = sin(ridgeAt.mul(173).add(sin(ridgeAt.mul(41)).mul(3)).add(height.div(190))).add(sin(ridgeAt.mul(389).sub(height.div(260)).add(sin(ridgeAt.mul(97)).mul(2.4))).mul(0.7)).add(sin(ridgeAt.mul(907).add(height.div(75))).mul(0.3)).mul(0.25).add(0.5)
-    const bare = snowy ? mix(vec3(0.72, 0.79, 0.88), vec3(0.13, 0.145, 0.175), smoothstep(0.5, 0.82, rib).mul(smoothstep(40, 300, height)).mul(0.9)) : mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
+    // Spurs that run down and across each other, so that snow lies in three-sided hollows between them.
+    const fold = (wide: number, lean: number, late: number) => sin(ridgeAt.mul(wide).add(height.div(lean)).add(sin(ridgeAt.mul(wide * 0.23).sub(height.div(lean * 2.6)).add(late)).mul(1.9)))
+    const rib = fold(61, 130, 1).mul(fold(83, -105, 2)).add(fold(211, 48, 3).mul(fold(173, -57, 4)).mul(0.55)).add(fold(509, -19, 5).mul(0.2)).mul(0.28).add(0.5)
+    const bare = snowy ? mix(vec3(0.72, 0.79, 0.88), vec3(0.13, 0.145, 0.175), smoothstep(0.44, 0.86, rib).mul(smoothstep(40, 420, height)).mul(0.8)) : mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
     const facing = dot(normalize(vec3(direction.x.negate(), 0.9, direction.z.negate())), sun).max(0)
     const lit = bare.mul(direct.mul(facing.mul(0.24)).add(ambient.mul(0.75)))
     const clear = exp(info.z.div(sky.light.visibility).pow(1.1).negate())

@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, SphereGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TubeGeometry, Vector3, type Node, type Texture,
 } from 'three/webgpu'
 import { abs, attribute, clamp, float, Fn, fract, max, mix, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vec4, floor, dot } from 'three/tsl'
@@ -169,7 +169,10 @@ export class Sheet implements Layer {
       parts.push([arrow, 0xf4f1d8])
     }
     // A float marks where it starts, flagged poles stand about the hole, and a short ladder hangs in it.
-    parts.push([new CylinderGeometry(0.2, 0.2, 0.5, 18).translate(x0 - 2.9, 0.08, z0 - 0.7), 0xe4572e])
+    const bx = x0 - (x1 - x0) * 0.1, bz = z0 - (z1 - z0) * 0.1
+    parts.push([new SphereGeometry(0.21, 20, 14).translate(bx, 0.07, bz), 0xe4572e])
+    parts.push([new CylinderGeometry(0.212, 0.212, 0.05, 20).translate(bx, 0.07, bz), 0xf3efe2])
+    parts.push([new CylinderGeometry(0.03, 0.04, 0.1, 10).translate(bx, 0.3, bz), 0x23282b])
     for (const a of [0.7, 2.6, 4.9]) {
       const r = hole.r + 0.75
       const x = hole.x + Math.cos(a) * r, z = hole.z + Math.sin(a) * r

@@ -22,6 +22,8 @@ export interface Happenings {
   ride: { seconds: number; metres: number; topSpeed: number; waveHeight: number }
   /** Something done with a kayak, a board or a dinghy, and how a trip on one goes. */
   craft: { what: 'launched' | 'landed' | 'anchored' | 'left' | 'fell' | 'tacked' | 'gybed'; kind: CraftKind }
+  /** Something that only a place among the ice offers. */
+  polar: { what: 'watched' | 'gaveWay' | 'visited' | 'sealwatch' | 'calved' | 'warmed' }
   trip: { kind: CraftKind; metres: number; speed: number; standing: number }
   race: { id: string; seconds: number; finished: boolean }
   goal: { id: string; name: string }

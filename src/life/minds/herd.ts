@@ -16,7 +16,7 @@ import { liveLion, thinkLion } from './lion'
 import { inside, open } from './move'
 import { liveEagle, liveStingray, thinkEagle, thinkStingray } from './rays'
 import { forget, visibility } from './senses'
-import { livePenguin, onWay, thinkPenguin, wayLength } from './penguin'
+import { livePenguin, nestSpots, onWay, thinkPenguin, wayLength } from './penguin'
 import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
@@ -217,8 +217,8 @@ export class Herd {
   /** Everyone among the ice: penguins first those that come and go, then those at the nests. */
   private frozen(world: World, { colony, seals, whales = [] }: NonNullable<SiteInfo['polar']>): void {
     const { terrain } = this.place
-    const { nests, way, sea, swimming } = colony
-    const penguin = (x: number, z: number, rank: number, length?: number) => this.add(world, 'Gentoo penguin', { x, z, rank, yaw: rank * 2.4, ...(length && { length }) })
+    const { way, sea, swimming } = colony
+    const penguin = (x: number, z: number, rank: number, length?: number) => this.add(world, 'Gentoo penguin', { x, z, rank, yaw: rank * 2.4, y: -0.3, ...(length && { length }) })
     const long = wayLength(way)
     const at = { x: 0, z: 0 }
     for (let rank = 0; rank < swimming; rank++) {
@@ -234,26 +234,17 @@ export class Herd {
       } else plan(a, 'raft', world, among(a, 2, 30))
     }
     let rank = swimming
-    for (const nest of nests) {
-      const taken: { x: number; z: number }[] = []
-      for (let n = 0; taken.length < nest.count && n < nest.count * 8; n++) {
-        // A sunflower's seeds are about as far from each other as a beak can reach.
-        const r = nest.r * 0.82 * Math.sqrt((n + 0.5) / (nest.count * 1.6)), turn = n * 2.39996
-        const x = nest.x + r * sin(turn) + 0.3 * sin(n * 7.1), z = nest.z + r * cos(turn) + 0.3 * cos(n * 5.3)
-        if (terrain.heightAt(x, z) < 1.5) continue
-        onWay(way, 0, 0, at)
-        taken.push({ x, z })
-        const a = penguin(x, z, rank++)
-        a.stance = 'sit'
-        a.nest = 'parent'
-        plan(a, 'sit', world, among(a, 1, 40))
-        if (n % 2) continue
-        const c = penguin(x + 0.55 * sin(n), z + 0.55 * cos(n), rank++, 0.34 + 0.1 * abs(sin(n * 1.7)))
-        c.stance = 'sit'
-        c.nest = 'chick'
-        c.age = 0.1
-        plan(c, 'potter', world, among(c, 1, 9))
-      }
+    for (const [n, { x, z }] of nestSpots(colony, (x, z) => terrain.heightAt(x, z)).entries()) {
+      const a = penguin(x, z, rank++)
+      a.stance = 'sit'
+      a.nest = 'parent'
+      plan(a, 'sit', world, among(a, 1, 40))
+      if (n % 2) continue
+      const c = penguin(x + 0.55 * sin(n), z + 0.55 * cos(n), rank++, 0.34 + 0.1 * abs(sin(n * 1.7)))
+      c.stance = 'sit'
+      c.nest = 'chick'
+      c.age = 0.1
+      plan(c, 'potter', world, among(c, 1, 9))
     }
     for (const [rank, h] of seals.entries()) {
       const a = this.add(world, h.species, { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, ...(h.on === 'sea' && { y: -h.depth, home: { radius: h.radius, depth: h.depth } }) })
@@ -265,15 +256,20 @@ export class Herd {
       }
       a.stance = 'lie'
       const ground = h.on === 'floe' ? terrain.ice?.deckAt(h.x, h.z) : h.on === 'sheet' ? terrain.ice?.topAt(h.x, h.z) : undefined
-      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.1
+      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.068
       a.home.depth = a.position.y
       if (h.on === 'floe') {
         const floe = this.place.info.polar!.floes.reduce((p, q) => (hypot(p.x - h.x, p.z - h.z) < hypot(q.x - h.x, q.z - h.z) ? p : q))
         a.home.radius = floe.size
         a.home.run = 1
       }
+      if (h.on === 'snow') {
+        const r = h.length * 0.4
+        a.pitch = atan2(terrain.heightAt(h.x + r * sin(h.heading), h.z + r * cos(h.heading)) - terrain.heightAt(h.x - r * sin(h.heading), h.z - r * cos(h.heading)), 2 * r)
+      }
       plan(a, 'doze', world, among(a, 2, 30))
     }
+    for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
     for (const h of whales) {
       const a = this.add(world, 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
       a.role = 'traveller'

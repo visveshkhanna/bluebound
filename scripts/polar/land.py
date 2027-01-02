@@ -188,10 +188,16 @@ for _ in range(60000):
         continue
     taken.append((px, pz, r))
     stones.append((px, pz, h - r * 0.25, r, r * chance.uniform(0.75, 1.3)))
+# The edges of the fine ground meet the wide ground without a step.
+wide_ground = build(info["far"])[0]
+far = info["far"]
+beyond = nd.map_coordinates(wide_ground, [(z - far["z"]) / far["cell"], (x - far["x"]) / far["cell"]], order=1)
+inset = np.minimum.reduce([x - x.min(), x.max() - x, z - z.min(), z.max() - z])
+height = beyond + (height - beyond) * ease(1, 45, inset)
 print(len(stones), "stones")
 (root / "stones.dat").write_bytes(gzip.compress(np.array(stones, "<f4").tobytes(), 9, mtime=0))
 write("height.dat", info["grid"], height)
-write("far.dat", info["far"], build(info["far"])[0])
+write("far.dat", info["far"], wide_ground)
 line = skyline()
 (root / "skyline.dat").write_bytes(gzip.compress(line.tobytes(), 9, mtime=0))
 print("skyline", line.max(1) / 20000 * 57.3)

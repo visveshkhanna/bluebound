@@ -50,6 +50,7 @@ export class Meters {
   private readonly breath: Meter
   private readonly strength: Meter
   private readonly health: Meter
+  private readonly heat: Meter
   private readonly left = document.createElementNS(SVG, 'text')
 
   constructor() {
@@ -59,6 +60,7 @@ export class Meters {
     this.breath = this.meter('breath', 'Breath', 8)
     this.strength = this.meter('strength', 'Strength', 25)
     this.health = this.meter('health', 'Health', 40)
+    this.heat = this.meter('heat', 'Warmth', 55)
     this.left.setAttribute('class', 'breath-left')
     this.left.setAttribute('x', '335')
     this.left.setAttribute('y', '15')
@@ -101,7 +103,7 @@ export class Meters {
   }
 
   update(vitals: Readonly<Vitals> | undefined, under: boolean, unlimited: boolean, now: number): void {
-    const { breath, strength, health, left } = this
+    const { breath, strength, health, heat, left } = this
     if (vitals) {
       const air = vitals.air / vitals.airFull
       this.set(breath, air)
@@ -112,10 +114,14 @@ export class Meters {
       if (!unlimited && (holding || air < 0.97)) breath.shown.show(now, 1.5)
       if (vitals.stamina < 0.85) strength.shown.show(now, 2)
       if (vitals.health < 0.98) health.shown.show(now, 3)
+      if (vitals.heat !== undefined) {
+        this.set(heat, vitals.heat)
+        if (vitals.heat < 0.97) heat.shown.show(now, 3)
+      }
       const text = !unlimited && holding ? clock(vitals.air) : ''
       if (left.textContent !== text) left.textContent = text
     }
-    for (const m of [breath, strength, health]) m.shown.update(now)
+    for (const m of [breath, strength, health, heat]) m.shown.update(now)
   }
 }
 

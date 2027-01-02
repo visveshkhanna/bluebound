@@ -84,8 +84,9 @@ export class Ice {
   }
 
   /** Whether the sheet is ground to somebody rather than a roof. */
-  holds({ position: { x, y, z }, mode }: Pick<Swimmer, 'position' | 'mode'>): boolean {
-    return mode !== 'underwater' && y > -0.95 && this.cover(x, z) > -2.5
+  holds({ position: { x, y, z }, mode, prone }: Pick<Swimmer, 'position' | 'mode' | 'prone'>): boolean {
+    // Swimmers can haul themselves out, and walkers take no higher a step than they would on land.
+    return mode !== 'underwater' && y > (prone > 0.5 ? -0.95 : this.sheet.top - 0.5) && this.cover(x, z) > -2.5
   }
 
   /** The world as it is for those on top. */

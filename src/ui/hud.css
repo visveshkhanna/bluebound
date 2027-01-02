@@ -111,6 +111,10 @@
   stroke: var(--health);
 }
 
+.meter.heat .fill {
+  stroke: #f09a4a;
+}
+
 .meter text {
   font-size: 14px;
   fill: var(--foam);

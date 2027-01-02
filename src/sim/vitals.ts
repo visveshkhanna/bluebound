@@ -1,6 +1,7 @@
 import type { GearEffects } from '../game/gear'
 import type { Profile } from '../game/profile'
 import type { Demand } from '../ui/settings'
+import { chest, limber } from './cold'
 import { TICK, type Swimmer, type Vitals } from './types'
 
 type Skills = Profile['skills']
@@ -27,14 +28,14 @@ export function pressure(depth: number, trained: number): number {
 
 export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects, demand: Demand, depth: number, air = 1) {
   const a = s.abilities
-  const able = demand === 1 ? 1 : (0.65 + 0.35 * v.health) * (0.6 + 0.4 * unit(v.stamina / 0.32))
+  const able = demand === 1 ? 1 : (0.65 + 0.35 * v.health) * (0.6 + 0.4 * unit(v.stamina / 0.32)) * limber(v.heat)
   const swim = able * kit.speed
   a.walkSpeed = 1.5
   a.runSpeed = Math.max(a.walkSpeed, (4 + skills.stamina) * able)
   a.swimSpeed = (1.3 + 0.4 * skills.swimming) * swim
   a.fastSwimSpeed = (1.9 + 0.45 * skills.swimming) * swim
   // A lungful of thin air holds less oxygen.
-  a.breath = demand === 1 ? Infinity : ((40 + 240 * skills.breath) / load[demand]) * (0.5 + 0.5 * air)
+  a.breath = demand === 1 ? Infinity : ((40 + 240 * skills.breath) / load[demand]) * (0.5 + 0.5 * air) * chest(v.heat)
   a.maxDepth = demand === 1 ? Infinity : s.activity === 'scuba' ? 40 : (7 + 45 * skills.depth + kit.depth) / Math.sqrt(load[demand])
   // Compression of the lungs and neoprene eventually overcomes a freediver's buoyancy.
   const free = s.activity === 'freedive'
@@ -109,4 +110,5 @@ export function revive(v: Vitals) {
   v.health = Math.max(0.75, v.health)
   v.stamina = 1
   v.air = v.airFull
+  if (v.heat !== undefined) v.heat = Math.max(0.7, v.heat)
 }

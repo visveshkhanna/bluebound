@@ -26,7 +26,7 @@ function impact(cell: Node<'vec2'>, time: Node<'float'>) {
   return { centre, age: fract(cycle).toVar(), size }
 }
 
-function drops(count: number, seed: (i: number) => number[]) {
+export function drops(count: number, seed: (i: number) => number[]) {
   const geometry = new InstancedBufferGeometry()
   geometry.instanceCount = count
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))

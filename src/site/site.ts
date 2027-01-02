@@ -326,7 +326,12 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
     terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
   }
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
-  if (ice && info.polar) terrain.ice = new Ice(info.polar, ice, terrain)
+  if (ice && info.polar) {
+    terrain.ice = new Ice(info.polar, ice, terrain)
+    const { x, z, yaw } = info.polar.hut
+    terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
+    terrain.walls.raise([[-2.75, -1.8], [2.75, -1.8], [2.75, 1.8], [-2.75, 1.8]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + 4)
+  }
   return { info, terrain, sea: new Sea(swellOf(info, terrain)), ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
 }
 

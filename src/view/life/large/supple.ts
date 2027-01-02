@@ -150,7 +150,7 @@ const turned = (p: V3, axis: 'x' | 'y' | 'z', a: F): V3 => {
 export class Supple {
   readonly object = new Group()
   private readonly sheets: { mesh: Mesh<InstancedBufferGeometry>; data: InstancedInterleavedBuffer; count: number; until: number }[]
-  /** Numbers for the looks of each body, for the shader of its skin: tone, seed, kind. */
+  /** Numbers for the looks of each body, for the shader of its skin: tone, seed, kind and how far the jaw is open. */
   static readonly looks = () => varying(attribute<'vec4'>('bendC', 'vec4')) as unknown as V4
 
   /** Which part a point belongs to, as its `Rig` gives it. */
@@ -216,7 +216,7 @@ export class Supple {
     if (!sheet || sheet.count * STRIDE >= sheet.data.array.length) return
     const to = sheet.data.array, o = sheet.count++ * STRIDE
     for (let k = 0; k < 16; k++) to[o + k] = at.elements[k]!
-    const rest = [b.flap, b.sweep, b.nod, b.turn, b.swayX, b.swayY, b.step, b.jaw, b.tone, b.seed, b.kind, 0, b.full, b.flat, b.stand, 0]
+    const rest = [b.flap, b.sweep, b.nod, b.turn, b.swayX, b.swayY, b.step, b.jaw, b.tone, b.seed, b.kind, b.jaw, b.full, b.flat, b.stand, 0]
     for (let k = 0; k < 16; k++) to[o + 16 + k] = rest[k]!
   }
 

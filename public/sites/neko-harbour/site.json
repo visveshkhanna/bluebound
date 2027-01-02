@@ -258,7 +258,7 @@
    "x": 96,
    "z": 8,
    "facing": [
-    120,
+    78,
     -60
    ]
   },
@@ -577,8 +577,8 @@
    "top": 0.34,
    "under": -0.9,
    "hole": {
-    "x": 134,
-    "z": -52,
+    "x": 121,
+    "z": -55,
     "r": 1.25
    },
    "line": [
@@ -587,8 +587,8 @@
      -60
     ],
     [
-     134,
-     -52
+     121,
+     -55
     ]
    ]
   },
@@ -1039,5 +1039,15 @@
   "Illustrative: every iceberg, the sea ice and its hole, the stones, the animals, the flags, the ship and where the refuge stands. Heights are above mean sea level. Not for navigation.",
   "Distances to wildlife follow the visitor guidelines of IAATO and the Antarctic Treaty. Nobody swims beneath sea ice without training, a tended line and a way out.",
   "Rock and pebbles from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted. Ice, penguins, seals, ship and hut modelled by script for Bluebound."
+ ],
+ "birds": [
+  {
+   "kind": "gull",
+   "x": -20,
+   "z": 60,
+   "radius": 60,
+   "height": 26,
+   "count": 5
+  }
  ]
 }

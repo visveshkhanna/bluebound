@@ -69,6 +69,8 @@ export interface Vitals {
   stamina: number
   /** 0 to 1 of a full scuba tank. Only while diving with one. */
   tank?: number
+  /** 0 to 1: how warm the body still is. Only where the water is near freezing. */
+  heat?: number
   unsafe?: boolean
   ears?: number
   flooded?: 'mask' | 'tube'

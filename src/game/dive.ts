@@ -56,7 +56,7 @@ export const dive: CreateFeature = (game) => {
     previous = activity
     swimmer.gear = equipped(gear, activity)
     // Nobody is let near this water in less, and what they own stays as it was.
-    if (game.site.terrain.ice) swimmer.gear.suit = 'dry'
+    if (game.site.info.polar) swimmer.gear.suit = 'dry'
     racing = !!nextBuoy()
     if (racing) delete swimmer.gear.scooter
   }
