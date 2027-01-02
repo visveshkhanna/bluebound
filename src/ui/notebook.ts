@@ -51,7 +51,7 @@ async function residents(site: string): Promise<Page[]> {
   if (info.grayWhale) large.add('Gray whale')
   if (info.offshore?.spinners) large.add('Spinner dolphin')
   if (info.offshore?.singer || info.offshore?.traveller) large.add('Humpback whale')
-  if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ? ['Humpback whale'] : [])]) large.add(a)
+  if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ?? []).map(w => w.species ?? 'Humpback whale')]) large.add(a)
   const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))].map(page => ({ ...page, ...info.notes?.[page.id] }))
 }
@@ -130,12 +130,14 @@ export class Notebook implements Screen {
   }
 
   private readonly arrived = Date.now()
-  private visible = new Set<string>()
+  /** What was in plain view at the last look, and how far off. */
+  visible: ReadonlyMap<string, number> = new Map()
+
   observe(glimpses: Glimpse[]) {
-    const visible = new Set<string>()
+    const visible = new Map<string, number>()
     for (const { id, away } of glimpses) {
       if (!this.visible.has(id)) this.game.events.send('seen', { species: id, first: !this.game.profile.met[id], away })
-      visible.add(id)
+      visible.set(id, away)
     }
     this.visible = visible
   }

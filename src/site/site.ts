@@ -16,6 +16,7 @@ import { carve, type Basin } from '../sim/pools'
 import { reachOf, tideOf, type Tide } from '../sim/tide'
 import type { Waters } from './waters'
 import { Ice } from '../sim/ice'
+import { Refuge } from './refuge'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -115,9 +116,11 @@ export interface WaterLook {
   ripple: number
 }
 
-/** Birds on their rounds: pelicans in a line, gulls in a loose flock, ospreys high up, mergansers on the water. */
+/** Birds on their rounds: in a line, in a loose flock, soaring, paddling or on foot. */
 export interface Flight {
-  kind: 'pelican' | 'gull' | 'osprey' | 'merganser'
+  kind: 'pelican' | 'gull' | 'osprey' | 'merganser' | 'skua' | 'sheathbill' | 'giantPetrel' | 'snowPetrel' | 'tern'
+  /** On its feet, pottering about, rather than on the wing. */
+  ashore?: boolean
   count: number
   x: number
   z: number
@@ -300,10 +303,12 @@ export class HeightGrid implements Terrain {
   walls?: Walls
   /** What floats on the water by it. */
   ice?: Ice
+  /** A hut that can be gone into. */
+  refuge?: Refuge
 
   /** Underside of the rock overhead, if there is any. */
   roofAt(x: number, z: number): number {
-    if (this.ice) return this.ice.underAt(x, z)
+    if (this.ice) return Math.min(this.ice.underAt(x, z), this.refuge?.ceilingAt(x, z) ?? Infinity)
     return this.caves && !this.deep ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
   }
 
@@ -335,10 +340,12 @@ export class HeightGrid implements Terrain {
     const h = this.heights
     const north = h[a]! + (h[a + 1]! - h[a]!) * (u - i)
     const south = h[a + width]! + (h[a + width + 1]! - h[a + width]!) * (u - i)
-    return north + (south - north) * (v - j)
+    const ground = north + (south - north) * (v - j)
+    return this.refuge ? Math.max(ground, this.refuge.deckAt(x, z)) : ground
   }
 
   normalAt(x: number, z: number, out: Vec3): Vec3 {
+    if (this.refuge && this.refuge.deckAt(x, z) > this.heightAt(x, z) - 1e-6) return this.refuge.normalAt(x, z, out)
     const d = this.grid.cell
     const nx = this.heightAt(x - d, z) - this.heightAt(x + d, z)
     const nz = this.heightAt(x, z - d) - this.heightAt(x, z + d)
@@ -397,15 +404,15 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, f
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
   if (ice && info.polar) {
     terrain.ice = new Ice(info.polar, ice, terrain)
-    const { x, z, yaw } = info.polar.hut
     terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
-    const block = (west: number, north: number, east: number, south: number, high: number) =>
-      terrain.walls!.raise([[west, north], [east, north], [east, south], [west, south]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + high)
-    block(-2.75, -1.8, 2.75, 1.8, 4)
-    // The steps to the door.
-    block(-2.15, -3.9, -0.45, -1.8, 1.2)
+    const { hut } = info.polar
+    const refuge = new Refuge(hut, terrain.heightAt(hut.x, hut.z))
+    for (const [outline, top] of refuge.solids()) terrain.walls.raise(outline, top)
+    terrain.refuge = refuge
   }
   const sea = new Sea(swellOf(info, terrain))
+  if (info.polar) sea.falls = info.polar.falls
+  if (terrain.ice) terrain.ice.sea = sea
   if (info.river && flow) sea.river = new River(info.river, flow, terrain.caves)
   sea.pools = pools
   return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }

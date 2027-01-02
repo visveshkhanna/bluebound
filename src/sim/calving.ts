@@ -11,7 +11,7 @@ export interface Fall {
 const SOUND = 328
 const WAVE = 11
 
-const { sin, hypot, floor, max } = Math
+const { sin, hypot, floor, max, min, exp } = Math
 const luck = (n: number) => {
   const s = sin(n * 127.1 + 11.7) * 43758.5453
   return s - floor(s)
@@ -34,8 +34,38 @@ export function latest(front: readonly (readonly [number, number])[], time: numb
   return undefined
 }
 
+/** Metres to the part of the front that breaks. */
+export function frontAt(front: readonly (readonly [number, number])[], x: number, z: number): number {
+  let near = Infinity
+  for (let i = 1; i < front.length; i++) {
+    const [a, b] = front[i - 1]!, [c, d] = front[i]!
+    const u = c - a, v = d - b, t = max(0, min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v)))
+    near = min(near, hypot(x - a - t * u, z - b - t * v))
+  }
+  return near
+}
+
 /** Seconds after a fall at which it is heard, and at which its wave arrives. */
 export const heardAfter = (f: Fall, x: number, z: number) => 0.9 + hypot(x - f.x, z - f.z) / SOUND
 export const waveAfter = (f: Fall, x: number, z: number) => 3 + hypot(x - f.x, z - f.z) / WAVE
 /** Height of that wave by the time it arrives, in metres. */
-export const waveOf = (f: Fall, x: number, z: number) => (1.5 * f.size) / max(1, hypot(x - f.x, z - f.z) / 70)
+export const waveOf = (f: Fall, x: number, z: number) => (WAVES.high * f.size) / max(1, hypot(x - f.x, z - f.z) / WAVES.full)
+
+/**
+ * The train of waves that a fall sends out: long ones first and shorter ones behind them, over `last` seconds.
+ * The same numbers draw it in view/water/swell.ts.
+ */
+export const WAVES = { high: 1.5, full: 70, after: 3, speed: WAVE, rises: 2.5, fades: 8, rate: 0.75, quickens: 0.045, last: 45 } as const
+
+/** Metres by which the waves of a fall lift the water `since` seconds after it, and the speed they give it outwards. */
+export function surge(f: Pick<Fall, 'x' | 'z' | 'size'>, x: number, z: number, since: number, out: { rise: number; speed: number }): void {
+  const away = hypot(x - f.x, z - f.z)
+  const u = since - WAVES.after - away / WAVES.speed
+  out.rise = out.speed = 0
+  if (u <= 0 || u > WAVES.last) return
+  const t = min(1, u / WAVES.rises)
+  const high = ((WAVES.high * f.size) / max(1, away / WAVES.full)) * t * t * (3 - 2 * t) * exp(-u / WAVES.fades)
+  const turn = u * (WAVES.rate + WAVES.quickens * u)
+  out.rise = high * sin(turn)
+  out.speed = high * sin(turn) * (WAVES.rate + 2 * WAVES.quickens * u)
+}

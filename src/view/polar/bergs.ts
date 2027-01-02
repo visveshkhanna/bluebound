@@ -6,10 +6,11 @@ import {
   abs, attribute, cameraPosition, clamp, dot, float, Fn, max, mix, normalize, normalWorldGeometry, positionGeometry, positionWorld, pow, smoothstep,
   texture, transformNormalToView, varying, vec2, vec3,
 } from 'three/tsl'
+import type { Ice } from '../../sim/ice'
 import type { IcePiece, IceShapes, PolarPlan } from '../../site/polar'
 import type { Frame, Layer, Quality } from '../stage'
 import type { Daylight } from '../water/sun'
-import { ICE } from './snow'
+import { crust, ICE } from './snow'
 
 /** The pieces as the graphics card takes them, shape by shape and from fine to plain. */
 export function pieces({ shapes, bytes, start }: IceShapes): BufferGeometry[][] {
@@ -43,7 +44,7 @@ export function pieces({ shapes, bytes, start }: IceShapes): BufferGeometry[][] 
  * Ice as it looks: white where it is full of air, blue where it is old and clear, and lit from inside where it is thin.
  * Below the water it has melted into cups, and its old skin is gone.
  */
-export function iceMaterial(noise: Texture, light: Daylight, plain = false): MeshPhysicalNodeMaterial {
+export function iceMaterial(noise: Texture, light: Daylight, level: Node<'float'>, plain = false): MeshPhysicalNodeMaterial {
   const m = new MeshPhysicalNodeMaterial()
   const worn = varying(attribute<'vec2'>('worn', 'vec2')) as unknown as Node<'vec2'>
   const p = positionWorld
@@ -53,17 +54,19 @@ export function iceMaterial(noise: Texture, light: Daylight, plain = false): Mes
   const share = sides.div(sides.x.add(sides.y).add(sides.z)).toVar()
   const wrap = (size: number, tall = 1) =>
     look(p.zy.div(vec2(size, size * tall))).mul(share.x).add(look(p.xz.div(size)).mul(share.y)).add(look(p.xy.div(vec2(size, size * tall))).mul(share.z)) as Node<'vec4'>
-  const wet = smoothstep(0.25, -0.1, p.y)
+  const up = p.y.sub(level)
+  const wet = smoothstep(0.25, -0.1, up)
   const broad = wrap(17, 1.6).toVar()
   const cups = (plain ? broad : wrap(1.7)).toVar()
   const fine = (plain ? broad : wrap(0.43)).toVar()
   // Further off the small cups run together and only the large ones show.
   const dish = mix(cups.b, broad.a, smoothstep(5, 16, positionWorld.sub(cameraPosition).length())).toVar()
   const seamed = positionGeometry
+  const skin = plain ? undefined : crust(noise, p.xz as never, p.sub(cameraPosition).length() as never)
   m.colorNode = Fn(() => {
-    const under = smoothstep(0.15, -0.25, p.y.add(broad.b.sub(0.5).mul(0.3))).toVar()
+    const under = smoothstep(0.15, -0.25, up.add(broad.b.sub(0.5).mul(0.3))).toVar()
     // Snow stays on whatever faces up.
-    const snow = smoothstep(0.5, 0.78, n.y.add(broad.a.sub(0.5).mul(0.5)).add(cups.b.sub(0.5).mul(0.2))).mul(smoothstep(0.3, 1.1, p.y.add(cups.a.mul(0.5)))).toVar()
+    const snow = smoothstep(0.5, 0.78, n.y.add(broad.a.sub(0.5).mul(0.5)).add(cups.b.sub(0.5).mul(0.2))).mul(smoothstep(0.3, 1.1, up.add(cups.a.mul(0.5)))).toVar()
     const hidden = worn.x.oneMinus()
     // Water that froze in old cracks is clear, and runs through the piece in flat bands.
     const at = dot(seamed, vec3(0.62, 0.48, -0.62)).add(broad.b.sub(0.5).mul(0.16))
@@ -74,33 +77,34 @@ export function iceMaterial(noise: Texture, light: Daylight, plain = false): Mes
     // Under water it is dished like hammered glass, with runs where air streamed up along it.
     const runs = look(vec2(p.x.add(p.z).div(1.9), p.y.div(13))).a
     ice.mulAssign(mix(float(1), smoothstep(0.3, 0.68, dish.mul(0.55).add(broad.a.mul(0.25)).add(runs.mul(0.2))).mul(0.85).add(0.42), under))
-    const white = vec3(0.9, 0.935, 0.965)
+    const white = skin ? vec3(0.9, 0.935, 0.965).mul(skin.shade).add(skin.spark.mul(0.6)) : vec3(0.9, 0.935, 0.965)
     return mix(ice, white, max(snow, smoothstep(0.45, 0.2, blue).mul(0.5).mul(under.oneMinus())))
   })()
   const bent = Fn(() => {
-    const under = smoothstep(0.1, -0.3, p.y)
+    const under = smoothstep(0.1, -0.3, up)
     const ripple = cups.rg.sub(0.5).mul(mix(float(0.55), float(1.25), under)).add(fine.rg.sub(0.5).mul(mix(float(0.5), float(0.3), under))).add(broad.rg.sub(0.5).mul(0.35))
-    const flat = vec3(ripple.x, ripple.y.mul(0.5), ripple.y)
+    const top = skin!.bump.mul(smoothstep(0.6, 0.9, n.y)).mul(under.oneMinus())
+    const flat = vec3(ripple.x.add(top.x), ripple.y.mul(0.5), ripple.y.add(top.y))
     return transformNormalToView(normalize(n.add(flat.sub(n.mul(dot(flat, n))))))
   })
   if (!plain) m.normalNode = bent() as never
-  m.roughnessNode = mix(mix(float(0.62), float(0.34), worn.x.oneMinus()), float(0.2), wet.mul(smoothstep(-0.05, 0.05, p.y)))
-  m.specularIntensityNode = mix(float(0.6), float(0.12), smoothstep(0.05, -0.05, p.y))
+  m.roughnessNode = mix(mix(float(0.62), float(0.34), worn.x.oneMinus()), float(0.2), wet.mul(smoothstep(-0.05, 0.05, up)))
+  m.specularIntensityNode = mix(float(0.6), float(0.12), smoothstep(0.05, -0.05, up))
   m.aoNode = worn.x.mul(0.55).add(0.45)
   // Light that has gone in elsewhere comes out of every face, most where the ice is thin or the sun stands behind it.
   const view = normalize(p.sub(cameraPosition))
   const behind = pow(max(dot(view, light.direction), 0), 3).mul(0.8).add(0.2)
   const inner = mix(vec3(0.05, 0.3, 0.44), vec3(0.36, 0.74, 0.84), worn.y)
   const day = light.direct.mul(0.1).add(light.ambient.mul(0.2))
-  const hollow = mix(float(1), smoothstep(0.3, 0.66, dish.mul(0.6).add(broad.a.mul(0.4))).mul(0.9).add(0.35).mul(n.y.mul(0.5).add(0.8)), smoothstep(0.1, -0.5, p.y))
-  m.emissiveNode = inner.mul(hollow).mul(day).mul(worn.y.mul(behind).mul(1.5).add(worn.x.oneMinus().mul(0.55)).add(0.1)).mul(smoothstep(-26, 0, p.y).mul(0.7).add(0.3)) as never
+  const hollow = mix(float(1), smoothstep(0.3, 0.66, dish.mul(0.6).add(broad.a.mul(0.4))).mul(0.9).add(0.35).mul(n.y.mul(0.5).add(0.8)), smoothstep(0.1, -0.5, up))
+  m.emissiveNode = inner.mul(hollow).mul(day).mul(worn.y.mul(behind).mul(1.5).add(worn.x.oneMinus().mul(0.55)).add(0.1)).mul(smoothstep(-26, 0, up).mul(0.7).add(0.3)) as never
   return m
 }
 
 /** Radii away at which the next plainer copy takes over. */
 const FAR = [5, 22] as const
 
-/** Icebergs, growlers and floes, each lifting a little on the swell. */
+/** Icebergs, growlers and floes. */
 export class Bergs implements Layer {
   readonly object = new Group()
   private readonly meshes: InstancedMesh[][]
@@ -109,12 +113,13 @@ export class Bergs implements Layer {
   private readonly ball = new Sphere()
   private readonly frustum = new Frustum()
   private readonly matrix = new Matrix4()
+  private readonly lies = { y: 0, x: 0, z: 0 }
   private reach = 1
 
-  constructor(plan: PolarPlan, shapes: IceShapes, noise: Texture, light: Daylight, fallback: boolean) {
+  constructor(plan: PolarPlan, shapes: IceShapes, private readonly ice: Ice, noise: Texture, light: Daylight, level: Node<'float'>, fallback: boolean) {
     this.list = [...plan.bergs, ...plan.floes]
-    const fine = iceMaterial(noise, light)
-    const plain = iceMaterial(noise, light, true)
+    const fine = iceMaterial(noise, light, level)
+    const plain = iceMaterial(noise, light, level, true)
     this.meshes = pieces(shapes).map((levels, k) =>
       levels.map((g, level) => {
         const room = Math.max(1, this.list.filter((p) => p.shape === k).length)
@@ -141,16 +146,15 @@ export class Bergs implements Layer {
     const eye = camera.position
     for (const p of this.list) {
       const near = Math.hypot(p.x - eye.x, eye.y, p.z - eye.z) / p.size
-      this.ball.center.set(p.x, -p.size * 0.3, p.z)
+      this.ball.center.set(p.x, this.ice.sea.level - p.size * 0.3, p.z)
       this.ball.radius = p.size * 2
       // Its shadow may still fall where the eye looks.
       if (near > 6 && !this.frustum.intersectsSphere(this.ball)) continue
       const level = near < FAR[0] * this.reach ? 0 : near < FAR[1] * this.reach ? 1 : 2
       const mesh = this.meshes[p.shape]![level]!
-      // The bigger it is, the slower it answers the swell.
-      const slow = 1 / Math.sqrt(1 + p.size)
-      at.position.set(p.x, 0.05 * slow * Math.sin(time * slow * 1.9 + p.x), p.z)
-      at.rotation.set(0.022 * slow * Math.sin(time * slow * 1.4 + p.z), p.turn, 0.022 * slow * Math.sin(time * slow * 1.7 + p.x))
+      const lies = this.ice.sway(p, time, this.lies)
+      at.position.set(p.x, lies.y, p.z)
+      at.rotation.set(-lies.z, p.turn, lies.x, 'XZY')
       at.scale.setScalar(p.size)
       at.updateMatrix()
       mesh.setMatrixAt(mesh.count++, at.matrix)

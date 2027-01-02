@@ -34,6 +34,8 @@ test('a meeting must follow the descent and a photo must contain the right speci
   Object.assign(o.swimmer.position, { x: -222, z: -238 })
   const seen = advance(goal, 0, o)
   expect(seen).toBeCloseTo(1 / 3)
+  // One that was in view before the step began counts as well.
+  expect(advance(goal, seen, { ...o, watching: (s) => s === 'trigger' })).toBeGreaterThan(seen)
   const ready = advance(goal, seen, { ...o, seen: 'trigger' })
   expect(ready).toBeCloseTo(2 / 3)
   expect(advance(goal, ready, { ...o, photo: ['convict'] })).toBe(ready)
@@ -127,7 +129,7 @@ for (const [id, courses] of Object.entries(races)) {
         if (s.region) expect(to, s.region).toBeDefined()
         if (!to) continue
         // Somewhere to climb to, and not to swim to.
-        if (g.id === 'platform' || g.id === 'colony') continue
+        if (g.id === 'platform' || g.id === 'colony' || g.id === 'stove') continue
         expect(within(info.bounds, to.x, to.z).x).toBe(to.x)
         // A deep cave lies under dry land.
         expect(terrain.deep?.caves?.section(to.x, to.z)?.floor ?? terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)
