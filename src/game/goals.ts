@@ -64,7 +64,7 @@ export const goals: Goal[] = [
   },
   { id: 'tidy', name: 'Before the tide turns', story: 'A bottle left beside a towel can be out over the reef by dusk. Start beside the entry and follow the drift.',
     steps: [step('Pick up litter and empty your mesh bag at the blue bin, a guard or a boat', o => counts(o.profile).has('clean'))] },
-  { id: 'ring', name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Look a few steps straight ahead from the entry.',
+  { id: 'ring', name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint where the waves turn back near the entry.',
     steps: [step('Find the ring and bring it to the waiting bather', o => counts(o.profile).has('returned'))] },
   { id: 'field', name: 'A shelf of small things', story: 'What the waves polish tells a story. Look along the waterline and leave fragile things in place.',
     steps: [step('Log three finds, including distinct sounds', o => counts(o.profile).finds >= 3)] },

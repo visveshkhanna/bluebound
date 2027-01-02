@@ -7,6 +7,7 @@ const wrap = (a: number) => atan2(sin(a), cos(a))
 
 /** Someone whose job, for now, is to keep others safe. */
 export interface Duty {
+  wildlife?: { x: number; y: number; z: number }
   stage: 'seat' | 'stand' | 'down' | 'out' | 'beside' | 'back' | 'up'
   since: number
   /** Id of the swimmer in trouble. */
@@ -86,6 +87,7 @@ export class Lifeguard {
       const far = (p: Person) => hypot(p.body.position.x - g.position.x, p.body.position.z - g.position.z)
       const guard = this.crowd.people.find((p) => p.member.guard && p.duty && !p.away)
       if (guard && far(guard) < REACH.guard) {
+        guard.duty!.wildlife = undefined
         Object.assign(guard.duty!, { guest: g.id, called, since: time, stage: guard.lifted ? 'down' : 'out' })
         this.crowd.cry('whistle', guard)
         continue
@@ -163,6 +165,14 @@ export class Lifeguard {
         return
       case 'out': {
         crowd.show(p, undefined)
+        if (duty.wildlife) {
+          const target = duty.wildlife
+          if (crowd.race(p, target, 1.45)) {
+            p.gaze = target
+            crowd.show(p, 'point')
+          }
+          return
+        }
         const lost = !guest || now - duty.called > IN_TIME + 20 || (guest.position.y > 0.3 && !guest.vitals?.out)
         if (lost) return this.turnBack(duty)
         if (!crowd.race(p, guest.position, 2.4)) return

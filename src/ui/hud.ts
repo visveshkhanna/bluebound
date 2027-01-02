@@ -157,8 +157,14 @@ export class Hud {
     const prompt = s.vitals?.resting ? undefined : this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra)
     const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
     if (text !== this.prompted) {
+      const before = this.prompted
       this.prompted = text
-      if (prompt && captured && this.settings.hints && this.guide.root.hidden) speak(this.settings, describe(this.settings.keys, prompt[0]) + ' ' + prompt[1])
+      if (prompt && captured && this.settings.hints && this.guide.root.hidden) {
+        const meter = /[▮·]{10}/
+        if (text.replace(meter, '') !== before.replace(meter, '')) {
+          speak(this.settings, describe(this.settings.keys, prompt[0]) + ' ' + prompt[1].replace(meter, ''))
+        }
+      }
       this.action.hidden = !prompt
       if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
     }
