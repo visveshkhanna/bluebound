@@ -141,7 +141,7 @@ export class Finder {
           this.statuses.set(id, state)
           void this.manage(id, state)
         }
-        row.append(state)
+        star.before(state)
       }
       this.list.append(row)
     }
@@ -149,12 +149,15 @@ export class Finder {
   }
 
   private async manage(id: string, state: HTMLElement, action: 'status' | 'download' | 'remove' = 'status') {
-    state.textContent = action === 'download' ? 'Downloading…' : action === 'remove' ? 'Removing…' : 'Checking…'
+    state.textContent = action === 'download' ? '…' : action === 'remove' ? '…' : '…'
     const result = await offline(id, action)
     const label = !result ? 'Unavailable · Retry' : result.saved ? 'On device · Remove' : 'Download'
-    const control = button(label + (result ? ' · ' + (result.size / 1e6).toFixed(1) + ' MB' : ''), () => {
+    const size = result ? (result.size / 1e6).toFixed(1) + ' MB' : ''
+    const control = button(!result ? '↻' : result.saved ? '✓' : '↓', () => {
       void this.manage(id, state, result?.saved ? 'remove' : 'download')
     })
+    control.title = label + (size && ' · ' + size) + (result?.saved ? '' : ' to play here offline')
+    control.setAttribute('aria-label', control.title)
     state.replaceChildren(control)
     if (action !== 'status' && document.activeElement === document.body) control.focus()
   }

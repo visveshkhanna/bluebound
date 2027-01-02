@@ -862,7 +862,7 @@ h1 + .where {
 }
 
 .explore-chart .sheet {
-  --tall: calc(100vh - 21rem);
+  --tall: calc(100vh - 25rem);
   width: min(100%, var(--tall) * var(--ratio));
 }
 
@@ -1735,10 +1735,35 @@ input::placeholder {
   stroke: var(--ink);
 }
 
-.explore-chart .tide-table {
-  width: 24rem;
-  max-width: 100%;
-  margin-top: 1rem;
+.explore-when {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.6rem;
+  width: min(100%, 50rem);
+  margin-top: 0.9rem;
+}
+
+.explore-when .small {
+  margin: 0.5rem 0 0;
+}
+
+.explore-when .lines {
+  width: auto;
+  margin: 0;
+}
+
+.explore-when .line {
+  grid-template-columns: 4rem 1fr;
+  min-height: 0;
+  padding-block: 0.25rem;
+}
+
+.explore-when .line > :last-child {
+  grid-column: 2;
+}
+
+.explore-when .pips {
+  display: none;
 }
 
 .finder { margin-left: 1rem; }
@@ -1752,7 +1777,7 @@ input::placeholder {
   padding: .5rem;
 }
 .finder input::placeholder { color: var(--dim); }
-.finder-tools, .destination { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.finder-tools, .destination { display: grid; grid-template-columns: 1fr auto auto; gap: .3rem; align-items: center; }
 .finder-tools { margin: .45rem 0; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .finder-tools button, .destination > button:not(.place), .download button {
   padding: .3rem .55rem;
@@ -1761,8 +1786,9 @@ input::placeholder {
 .destination > button:not(.place) { font-size: 1.3rem; }
 .finder [aria-pressed=true], .finder p { color: var(--land); }
 .finder .place { padding: .3rem .6rem; }
-.download { grid-column: 1 / -1; color: var(--dim); padding-left: .2rem; }
-.download button { font-size: .8rem; }
+.download { color: var(--dim); font-size: .8rem; }
+.download button { min-width: 2.2rem; font-size: 1.1rem; }
+.download button[title^='On'] { color: var(--breath); }
 .empty-results :is(.explore-chart, .world, .explore-plan > .lines, .explore-plan > .primary) { display: none; }
 .pins {
   position: relative;
@@ -1801,8 +1827,6 @@ input::placeholder {
 .line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
 .line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }
 
-.explore-plan:has([aria-label="Month"]) { gap: .55rem; }
-.explore-plan [aria-label="Month"] .pips { display: none; }
 .spell:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
