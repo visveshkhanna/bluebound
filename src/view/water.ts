@@ -271,7 +271,7 @@ export class WaterView {
 
     // Only water on this side of somebody mirrors what is seen of them.
     const before = varying(Fn(() => {
-      const onward = normalize(positionLocal.xz)
+      const onward = normalize(xz.sub(cameraPosition.xz))
       return this.near.reduce<Node<'float'>>((most, n) => {
         const to = n.sub(xz)
         return max(most, smoothstep(2.6, 1.9, length(to)).mul(smoothstep(-0.05, 0.1, dot(to, onward))))
