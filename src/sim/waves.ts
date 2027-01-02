@@ -943,7 +943,7 @@ export class Sea {
     const wash = lobeScale(ground - this.level)
     if (wash > 0) for (const l of LOBES) y += wash * l.height * sin(l.x * x + l.z * z + l.rate * time)
     if (chop > 0) for (const w of this.field.chop) y += chop * w.amplitude * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
-    return this.pools && ground > this.level - 1 ? standing(this.pools, x, z, ground, y) : y
+    return this.pools && ground > this.level - 1 ? standing(this.pools, x, z, ground, y, this.level) : y
   }
 
   /** Metres from rest to crest of the tallest swell that comes by here. */

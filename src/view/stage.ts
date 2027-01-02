@@ -171,7 +171,7 @@ export class Stage {
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
     this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback, this.medium.swell)
-    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
+    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length, site.sea.pools)
     if (site.info.kelp) {
       this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
       this.add(this.forest)

@@ -57,6 +57,7 @@ import {
   viewportTexture,
 } from 'three/tsl'
 import type { Boat } from '../sim/boat'
+import { APART, type Pool } from '../sim/pools'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
 import { rings } from './rain'
@@ -164,6 +165,7 @@ export class WaterView {
     shore: Shore,
     wakes: Wakes,
     count: number,
+    pools: readonly Pool[] = [],
   ) {
     this.footprints = Array.from({ length: count }, () => uniform(new Vector4(1e5, 1e5, 1, 0)))
     const material = new MeshBasicNodeMaterial({
@@ -190,7 +192,12 @@ export class WaterView {
     const clump = texture(lace, xz.div(13)).level(float(0)).a
     const heap = curl.heap.mul(clump.mul(1.5).add(0.25)).mul(smoothstep(12, 40, length(positionLocal.xz)))
     const still = swell.level
-    const level = swell.height(xz, bed, train, broken, face).sub(still).add(heap).mul(fade).add(still).toVar()
+    // Waves of the sea do not reach into a pool that it has left.
+    const sunk = pools.reduce<Node<'float'>>(
+      (sum, p) => sum.add(step(length(xz.sub(vec2(p.x, p.z))), p.radius * 1.25).mul(step(still, p.level - APART)).mul(2)),
+      float(0),
+    )
+    const level = swell.height(xz, bed, train, broken, face).sub(still).add(heap).mul(fade).add(still).sub(sunk).toVar()
     const thrown = xz.add(curl.push.mul(smoothstep(160, 60, length(positionLocal.xz)))).toVar()
     material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)

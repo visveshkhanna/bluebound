@@ -1,4 +1,4 @@
-const { atan2, hypot, max, min, PI, round, sin } = Math
+const { atan2, hypot, max, PI, round, sin } = Math
 
 /** Where a hollow lies in the rock: x, z, metres from its middle to its rim, and how deep it is. */
 export type Basin = readonly [x: number, z: number, radius: number, depth: number]
@@ -43,13 +43,14 @@ export function poolAt(pools: readonly Pool[], x: number, z: number): Pool | und
   return undefined
 }
 
-/** Height of the water at a place: that of the sea, or of the pool that it left behind. */
-export function standing(pools: readonly Pool[], x: number, z: number, ground: number, sea: number): number {
+/** Height of the water at a place: that of the sea, or of the pool that it left behind. `still` is the sea without its waves. */
+export function standing(pools: readonly Pool[], x: number, z: number, ground: number, sea: number, still: number): number {
   const pool = poolAt(pools, x, z)
-  return pool && ground < pool.level ? max(sea, pool.level) : sea
+  return pool && ground < pool.level && bare(pool, still) ? pool.level : sea
 }
 
-/** Whether the sea has gone out far enough to leave a pool by itself. */
-export const bare = (pool: Pool, level: number): boolean => level < pool.level - 0.05
+/** Metres that the sea stands lower than a pool that it has left. */
+export const APART = 0.05
 
-export const lowest = (pools: readonly Pool[]): number => pools.reduce((least, p) => min(least, p.level), Infinity)
+/** Whether the sea has gone out far enough to leave a pool by itself. */
+export const bare = (pool: Pool, level: number): boolean => level < pool.level - APART
