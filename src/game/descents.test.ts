@@ -8,7 +8,7 @@ import { BREATHE, Descent, LEAVE, SIGN, spotFor } from './descents'
 import { createProfile } from './profile'
 
 const at = { x: 0, z: 0 }
-const body = (): Swimmer => ({ mode: 'surface', position: { x: 1, y: 0, z: 0 }, vitals: fresh() }) as Swimmer
+const body = (): Swimmer => ({ activity: 'freedive', mode: 'surface', position: { x: 1, y: 0, z: 0 }, vitals: fresh() }) as Swimmer
 /** Goes on for some seconds at a depth and returns all that happened. */
 function pass(d: Descent, s: Swimmer, seconds: number, depth: (t: number) => number) {
   const told: string[] = []
@@ -97,4 +97,11 @@ test('a line hangs free in open water that is deep enough', () => {
   }
   expect(spotFor(DAYS.find((d) => d.info.id === 'hanauma-bay')!.site, 30)).toBeDefined()
   expect(spotFor(DAYS.find((d) => d.info.id === 'fifty-metre-pool')!.site, 10)).toBeUndefined()
+})
+
+test('switching to scuba ends a timed breath hold', () => {
+  const d = new Descent(at), s = body()
+  pass(d, s, BREATHE + 2, () => 0)
+  s.activity = 'scuba'
+  expect(d.tick(s, 0)).toBe('left')
 })

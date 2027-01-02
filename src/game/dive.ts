@@ -76,6 +76,7 @@ export const dive: CreateFeature = (game) => {
     resume(kept) {
       adopt(log, kept)
       const { swimmer: s } = game
+      previous = undefined
       dress(s.activity)
       if (s.activity !== 'scuba' || s.mode !== 'underwater') return
       const need = enoughToRise(log.depth, log.safetyStop)

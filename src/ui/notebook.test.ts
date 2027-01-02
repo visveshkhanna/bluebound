@@ -103,3 +103,16 @@ test('Finds counts every listed entry and groups recordings by source', () => {
   tab('Finds')
   expect(notebook.root.querySelector('.page h3')?.textContent).toBe('3 entries · 1 sound source')
 })
+
+test('an open name editor writes to the refreshed animal record', () => {
+  const { notebook, tab, store } = book()
+  const key = 'la-jolla:california-sea-lion-1'
+  store.profile.familiar = { [key]: { name: 'Pearl', species: 'California sea lion', site: 'la-jolla', first: 1, last: 3, times: 2 } }
+  vi.spyOn(store, 'save').mockImplementation(() => {})
+  tab('Known')
+  store.profile.familiar = structuredClone(store.profile.familiar)
+  const name = notebook.root.querySelector('input')!
+  name.value = 'Fern'
+  name.onchange!(new Event('change'))
+  expect(store.profile.familiar[key]!.name).toBe('Fern')
+})
