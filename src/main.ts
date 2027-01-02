@@ -302,7 +302,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const seas = [site.info.sea, ...(site.info.otherSeas ?? [])]
   const raise = () => {
     const day = seas[choices.sea]
-    site.sea.field = swellOf(site.info, site.terrain, day, size * (herd.season?.swell ?? 1))
+    const scale = size * (herd.season?.swell ?? 1)
+    const { field } = site.sea
+    if (field.swells !== day?.swells || field.size !== scale) site.sea.field = swellOf(site.info, site.terrain, day, scale)
     stage.refreshSea()
   }
   const panel = new DronePanel({
@@ -1240,7 +1242,7 @@ async function boot(place: Place): Promise<void> {
   }
   const crowd = Company.unpack(`${PEOPLE}crowd.bin`)
   crowd.catch(() => {})
-  const site = place.approximate ? await loadScene(place.id, (share, text) => loading.ready(4 + share * 22, text)) : await loadSite(place.id)
+  const site = place.approximate ? await loadScene(place.id, (share, text) => loading.ready(4 + share * 22, text)) : await loadSite(place.id, currentMonth(settings.month))
   if (supported) void offline(place.id, 'download')
   loading.ready(28, place.body === 'pool' ? 'Filling the pool' : 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))

@@ -3,7 +3,16 @@ import { describe, expect, test } from 'vitest'
 import { DAYS, readSite } from './fixture'
 import { placeIn } from './coast/scenes'
 import { addressOf, pictureOf, PLACES } from './places'
-import { unpack } from './site'
+import { buildSite, swellOf, unpack } from './site'
+
+test('starting in a season gives the same sea as changing to it', () => {
+  const { info } = DAYS[0]!
+  const grid = { ...info.grid, width: 128, height: 128 }
+  const plan = { ...info, grid, far: undefined, pools: undefined }
+  const bed = new Float32Array(grid.width * grid.height).fill(-8)
+  const { terrain, sea } = buildSite(plan, bed, undefined, undefined, undefined, undefined, undefined, 1.12)
+  expect(sea.field).toEqual(swellOf(plan, terrain, plan.sea, 1.12))
+})
 
 test('the bay keeps its surveyed depths', () => {
   const { terrain } = readSite('hanauma-bay')

@@ -120,6 +120,7 @@ const DRY = 2.5
 
 /** Swell at each grid point, interpolated between them. */
 export interface SwellField {
+  size: number
   swells: SeaInfo['swells']
   chop: [Wave, Wave, Wave, Wave]
   /** As in `SeaInfo`. */
@@ -600,7 +601,7 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   // The largest wave of a set is the one that is largest out at sea too.
   const biggest = spot && -Math.round((setAt(spot.from[0], spot.from[1], along) * SET) / TAU)
   const field: SwellField = {
-    swells,
+    size, swells,
     chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
     wash,
     along,
