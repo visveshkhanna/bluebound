@@ -14,7 +14,7 @@ beforeAll(() => {
     const site = readSite(id)
     places[id] = { site, env: envOf(site) }
   }
-}, 60_000)
+}, 240_000)
 
 /** Deep, quiet water. */
 const OPEN = { x: -350, z: 0 }

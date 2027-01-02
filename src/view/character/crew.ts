@@ -286,7 +286,7 @@ export class Mate {
       this.grasp(key, out > 0, this.v)
       // Each leg pushes on its foot rest as its side pulls.
       const push = works * 0.02 * out * dip
-      this.hold(key, out > 0 ? 2 : 3, out * 0.15, 0.13, z - 0.77 - push)
+      this.hold(key, out > 0 ? 2 : 3, out * 0.15, 0.13, z - 0.71 - push)
       limb.kneeX = 0.34
       limb.toe = -0.25
       limb.level = 0.2
@@ -348,7 +348,7 @@ export class Mate {
     const pulls = works * (c.beat < 0.62 ? sin((PI * c.beat) / 0.62) : 0)
     const reaches = works * (c.beat < 0.62 ? cos((PI * c.beat) / 0.62) : -cos((PI * (c.beat - 0.62)) / 0.38))
     const bow = mix(0.1 + 0.2 * works + 0.12 * pulls + 0.05 * reaches, 0.16 + 0.16 * pulls, low)
-    const drop = 0.07 + 0.05 * works + 0.06 * pulls + 0.12 * abs(c.wobble)
+    const drop = 0.035 + 0.025 * works + 0.045 * pulls + 0.12 * abs(c.wobble)
     const tall = build.pivot - 0.035 - drop
     const kneel = 0.64
     // The ankles give way to the board, so that the body stays over it.

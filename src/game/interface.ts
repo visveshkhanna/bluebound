@@ -9,7 +9,9 @@ import { defence } from '../ui/study'
 import { entryOf, pageOf } from '../ui/traits'
 import { warmthAt } from '../ui/vitals'
 import { nameOf, physical } from '../input/keys'
+import { CRAFTS } from '../sim/craft'
 import { activities } from './activities'
+import { CALLED } from './crafts'
 import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
@@ -183,7 +185,11 @@ export class Interface implements Feature {
     }
     if (this.coming && boat && !boat.pickup && !drawn.passage && away(boat) < 12) hud.say('Boat nearby. Swim to the ladder.', 4)
     this.coming = !!boat?.pickup
-    hud.boatCall = !boat || drawn.passage || drawn.ride || nextBuoy() ? '' : this.coming ? 'stop boat'
+    world.crafts?.forEach((c, i) => {
+      // Those still waiting on the beach are no news to someone far from it.
+      if (i < CRAFTS.length && c.rider !== game.me && away(c) < (c.ashore ? 60 : 900)) add(CALLED[c.kind].on, 'boat', c)
+    })
+    hud.boatCall = !boat || drawn.passage || drawn.ride || drawn.crew || nextBuoy() ? '' : this.coming ? 'stop boat'
       : away(way) > 90 && away(boat) > 20 && drawn.prone > 0.5 ? 'call boat' : ''
     for (const r of site.info.regions) if (away(r) < 320 && away(r) > r.radius) add(r.name, 'water', r)
     threats.length = 0
@@ -363,7 +369,7 @@ export class Interface implements Feature {
   }
 }
 
-const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', calm: 'Calm' }
+const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', paddling: 'Paddling', sailing: 'Sailing', calm: 'Calm' }
 /** An animal's name inside a sentence, where only names of places keep their capital. */
 const spoken = (name: string) => (/^Cali|^Carib/.test(name) ? name : name.toLowerCase())
 const speedOf = ({ x, y, z }: Vec3) => Math.hypot(x, y, z)

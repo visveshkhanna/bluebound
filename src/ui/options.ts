@@ -173,11 +173,12 @@ export class Options implements Screen {
     const tab = (id: string, name: string, keys: readonly (keyof Settings)[], rows: Row[]): Tab => ({ id, name, keys, rows: [...rows, resets(name.toLowerCase(), keys)] })
 
     return [
-      tab('game', 'Game', ['demand', 'hints', 'units', 'stance'], [
+      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
         pick({ name: 'Demand', help: 'How much the sea asks of you.', options: DEMANDS, ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
+        flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false
           settings.hints = true

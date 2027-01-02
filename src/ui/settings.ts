@@ -51,6 +51,8 @@ export interface Settings extends Graphics {
   character: Sex
   /** Which foot is at the back of a surfboard: the right one is regular. */
   stance: Stance
+  /** In a kayak, on a board or in a dinghy every stroke and the sheet are the player's own. */
+  byHand: boolean
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
 }
@@ -81,6 +83,7 @@ export function createSettings(): Settings {
     highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
     character: 'man',
     stance: 'regular',
+    byHand: false,
     demand: 3,
   }
 }
@@ -90,7 +93,7 @@ const RANGES = {
   textSize: [0.8, 1.5], sensitivity: [0.2, 3], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions'] as const
+const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'byHand'] as const
 
 const CHOICES = {
   units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'], stance: ['regular', 'goofy'],

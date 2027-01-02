@@ -1,6 +1,7 @@
 import { destination, goals, rewards, type Goal } from '../game/goals'
 import type { Profile } from '../game/profile'
-import { stopwatch, type Course } from '../game/races'
+import { PASS, stopwatch, type Course } from '../game/races'
+import type { CraftKind } from '../sim/craft'
 import type { Area, Site } from '../site/site'
 import { drawChart, onChart, put, sheet } from './chart'
 import { el } from './dom'
@@ -17,6 +18,8 @@ interface GoalSource {
   held(): string
   /** Whether a race can be started on the spot. */
   near(): boolean
+  /** The craft that the player is in. */
+  aboard(): CraftKind | undefined
   start(course: Course): void
   stop(): void
   save(): void
@@ -31,6 +34,14 @@ interface Spot {
 const SVG = 'http://www.w3.org/2000/svg'
 /** Width by height of the chart on a page. */
 const SHAPE = 1.9
+
+const pass = (what: keyof typeof PASS) => `Pass each buoy within ${PASS[what]} m.`
+const HOW = {
+  swim: 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.',
+  kayak: `You begin at the orange buoy, seated in the kayak. ${pass('kayak')} If you tip over, climb back on and go on.`,
+  paddleboard: `You begin at the orange buoy, on the board. ${pass('paddleboard')} If you fall in, climb back on and go on.`,
+  sail: `You begin at the orange buoy, in the dinghy. ${pass('sail')} When a buoy lies upwind, zigzag towards it.`,
+}
 
 /** The part of a place with all these spots in it, and some water around them. */
 function around(spots: readonly Spot[]): Area {
@@ -76,7 +87,7 @@ export class GoalsScreen implements Screen {
     const lines = tab === 2
       ? this.source.courses.map((course) => this.race(course))
       : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(goal))
-    const at = tab === 2 ? 0 : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
+    const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     lines[at]!.dataset.first = ''
     this.list.replaceChildren(...lines)
@@ -143,7 +154,7 @@ export class GoalsScreen implements Screen {
         this.chart(course.id, marks, [], 0, marks),
         el('h3', {}, course.name),
         el('p', {}, `${Math.round(course.metres)} m, starting at ${course.from}. ${best ? `Your best is ${stopwatch(best)}.` : 'You have no time here yet.'}`),
-        el('p', { className: 'story' }, 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.'),
+        el('p', { className: 'story' }, HOW[course.craft ?? 'swim']),
         el('p', { className: held && !on ? 'reward bad' : 'small' }, ...(held && !on ? [held] : [el('kbd', {}, 'Enter'), on ? 'Give up this race' : 'Go to the start'])),
       )
     }, () => {

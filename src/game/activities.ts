@@ -1,3 +1,5 @@
+import { isCraft } from '../sim/craft'
+import { refusal } from '../sim/launch'
 import type { Activity } from '../sim/types'
 import type { Game } from './game'
 
@@ -6,7 +8,20 @@ function canChange({ swimmer: s }: Game) {
   return !s.vitals?.out && (!phase || phase === 'carry' || phase === 'paddle')
 }
 
-export const activities: readonly { id: Activity; name: string; allowed(game: Game): boolean }[] = [
+/** What keeps a kayak, a board or a dinghy from being taken, if anything. */
+function kept(game: Game, kind: Activity): string {
+  const { swimmer: s, world, environment } = game
+  if (!isCraft(kind)) return ''
+  if (!canChange(game)) return 'Not at this moment.'
+  const no = refusal(environment, kind)
+  if (no) return no
+  if (!world.crafts?.some((c) => c.kind === kind)) return 'There is no beach here to launch it from.'
+  if (s.passage) return 'Leave the boat first.'
+  return s.mode === 'underwater' ? 'Come up to the surface first.' : ''
+}
+const craft = (id: Activity, name: string) => ({ id, name, allowed: (game: Game) => !kept(game, id), why: (game: Game) => kept(game, id) })
+
+export const activities: readonly { id: Activity; name: string; allowed(game: Game): boolean; why?(game: Game): string }[] = [
   { id: 'swim', name: 'Swimming', allowed: canChange },
   { id: 'freedive', name: 'Freediving', allowed: canChange },
   { id: 'snorkel', name: 'Snorkelling', allowed: canChange },
@@ -15,4 +30,7 @@ export const activities: readonly { id: Activity; name: string; allowed(game: Ga
     id: 'surf', name: 'Surfing',
     allowed: game => canChange(game) && ['waimea-bay', 'la-jolla'].includes(game.site.info.id) && !game.swimmer.passage && game.swimmer.mode !== 'underwater',
   },
+  craft('kayak', 'Kayaking'),
+  craft('paddleboard', 'Paddleboarding'),
+  craft('sail', 'Sailing'),
 ]

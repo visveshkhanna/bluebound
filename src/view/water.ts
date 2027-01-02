@@ -15,6 +15,7 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   RedFormat,
+  Vector2,
   Vector3,
   type Camera,
   type Node,
@@ -56,6 +57,7 @@ import {
   vec4,
   viewportTexture,
 } from 'three/tsl'
+import { HULLS, onHull, type Craft } from '../sim/craft'
 import type { Boat } from '../sim/boat'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
@@ -144,6 +146,8 @@ export class WaterView {
   private readonly plain = disc(192, 190)
 
   private readonly footprints
+  /** The small craft nearest to the eye: its place and heading, then half its length and width. */
+  private readonly craft = { at: uniform(new Vector4(1e5, 1e5, 1, 0)), size: uniform(new Vector2(1, 1)) }
 
   /** Leaves out the sea behind the eye. */
   face(camera: Camera): void {
@@ -155,6 +159,26 @@ export class WaterView {
 
   hulls(boats: readonly Boat[]) {
     boats.forEach((b, i) => this.footprints[i]?.value.set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw)))
+  }
+
+  /** Keeps the water out of one small hull. Those further off are seen too low for it to matter. */
+  hollow(crafts: readonly Craft[], eye: { x: number; z: number }): void {
+    const { at, size } = this.craft
+    let least = 40
+    at.value.x = 1e5
+    for (const c of crafts) {
+      const away = Math.hypot(c.x - eye.x, c.z - eye.z) - (c.rider ? 4 : 0)
+      if (away >= least || c.over || c.ashore) continue
+      least = away
+      const { length, beam } = HULLS[c.kind]
+      at.value.set(c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw))
+      // Only what lies below the water: the ends of a kayak and a board and the stem of a dinghy rise clear of it.
+      const sail = c.kind === 'sail'
+      const { x, z } = onHull(c, 0, sail ? 0.55 : 0)
+      at.value.x = x
+      at.value.y = z
+      size.value.set(sail ? 1.48 : length * 0.34, (beam / 2) * (sail ? 0.78 : 0.84))
+    }
   }
 
   constructor(
@@ -408,6 +432,13 @@ export class WaterView {
         const width = float(0.87).sub(max(aft.negate().sub(1.46), 0).mul(0.63))
         out.mulAssign(max(step(2.39, aft), step(width, side)))
       }
+      const { at: hull, size } = this.craft
+      const delta = positionWorld.xz.sub(hull.xy)
+      const aft = dot(delta, hull.wz).div(size.x)
+      const side = abs(delta.x.mul(hull.z).sub(delta.y.mul(hull.w)))
+      // Widest a little aft of the middle, and drawn in towards the bow.
+      const width = size.y.mul(float(1).sub(aft.sub(0.15).mul(0.87).pow2()).max(0).sqrt())
+      out.mulAssign(max(step(1, abs(aft)), step(width, side)))
       return out
     })() as unknown as Node<'vec4'>
 

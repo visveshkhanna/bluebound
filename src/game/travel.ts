@@ -12,7 +12,7 @@ const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 export function requestBoat(game: Game) {
   const { world, swimmer, environment, hud } = game
   const boat = world.boats?.[0]
-  if (!boat || swimmer.passage || boat.pilot) return
+  if (!boat || swimmer.passage || swimmer.crew || boat.pilot) return
   if (boat.pickup) {
     boat.pickup = undefined
     hud.say('Boat call cancelled')
@@ -36,7 +36,7 @@ export function danger({ world, environment, me }: Journey, at: Point) {
 export function held(game: Journey) {
   const { swimmer: s, world } = game
   if (nextBuoy()) return 'Finish the race to travel.'
-  if (s.passage || s.ride) return 'Leave the boat or board to travel.'
+  if (s.passage || s.ride || s.crew) return 'Leave the boat or board to travel.'
   if (s.mode === 'underwater') return 'Surface to travel.'
   const v = s.vitals
   if (v?.out || v?.unsafe || (v?.hurt && world.time - v.hurt.at < 12) || danger(game, s.position)) return 'Move clear of danger to travel.'
@@ -51,7 +51,7 @@ export function landing(game: Journey, region: Region) {
       const x = region.x + r * Math.sin(i * Math.PI / 8), z = region.z + r * Math.cos(i * Math.PI / 8)
       const limit = edge(bounds.water, x, z)
       if (!limit.inside || limit.distance < 6 || terrain.heightAt(x, z) > -0.45 || Number.isFinite(terrain.roofAt?.(x, z))) continue
-      if (game.world.boats?.some(b => gap(b, { x, z }) < 6) || danger(game, { x, z })) continue
+      if (game.world.boats?.some(b => gap(b, { x, z }) < 6) || game.world.crafts?.some(c => gap(c, { x, z }) < 4) || danger(game, { x, z })) continue
       if (terrain.heightAt(x, z) <= -1.8) return { x, z }
       shallows ??= { x, z }
     }

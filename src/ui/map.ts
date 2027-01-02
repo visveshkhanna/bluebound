@@ -1,6 +1,8 @@
+import { CALLED } from '../game/crafts'
 import type { Game } from '../game/game'
 import { held, landing, requestBoat } from '../game/travel'
 import { nameOf } from '../input/keys'
+import { CRAFTS } from '../sim/craft'
 import type { Area, Region, Site } from '../site/site'
 import type { Vec3 } from '../sim/types'
 import { drawChart, put, sheet } from './chart'
@@ -121,6 +123,8 @@ export class MapScreen implements Screen {
     }
     const boats = source.boats()
     for (const b of boats) pin('boat', b.x, b.z)
+    const own = (game.world.crafts ?? []).slice(0, CRAFTS.length).filter((c) => c.rider !== game.me)
+    for (const c of own) pin('craft above', c.x, c.z, own.some((o) => o !== c && close(o, c)) ? '' : CALLED[c.kind].on)
     const found = source.found()
     const { position, yaw } = source.me()
     const groups: { x: number; z: number; names: string[] }[] = []
@@ -148,7 +152,7 @@ export class MapScreen implements Screen {
       el('p', { className: 'region' }, info.region),
       el('p', { className: 'small' }, `Soundings in ${units === 'metric' ? 'metres' : 'feet'}. Not for navigation.`),
       el('dl', {}, ...rows.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
-      el('ul', { className: 'map-key' }, ...([['me', 'You'], ['way', 'Way in'], ['visited', 'Visited'], ['animal', 'Animal met'], ...(boats.length ? [['boat', 'Boat']] : [])] as [string, string][]).map(([kind, text]) => el('li', { className: `pin ${kind}` }, el('i'), text))),
+      el('ul', { className: 'map-key' }, ...([['me', 'You'], ['way', 'Way in'], ['visited', 'Visited'], ['animal', 'Animal met'], ...(boats.length ? [['boat', 'Boat']] : []), ...(own.length ? [['craft', 'Kayak, board, dinghy']] : [])] as [string, string][]).map(([kind, text]) => el('li', { className: `pin ${kind}` }, el('i'), text))),
     )
     const boat = game.world.boats?.[0]
     const button = (text: string, onclick: () => void) => {

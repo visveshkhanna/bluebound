@@ -1,3 +1,4 @@
+import { dropCraft } from '../sim/craft'
 import { ripAt } from '../sim/currents'
 import { drift, exposure, hazards, jellies } from '../sim/hazards'
 import { TICK, type Activity, type Vitals } from '../sim/types'
@@ -101,6 +102,7 @@ export function body(game: Game): Feature {
     waking = time
     urged = false
     s.ride = undefined
+    dropCraft(game.world, s)
     s.pitch = s.effort = s.immersion = 0
     controls.pitch = -0.08
     controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
@@ -179,6 +181,7 @@ export function body(game: Game): Feature {
         if (swimming && !s.ride) train('swimming', s.effort * TICK)
       }
       if (s.ride?.phase === 'stand') train('surfing', TICK)
+      if (s.crew?.phase === 'ride' && s.effort > 0.1) train(s.crew.kind === 'sail' ? 'sailing' : 'paddling', TICK)
     },
     frame(dt, time) {
       senses.frame(game.swimmer, dt, time, waking, settings.reducedMotion, game.mode === 'play' && !game.flying)

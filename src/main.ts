@@ -3,6 +3,7 @@ import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
+import { dropCraft } from './sim/craft'
 import { Line3, Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
@@ -42,7 +43,7 @@ import { Avatar } from './view/character/avatar'
 import { loadMotions, type Motions } from './view/character/motion'
 import { Drone } from './view/drone'
 import { Fish } from './view/life/fish/fish'
-import { FixedClock, Interpolated, Fleet } from './view/loop'
+import { FixedClock, Flotilla, Interpolated, Fleet } from './view/loop'
 import { herdSights } from './view/life/large/sights'
 import { largeAnimals } from './view/life/large/animals'
 import { TROPICAL } from './view/medium'
@@ -126,6 +127,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const photoLight = new DaylightControls(() => world.day, stage.weather)
   let torch = false
   let fleet: Fleet
+  const flotilla = new Flotilla(() => world.crafts ?? [])
   let drawn: Interpolated
   let mode: 'menu' | 'play' | 'pause' | 'photo' = 'menu'
   let forced: Partial<Intent> | undefined
@@ -229,6 +231,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const s = world.swimmers[ME]!
     if (site.terrain.heightAt(x, z) < 0) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
+    dropCraft(world, s)
     const floor = site.terrain.heightAt(x, z)
     // Deep enough to swim in, or to join an animal that is well under.
     const swims = -floor > s.height * (y < -0.8 ? LIE_DOWN : AFLOAT)
@@ -504,7 +507,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     back,
   })
   const doing = new ActivityScreen(
-    () => activities.map(({ id, name, allowed }) => ({ id, name, allowed: allowed(game), now: controls.activity === id })),
+    () => activities.map(({ id, name, allowed, why }) => ({ id, name, allowed: allowed(game), why: why?.(game), now: controls.activity === id })),
     (id) => {
       controls.activity = choices.activity = id
       resume()
@@ -576,6 +579,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     world.boats = (site.info.moorings ?? []).map(createBoat)
     fleet = new Fleet(world.boats)
     stage.boats = cameras.boats = fleet.now
+    stage.crafts = flotilla.now
     const swimmer = (world.swimmers[ME] = createSwimmer(ME, entry(), environment))
     swimmer.height = human.height
     // Turned towards the picture until the walk begins.
@@ -667,6 +671,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const tick = () => {
     drawn.remember()
     fleet.remember()
+    flotilla.remember()
     let mine: Intent = mode === 'play' && flying ? { ...STILL, yaw: world.swimmers[ME]!.yaw, ...forced } : mode === 'play' ? { ...controls.read(), ...forced } : { ...STILL, ...resting }
     if (mode === 'play' && !flying) for (const f of added) mine = f.intent?.(mine) ?? mine
     const pilot = world.swimmers[ME]!
@@ -710,6 +715,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       const t = clock.advance(seconds, tick, flying ? rate : 1)
       drawn.blend(t)
       fleet.blend(t)
+      flotilla.blend(t)
       herd.blend(t)
       company?.blend(t)
       fish?.blend(t)
@@ -774,6 +780,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     profile: createProfile(),
     sights: animalSights,
     get world() { return world },
+    get flotilla() { return flotilla.now },
     get swimmer() { return world.swimmers[ME]! },
     get drawn() { return drawn.now },
     get human() { return human },

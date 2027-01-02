@@ -1,7 +1,7 @@
 import type { Activity, Gear } from '../sim/types'
 
 /** What practice improves. Each runs from 0, a beginner, to 1, the best a human can be. */
-export type Skill = 'breath' | 'depth' | 'stamina' | 'swimming' | 'surfing' | 'calm'
+export type Skill = 'breath' | 'depth' | 'stamina' | 'swimming' | 'surfing' | 'paddling' | 'sailing' | 'calm'
 
 export interface Look {
   skin?: string
@@ -53,7 +53,7 @@ export interface Profile {
 export function createProfile(): Profile {
   return {
     version: 1,
-    skills: { breath: 0, depth: 0, stamina: 0, swimming: 0, surfing: 0, calm: 0 },
+    skills: { breath: 0, depth: 0, stamina: 0, swimming: 0, surfing: 0, paddling: 0, sailing: 0, calm: 0 },
     look: {},
     gear: {},
     unlocked: [],

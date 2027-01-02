@@ -1,5 +1,6 @@
 import type { Swimmer } from '../sim/types'
 import type { SiteInfo } from '../site/site'
+import type { Happenings } from './events'
 import { gearList } from './gear'
 import type { Profile } from './profile'
 import { swimming } from './records'
@@ -13,6 +14,7 @@ export interface Observation {
   photo?: string[]
   jumped?: boolean
   ride?: boolean
+  craft?: Happenings['craft']
 }
 
 interface Step {
@@ -34,10 +36,12 @@ export interface Goal {
 const step = (text: string, test: Step['test']): Step => ({ text, test })
 const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'underwater'
 const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
-const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.vitals?.out
+const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.crew && !swimmer.vitals?.out
 const afloat = ({ swimmer }: Observation) => swimming(swimmer)
 const see = (text: string, species: string) => step(text, o => o.seen === species)
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
+const craft = (text: string, what: Happenings['craft']['what'], ...kinds: Happenings['craft']['kind'][]) =>
+  step(text, o => o.craft?.what === what && kinds.includes(o.craft.kind))
 const region = (text: string, region: string, test = afloat): Step => ({ text, region, test })
 const mark = (text: string, x: number, z: number, radius = 12): Step => ({ text, target: [x, z, radius], test: afloat })
 function skill(id: string, name: string, text: string, record: string, target: number): Goal {
@@ -154,12 +158,35 @@ export const goals: Goal[] = [
       step('Return to the surface', surface),
     ],
   },
+  { id: 'anchor', name: 'A reef of your own',
+    story: 'A small anchor turns a kayak or a board into an island. Tie up over the reef, slip over the side, and come back to it when you are tired.',
+    steps: [
+      craft('Take a kayak or a paddleboard out from the beach', 'launched', 'kayak', 'paddleboard'),
+      craft('Drop the anchor over a good spot', 'anchored', 'kayak', 'paddleboard'),
+      craft('Slip into the water beside it', 'left', 'kayak', 'paddleboard'),
+      step('Look below the surface', under),
+      craft('Climb back on', 'launched', 'kayak', 'paddleboard'),
+      craft('Paddle it home to the sand', 'landed', 'kayak', 'paddleboard'),
+    ],
+  },
+  { id: 'wind', name: 'Learn the wind',
+    story: 'No boat sails straight at the wind. It goes there in zigzags, and every corner has a name.',
+    steps: [
+      craft('Sail the dinghy off the beach', 'launched', 'sail'),
+      craft('Tack: turn through the wind and sail on from the other side', 'tacked', 'sail'),
+      craft('Gybe: turn with the wind behind you, and mind the boom', 'gybed', 'sail'),
+      craft('Bring it back to the sand', 'landed', 'sail'),
+    ],
+  },
   skill('breath', 'One breath', 'Surface after 15 seconds without a tank', 'breath', 15),
   skill('depth', 'First descent', 'Freedive to 5 m and surface', 'freedive', 5),
   skill('blue', 'Into the blue', 'Freedive to 10 m and surface', 'freedive', 10),
   skill('distance', 'Steady strokes', 'Swim 100 m without stopping', 'swim', 100),
   skill('practice', 'Finding a rhythm', 'Build your swimming skill to 10% through practice', 'swimming', 0.1),
   skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3),
+  skill('paddle', 'Easy strokes', 'Paddle a kayak or a board for 250 m in one trip', 'paddle', 250),
+  skill('stand', 'Steady as she goes', 'Stand on a paddleboard for a minute', 'stand', 60),
+  skill('sail', 'Over the horizon', 'Sail for 500 m in one trip', 'sail', 500),
 ]
 
 export const swimwearColours = [
@@ -170,6 +197,8 @@ export const swimwearColours = [
   { id: 'sun', name: 'Sunrise', colour: '#ffb432', unlock: 'depth' },
   { id: 'indigo', name: 'Indigo', colour: '#475ca8', unlock: 'practice' },
   { id: 'plum', name: 'Plum', colour: '#863d6a', unlock: 'breath' },
+  { id: 'buoy', name: 'Buoy', colour: '#f2703a', unlock: 'anchor' },
+  { id: 'pennant', name: 'Pennant', colour: '#c8324a', unlock: 'wind' },
 ]
 
 export const rewards = [...gearList, ...swimwearColours].filter(item => !!item.unlock)

@@ -165,7 +165,7 @@ export class ActivityScreen implements Screen {
   readonly reach = 0.4
   private readonly list = el('div', { className: 'cards' })
 
-  constructor(private readonly options: () => { id: Activity; name: string; allowed: boolean; now: boolean }[], private readonly choose: (id: Activity) => void, back: () => void) {
+  constructor(private readonly options: () => { id: Activity; name: string; allowed: boolean; now: boolean; why?: string | undefined }[], private readonly choose: (id: Activity) => void, back: () => void) {
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Change activity')
     this.root.append(el('div', { className: 'menu-column' }, el('h2', {}, 'Change activity'), this.list), foot([['↑ ↓', 'Choose'], ['Enter', 'Take it up']], { label: 'Back', go: back }))
@@ -173,8 +173,8 @@ export class ActivityScreen implements Screen {
 
   open(): void {
     this.list.replaceChildren(
-      ...this.options().map(({ id, name, allowed, now }) => {
-        const button = el('button', { type: 'button', className: 'card', disabled: !allowed }, el('strong', {}, name), el('span', {}, allowed ? ACTIVITY_NOTES[id] : 'Not where you are now. Come up, or find a place with rideable waves.'))
+      ...this.options().map(({ id, name, allowed, now, why }) => {
+        const button = el('button', { type: 'button', className: 'card', disabled: !allowed }, el('strong', {}, name), el('span', {}, allowed ? ACTIVITY_NOTES[id] : why || 'Not where you are now. Come up, or find a place with rideable waves.'))
         button.dataset.item = ''
         if (now) button.dataset.first = ''
         button.setAttribute('aria-pressed', String(now))

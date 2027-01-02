@@ -1,3 +1,4 @@
+import type { CraftKind } from '../sim/craft'
 import { TICK, type Swimmer } from '../sim/types'
 import { swimming } from './records'
 
@@ -8,13 +9,18 @@ export interface Course {
   from: string
   marks: Mark[]
   metres: number
+  /** What it is raced in, if not swum. */
+  craft?: CraftKind
 }
+
+/** How near to a buoy one has to pass, in metres. */
+export const PASS: Record<CraftKind | 'swim', number> = { swim: 2, kayak: 4, paddleboard: 4, sail: 8 }
 
 export const distance = (a: Mark, b: Mark) => Math.hypot(a.x - b.x, a.z - b.z)
 
 function courses(site: string, from: string, start: Mark, turn: Mark, point: string, far: Mark, rough: Mark[], via: Mark[] = []) {
-  const route = (id: string, name: string, marks: Mark[]): Course => ({
-    id: 'race/' + site + '/' + id, name, from, marks,
+  const route = (id: string, name: string, marks: Mark[], craft?: CraftKind): Course => ({
+    id: 'race/' + site + '/' + id, name, from, marks, ...(craft && { craft }),
     metres: marks.slice(1).reduce((n, m, i) => n + distance(marks[i]!, m), 0),
   })
   const short = { x: start.x + (turn.x - start.x) / 4, z: start.z + (turn.z - start.z) / 4 }
@@ -23,6 +29,9 @@ function courses(site: string, from: string, start: Mark, turn: Mark, point: str
     route('sprint', '200 m sprint', [start, turn, start]),
     route('point', point + ' and back', [start, ...via, far, ...via.toReversed(), start]),
     route('rough', 'Rough water circuit', [start, ...rough, start]),
+    route('kayak', 'Kayak to ' + point + ' and back', [start, ...via, far, ...via.toReversed(), start], 'kayak'),
+    route('board', '200 m on a paddleboard', [start, turn, start], 'paddleboard'),
+    route('sail', 'Sail round the buoys', [start, ...rough, start], 'sail'),
   ]
 }
 
@@ -64,18 +73,22 @@ export class Race {
   }
 
   tick(s: Swimmer): 'cancel' | 'finish' | 'split' | undefined {
-    const { marks } = this.course
+    const { marks, craft } = this.course
     const p = s.position
-    if (!swimming(s) || s.activity !== 'swim' || (this.seconds >= 0 && distance(this.last, p) > 0.5)) return 'cancel'
+    // Falling in costs time, and no more than that.
+    const on = craft
+      ? !s.vitals?.out && !s.passage && (s.crew ? s.crew.kind === craft : s.mode !== 'walk')
+      : swimming(s) && s.activity === 'swim'
+    if (!on || (this.seconds >= 0 && distance(this.last, p) > (craft ? 3 : 0.5))) return 'cancel'
     this.last.x = p.x
     this.last.z = p.z
     this.seconds += TICK
     if (this.seconds < 0) {
-      if (distance(p, marks[0]!) > 3) return 'cancel'
+      if (distance(p, marks[0]!) > (craft ? 8 : 3)) return 'cancel'
       return
     }
     const target = marks[this.next]!
-    if (distance(p, target) > 2 || s.mode !== 'surface') return
+    if (distance(p, target) > PASS[craft ?? 'swim'] || (craft ? s.crew?.phase !== 'ride' : s.mode !== 'surface')) return
     this.passed += distance(marks[this.next - 1]!, target)
     this.splits.push(this.seconds)
     return ++this.next === marks.length ? 'finish' : 'split'

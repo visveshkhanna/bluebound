@@ -116,7 +116,7 @@ const KAYAK = {
     let y = sheer
     y -= 0.085 * well(x, z, 0, seat + 0.03, 0.235, 0.27, 0.08)
     for (const side of [-1, 1]) y -= 0.12 * well(x, z, side * 0.155, seat - 0.67, 0.095, 0.31, 0.04)
-    y -= 0.085 * well(x, z, 0, 1.15, 0.19 * ramp(1.9, 1.2, z), 0.33, 0.04)
+    y -= 0.085 * well(x, z, 0, 1.15, Math.max(0.02, 0.19 * ramp(1.9, 1.2, z)), 0.33, 0.04)
     return y
   },
 }
@@ -667,7 +667,7 @@ export class CraftsView implements Layer {
         else {
           root.updateMatrix()
           // Left on deck, under the cords.
-          if (c.kind === 'kayak') m.makeRotationFromEuler(lies.set(PI / 2, 0, PI / 2 - 0.05, 'ZXY')).setPosition(0.2, 0.235, 0.12)
+          if (c.kind === 'kayak') m.makeRotationFromEuler(lies.set(0.5, PI / 2 - 0.05, 0, 'YXZ')).setPosition(0.2, 0.235, 0.12)
           else m.makeRotationX(PI / 2).setPosition(0.12, 0.112, 0.95)
           paddle.matrix.multiplyMatrices(root.matrix, m)
         }
@@ -677,7 +677,7 @@ export class CraftsView implements Layer {
         rig.boom.rotation.y = -c.boom
         Object.assign(rig.sail.userData, { fill: c.fill, luff: c.luff, time: time + i * 7 })
         rig.rudder.rotation.y = -0.62 * c.rudder
-        rig.board.position.y = c.ashore || c.over ? (c.over ? 0 : 0.62) : 0
+        rig.board.position.y = c.ashore ? 0.86 : 0
         root.updateMatrixWorld()
         this.sheet(c, rig.boom, root, rig.rudder, held)
       }

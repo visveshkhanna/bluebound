@@ -246,12 +246,13 @@ export async function unpack(file: Blob): Promise<Save> {
   const data: unknown = JSON.parse(await file.slice(4, offset).text())
   if (!object(data) || data.bluebound !== 1 || !object(data.profile) || data.profile.version !== 1 || !Array.isArray(data.photos)) throw invalid
   const profile = readProfile(data.profile)
-  for (const k of ['skills', 'met', 'goals', 'records', 'totals', 'gear', 'look'] as const) {
+  if (object(data.profile.skills) && Object.keys(data.profile.skills).some((k) => !(k in profile.skills))) throw invalid
+  for (const k of ['met', 'goals', 'records', 'totals', 'gear', 'look'] as const) {
     const v = data.profile[k]
     if (!object(v) || Object.keys(v).length !== Object.keys(profile[k]).length) throw invalid
   }
   const { skills, visit, dives, tracked } = data.profile
-  if (!object(skills) || Object.entries(profile.skills).some(([k, value]) => value !== skills[k])) throw invalid
+  if (!object(skills) || Object.entries(profile.skills).some(([k, value]) => value !== (skills[k] ?? 0))) throw invalid
   if (visit !== undefined && !profile.visit || tracked !== undefined && !profile.tracked) throw invalid
   if (dives !== undefined && (!Array.isArray(dives) || profile.dives?.length !== dives.length)) throw invalid
   if (!Array.isArray(data.profile.unlocked) || data.profile.unlocked.length !== profile.unlocked.length) throw invalid

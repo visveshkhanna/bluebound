@@ -285,10 +285,15 @@ function sail(world: World, c: Craft, crew: Crew | undefined, input: Intent | un
   force.heel = -aside * 4.3
 }
 
+const STARTS = 14
+/** Radians off the wind that a beginner is set off at. */
+const OFF = 1
 /** Where the tiller is held. Left alone it keeps the heading, unless it is worked by hand. */
 function tiller(c: Craft, crew: Crew, input: Intent | undefined, along: number): number {
   const steer = -axis(input?.strafe)
-  if (steer || crew.byHand || along < 0.35) crew.hold = c.yaw + 0.5 * c.spin
+  // At first the bow is brought to where the sail can fill.
+  const starts = crew.phase === 'ride' && crew.elapsed < STARTS
+  if (steer || crew.byHand || (along < 0.35 && !starts)) crew.hold = c.yaw + 0.5 * c.spin
   return steer || (crew.byHand ? 0 : clamp(-2.6 * wrap(c.yaw - crew.hold) - 1.4 * c.spin, -1, 1))
 }
 
@@ -845,6 +850,10 @@ function rides(s: Swimmer, input: Intent | undefined, world: World, env: Environ
     if (t >= all) {
       begin(crew, 'ride', s)
       crew.hold = c.yaw
+      if (c.kind === 'sail' && !crew.byHand) {
+        const from = apparent(world, c)
+        if (abs(from) < OFF) crew.hold = wrap(c.yaw + (sign(from) || 1) * (OFF - abs(from)))
+      }
       crew.wobble = crew.wobbling = 0
     }
     return true

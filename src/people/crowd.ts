@@ -7,6 +7,7 @@ import type { Member } from './cast'
 import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
+import { launches } from '../sim/launch'
 import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
 
@@ -157,6 +158,7 @@ interface Game extends Spot {
 export class Crowd {
   readonly people: Person[] = []
   readonly props: Prop[] = []
+  private readonly berths: Hazard[] = []
   readonly beach: Beach
   readonly intents: Record<string, Intent> = {}
   readonly chance: Chance
@@ -222,6 +224,11 @@ export class Crowd {
     this.firm = beach.find(entry, (h, d, s) => h > DRY + 0.05 && d > 1 && d < 7 && fromHome(s) < 90)
     this.findLanes()
 
+    // Kayaks, boards and a dinghy lie here, with the sand towards the water free.
+    for (const { x, z, yaw } of launches(env, entry, 3)) {
+      this.solid(x - 1.3 * sin(yaw), z - 1.3 * cos(yaw), x + 1.3 * sin(yaw), z + 1.3 * cos(yaw), 0.7, 'craft')
+      this.berths.push({ ax: x + 2 * sin(yaw), az: z + 2 * cos(yaw), bx: x - 14 * sin(yaw), bz: z - 14 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 })
+    }
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
     const surfers = surfersOf(cast, entry, env, seed)
@@ -267,7 +274,7 @@ export class Crowd {
     const { entry } = this
     const yaw = this.beach.seaward(entry.x, entry.z)
     const path = { ax: entry.x, az: entry.z, bx: entry.x - 40 * sin(yaw), bz: entry.z - 40 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 }
-    return gap(path, x, z) < room
+    return gap(path, x, z) < room || this.berths.some((b) => gap(b, x, z) < min(room, 2.4))
   }
 
   private put(kind: Prop['kind'], x: number, z: number, yaw: number, out = true): Prop {
@@ -279,7 +286,10 @@ export class Crowd {
   private putTower(): void {
     const { beach, entry } = this
     const fits = beach.find(entry, (h, d, s) => h > 0.9 && d > 7 && d < 13 && !this.inTheWay(s.x, s.z, 9))
-    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > 15 && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    const range = fits.filter((s) => hypot(s.x - entry.x, s.z - entry.z) > 15 && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    // Level enough that its ladder reaches the sand.
+    const even = (s: Spot) => [0, 1, 2, 3].every((k) => abs(beach.heightAt(s.x + 2 * sin((k * PI) / 2), s.z + 2 * cos((k * PI) / 2)) - beach.heightAt(s.x, s.z)) < 0.16)
+    const at = range.find(even) ?? range[0]
     if (!at) return
     this.put('tower', at.x, at.z, beach.seaward(at.x, at.z))
     this.solid(at.x, at.z, at.x, at.z, 1.75, 'tower')

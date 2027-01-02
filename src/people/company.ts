@@ -3,6 +3,7 @@ import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
 import type { Environment, Intent, World } from '../sim/types'
 import type { Entry } from '../site/site'
 import { Animator } from '../view/character/animator'
+import type { Held } from '../view/character/crew'
 import type { Motions } from '../view/character/motion'
 import { Build } from '../view/character/posture'
 import { Rig } from '../view/character/rig'
@@ -108,6 +109,7 @@ interface Actor {
   shown: number
   /** Their surfboard, for those who have one. */
   board?: { at: Carried; ankle: Vector3 }
+  held?: Held
 }
 
 /** Metres from the player over which real shadows give way to painted ones. */
@@ -290,6 +292,25 @@ export class Company implements Layer {
     if (last.ankle) at.ankle = ankle.copy(last.ankle).add(by)
     else delete at.ankle
     return at
+  }
+
+  /** What someone on a kayak, a board or a dinghy holds, if they are in sight. */
+  held(id: string): Held | undefined {
+    const a = this.actors.find((a) => a.person?.id === id)
+    const last = a && a.shown >= 0 ? a.animator.held : undefined
+    if (!last) return undefined
+    const { x, y, z } = a!.drawn!.now.position
+    const by = this.v.set(x, y, z).sub(a!.posedAt)
+    const now = (a!.held ??= { right: new Vector3(), left: new Vector3() })
+    now.right.copy(last.right).add(by)
+    now.left.copy(last.left).add(by)
+    if (last.paddle) {
+      const e = (now.paddle ??= new Matrix4()).copy(last.paddle).elements
+      e[12]! += by.x
+      e[13]! += by.y
+      e[14]! += by.z
+    } else delete now.paddle
+    return now
   }
 
   /** Places everyone between two ticks. */
