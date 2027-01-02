@@ -21,7 +21,8 @@ const { hypot, sin, cos, max, min } = Math
 
 /** Everything that only a place among the ice has to play: cold, a glacier that breaks, and animals to keep away from. */
 export function polar(game: Game): Feature {
-  const { site: { info }, stage, events, hud } = game
+  const { site, stage, events, hud } = game
+  const { info } = site
   const plan = info.polar
   if (!plan) return {}
   const waters = watersOf(info)
@@ -36,7 +37,7 @@ export function polar(game: Game): Feature {
   const at = { x: 0, y: 0, z: 0 }
   const near = (name: 'star' | 'urchin') => () => (stage.polar && stage.polar.floor.nearest[name].away < 30 ? stage.polar.floor.nearest[name] : NOWHERE)
   game.sights.push(
-    { name: 'Antarctic krill', size: 5, where: () => swarmAt(plan, game.cameras.camera.position.x, game.cameras.camera.position.z, game.world.time, at) },
+    { name: 'Antarctic krill', size: 5, where: () => swarmAt(plan, game.cameras.camera.position.x, game.cameras.camera.position.z, game.world.time, site.sea.level, at) },
     { name: 'Red sea star', size: 0.13, where: near('star') },
     { name: 'Antarctic sea urchin', size: 0.09, where: near('urchin') },
   )
@@ -48,7 +49,7 @@ export function polar(game: Game): Feature {
     const before = (v.heat ??= 1)
     const inHut = hypot(s.position.x - door.x, s.position.z - door.z) < INDOORS && s.mode === 'walk'
     const shelter = inHut || !!s.passage
-    const depth = max(0, -s.position.y)
+    const depth = max(0, site.sea.level - s.position.y)
     chill(v, s, { water: warmthAt(waters, depth) + (game.herd.season?.temperature ?? 0), kit: gearEffects(s.gear).warmth, shelter })
     if (trial.god || trial.limits === false) v.heat = 1
     const heat = v.heat
@@ -159,6 +160,12 @@ export function polar(game: Game): Feature {
     }
   }
 
+  /** Everybody leaves prints in the snow. */
+  function tracks() {
+    const { marks } = stage.polar ?? {}
+    if (marks) marks.walkers ??= { people: () => game.company?.afoot() ?? [game.swimmer], animals: () => game.herd.drawn as readonly Animal[] }
+  }
+
   /** Breath that turns to mist in the cold. */
   function mist(dt: number) {
     const { puffs } = stage.polar ?? {}
@@ -194,6 +201,7 @@ export function polar(game: Game): Feature {
       glacier()
     },
     frame(dt) {
+      tracks()
       mist(dt)
     },
   }

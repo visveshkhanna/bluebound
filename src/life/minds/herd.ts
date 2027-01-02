@@ -21,6 +21,8 @@ import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
 
+/** Height of the middle of a resting seal over what it lies on, as a share of its length. */
+const LIES = 0.054
 /** Ticks between the thoughts of one animal. */
 const THINK = 6
 
@@ -255,14 +257,15 @@ export class Herd {
         continue
       }
       a.stance = 'lie'
-      const ground = h.on === 'floe' ? terrain.ice?.deckAt(h.x, h.z) : h.on === 'sheet' ? terrain.ice?.topAt(h.x, h.z) : undefined
-      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.068
-      a.home.depth = a.position.y
-      if (h.on === 'floe') {
-        const floe = this.place.info.polar!.floes.reduce((p, q) => (hypot(p.x - h.x, p.z - h.z) < hypot(q.x - h.x, q.z - h.z) ? p : q))
+      const { ice } = terrain
+      const floe = h.on === 'floe' ? ice?.floeAt(h.x, h.z) : undefined
+      const ground = floe ? ice!.deckAt(h.x, h.z) : h.on === 'sheet' ? ice?.sheet.top : undefined
+      a.home.depth = a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * LIES
+      if (floe) {
+        a.on = floe
         a.home.radius = floe.size
         a.home.run = 1
-      }
+      } else if (h.on === 'sheet') a.on = 'sheet'
       if (h.on === 'snow') {
         const r = h.length * 0.4
         a.pitch = atan2(terrain.heightAt(h.x + r * sin(h.heading), h.z + r * cos(h.heading)) - terrain.heightAt(h.x - r * sin(h.heading), h.z - r * cos(h.heading)), 2 * r)

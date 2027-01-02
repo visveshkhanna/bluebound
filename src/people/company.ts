@@ -283,6 +283,12 @@ export class Company implements Layer {
     for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.position.y < this.env.sea.level + DRY + 0.2) yield drawn.now
   }
 
+  /** Everyone on their feet, as drawn. */
+  *afoot(): Generator<Readonly<Bather>> {
+    if (this.me?.mode === 'walk') yield this.me
+    for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.mode === 'walk') yield drawn.now
+  }
+
   /** Someone's body as last posed, if they are in sight. */
   figure(id: string): Figure | undefined {
     const a = this.actors.find((a) => a.person?.id === id)

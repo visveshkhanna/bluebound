@@ -9,6 +9,7 @@ import type { PolarPlan } from '../../site/polar'
 import type { Ground } from '../ground'
 import type { Layer } from '../stage'
 import type { Daylight } from '../water/sun'
+import type { SwellNodes } from '../water/swell'
 
 type XYZ = readonly [number, number, number]
 
@@ -176,7 +177,22 @@ function ship(): Kit {
   return k
 }
 
-/** What people have put here: the refuge, the ship and the flags beside the way. */
+/** The ship that brought everybody, at anchor. */
+export class Ship implements Layer {
+  readonly object: Mesh
+
+  constructor({ ship: { x, z, yaw } }: PolarPlan, noise: Texture, light: Daylight, private readonly swell: SwellNodes) {
+    this.object = ship().mesh(noise, light, 0.42, 0.35)
+    this.object.position.set(x, 0, z)
+    this.object.rotation.y = yaw
+  }
+
+  update(): void {
+    this.object.position.y = this.swell.level.value
+  }
+}
+
+/** What people have put here: the refuge and the flags beside the way. */
 export class Station implements Layer {
   readonly object = new Group()
 
@@ -184,9 +200,6 @@ export class Station implements Layer {
     const refuge = hut().mesh(noise, light, 0.72, 0.8)
     refuge.position.set(plan.hut.x, ground.heightAt(plan.hut.x, plan.hut.z) + 0.35, plan.hut.z)
     refuge.rotation.y = plan.hut.yaw
-    const vessel = ship().mesh(noise, light, 0.42, 0.35)
-    vessel.position.set(plan.ship.x, 0, plan.ship.z)
-    vessel.rotation.y = plan.ship.yaw
     const flags = new Kit()
     for (const [i, [x, z]] of plan.flags.entries()) {
       const y = ground.heightAt(x, z), lean = 0.05 * Math.sin(i * 5)
@@ -194,6 +207,6 @@ export class Station implements Layer {
       const cloth: XYZ[][] = [0, 1, 2, 3, 4].map((j) => [0, 1].map((k) => [x + lean + j * 0.085, y + 1.46 - k * 0.27 - j * 0.02, z + 0.03 * Math.sin(j * 1.7 + i + k)] as XYZ))
       flags.skin(cloth, 0xe2401f)
     }
-    this.object.add(refuge, vessel, flags.mesh(noise, light, 0.8, 0.3))
+    this.object.add(refuge, flags.mesh(noise, light, 0.8, 0.3))
   }
 }

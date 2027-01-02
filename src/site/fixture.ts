@@ -28,7 +28,9 @@ export function readSite(id: string, root = 'public/sites') {
 
 /** Everything a swimmer needs to know about a place on one of its days. */
 export function envOf({ info, terrain }: ReturnType<typeof readSite>, day = info.sea, size = 1) {
-  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info), ...(info.pool && { lido: lidoOf(info.pool) }), ...(terrain.ice && { ice: terrain.ice }) }
+  const sea = new Sea(swellOf(info, terrain, day, size))
+  if (info.polar) sea.falls = info.polar.falls
+  return { terrain, sea, bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info), ...(info.pool && { lido: lidoOf(info.pool) }), ...(terrain.ice && { ice: terrain.ice }) }
 }
 
 /** Every place on each of its days. */

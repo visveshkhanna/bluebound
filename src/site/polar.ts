@@ -11,13 +11,21 @@ export interface IcePiece {
   turn: number
 }
 
+export interface Hole {
+  x: number
+  z: number
+  r: number
+}
+
 /** Sea ice that is still fast to the shore. */
 export interface SheetPlan {
   edge: [number, number][]
-  /** Height of its snow and of its underside. */
+  /** Height of its snow and of its underside over still water. */
   top: number
   under: number
-  hole: { x: number; z: number; r: number }
+  hole: Hole
+  /** A smaller one on the way there, for whoever needs a breath sooner. */
+  halfway: Hole
   /** A rope that leads from the open water to the hole, just under the ice. */
   line: [number, number][]
 }

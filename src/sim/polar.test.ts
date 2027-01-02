@@ -11,7 +11,7 @@ import { fresh } from './vitals'
 
 const { info, env, site } = DAYS.find((d) => d.info.polar)!
 const plan = info.polar!, ice = env.ice!
-const { hole, line } = plan.sheet
+const { hole, halfway, line } = plan.sheet
 const intent = (more: Partial<Intent>): Intent => ({ forward: 0, strafe: 0, vertical: 0, yaw: 0, pitch: 0, fast: false, stroke: 'freestyle', activity: 'freedive', ...more })
 
 function swimmer(x: number, y: number, z: number, more: Partial<Swimmer> = {}) {
@@ -26,9 +26,9 @@ function swimmer(x: number, y: number, z: number, more: Partial<Swimmer> = {}) {
 }
 
 describe('sea ice', () => {
-  test('the sheet covers the line but not the hole', () => {
-    expect(ice.cover(hole.x, hole.z)).toBeLessThan(0)
-    for (const t of [0.3, 0.5, 0.8]) {
+  test('the sheet covers the line but not the holes along it', () => {
+    for (const h of [hole, halfway]) expect(ice.cover(h.x, h.z)).toBeLessThan(-0.9)
+    for (const t of [0.25, 0.35, 0.7, 0.85]) {
       const x = line[0]![0] + (line[1]![0] - line[0]![0]) * t, z = line[0]![1] + (line[1]![1] - line[0]![1]) * t
       expect(ice.cover(x, z)).toBeGreaterThan(0)
       expect(ice.underAt(x, z)).toBeLessThan(-0.3)

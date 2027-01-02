@@ -151,7 +151,7 @@ export class Floor implements Layer {
     star: { x: 0, y: 0, z: 0, away: Infinity }, urchin: { x: 0, y: 0, z: 0, away: Infinity },
   }
 
-  constructor(private readonly plan: PolarPlan, private readonly ground: Ground, medium: Medium, noise: Texture) {
+  constructor(private readonly plan: PolarPlan, private readonly ground: Ground, private readonly medium: Medium, noise: Texture) {
     const kinds: Kind[] = [
       { shape: star(5, 1.5, 0xb0301c, 0xd8603a), size: 0.06, vary: 0.05, from: 1.8, to: 45, many: 2.6, flock: 0.9, sway: 0, room: 260 },
       { shape: star(5, 2.4, 0xc79a5c, 0xe6cfa0), size: 0.13, vary: 0.07, from: 5, to: 60, many: 0.5, flock: 0.3, sway: 0, room: 120 },
@@ -235,7 +235,7 @@ export class Floor implements Layer {
 
   update({ camera, time }: Frame): void {
     const eye = camera.position
-    const swarm = swarmAt(this.plan, eye.x, eye.z, time, this.heart)
+    const swarm = swarmAt(this.plan, eye.x, eye.z, time, this.medium.swell.level.value, this.heart)
     const near = hypot(swarm.x - eye.x, swarm.y - eye.y, swarm.z - eye.z)
     this.krill.mesh.visible = near < 34 && eye.y < 1
     this.krill.heart.value.copy(swarm as Vector3)

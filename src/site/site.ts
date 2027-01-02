@@ -343,6 +343,8 @@ const block = (west: number, north: number, east: number, south: number, high: n
     block(-2.15, -3.9, -0.45, -1.8, 1.2)
   }
   const sea = new Sea(swellOf(info, terrain))
+  if (info.polar) sea.falls = info.polar.falls
+  if (terrain.ice) terrain.ice.sea = sea
   sea.pools = pools
   return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
 }

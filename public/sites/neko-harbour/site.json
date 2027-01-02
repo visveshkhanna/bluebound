@@ -591,7 +591,12 @@
      121,
      -55
     ]
-   ]
+   ],
+   "halfway": {
+    "x": 110.6,
+    "z": -57.6,
+    "r": 1.05
+   }
   },
   "bergs": [
    {
@@ -1037,9 +1042,10 @@
   "Land from the Reference Elevation Model of Antarctica, version 2.0, by the Polar Geospatial Center, University of Minnesota, https://www.pgc.umn.edu/data/rema/ (https://creativecommons.org/licenses/by/4.0/). Howat and others, 2022, https://doi.org/10.7910/DVN/EBW8UC. Cropped, joined and resampled.",
   "Sea floor from the Global Multi-Resolution Topography synthesis, https://www.gmrt.org (https://creativecommons.org/licenses/by/4.0/). Ryan and others, 2009, https://doi.org/10.1029/2008GC002332. Cropped and resampled.",
   "Approximate: no ship has sounded the last few hundred metres to the shore, so the floor there, in the cove and under the ice, follows a plain slope. The waterline, the face of the glacier and its cracks are shaped by rule from the survey.",
-  "Illustrative: every iceberg, the sea ice and its hole, the stones, the animals, the flags, the ship and where the refuge stands. Heights are above mean sea level. The real tide rises and falls by more than a metre; here the sea is held still. Not for navigation.",
+  "Illustrative: every iceberg, the sea ice and its hole, the stones, the animals, the flags, the ship and where the refuge stands. Heights are above mean sea level. The tide is that of Vernadsky, 95 km down the same coast, as no gauge has stood in this bay for long. Not for navigation.",
   "Distances to wildlife follow the visitor guidelines of IAATO and the Antarctic Treaty. Nobody swims beneath sea ice without training, a tended line and a way out.",
-  "Rock and pebbles from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted. Ice, penguins, seals, ship and hut modelled by script for Bluebound."
+  "Rock and pebbles from Poly Haven, https://polyhaven.com (https://creativecommons.org/publicdomain/zero/1.0/), adapted. Ice, penguins, seals, ship and hut modelled by script for Bluebound.",
+  "Tide worked out from hourly sea levels at Vernadsky (Faraday), 2009 to 2018, from the University of Hawaii Sea Level Center, https://uhslc.soest.hawaii.edu. Caldwell, Merrifield and Thompson, 2015, https://doi.org/10.7289/V5V40S7W."
  ],
  "birds": [
   {

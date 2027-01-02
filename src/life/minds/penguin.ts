@@ -41,6 +41,14 @@ export function onWay(way: Way, along: number, aside: number, out: { x: number; 
   }
 }
 
+/** How far down the way one can go before the sea covers it, by the tide. */
+export function dryEnd(way: Way, s: Pick<Scene, 'topAt' | 'sea'>): number {
+  const at = { x: 0, z: 0 }
+  let end = wayLength(way)
+  for (onWay(way, end, 0, at); end > 20 && s.topAt(at.x, at.z) < s.sea.level + 0.3; onWay(way, end, 0, at)) end -= 0.5
+  return end
+}
+
 /** Where each pair has its nest: as a sunflower lays its seeds, so that each is a bill's reach from the next. */
 export function nestSpots({ nests }: ColonyPlan, heightAt: (x: number, z: number) => number): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = []
@@ -164,7 +172,7 @@ export function thinkPenguin(a: Animal, s: Scene): void {
     const wide = 3.1 + 0.8 * sin(s.time * 0.5 + a.rank)
     head(a, person.x + sin(round) * wide, person.z + cos(round) * wide)
     a.aim.speed = gap > 6 ? 3.2 : 2
-    a.aim.y = min(-0.5, cruiseAt(a, s, max(0.6, 1 - person.y + 1.1 * sin(s.time * 0.6 + a.rank)), 0.6))
+    a.aim.y = min(s.sea.level - 0.5, cruiseAt(a, s, max(0.6, 1 + s.sea.level - person.y + 1.1 * sin(s.time * 0.6 + a.rank)), 0.6))
     a.aim.yaw = clearWay(a, s, a.aim.yaw, 1.2 + a.speed * 0.5)
     return
   }
@@ -186,17 +194,17 @@ export function thinkPenguin(a: Animal, s: Scene): void {
   }
   if (a.plan === 'raft') {
     a.aim.speed = 0.16
-    a.aim.y = 0
+    a.aim.y = s.sea.level
     a.aim.yaw = a.yaw + 0.5 * sin(s.time * 0.3 + a.rank * 2)
     if (hypot(p.x - sea.x, p.z - sea.z) > sea.r) a.aim.yaw = atan2(sea.x - p.x, sea.z - p.z)
   } else if (a.plan === 'dive') {
     a.aim.speed = a.build.cruise * (1.1 + 0.35 * sin(s.time * 0.9 + a.rank))
     // Up for a breath at the end.
-    a.aim.y = a.until - s.time < 5 ? -0.4 : cruiseAt(a, s, -a.goal.y, 1)
+    a.aim.y = a.until - s.time < 5 ? s.sea.level - 0.4 : cruiseAt(a, s, -a.goal.y, 1)
     if (luck(a) < 0.03) a.aim.yaw += among(a, -1, 1)
   } else {
     a.aim.speed = a.plan === 'land' ? 3.6 : a.mood === 'flee' ? 5.4 : 3.3
-    a.aim.y = -0.45
+    a.aim.y = s.sea.level - 0.45
   }
   if (a.plan !== 'land') a.aim.yaw = clearWay(a, s, a.aim.yaw, 1.4 + a.speed * 0.7)
 }
@@ -212,7 +220,7 @@ function walk(a: Animal, s: Scene): void {
     a.aim.speed = 0.75
     return
   }
-  const end = wayLength(way)
+  const end = dryEnd(way, s)
   const on = { x: 0, z: 0 }
   const aside = ((a.rank % 5) - 2) * 0.24
   const follow = (way_: 1 | -1) => {
@@ -273,7 +281,7 @@ function walk(a: Animal, s: Scene): void {
       const { landing } = s.polar!.colony
       plan(a, 'enter', s)
       a.goal.x = landing.x + among(a, -2, 2)
-      a.goal.z = landing.z - 4
+      a.goal.z = landing.z - 22
     }
   }
 }
@@ -322,11 +330,11 @@ export function livePenguin(a: Animal, s: Scene): void {
     pose.dive += (Number(a.plan === 'preen' || a.plan === 'tend' || (a.plan === 'visit' && a.rank % 2 === 0)) - pose.dive) * ease(3)
     pose.effort += (Number(a.mood === 'warn' && nests) * 0.5 - pose.effort) * ease(4)
     a.jaw = pose.stretch > 0.5 ? 0.6 + 0.4 * sin(s.time * 9) : a.mood === 'warn' && nests ? 0.5 : 0
-    if (a.plan === 'enter' && s.topAt(p.x, p.z) < 0.12) {
+    if (a.plan === 'enter' && s.topAt(p.x, p.z) < s.sea.level + 0.12) {
       a.stance = undefined
       a.goal.x = p.x + sin(a.yaw) * 1.5
       a.goal.z = p.z + cos(a.yaw) * 1.5
-      a.goal.y = max(s.topAt(a.goal.x, a.goal.z) + 0.16, -0.4)
+      a.goal.y = max(s.topAt(a.goal.x, a.goal.z) + 0.16, s.sea.level - 0.4)
       plan(a, 'plunge', s, HOP)
     }
     return
@@ -345,7 +353,7 @@ export function livePenguin(a: Animal, s: Scene): void {
     if (hop(a, 0.55, s)) {
       a.stance = 'sit'
       a.speed = 0.3
-      a.home.run = wayLength(s.polar!.colony.way) - 1
+      a.home.run = dryEnd(s.polar!.colony.way, s) - 1
       // How far up it goes.
       a.goal.z = [1, 48, 30][a.rank % 3]!
       plan(a, 'preen', s, among(a, 8, 26))
@@ -392,7 +400,8 @@ export function livePenguin(a: Animal, s: Scene): void {
 /** Metres to dry ground, once it is near enough to jump to. */
 function shoreAhead(a: Animal, s: Scene): number | undefined {
   const { x, z } = a.position
-  for (let d = 0.6; d < 2.6; d += 0.3) if (s.topAt(x + sin(a.yaw) * d, z + cos(a.yaw) * d) > 0.14) return d + 0.25
+  const sea = s.sea.level
+  for (let d = 0.6; d < 2.6; d += 0.3) if (s.topAt(x + sin(a.yaw) * d, z + cos(a.yaw) * d) > sea + 0.14) return d + 0.25
   // Too shallow to swim on, and still some way from dry ground.
-  return abs(s.topAt(x, z)) < 0.5 && s.topAt(x, z) > -0.5 ? 2.2 : undefined
+  return abs(s.topAt(x, z) - sea) < 0.5 ? 2.2 : undefined
 }

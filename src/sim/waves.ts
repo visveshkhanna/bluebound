@@ -1,4 +1,5 @@
 import { offshore, type Rip } from './currents'
+import { latest, surge, type Fall } from './calving'
 import { standing, type Pool } from './pools'
 import type { Grid } from '../site/site'
 
@@ -806,6 +807,8 @@ export const STEEP = { from: 0.06, to: 0.26, least: 0.3 } as const
 /** Share by which a surfed wave gets hollower for each metre that the sea falls. */
 const SHARPER = 0.25
 
+const pushed = { rise: 0, speed: 0 }
+
 /** Plain data and lookups for one place. */
 export class Sea {
   rip?: Rip
@@ -813,8 +816,30 @@ export class Sea {
   level = 0
   /** Hollows on the shore that keep their water when the tide goes out. */
   pools?: readonly Pool[]
+  /** Where ice breaks off and falls into it, which sends waves out. */
+  falls?: readonly (readonly [number, number])[]
+  /** The fall that `surge` last asked about. */
+  private fallen: { at: number; now?: Fall } = { at: NaN }
 
   constructor(public field: SwellField) {}
+
+  /** The fall of ice whose waves may still be running. */
+  fallAt(time: number): Fall | undefined {
+    if (!this.falls) return undefined
+    if (this.fallen.at !== time) {
+      const now = latest(this.falls, time)?.fall
+      this.fallen = { at: time, ...(now && { now }) }
+    }
+    return this.fallen.now
+  }
+
+  /** Metres by which waves from falling ice lift the water at a place. */
+  heave(x: number, z: number, time: number): number {
+    const fall = this.fallAt(time)
+    if (!fall) return 0
+    surge(fall, x, z, time - fall.at, pushed)
+    return pushed.rise
+  }
 
   /** How hollow the surfed waves are with the sea where it is now. */
   get hollow(): number {
@@ -943,7 +968,7 @@ export class Sea {
   /** Height of the water at a point. Over dry land it is how far the last wave can reach up. */
   height(x: number, z: number, time: number, ground: number): number {
     this.sample(x, z)
-    let y = this.level + this.train(0, x, z, time) + this.train(1, x, z, time)
+    let y = this.level + this.train(0, x, z, time) + this.train(1, x, z, time) + this.heave(x, z, time)
     const chop = chopScale(ground - this.level)
     const wash = this.field.wash * lobeScale(ground - this.level)
     if (wash > 0) for (const l of LOBES) y += wash * l.height * sin(l.x * x + l.z * z + l.rate * time)
@@ -987,6 +1012,13 @@ export class Sea {
       if (n === 0) this.surge(x, y, z, time, out)
     }
     const chop = chopScale(ground)
+    const fall = this.fallAt(time)
+    if (fall) {
+      surge(fall, x, z, time - fall.at, pushed)
+      const away = hypot(x - fall.x, z - fall.z) || 1
+      out.x += ((x - fall.x) / away) * pushed.speed
+      out.z += ((z - fall.z) / away) * pushed.speed
+    }
     for (const w of this.field.chop) {
       const u = chop * w.amplitude * w.omega * exp(w.k * min(0, y)) * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
       out.x += w.dx * u

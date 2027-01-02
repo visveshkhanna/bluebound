@@ -273,8 +273,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (site.terrain.heightAt(x, z) < level) ({ x, z } = within(site.info.bounds, x, z))
     s.passage = undefined
     dropCraft(world, s)
-    const frozen = y > -0.8 && !!site.terrain.ice && site.terrain.ice.cover(x, z) > 0
-    const floor = frozen ? site.terrain.ice!.sheet.top : site.terrain.heightAt(x, z)
+    const top = y > level - 0.8 ? (site.terrain.ice?.topAt(x, z) ?? -Infinity) : -Infinity
+    const floor = Math.max(top, site.terrain.heightAt(x, z))
     // Deep enough to swim in, or to join an animal that is well under.
     const under = y < level - 0.8
     const swims = level - floor > s.height * (under ? LIE_DOWN : AFLOAT)
