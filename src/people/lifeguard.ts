@@ -169,7 +169,13 @@ export class Lifeguard {
         crowd.show(p, undefined)
         if (duty.wildlife) {
           const target = duty.wildlife
-          if (crowd.race(p, target, 1.45)) {
+          const near = crowd.race(p, target, 1.2)
+          const at = p.body.position
+          if (target.y < this.sea.level - 0.4 && hypot(target.x - at.x, target.z - at.z) < 5) {
+            p.intent.vertical = max(-1, min(1, (target.y - at.y) * 1.5))
+          }
+          if (near) {
+            p.intent.yaw = atan2(at.x - target.x, at.z - target.z)
             p.gaze = target
             crowd.show(p, 'point')
           }
