@@ -42,3 +42,13 @@ test('latitude and longitude each change the path of the sun', () => {
   expect(south.sun.value.z).toBeLessThan(0)
   expect(east.sun.value.x).not.toBeCloseTo(light.sun.value.x)
 })
+
+test('diffuse light still reaches the sand after sunset and fades by full night', () => {
+  const light = new Daylight({ latitude: 39.2, longitude: -119.9 })
+  light.season(0)
+  light.update(18.25)
+  expect(light.sun.value.y).toBeLessThan(0)
+  expect(light.ambient.value.y).toBeGreaterThan(0.25)
+  light.update(20)
+  expect(light.ambient.value.y).toBeLessThan(0.03)
+})

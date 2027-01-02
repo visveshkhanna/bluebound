@@ -80,6 +80,8 @@ export class Daylight {
     if (h < 0) this.direct.value.set(0.054, 0.093, 0.16).multiplyScalar(night)
     this.ambient.value.set(0.36 - 0.2 * dusk, 0.28 - 0.15 * dusk, 0.29 - 0.1 * dusk)
       .lerp(midday, day).lerp(nightAir, night)
+    const afterglow = smoothstep(h, -0.24, -0.07) * (1 - smoothstep(h, 0, 0.17))
+    this.ambient.value.addScaledVector(twilight, afterglow)
     this.water.value.set(0.37 - 0.24 * dusk, 0.29 - 0.16 * dusk, 0.24 - 0.08 * dusk)
       .lerp(midday, day).lerp(nightSea, night)
     this.zenith.value.set(0.052, 0.135, 0.29).multiplyScalar(1 - 0.7 * dusk).lerp(nightSky, night)
@@ -96,6 +98,7 @@ export class Daylight {
 }
 
 const midday = new Vector3(1, 1, 1)
+const twilight = new Vector3(0.22, 0.24, 0.32)
 const nightAir = new Vector3(0.013, 0.026, 0.048)
 const nightSea = new Vector3(0.018, 0.043, 0.073)
 const nightSky = new Vector3(0.0015, 0.004, 0.012)
