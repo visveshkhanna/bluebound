@@ -603,7 +603,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     sex: () => choices.character,
     cold: !!site.terrain.ice,
     become: (sex) => change(sex),
-    wear: (look) => human.wear(look),
+    wear: () => dress(),
     equip(gear, board) {
       const { board: held, tank, ...rest } = gear
       model.gear = { ...rest, ...(site.terrain.ice && { suit: 'dry' }), ...(board ? held && { board: held } : tank ? { tank } : mode === 'pause' && world.swimmers[ME]!.gear?.tank && { tank: 'tank' }) }
@@ -754,14 +754,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const resting: Partial<Intent> = { yaw: 0 }
 
+  const dress = () => {
+    human.wear(game.profile.look)
+    world.swimmers[ME]!.height = human.height
+  }
   const become = (sex: Sex) => {
     const next = avatars[sex]
     if (!next || next === human) return
     human.object.removeFromParent()
     human = next
-    human.wear(game.profile.look)
+    dress()
     stage.scene.add(human.object)
-    world.swimmers[ME]!.height = human.height
     place()
   }
   const change = async (sex: Sex) => {
@@ -1070,7 +1073,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     drop(e.x, e.z)
   }
   void filled.then(async () => {
-    human.wear(game.profile.look)
+    dress()
     await stage.rehearse(cameras.camera).catch(without('graphics'))
     panel.equip({
       animals: kinds,

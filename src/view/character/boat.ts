@@ -12,6 +12,8 @@ export function boatPose(
   a: Pick<Passage, 'phase' | 'elapsed' | 'steer' | 'roll' | 'pitch' | 'dive'>,
   time: number,
   build: Build,
+  /** How much larger than modelled the body is, which the wheel is not. */
+  size = 1,
 ) {
   const t = a.elapsed
   const climb = a.phase === 'climb'
@@ -89,7 +91,9 @@ export function boatPose(
     const scale = 0.545 / (build.arm[0] + build.arm[1])
     const arm = BONE.armR * 3
     work.trunk.bend = a.roll * 0.46
-    work.trunk.lean = 0.055 - a.pitch
+    // The taller stand back from the wheel a little.
+    const more = size - 1
+    work.trunk.lean = 0.055 - 0.8 * more - a.pitch
     work.trunk.rise = -0.035
     for (const [limb, sign] of [
       [work.left, -1],
@@ -99,9 +103,9 @@ export function boatPose(
       const x = 0.19 * Math.cos(turn)
       const y = 1.43 - 0.166 * Math.sin(turn) + x * sign * a.roll
       const z = 0.19 + 0.093 * Math.sin(turn)
-      limb.handX += ((x + 0.018 - build.at[arm]!) * scale - limb.handX) * grip
-      limb.handY += ((y - 0.278 - build.pivot - build.at[arm + 1]!) * scale - limb.handY) * grip
-      limb.handZ += ((z + 0.072 - 0.59 - build.at[arm + 2]!) * scale - limb.handZ) * grip
+      limb.handX += ((x / size + 0.018 - build.at[arm]!) * scale - limb.handX) * grip
+      limb.handY += (((y - 0.34 - 0.1 * more) / size + 0.062 - build.pivot - build.at[arm + 1]!) * scale - limb.handY) * grip
+      limb.handZ += (((z - 0.59 - 0.1 * more) / size + 0.072 - build.at[arm + 2]!) * scale - limb.handZ) * grip
       limb.elbowX = 0.6
       limb.elbowY = -1
       limb.footX = 0.12

@@ -18,6 +18,7 @@ import { Expression } from './expression'
 import { mixGrounded, onGround } from './rest'
 import type { Rig } from './rig'
 import { BONE, BONE_COUNT } from './skeleton'
+import { armsFor, atRest, dice, stance, type Arms } from './stance'
 
 const { PI, min, max, hypot, sin, cos, exp, abs } = Math
 /** Seconds to get down onto the sand or back up. */
@@ -50,7 +51,7 @@ export class Animator {
   readonly ease = {
     speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, effort: 0, hard: 0, coast: 0, lag: 0, duck: 0,
     step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0, launch: 0, tuck: 0, trail: 0, wade: 0, load: 0,
-    right: 0, left: 0, bow: 0, reach: 0,
+    right: 0, left: 0, bow: 0, reach: 0, stance: 0,
   }
   private readonly written: Posture
   private readonly paced = new Float32Array(BONE_COUNT * 4)
@@ -93,6 +94,9 @@ export class Animator {
   /** An easy run and a hard one. Without them every speed uses the one in between. */
   private readonly gears: { jog: Clip; run: Clip; sprint: Clip } | undefined
   private gesture_: Gesture | undefined
+  private arms: Arms = 'hang'
+  /** Seconds since they last walked, swam or used their hands. */
+  private idle = 0
   private readonly asked: Asked = { right: 0, left: 0, bow: 0, rate: 6 }
   private readonly aim = new Vector3()
   private readonly clipsFor: Record<'stand' | 'talk' | 'listen' | 'laugh' | 'wave' | 'fidget', readonly Clip[]>
@@ -278,7 +282,7 @@ export class Animator {
       mixGrounded(p, this.sand, between(0.55, 1, e.sand), hips)
     }
     this.settled = low > 0
-    const aboard = s.passage ? boatPose(p, this.other, s.passage, time, build) : 0
+    const aboard = s.passage ? boatPose(p, this.other, s.passage, time, build, size) : 0
     if (s.activity === 'scuba' && s.passage?.phase === 'flight') giantStride(p)
     if (aboard > 0) {
       mixPose(this.deck, p, this.boarded ? settle(16) : 1)
@@ -354,6 +358,7 @@ export class Animator {
       hands(spare, this.other, 0)
       posture.mix(spare, wading * 0.9, ...ARMS)
     }
+    this.stand(s, around, manner, seed, act, dry * (1 - wading), settle)
     this.hands(around, manner, seed, settle, crouch)
     if (ride?.phase === 'carry' && surfer) surfer.carry(ride, this.rig, posture, spare, this.root, s.yaw, size, this.girth, around.groundAt, around.time)
     if (crew?.phase === 'haul') this.mate!.drag(crew, this.rig, posture, spare, this.root, around.groundAt, around.time)
@@ -405,6 +410,27 @@ export class Animator {
     }
     Object.assign(this.last, { x: s.position.x, z: s.position.z, yaw: s.yaw, phase: s.phase, prone: s.prone })
     this.fresh = false
+  }
+
+  /** Lets the arms of someone who just stands find a place to rest, and now and then another. */
+  private stand(s: Readonly<Swimmer>, around: Surroundings, manner: Manner | undefined, seed: number, act: Act, free: number, settle: (rate: number) => number): void {
+    const { ease: e, posture, spare, other } = this
+    const quiet = free > 0.99 && e.speed < 0.05 && e.chair < 0.01 && abs(e.yawRate) < 0.3 && !manner?.gesture && !s.ride && !s.crew && atRest(act)
+    this.idle = quiet ? (this.fresh && manner ? 9 : this.idle + around.dt) : 0
+    const way = this.idle > (manner ? 1 : 5) ? armsFor(seed, Math.floor((around.time + seed * 90) / (13 + 9 * seed))) : 'hang'
+    const goal = way === this.arms && way !== 'hang' ? 1 : 0
+    e.stance += (goal - e.stance) * settle(goal ? 2.6 : 4)
+    if (e.stance < 0.01) {
+      this.arms = way
+      return
+    }
+    posture.solve()
+    stance(other, this.arms, seed < 0.5 ? 'right' : 'left', posture, this.build, this.girth, around.time)
+    this.rig.apply(other, spare, this.root, nowhere, 0)
+    hands(spare, other, 0)
+    const lead = seed < 0.5
+    if (this.arms !== 'hip' || lead) posture.mix(spare, between(0, 1, e.stance), BONE.armR, BONE.clavL)
+    if (this.arms !== 'hip' || !lead) posture.mix(spare, between(0, 1, e.stance), BONE.armL, BONE.hipR)
   }
 
   /** Lays a gesture over whatever the arms are doing. */
@@ -528,25 +554,25 @@ export class Animator {
 
     posture.solve()
     rig.hold(posture)
-    posture.shift[0]! += 0.034 * load
+    posture.shift[0]! += 0.05 * load
     posture.shift[2]! -= 0.035 * push + 0.02 * running
-    posture.shift[1]! -= 0.008 * abs(load) + 0.02 * push
-    lean(posture, BONE.hips, -0.07 * push - 0.03 * running, 0.055 * load)
+    posture.shift[1]! -= 0.014 * abs(load) + 0.02 * push
+    lean(posture, BONE.hips, -0.07 * push - 0.03 * running, 0.085 * load)
     // Turned a little towards the free leg, with the shoulders level against the hips.
-    twist(posture, BONE.hips, 0.07 * load)
+    twist(posture, BONE.hips, 0.1 * load)
     const sway = 0.5 * sin(time * 0.47 + seed * 11) * still
     const row = -0.13 * cos(pace) * push
     for (const bone of [BONE.spine, BONE.ribs, BONE.chest]) {
-      lean(posture, bone, (-0.14 * push - 0.05 * running + 0.016 * breath) / 3, (-0.1 * load + 0.02 * sway) / 3)
-      twist(posture, bone, (-0.05 * load + row) / 3)
+      lean(posture, bone, (-0.14 * push - 0.05 * running + 0.016 * breath) / 3, (-0.15 * load + 0.02 * sway) / 3)
+      twist(posture, bone, (-0.09 * load + row) / 3)
     }
     // The eyes go first and the rest of the body catches up.
     const lead = max(-0.8, min(0.8, e.yawRate / 7)) * upright
     twist(posture, BONE.neck, 0.28 * lead - 0.3 * row)
     twist(posture, BONE.head, 0.36 * lead + 0.05 * sway - 0.4 * row, 0.07 * push)
-    lean(posture, BONE.head, 0, 0.035 * load)
+    lean(posture, BONE.head, 0, 0.05 * load)
     posture.solve()
-    if (upright > 0) rig.release(posture)
+    if (upright > 0) rig.release(posture, [max(0, -load), max(0, load)], [0.02 + 0.05 * dice(seed, 1), -0.05 + 0.17 * dice(seed, 2), 0.12 + 0.25 * dice(seed, 3)])
 
     const room = (this.sex === 'man' ? 0.145 : 0.108) + this.girth + 0.05 * wade
     for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
@@ -561,7 +587,12 @@ export class Animator {
       const inward = max(-0.1, min(0.13 + 0.4 * still, Math.atan2(out - room, max(0.2, drop)))) * hangs
       const low = (0.075 - 0.012 * breath) * upright
       lean(posture, BONE[`clav${side}`], 0, -low * sign)
-      lean(posture, arm, (0.05 + 0.05 * sin(time * 0.39 + seed * 7 + sign)) * still * hangs, (low - inward - 0.13 * running) * sign)
+      lean(posture, arm, (0.02 + 0.05 * sin(time * 0.39 + seed * 7 + sign)) * still * hangs, (low - inward - 0.13 * running) * sign)
+      // No arm hangs straight, nor both alike.
+      const bent = (0.16 + 0.2 * dice(seed, sign, 4)) * still * hangs
+      lean(posture, BONE[`fore${side}`], bent, 0)
+      twist(posture, BONE[`fore${side}`], 0.25 * still * hangs * sign)
+      for (const bone of [BONE[`fingers${side}`], BONE[`tips${side}`]]) lean(posture, bone, 0, -0.16 * still * hangs * sign)
       if (running <= 0) continue
       // The elbow is drawn in, while the hand swings clear of the hip.
       const fore = BONE[`fore${side}`]
@@ -630,12 +661,21 @@ export class Animator {
         pitch = max(-0.5, min(0.5, Math.atan2(gaze.y - eye, hypot(x, z))))
       }
     }
-    e.look += (goal - e.look) * settle
+    if (!gaze && this.idle > 1.5 && !this.inside) {
+      // Somebody with nothing to do looks along the beach, one way and then another.
+      const turn = Math.floor(time / 3.7 + seed * 31)
+      const far = dice(seed, turn, 5) - 0.5
+      goal = 1
+      yaw = dice(seed, turn, 6) < 0.45 ? 0.25 * far : 1.5 * far
+      pitch = -0.02 - 0.16 * dice(seed, turn, 7)
+    }
+    e.look += (goal - e.look) * (!gaze && this.idle > 1.5 ? settle * 0.6 : settle)
     e.lookYaw += (yaw - e.lookYaw) * settle
     e.lookPitch += (pitch - e.lookPitch) * settle
     if (e.look > 0.01) {
       twist(posture, BONE.neck, e.lookYaw * e.look * 0.35)
       twist(posture, BONE.head, e.lookYaw * e.look * 0.45, e.lookPitch * e.look * 0.7)
+      if (this.idle > 0) for (const bone of [BONE.ribs, BONE.chest]) twist(posture, bone, e.lookYaw * e.look * 0.09)
     }
     const life = (this.life ??= new Expression(seed))
     life.update(dt, time, max(busy, between(0.5, 2, e.speed)), e.look)

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Matrix4, Vector3 } from 'three/webgpu'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { HEIGHTS } from '../../people/builds'
 import { openPack, unzip } from '../../people/pack'
 import { BOARDS, boardOf, takeBoard, type Surfing } from '../../sim/surf'
 import type { Swimmer } from '../../sim/types'
@@ -36,11 +37,11 @@ const env = {
 } as unknown as Environment
 
 /** Holds one moment of surfing until the body has settled into it. */
-function hold(sex: Sex, board: string, moment: Partial<Surfing>, body: Partial<Swimmer> = {}, seconds = 1.5) {
+function hold(sex: Sex, board: string, moment: Partial<Surfing>, body: Partial<Swimmer> = {}, seconds = 1.5, size = 1) {
   const build = builds[sex]
   const a = new Animator(sex, build, new Rig(build), motions)
   const s = createSwimmer('a', { id: 'a', name: 'a', x: 3, z: 4, facing: [3, 0] }, env)
-  Object.assign(s, { mode: 'surface', prone: 1, grounded: false, height: build.height }, body)
+  Object.assign(s, { mode: 'surface', prone: 1, grounded: false, height: build.height * size }, body)
   s.position.y = 0.2
   const r = takeBoard(s, board)
   r.yaw = s.yaw = 0.7
@@ -52,21 +53,24 @@ function hold(sex: Sex, board: string, moment: Partial<Surfing>, body: Partial<S
   return { a, s, r, spot, build }
 }
 
+const TALLNESS = [HEIGHTS[0].scale, 1, HEIGHTS[4].scale]
 const WHO: Sex[] = ['man', 'woman']
 const STANDING = Object.keys(BOARDS).filter((id) => !BOARDS[id]!.prone)
 
 describe.each(WHO)('%s', (sex) => {
   test.each(Object.keys(BOARDS))('lies along the middle of a %s and holds its rails', (id) => {
     const b = boardOf(id)
-    const { spot } = hold(sex, id, { phase: 'paddle' })
-    for (const bone of ['hips', 'chest', 'head'] as const) expect(Math.abs(spot(bone).x), bone).toBeLessThan(0.05)
-    expect(spot('chest').y).toBeGreaterThan(0.1)
-    expect(spot('chest').y).toBeLessThan(0.4)
-    expect(spot('head').z).toBeGreaterThan(-b.length / 2 - 0.12)
-    for (const bone of ['handR', 'handL'] as const) {
-      const { x, y, z } = spot(bone)
-      expect(Math.abs(y - deckAt(b, z)), bone).toBeLessThan(0.07)
-      expect(Math.abs(x), bone).toBeLessThan(halfWidth(b, z) + 0.03)
+    for (const size of TALLNESS) {
+      const { spot } = hold(sex, id, { phase: 'paddle' }, {}, 1.5, size)
+      for (const bone of ['hips', 'chest', 'head'] as const) expect(Math.abs(spot(bone).x), bone).toBeLessThan(0.05)
+      expect(spot('chest').y).toBeGreaterThan(0.1)
+      expect(spot('chest').y).toBeLessThan(0.4)
+      expect(spot('head').z).toBeGreaterThan(-b.length / 2 - 0.12)
+      for (const bone of ['handR', 'handL'] as const) {
+        const { x, y, z } = spot(bone)
+        expect(Math.abs(y - deckAt(b, z)), bone).toBeLessThan(0.07)
+        expect(Math.abs(x), bone).toBeLessThan(halfWidth(b, z) + 0.03)
+      }
     }
   })
 
