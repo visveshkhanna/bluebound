@@ -10,7 +10,7 @@ import { windOf } from '../sim/wind'
 import { PADDLE } from '../view/character/crew'
 import { CraftsView } from '../view/crafts'
 import { Wash } from '../view/wash'
-import { SailDial } from '../ui/sail'
+import { SailDial, Upwind } from '../ui/sail'
 import { saveSettings } from '../ui/settings'
 import { activities } from './activities'
 import { CALLED } from './crafts'
@@ -52,6 +52,7 @@ export const craft: CreateFeature = async (game) => {
   await stage.prepare(sample, cameras.camera).finally(() => sample.traverse((o) => o.dispose()))
   stage.add(view)
   const wash = new Wash(stage)
+  const coach = new Upwind()
   const dial = new SailDial()
   hud.root.append(dial.root)
 
@@ -414,9 +415,20 @@ export const craft: CreateFeature = async (game) => {
       })
       const { crew } = drawn
       const c = crew && flotilla[crew.craft]
+      hud.compass.tacks = undefined
       if (!c || crew.phase !== 'ride' || game.mode !== 'play') return dial.show(undefined, settings.units)
       const wind = c.kind === 'sail' ? { ...pointOf(world, c), boom: c.boom, draws: abs(c.fill) > 0.4 } : undefined
-      dial.show({ speed: hypot(c.vx, c.vz), wind, anchored: !!c.anchor }, settings.units)
+      const goal = hud.compass.goal
+      const course = settings.hints && wind && goal && !c.anchor
+        ? coach.steer(goal.name, goal.bearing, -c.yaw, wind.from) : undefined
+      hud.compass.tacks = course?.headings
+      let tip = ''
+      if (course) {
+        if (course.explain) hud.say('Target upwind. Zigzag between the triangles. Steer for gold first.', 6)
+        const side = course.turn < 0 ? 'left' : 'right'
+        tip = !course.turn ? 'Hold this heading' : (course.tack ? 'Tack ' : 'Turn ') + side + ' · ' + way(side)
+      }
+      dial.show({ side: course?.side, tip, speed: hypot(c.vx, c.vz), wind, anchored: !!c.anchor }, settings.units)
     },
   }
 }
