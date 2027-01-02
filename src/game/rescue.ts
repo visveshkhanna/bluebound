@@ -68,7 +68,15 @@ export class Rescue {
       if (distance > this.range(a)) return
       return { distance, label: this.hint, use }
     })
-    game.startRescue = species => this.begin(species)
+    game.rescueCall = () => ({
+      call: this.bird?.visible && !this.lifted ? 'Gull' : this.animal?.species ?? '',
+      reported: !!this.animal && !!this.called,
+    })
+    game.startRescue = (species, reported) => {
+      if (!this.begin(species)) return false
+      if (reported && this.animal) this.called = game.world.time || TICK
+      return true
+    }
   }
 
   get following() {
