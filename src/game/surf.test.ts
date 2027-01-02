@@ -6,7 +6,18 @@ import { createProfile } from './profile'
 import { boardsOf, surfs } from './surf'
 
 const play = (swimmer: object, activity = 'surf', id = 'waimea-bay') =>
-  ({ controls: { activity }, swimmer: { mode: 'surface', ...swimmer }, site: { info: DAYS.find(day => day.info.id === id)!.info } }) as unknown as Game
+  ({ settings: { shallow: false }, controls: { activity }, swimmer: { mode: 'surface', ...swimmer }, site: { info: DAYS.find(day => day.info.id === id)!.info } }) as unknown as Game
+
+test('shallow water rules cover the rack and an existing ride', () => {
+  for (const swimmer of [{}, { ride: { phase: 'carry' } }]) {
+    const game = play(swimmer)
+    game.settings.shallow = true
+    expect(surfs(game)).toBe(false)
+    const surf = activities.find(a => a.id === 'surf')!
+    expect(surf.allowed(game)).toBe(false)
+    expect(surf.why!(game)).toMatch(/deep water/)
+  }
+})
 
 test('a board is not picked up under water, and not lost there either', () => {
   expect(surfs(play({}))).toBe(true)

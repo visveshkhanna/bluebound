@@ -8,7 +8,7 @@ import { BOARDS, coming, createComing, leaveBoard, lineup, RIDEABLE, surferInten
 import type { Intent, Swimmer } from '../sim/types'
 import { createFace } from '../sim/waves'
 import { Boards, type Carried } from '../view/boards'
-import { activities, rideable } from './activities'
+import { activities, DEEP_SURF, rideable } from './activities'
 import type { CreateFeature, Game } from './game'
 import { gearList, owns } from './gear'
 import { adopt } from './moment'
@@ -36,7 +36,7 @@ export const boardsOf = ({ profile }: Pick<Game, 'profile'>): string[] =>
 
 /** Whether the player should have a board. One is not picked up under water, but is kept when a wave pushes it there. */
 export const surfs = (game: Game): boolean =>
-  game.controls.activity === 'surf' && !game.swimmer.passage && (!!game.swimmer.ride || activities.find((a) => a.id === 'surf')!.allowed(game))
+  !game.settings.shallow && game.controls.activity === 'surf' && !game.swimmer.passage && (!!game.swimmer.ride || activities.find((a) => a.id === 'surf')!.allowed(game))
 
 export const surf: CreateFeature = async (game) => {
   const { site, stage, cameras, controls, hud, settings, environment, events, profile } = game
@@ -135,14 +135,14 @@ export const surf: CreateFeature = async (game) => {
   }
 
   game.rideOut = () => {
-    if (!spot()) return false
+    if (settings.shallow || !spot()) return false
     towOut()
     return true
   }
 
   let automatic: number | undefined
   const heat = surfHeat(game, () => { automatic = undefined; towOut() })
-  const blocked = () => !spot() ? 'Choose breaking waves in Explore.' : game.flying ? 'Land the drone first.' :
+  const blocked = () => settings.shallow ? DEEP_SURF : !spot() ? 'Choose breaking waves in Explore.' : game.flying ? 'Land the drone first.' :
     heat.on ? 'Leave the surf heat first.' : game.swimmer.ride?.phase === 'paddle' || game.swimmer.ride?.phase === 'carry' ? '' : travelHold(game)
   ;(game.outings ??= []).push({
     id: 'guided-surf', name: 'Guided surf ride',
@@ -361,7 +361,7 @@ const { units } = settings
     resume(kept) {
       const { phase, heat } = adopt({ phase: '', heat: false }, kept)
       const s = game.swimmer
-      if (!phase || phase === 'carry') return
+      if (settings.shallow || !phase || phase === 'carry') return
       const { x, z } = s.position
       const line = spot()
       const rode = phase !== 'paddle'
@@ -373,6 +373,11 @@ const { units } = settings
     },
     tick() {
       const s = game.swimmer
+      if (settings.shallow && (s.ride || controls.activity === 'surf')) {
+        if (s.ride) leaveBoard(s)
+        controls.activity = game.choices.activity = s.activity = 'swim'
+        hud.say(DEEP_SURF, 4)
+      }
       const on = game.mode === 'play' && wants()
       let r = s.ride
       if (r && (!on || s.passage) && (r.phase === 'carry' || r.phase === 'paddle' || s.passage)) {
@@ -422,6 +427,11 @@ const { units } = settings
       held = !!intent.board
       if (s.vitals?.out) return intent
       if (!s.ride) {
+        if (settings.shallow && atRack()) {
+          if (press) hud.say(DEEP_SURF, 4)
+          else say('rack', DEEP_SURF, 4)
+          return { ...intent, board: false }
+        }
         if (press && atRack() && !s.passage) {
           controls.activity = game.choices.activity = 'surf'
           hud.say(BOARDS[mine()]!.name)
