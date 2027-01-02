@@ -30,7 +30,7 @@ export async function upgrade(browser, check) {
     page.setDefaultTimeout(90000)
     const explore = page.getByText('Explore', { exact: true })
     const row = page.locator('.destination').filter({ hasText: 'Waimea Bay' })
-    await page.goto(origin)
+    await page.goto(origin + '/?site=hanauma-bay')
     await explore.click()
     await page.getByLabel(/On device/).first().waitFor()
     broken = '/sites/waimea-bay/height.dat'
@@ -65,7 +65,7 @@ export async function upgrade(browser, check) {
     const preview = await browser.newPage()
     try {
       preview.setDefaultTimeout(60000)
-      await preview.goto(origin)
+      await preview.goto(origin + '/?site=hanauma-bay')
       await preview.getByText('Explore', { exact: true }).click()
       check(!await preview.locator('.download').count(), 'plain Vite build hides offline controls')
       const field = preview.getByRole('searchbox')

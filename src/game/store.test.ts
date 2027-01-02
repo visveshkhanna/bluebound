@@ -96,3 +96,12 @@ test('swim positions and favourites survive file transfer and concurrent edits',
   profile.favourites.push('unknown')
   await expect(unpack(pack({ profile, photos: [] }))).rejects.toThrow()
 })
+
+test('a name is kept, tidied, and only changed by the tab that changed it', () => {
+  expect(readProfile({ version: 1 }).name).toBeUndefined()
+  expect(readProfile({ version: 1, name: '' }).name).toBe('')
+  expect(readProfile({ version: 1, name: '  Asha\n Rao ' }).name).toBe('Asha Rao')
+  const saved = { ...createProfile(), name: 'Asha' }
+  expect(combine({ ...saved }, createProfile(), createProfile()).name).toBe('Asha')
+  expect(combine({ ...saved }, saved, { ...saved, name: 'Kim' }).name).toBe('Kim')
+})

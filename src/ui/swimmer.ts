@@ -6,6 +6,7 @@ import type { Sex } from '../people/manner'
 import { FIGURES, HEIGHTS } from '../people/builds'
 import { TALL } from '../view/character/tall'
 import { HAIRS, PATTERNS, SKINS, SWIMWEAR } from '../view/character/looks'
+import { clean, LONGEST } from '../game/name'
 import { el } from './dom'
 import { explain, pick, type Row } from './rows'
 import { foot, type Screen } from './screens'
@@ -22,6 +23,8 @@ interface SwimmerActions {
   /** Shows what is worn and carried, with the board in hand or left on the sand. */
   equip(gear: Gear, board: boolean): void
   save(): void
+  /** The player goes by another name now. */
+  named(name: string): void
   /** Turns the body, in radians. */
   turn(by: number): void
   /** Frames the body, or lets go of it. */
@@ -57,6 +60,7 @@ export class SwimmerScreen implements Screen {
   readonly binding = 'gear'
   /** Set to begin at the gear the next time it opens. */
   gearFirst = false
+  private readonly called = el('input', { type: 'text', maxLength: LONGEST, placeholder: 'Your name', autocomplete: 'off' })
   private readonly list = el('div', { className: 'lines' })
   private readonly name = el('h3')
   private readonly text = el('div', { className: 'explain-text' })
@@ -71,11 +75,18 @@ export class SwimmerScreen implements Screen {
     space.onpointermove = (e) => space.hasPointerCapture(e.pointerId) && actions.turn(e.movementX * 0.01)
     this.root.append(
       space,
-      el('header', {}, el('h2', {}, 'Swimmer')),
+      el('header', {}, el('h2', {}, 'Swimmer'), this.called),
       this.list,
       el('aside', { className: 'plate explain' }, this.name, this.text, this.status),
       foot([['↑ ↓', 'Choose'], ['← →', 'Change'], ['Drag', 'Turn']], { label: 'Back', go: actions.back }),
     )
+    this.called.setAttribute('aria-label', 'Your name')
+    this.called.onchange = () => {
+      const name = (this.called.value = clean(this.called.value))
+      actions.profile().name = name
+      actions.save()
+      actions.named(name)
+    }
     explain(this.list, ({ name, text }) => {
       this.name.textContent = name
       this.text.replaceChildren(...text.split('\n\n').filter(Boolean).map((t) => el('p', {}, t)))
@@ -85,6 +96,7 @@ export class SwimmerScreen implements Screen {
   open(): void {
     this.actions.frame(true)
     this.actions.equip(this.actions.profile().gear, false)
+    this.called.value = this.actions.profile().name ?? ''
     this.fill()
   }
 

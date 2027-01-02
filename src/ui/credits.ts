@@ -1,3 +1,10 @@
+export const MAKERS: readonly string[] = [
+  'Created by Visvesh Khanna.',
+  'Built with Grok 5 Beta, Opus 5.6 and Astra 6.3.',
+  'https://bluebound.visvesh.dev — play it in the browser.',
+  'https://github.com/visveshkhanna/bluebound — see how it is made.',
+]
+
 /** Credits for what every place uses. Each place adds those for its own land and sea. */
 export const SHARED: readonly string[] = [
   'Skiff: original geometry and materials created for Bluebound. No third-party boat assets.',

@@ -1,5 +1,6 @@
 import { labels, type Find } from './finds'
 import { surveys } from '../site/index'
+import { clean } from './name'
 import { PLACES } from '../site/places'
 import { isScene, learn, readScene } from '../site/coast/scenes'
 import type { Activity } from '../sim/types'
@@ -52,6 +53,7 @@ export const portrait = (site: string, species: string) => site + '/' + species
 export function readProfile(raw: unknown): Profile {
   const p = createProfile()
   if (!object(raw) || raw.version !== 1) return p
+  if (typeof raw.name === 'string') p.name = clean(raw.name)
   const { skills, unlocked, look, gear, visit, dives, tracked } = raw
   for (const [key, v] of entries(raw.scenes)) {
     const scene = readScene(v)
@@ -184,6 +186,7 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
     for (const id of now.favourites ?? []) if (!before.favourites?.includes(id)) favourites.add(id)
     saved.favourites = [...favourites]
   }
+  if (now.name !== before.name && now.name !== undefined) saved.name = now.name
   if (now.tracked !== before.tracked) saved.tracked = now.tracked
   if (JSON.stringify(now.visit) !== JSON.stringify(before.visit)) saved.visit = now.visit
   return saved
@@ -285,8 +288,9 @@ function briefly(): Profile | undefined {
   }
 }
 
-export async function lastVisit(): Promise<Visit | undefined> {
-  if (keeping() === 'guest') return briefly()?.visit
+/** What was kept, or nothing where the browser keeps nothing. */
+export async function lastProfile(): Promise<Profile | undefined> {
+  if (keeping() === 'guest') return briefly()
   let db
   try {
     db = await open()
@@ -294,9 +298,28 @@ export async function lastVisit(): Promise<Visit | undefined> {
     const tx = db.transaction('profile')
     const request = tx.objectStore('profile').get('player')
     await done(tx)
-    return (briefly() ?? readProfile(request.result)).visit
+    return briefly() ?? readProfile(request.result)
   } catch {
     return undefined
+  } finally {
+    db?.close()
+  }
+}
+
+export const lastVisit = async (): Promise<Visit | undefined> => (await lastProfile())?.visit
+
+/** Notes the name of a newcomer before the game itself has started. */
+export async function enrol(name: string): Promise<void> {
+  let db
+  try {
+    db = await open()
+    const tx = db.transaction('profile', 'readwrite')
+    const slot = tx.objectStore('profile')
+    const saved = slot.get('player')
+    saved.onsuccess = () => slot.put({ ...readProfile(saved.result), name: clean(name) }, 'player')
+    await done(tx)
+  } catch {
+    // They are asked again next time.
   } finally {
     db?.close()
   }
@@ -455,7 +478,7 @@ export class Store {
     Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { ghosts: undefined, guests: undefined, familiar: undefined, favourites: undefined, scenes: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
+    Object.assign(this.profile, { name: undefined, ghosts: undefined, guests: undefined, familiar: undefined, favourites: undefined, scenes: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     useGeneration(generation)

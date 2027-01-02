@@ -1,9 +1,11 @@
+import { MAKERS } from './credits'
 import { WORDS } from '../site/waters'
 import { frightening } from '../life/calm'
 import type { Sex } from '../people/manner'
-import { pictureOf, type Place } from '../site/places'
+import type { Place } from '../site/places'
 import type { Activity } from '../sim/types'
 import { el } from './dom'
+import { tour, type Journey } from './journey'
 import { foot, type Screen } from './screens'
 import { tipsFor } from './tips'
 
@@ -87,16 +89,22 @@ interface Loads {
   ready(value: number, message: string): void
 }
 
-/** The wait for a place: its picture, how far along it is, and something true about the sea. */
+/** The wait for a place: pictures of one place after another, how far along it is, and something true about the sea. */
 export class Loading implements Screen, Loads {
   readonly root = el('section', { className: 'loading' })
   readonly reach = 0.34
   private readonly status = el('p', { className: 'loading-status' })
   private readonly bar = el('div', { className: 'scale loading-bar' })
   private readonly tip = el('p', { className: 'loading-tip' })
+  private readonly sight = el('p', { className: 'loading-sight' })
+  private readonly journey: Journey<Place>
   private go?: () => void
 
-  constructor(private readonly place: Place, calm = false) {
+  constructor(place: Place, picture: (src: string, drifts: boolean) => void, calm = false) {
+    this.sight.setAttribute('aria-hidden', 'true')
+    this.journey = tour(picture, this.sight)
+    void this.journey.start()
+
     this.bar.setAttribute('role', 'progressbar')
     this.bar.setAttribute('aria-label', `Loading ${place.name}`)
     this.bar.style.setProperty('--parts', '8')
@@ -105,6 +113,7 @@ export class Loading implements Screen, Loads {
     this.tip.textContent = tips[Math.floor(Math.random() * tips.length)]!
     this.root.append(
       el('div', { className: 'loading-column' }, el('h2', {}, place.name), el('p', { className: 'region' }, place.region), ...(place.approximate ? [el('p', { className: 'rough' }, 'Approximate scene')] : []), this.tip, el('div', { className: 'loading-foot' }, this.status, this.bar)),
+      this.sight,
     )
     this.ready(4, place.approximate ? 'Reading the map of the world' : place.body === 'pool' ? 'Reading the plan of the pool' : `Reading the survey of the ${WORDS[place.body ?? 'sea'].floor}`)
   }
@@ -119,6 +128,7 @@ export class Loading implements Screen, Loads {
   /** Everything is there. Browsers hide the pointer only after a key or a click. */
   arrived(go: () => void, label = 'Walk in'): void {
     this.go = go
+    this.close()
     this.bar.hidden = true
     const button = el('button', { type: 'button', className: 'primary', autofocus: true }, label)
     button.dataset.item = ''
@@ -142,6 +152,7 @@ export class Loading implements Screen, Loads {
   }
 
   fail(message: string): void {
+    this.journey.stop()
     this.bar.hidden = true
     const text = el('p', {}, message)
     text.setAttribute('role', 'alert')
@@ -152,8 +163,9 @@ export class Loading implements Screen, Loads {
     retry.focus()
   }
 
-  get picture(): string | undefined {
-    return pictureOf(this.place)
+  close(): void {
+    this.journey.stop()
+    this.sight.hidden = true
   }
 }
 
@@ -210,7 +222,8 @@ export class CreditsScreen implements Screen {
   readonly reach = 0.66
   readonly scenery = true
 
-  constructor(place: string, here: readonly string[], everywhere: readonly string[], back: () => void, rough = false) {
+  /** `others` are the credits of the other places. */
+  constructor(place: string, here: readonly string[], everywhere: readonly string[], back: () => void, rough = false, others: readonly { name: string; credits: readonly string[] }[] = []) {
     const link = (href: string, text = nameOf(new URL(href, location.href))) => el('a', { href, target: '_blank', rel: 'noreferrer' }, text)
     const say = (line: string) => el('p', {}, ...line.split(/(https?:\/\/[^\s),]+)/).map((part, i) => (i % 2 ? link(part) : part)))
     const base = import.meta.env.BASE_URL
@@ -221,6 +234,8 @@ export class CreditsScreen implements Screen {
       el(
         'div',
         { className: 'credits-text', tabIndex: 0 },
+        el('h3', {}, 'Bluebound'),
+        ...MAKERS.map(say),
         el('h3', {}, place),
         ...(rough ? [el('p', { className: 'rough' }, 'Approximate scene')] : []),
         ...here.map(say),
@@ -229,6 +244,7 @@ export class CreditsScreen implements Screen {
         el('p', {}, 'Drawn with Three.js, used under the ', link(`${base}licences/three.txt`, 'MIT licence'), '.'),
         el('p', {}, 'Sources and licences for ', link(`${base}life/LICENSE.txt`, 'animals'), ', ', link(`${base}people/LICENSE.txt`, 'people'), ', ', link(`${base}ice/LICENSE.txt`, 'ice'), ', ', link(`${base}world/LICENSE.txt`, 'maps of the world'), ' and ', link(`${base}sound/credits.txt`, 'recordings'), '.'),
         el('p', {}, 'Ocean waves by transitking and jasinski, from OpenGameArt, ', link(`${base}licences/CC0.txt`, 'CC0 1.0'), '.'),
+        ...others.flatMap(({ name, credits }) => [el('h3', {}, name), ...credits.map(say)]),
       ),
       foot([['↑ ↓', 'Read on'], ['Tab', 'Links']], { label: 'Back', go: back }),
     )

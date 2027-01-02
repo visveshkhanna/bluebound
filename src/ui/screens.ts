@@ -101,17 +101,19 @@ export class Screens {
     ;(list.find((n) => !n.contains(at)) ?? list[0])?.scrollBy({ top: y * 900 })
   }
 
-  /** Lays a photograph between the game and its screens, or takes it away. */
-  picture(src?: string): void {
+  /** Lays a photograph between the game and its screens, or takes it away. One that drifts moves slowly closer. */
+  picture(src?: string, drifts = false): void {
     const top = this.pictures.lastElementChild as HTMLImageElement | null
     if (src && top?.dataset.src === src && !top.classList.contains('gone')) return
     for (const old of this.pictures.children) {
-      old.classList.add('gone')
-      setTimeout(() => old.remove(), 700)
+      // Under one that drifts in, the last stays until it is covered, or both would dim.
+      if (!drifts) old.classList.add('gone')
+      setTimeout(() => old.remove(), 1000)
     }
     if (!src) return
     const next = el('img', { src, alt: '', decoding: 'async', className: 'gone' })
     next.dataset.src = src
+    if (drifts) next.classList.add('drifts')
     this.pictures.append(next)
     const show = () => next.isConnected && next.classList.remove('gone')
     next.decode().then(() => requestAnimationFrame(show), () => next.remove())

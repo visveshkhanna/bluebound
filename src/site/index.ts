@@ -2,6 +2,7 @@ export interface SurveyIndex {
   latitude: number
   longitude: number
   entries: string[]
+  credits: string[]
   fish: string[]
   life: string[]
   boat: boolean

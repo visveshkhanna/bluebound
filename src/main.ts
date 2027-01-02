@@ -17,6 +17,7 @@ import { Line3, Vector3 } from 'three/webgpu'
 import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
+import { surveys } from './site/index'
 import { addressOf, PLACES, type Place } from './site/places'
 import { placeBy, placeIn } from './site/coast/scenes'
 import { loadScene, Unmade } from './site/coast/maker'
@@ -49,7 +50,8 @@ import { Sketch, SHAPE } from './ui/sketch'
 import { SwimmerScreen } from './ui/swimmer'
 import { tideNow } from './ui/tidetable'
 import { leaveFor, takeTrip } from './ui/visit'
-import { lastVisit } from './game/store'
+import { Welcome, type Arrival } from './ui/welcome'
+import { enrol, lastProfile } from './game/store'
 import './ui/style.css'
 import './ui/hud.css'
 import './ui/touch.css'
@@ -87,15 +89,24 @@ keepSettingsOnly(settings.keep === 'settings')
 const screens = new Screens(settings)
 /** Set when this page was opened to swim at once, by choosing the place on another. */
 const trip = takeTrip()
-const before = trip ?? await lastVisit()
+const known = trip ? undefined : await lastProfile()
+const before = trip ?? known?.visit
 const left = trip ? undefined : lastMoment()
 const { place: asked, unknown } = placeIn(location.search)
-const requested = asked ?? placeBy((left ?? before)?.site ?? '') ?? PLACES[0]!
-const place = await fallback(requested.id) ?? requested
-const loading = new Loading(place, settings.calmAnimals)
 show(settings)
 app.append(screens.root)
-screens.picture(loading.picture)
+/** Someone who was never asked their name, and came for no place in particular. */
+const arrival = !trip && !location.search.includes('site=') && keeping() === 'all' && known?.name === undefined
+  ? await new Promise<Arrival>((done) => screens.only(new Welcome((src, drifts) => screens.picture(src, drifts), { character: settings.character, place: PLACES.find((p) => p.id === (left ?? before)?.site) }, done)))
+  : undefined
+if (arrival) {
+  settings.character = arrival.character
+  saveSettings(settings)
+  await enrol(arrival.name)
+}
+const requested = arrival?.place ?? asked ?? placeBy((left ?? before)?.site ?? '') ?? PLACES[0]!
+const place = await fallback(requested.id) ?? requested
+const loading = new Loading(place, (src, drifts) => screens.picture(src, drifts), settings.calmAnimals)
 screens.only(loading)
 
 /** Everything about the look of the screens that can be set. */
@@ -640,6 +651,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       model.gear = { ...rest, ...(site.terrain.ice && { suit: 'dry' }), ...(board ? held && { board: held } : tank ? { tank } : mode === 'pause' && world.swimmers[ME]!.gear?.tank && { tank: 'tank' }) }
     },
     save: () => game.save(),
+    named: (name) => greet(name),
     turn: (by) => (model.turn += by),
     frame(on) {
       model.on = on
@@ -683,7 +695,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
     back,
   )
-  const credits = new CreditsScreen(site.info.name, site.info.credits, SHARED, back, site.info.approximate)
+  const credits = new CreditsScreen(site.info.name, site.info.credits, SHARED, back, site.info.approximate, PLACES.filter((p) => p.id !== site.info.id).map(({ id, name }) => ({ name, credits: surveys[id]!.credits })))
   const noGoals = plainScreen('Goals', 'There is nothing to aim for here yet. Swim, look around and fill your notebook.', back)
   const entryName = () => entry().name
   const shared = {
@@ -694,7 +706,13 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const rough = () => (site.info.approximate ? [el('p', { className: 'rough' }, 'Approximate scene')] : [])
   const unkept = guest ? 'Guest outing · Nothing is kept' : 'Only settings are kept'
   const marks = () => el('p', { className: 'unkept' }, unkept)
-  const heading = el('header', {}, el('h1', {}, 'Bluebound'), marks(), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
+  const greeting = el('p', { className: 'greeting' })
+  const greet = (name = guest ? undefined : game.profile.name ?? arrival?.name ?? known?.name) => {
+    greeting.textContent = name ? `Welcome, ${name}` : ''
+    greeting.hidden = !name
+  }
+  greet()
+  const heading = el('header', {}, el('h1', {}, 'Bluebound'), greeting, marks(), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   heading.classList.toggle('brief', keeping() !== 'all')
   if (guest) app.append(el('p', { className: 'guest-mark' }, 'Guest outing'))
   if (supported) void updateNotice(heading)
