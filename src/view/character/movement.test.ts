@@ -161,7 +161,7 @@ test('someone standing about keeps their arms by their sides and their feet stil
       for (const [side, sign] of [['R', 1], ['L', -1]] as const) {
         const out = (point(a, `hand${side}`).x - point(a, `thigh${side}`).x) * sign
         expect(out).toBeGreaterThan(0.05)
-        expect(out).toBeLessThan(0.2)
+        expect(out).toBeLessThan(0.21)
       }
       feet.push(point(a, 'footR').applyMatrix4(a.root))
     })

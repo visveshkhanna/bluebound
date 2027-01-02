@@ -5,6 +5,8 @@ import type { Activity, Gear } from '../sim/types'
 export type Skill = 'breath' | 'depth' | 'stamina' | 'swimming' | 'surfing' | 'paddling' | 'sailing' | 'calm'
 
 export interface Look {
+  build?: string
+  height?: string
   skin?: string
   hair?: string
   hairColour?: string

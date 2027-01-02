@@ -1,5 +1,7 @@
 import { CatmullRomCurve3, Group, Matrix4, Mesh, MeshStandardNodeMaterial, TubeGeometry, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
+import { swell } from '../../people/builds'
+import type { Girth } from '../../people/table'
 import { CLOSE } from '../shadows'
 import * as shapes from './gearShapes'
 import type { Posture } from './posture'
@@ -44,6 +46,7 @@ export class Equipment {
   private readonly wrist = new Group()
   private readonly computer = shapes.computer()
   private surfaced = 0
+  private readonly ahead = { chest: 0, waist: 0 }
   private readonly mask
   private readonly tube = shapes.snorkel()
   private readonly mouth = shapes.regulator()
@@ -68,6 +71,17 @@ export class Equipment {
     this.object.visible = false
   }
 
+  /** Lets straps out, or takes them in, as the body under them grows. */
+  fit({ upper, waist }: Girth): void {
+    for (const [part, g] of [[this.chest, upper], [this.waist, waist]] as const) {
+      const { across, deep } = swell(g)
+      part.scale.set(across, 1, deep)
+    }
+    this.ahead.chest = swell(upper).ahead
+    this.ahead.waist = swell(waist).ahead
+    this.wrist.scale.set(upper, 1, upper)
+  }
+
   inside(on: boolean) {
     this.head.visible = !on
     this.chest.visible = !on && this.mouth.visible
@@ -89,6 +103,7 @@ export class Equipment {
     if (this.chest.visible) {
       this.chest.position.fromArray(at, BONE.chest * 3)
       this.chest.quaternion.fromArray(turn, BONE.chest * 4)
+      this.chest.translateZ(this.ahead.chest)
       this.head.updateMatrix()
       this.chest.updateMatrix()
       this.hose.connect(this.head.matrix, this.chest.matrix)
@@ -96,6 +111,7 @@ export class Equipment {
     this.waist.visible = gear.belt === 'belt'
     this.waist.position.fromArray(at, BONE.hips * 3)
     this.waist.quaternion.fromArray(turn, BONE.hips * 4)
+    this.waist.translateZ(this.ahead.waist)
     const scooter = this.scooter
     scooter.visible = !!gear.scooter && !s.passage && !s.ride && s.prone > 0.9
     if (scooter.visible) {

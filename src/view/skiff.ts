@@ -17,7 +17,10 @@ import {
   TorusGeometry,
   TubeGeometry,
   Vector3,
+  type Node,
+  type Texture,
 } from 'three/webgpu'
+import { abs, attribute, float, max, mix, modelViewMatrix, normalGeometry, normalize, normalView, positionGeometry, smoothstep, step, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Boat } from '../sim/boat'
@@ -30,8 +33,46 @@ const teal = 0x107982,
   cushion = 0xccbba0
 type XYZ = [number, number, number]
 
+/** What use, weather and feet have done to a surface, from where on the boat it is. `soft` is cloth. */
+function worn(noise: Texture, soft: boolean) {
+  const p = positionGeometry
+  const paint = attribute<'vec3'>('color', 'vec3')
+  const level = smoothstep(0.6, 0.9, abs(normalGeometry.y)).toVar()
+  const side = step(0.6, abs(normalGeometry.x))
+  // Seen from above on decks and seats, and from the side elsewhere.
+  const at = mix(mix(p.xy, p.zy, side), p.xz, level).toVar() as unknown as Node<'vec2'>
+  const tilt = (b: Node<'vec2'>) => mix(mix(vec3(b, 0), vec3(0, b.y, b.x), side), vec3(b.x, 0, b.y), level) as unknown as Node<'vec3'>
+  const broad = texture(noise, at.mul(0.55)).toVar() as unknown as Node<'vec4'>
+  const fine = texture(noise, at.mul(soft ? 9 : 5)).toVar() as unknown as Node<'vec4'>
+  if (soft) {
+    const faded = paint.mul(broad.a.sub(0.5).mul(0.22).add(1)).mul(fine.b.sub(0.5).mul(0.22).add(1))
+    const damp = smoothstep(0.52, 0.66, broad.b.add(level.mul(0.02))).mul(level).mul(0.7).toVar()
+    return { colour: faded.mul(mix(float(1), float(0.68), damp)), rough: mix(float(0.74), float(0.42), damp), bump: tilt(fine.rg.sub(0.5).mul(0.4) as unknown as Node<'vec2'>) }
+  }
+  const deck = level.mul(smoothstep(0.02, 0.008, abs(p.y.sub(0.34)))).toVar()
+  const within = (v: Node<'float'>, lo: number, hi: number) => smoothstep(lo, lo + 0.008, v).mul(smoothstep(hi, hi - 0.008, v))
+  // Two panels of raised grip, with the smooth channels that drain between them.
+  const grip = deck.mul(max(within(abs(p.x), 0.05, 0.42).mul(within(p.z, 0.05, 1.68)), within(abs(p.x), 0.5, 0.76).mul(within(p.z, 0.78, 1.68)))).toVar()
+  const studs = vec2(p.x.add(p.z), p.x.sub(p.z)).mul(155).sin().toVar()
+  // Most feet pass between the ladder and the wheel.
+  const path = smoothstep(0.95, 0.2, p.xz.sub(vec2(0.25, 0.85)).mul(vec2(1, 0.75)).length()).mul(deck)
+  const corner = deck.mul(smoothstep(0.6, 0.86, abs(p.x)).add(smoothstep(1.5, 1.72, p.z)).clamp(0, 1))
+  const grime = path.mul(0.35).add(corner.mul(0.5)).add(0.1).mul(smoothstep(0.38, 0.68, broad.b.mul(0.7).add(fine.b.mul(0.3))))
+  const puddle = deck.mul(smoothstep(0.5, 0.57, broad.a.add(smoothstep(0.9, 0.2, p.xz.sub(vec2(0.72, 1.35)).length()).mul(0.13)))).toVar()
+  // Rain and spray leave tracks down upright faces, and the sea a brown line along the hull.
+  const tracks = level.oneMinus().mul(smoothstep(0.56, 0.72, texture(noise, vec2(p.x.add(p.z).mul(2.6), p.y.mul(0.16))).b)).mul(0.13)
+  const scum = smoothstep(0.1, 0, abs(p.y.add(0.02).sub(fine.b.mul(0.05)))).mul(level.oneMinus()).mul(smoothstep(0.7, 0.85, abs(p.x))).mul(0.4)
+  const stained = mix(mix(paint, paint.mul(vec3(0.5, 0.45, 0.36)), grime.add(tracks)), paint.mul(vec3(0.42, 0.38, 0.22)), scum)
+  const textured = stained.mul(mix(vec3(1), vec3(0.83, 0.86, 0.88), grip)).mul(broad.a.sub(0.5).mul(0.07).add(1))
+  return {
+    colour: textured.mul(mix(float(1), float(0.62), puddle)),
+    rough: mix(fine.a.sub(0.5).mul(0.16).add(grime.mul(0.5)).add(grip.mul(0.36)).add(0.3), float(0.06), puddle).clamp(0.05, 0.9),
+    bump: tilt(studs.mul(grip).mul(0.16).add(fine.rg.sub(0.5).mul(0.05)).mul(puddle.mul(0.9).oneMinus()) as unknown as Node<'vec2'>),
+  }
+}
+
 /** An open motor boat. `soft` makes it the kind that ships carry, with tubes of rubber for its sides. */
-export function skiff(ground: (x: number, z: number) => number, soft = false) {
+export function skiff(ground: (x: number, z: number) => number, noise: Texture, soft = false) {
   const root = new Group()
   const parts: BufferGeometry[][] = [[], [], []]
   function add(geometry: BufferGeometry, colour: number, finish = 0) {
@@ -54,6 +95,18 @@ export function skiff(ground: (x: number, z: number) => number, soft = false) {
     const g = new CylinderGeometry(radius, radius, axis.length(), 10)
     g.applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize()))
     add(g.translate(...start.lerp(end, 0.5).toArray()), colour, colour === chrome ? 1 : 0)
+  }
+  function tubeOf(points: XYZ[], radius: number, colour: number, finish = 2, closed = false, steps = points.length * 5) {
+    add(new TubeGeometry(new CatmullRomCurve3(points.map((p) => new Vector3(...p)), closed), steps, radius, 7, closed), colour, finish)
+  }
+  /** A cushion with a seam run round its edge. */
+  function pad(centre: XYZ, [w, h, d]: XYZ, tilt = 0) {
+    box(cushion, centre, [w, h, d], 0.046, tilt, 2)
+    const flat = h < d
+    const seam = new RoundedBoxGeometry(w + 0.007, flat ? 0.011 : h + 0.007, flat ? d + 0.007 : 0.011, 2, 0.005).rotateX(tilt).translate(...centre)
+    add(seam, 0x6d6252, 2)
+    // Panels stitched across.
+    for (const x of [-w / 6, w / 6]) add(new RoundedBoxGeometry(0.006, h + 0.003, d + 0.003, 1, 0.003).rotateX(tilt).translate(centre[0] + x, centre[1], centre[2]), 0x8f8370, 2)
   }
   // Station, half beam, sheer. The chine rises into the stem.
   const stations: XYZ[] = [
@@ -148,24 +201,34 @@ export function skiff(ground: (x: number, z: number) => number, soft = false) {
       }
     }
     box(ivory, [side * 0.62, 0.51, 2.08], [0.55, 0.35, 0.62])
-    box(cushion, [side * 0.62, 0.73, 2.08], [0.56, 0.105, 0.61], 0.048, 0, 2)
+    pad([side * 0.62, 0.73, 2.08], [0.56, 0.105, 0.61])
     box(ivory, [side * 0.62, 0.91, 2.36], [0.58, 0.46, 0.12], 0.04, -0.12)
-    box(cushion, [side * 0.62, 0.94, 2.28], [0.54, 0.32, 0.1], 0.04, -0.12, 2)
+    pad([side * 0.62, 0.94, 2.28], [0.54, 0.32, 0.1], -0.12)
+    // A locker under each seat.
+    box(0xcfcabb, [side * 0.62, 0.5, 1.766], [0.43, 0.24, 0.014], 0.006)
+    box(ivory, [side * 0.62, 0.5, 1.762], [0.412, 0.222, 0.014], 0.006)
+    rod([side * 0.5, 0.575, 1.75], [side * 0.5, 0.535, 1.75], 0.012)
   }
-  for (let i = 0; i < 6; i++) {
-    const ring = new TorusGeometry(0.088 + i * 0.017, 0.009, 6, 36)
-    add(ring.rotateX(Math.PI / 2).translate(-0.58, 0.354, -0.76), 0xb39b70, 2)
+  // A mooring line, coiled where it is out of the way, with its end lying loose.
+  const coil: XYZ[] = []
+  for (let i = 0; i <= 74; i++) {
+    const a = (i / 12) * 2 * Math.PI, turn = i / 74
+    const r = 0.075 + 0.1 * ((turn * 2.99) % 1) + 0.006 * Math.sin(i * 2.3)
+    coil.push([-0.6 + r * Math.cos(a), 0.352 + 0.017 * Math.floor(turn * 2.99) + 0.002 * Math.sin(i * 1.7), -0.8 + r * Math.sin(a)])
   }
+  coil.push([-0.45, 0.352, -0.68], [-0.5, 0.35, -0.5], [-0.66, 0.35, -0.43], [-0.72, 0.35, -0.3])
+  tubeOf(coil, 0.0095, 0xa98f62, 2, false, 300)
   for (const x of [-0.63, 0.63]) {
     box(0xadaea4, [x, 0.344, 0.26], [0.32, 0.008, 0.87])
     box(0xdad7c9, [x, 0.349, 0.26], [0.307, 0.008, 0.854])
     rod([x, 0.351, 0.49], [x, 0.357, 0.49], 0.034)
   }
   box(ivory, [0, 0.51, -1.86], [1.35, 0.32, 0.68], 0.08)
-  box(cushion, [0, 0.71, -1.86], [1.34, 0.105, 0.67], 0.052, 0, 2)
+  pad([0, 0.71, -1.86], [1.34, 0.105, 0.67])
   box(ivory, [0, 0.85, -0.36], [0.83, 1.04, 0.65], 0.08)
   box(navy, [0, 1.398, -0.28], [0.79, 0.12, 0.55], 0.042, -0.16)
   box(rubber, [0, 1.53, -0.32], [0.41, 0.28, 0.068], 0.025, -0.31)
+  fittings()
   const display = document.createElement('canvas')
   display.width = 256
   display.height = 148
@@ -176,6 +239,84 @@ export function skiff(ground: (x: number, z: number) => number, soft = false) {
   instrument.rotation.x = -0.31
   instrument.position.set(0, 1.544, -0.282)
   root.add(instrument)
+  /** Everything small that a working boat is full of. */
+  function fittings() {
+    // The console: a door with its latch, switches, dials, a cup holder and somewhere to hold on.
+    box(0xc9c5b6, [0, 0.8, -0.034], [0.52, 0.62, 0.016], 0.007)
+    box(ivory, [0, 0.8, -0.03], [0.495, 0.595, 0.018], 0.007)
+    rod([0.19, 0.84, -0.018], [0.19, 0.78, -0.018], 0.014)
+    for (const y of [0.6, 1]) rod([-0.262, y - 0.03, -0.024], [-0.262, y + 0.03, -0.024], 0.01)
+    box(rubber, [-0.255, 1.452, -0.17], [0.17, 0.014, 0.1], 0.006, 0.16 - 0.32)
+    for (let i = 0; i < 4; i++) {
+      box(0x0d1012, [-0.315 + i * 0.04, 1.462, -0.17], [0.024, 0.016, 0.046], 0.004, -0.05)
+      box(i === 1 ? 0x4fd17a : 0xb13a2a, [-0.315 + i * 0.04, 1.468, -0.198], [0.01, 0.008, 0.008], 0.003)
+    }
+    for (const x of [-0.305, -0.21]) {
+      add(new CylinderGeometry(0.041, 0.041, 0.03, 20).rotateX(1.1).translate(x, 1.492, -0.315), chrome, 1)
+      add(new CylinderGeometry(0.035, 0.035, 0.032, 20).rotateX(1.1).translate(x, 1.493, -0.313), 0x0c1114)
+      box(0xe7e4da, [x + 0.008, 1.502, -0.297], [0.026, 0.003, 0.003], 0.001, 0.4)
+    }
+    add(new TorusGeometry(0.043, 0.006, 6, 20).rotateX(Math.PI / 2 - 0.16).translate(0.2, 1.452, -0.13), chrome, 1)
+    add(new CylinderGeometry(0.04, 0.036, 0.05, 16, 1, true).translate(0.2, 1.428, -0.13), 0x0b0e10)
+    box(rubber, [0.32, 1.44, -0.08], [0.1, 0.05, 0.13], 0.018, -0.16)
+    for (const side of [-1, 1]) {
+      rod([side * 0.44, 1.02, -0.56], [side * 0.44, 1.02, -0.14], 0.013)
+      for (const z of [-0.56, -0.14]) rod([side * 0.41, 1.02, z], [side * 0.44, 1.02, z], 0.013)
+    }
+    // The cord that stops the engine, and a radio with its microphone.
+    const cord: XYZ[] = Array.from({ length: 46 }, (_, i) => [0.12 + 0.012 * Math.cos(i * 1.55), 1.43 - i * 0.0042, -0.012 + 0.012 * Math.sin(i * 1.55)])
+    tubeOf(cord, 0.0035, 0xc8301f, 0, false, 150)
+    box(0x15191c, [-0.445, 1.2, -0.3], [0.05, 0.085, 0.13], 0.01)
+    tubeOf([[-0.455, 1.16, -0.25], [-0.475, 1.02, -0.23], [-0.47, 0.98, -0.3], [-0.46, 1.09, -0.36]], 0.006, 0x101315, 0)
+    // A fire extinguisher strapped to the console, and a whip aerial.
+    add(new CylinderGeometry(0.052, 0.052, 0.27, 16).translate(0.475, 0.6, -0.42), 0xb3241a)
+    add(new SphereGeometry(0.052, 14, 8).scale(1, 0.6, 1).translate(0.475, 0.735, -0.42), 0xb3241a)
+    rod([0.475, 0.74, -0.42], [0.475, 0.8, -0.42], 0.016, rubber)
+    box(rubber, [0.475, 0.79, -0.4], [0.022, 0.014, 0.1], 0.005)
+    for (const y of [0.53, 0.67]) add(new CylinderGeometry(0.0545, 0.0545, 0.018, 16, 1, true).translate(0.475, y, -0.42), 0x15191b)
+    rod([-0.4, 1.3, -0.64], [-0.43, 2.95, -0.5], 0.006, 0xe8e8e4)
+    rod([-0.4, 1.24, -0.645], [-0.404, 1.42, -0.63], 0.013, rubber)
+    // Two drains, and a strap of worn rubber where feet land from the ladder.
+    for (const x of [-0.3, 0.3]) {
+      add(new CylinderGeometry(0.036, 0.036, 0.006, 18).translate(x, 0.342, 1.735), chrome, 1)
+      add(new CylinderGeometry(0.027, 0.027, 0.008, 14).translate(x, 0.342, 1.735), 0x0c0f11)
+    }
+    if (soft) return
+    for (const side of [-1, 1]) {
+      const wall = (z: number, y: number, inset: number): XYZ => {
+        const i = Math.max(1, stations.findIndex((s) => s[0] >= z))
+        const [z0, w0, r0] = stations[i - 1]!, [z1, w1, r1] = stations[i]!
+        const t = (z - z0) / (z1 - z0)
+        return [side * ((w0 + (w1 - w0) * t) * 0.865 - inset), y + r0 + (r1 - r0) * t, z]
+      }
+      // A padded edge to lean the thighs on, held by straps.
+      const along = (from: number, to: number, y: number, inset: number, n = 9) => Array.from({ length: n }, (_, i) => wall(from + ((to - from) * i) / (n - 1), y, inset))
+      for (const [from, to] of side > 0 ? [[-1.35, 0.98]] : [[-1.35, 1.66]]) {
+        tubeOf(along(from!, to!, 0.615, 0.022), 0.034, cushion)
+        tubeOf(along(from!, to!, 0.5, 0.008), 0.011, 0xb7b2a2, 0)
+      }
+      // Rod holders let into the gunwale.
+      for (const z of [0.52, 1.84]) {
+        const [x, y] = wall(z, 0.684, -0.065)
+        add(new TorusGeometry(0.028, 0.008, 7, 18).rotateX(Math.PI / 2).translate(x, y, z), chrome, 1)
+        add(new CylinderGeometry(0.023, 0.023, 0.004, 14).translate(x, y + 0.001, z), 0x090b0c)
+      }
+    }
+    // Fenders stowed along the side, with their lines.
+    for (const [z, colour] of [[0.3, 0xdfe2e0], [0.96, 0x1c4a74]] as const) {
+      const x = -0.835
+      add(new CylinderGeometry(0.068, 0.068, 0.34, 16).rotateX(Math.PI / 2).translate(x, 0.412, z), colour)
+      for (const end of [-1, 1]) {
+        add(new SphereGeometry(0.068, 14, 8).scale(1, 1, 0.75).translate(x, 0.412, z + end * 0.17), colour)
+        add(new CylinderGeometry(0.018, 0.018, 0.05, 10).rotateX(Math.PI / 2).translate(x, 0.412, z + end * 0.235), 0x2b5c8c)
+      }
+      tubeOf([[x, 0.412, z - 0.26], [x + 0.05, 0.37, z - 0.3], [x + 0.02, 0.43, z - 0.34], [x - 0.02, 0.6, z - 0.32]], 0.006, 0xe3dfd0)
+    }
+    // A line made fast round the cleat at the bow end, and a folded towel on the seat.
+    for (let k = 0; k < 3; k++) tubeOf([[-0.93, 0.75 + k * 0.012, -0.07], [-0.99, 0.752 + k * 0.012, 0], [-0.93, 0.75 + k * 0.012, 0.07], [-0.9, 0.756 + k * 0.012, 0]], 0.0075, 0xa98f62, 2, true, 26)
+    tubeOf([[-0.92, 0.75, -0.06], [-0.84, 0.72, -0.16], [-0.8, 0.5, -0.24], [-0.76, 0.36, -0.36], [-0.72, 0.35, -0.3]], 0.0085, 0xa98f62)
+    for (let k = 0; k < 3; k++) box([0xe9e4d6, 0x2f7f8c, 0xe9e4d6][k]!, [-0.34 + k * 0.006, 0.776 + k * 0.021, -1.84 - k * 0.006], [0.34, 0.023, 0.24], 0.011, 0, 2)
+  }
   let last = -1
   function readout(b: Boat, time: number) {
     if (time >= last && time - last < 0.25) return
@@ -207,6 +348,10 @@ export function skiff(ground: (x: number, z: number) => number, soft = false) {
     ctx.fillRect(64, 82, 1, 66)
     map.needsUpdate = true
   }
+  const shield = new Mesh(new PlaneGeometry(0.72, 0.4), new MeshStandardNodeMaterial({ color: 0x9fb4b8, transparent: true, opacity: 0.2, roughness: 0.08, metalness: 0.1, side: DoubleSide, depthWrite: false }))
+  shield.rotation.x = 0.372
+  shield.position.set(0, 1.6, -0.47)
+  root.add(shield)
   for (const x of [-0.37, 0.37]) rod([x, 1.31, -0.58], [x, 1.8, -0.39])
   rod([-0.37, 1.8, -0.39], [0.37, 1.8, -0.39])
   rod([0, 1.28, -0.06], [0, 1.43, 0.19], 0.054)
@@ -248,15 +393,21 @@ export function skiff(ground: (x: number, z: number) => number, soft = false) {
     )
   parts.forEach((geometries, i) => {
     const material = new MeshStandardNodeMaterial({
-      vertexColors: true,
+      vertexColors: i === 1,
       side: DoubleSide,
-      roughness: [0.29, 0.23, 0.64][i],
+      roughness: 0.23,
       metalness: i === 1 ? 0.76 : 0.04,
     })
+    if (i !== 1) {
+      const { colour, rough, bump } = worn(noise, i === 2)
+      material.colorNode = colour
+      material.roughnessNode = rough
+      material.normalNode = normalize(normalView.add(modelViewMatrix.mul(vec4(bump, 0)).xyz))
+    }
     root.add(new Mesh(mergeGeometries(geometries), material))
   })
   root.traverse((o) => {
-    o.castShadow = o.receiveShadow = true
+    o.castShadow = o.receiveShadow = o !== shield
   })
   return {
     root,

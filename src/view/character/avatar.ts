@@ -3,6 +3,7 @@ import { Group, Vector2, type Texture, type Vector3 } from 'three/webgpu'
 import { uniform } from 'three/tsl'
 import type { Swimmer, Vec3 } from '../../sim/types'
 import { loadPicture, loadShape, Troop, type MeshInfo } from '../../people/figures'
+import { clearance, figureOf, scaleOf } from '../../people/builds'
 import { Damp } from '../../people/damp'
 import { personMaterial } from '../../people/materials'
 import { openPack, type Slice } from '../../people/pack'
@@ -18,6 +19,7 @@ import type { Figure } from '../water/limbs'
 import { Build } from './posture'
 import { Rig } from './rig'
 import { BONE } from './skeleton'
+import { TALL } from './tall'
 
 interface AvatarPack {
   sex: Sex
@@ -30,9 +32,6 @@ interface AvatarPack {
   /** Long hair hangs from these. */
   chains?: { points: number[][][]; links: number }
 }
-
-/** Standing heights of the two modelled bodies. */
-export const TALL: Record<Sex, number> = { man: 1.8, woman: 1.72 }
 
 /** Metres from the middle that are left out of the view from the eyes: little when the arms reach ahead, and up to the elbows when they hang. */
 const CUT = { ahead: 0.17, hanging: 0.34 } as const
@@ -58,7 +57,8 @@ export class Avatar implements Character {
   readonly object = new Group()
   readonly centre: Vector3
   readonly eye: Vector3
-  readonly height: number
+  /** Standing height in metres, as chosen. */
+  height: number
   get stepPhase(): number {
     return this.animator.stepPhase
   }
@@ -73,6 +73,7 @@ export class Avatar implements Character {
   glance: Vec3 | undefined
   private tone: readonly number[] = [1, 1, 1]
   private cut = swimwearOf()
+  private shape = figureOf()
 
   private constructor(
     readonly sex: Sex,
@@ -146,6 +147,10 @@ export class Avatar implements Character {
     const accent = !look.swimwearPattern && !look.swimwearColour && man ? [0.03, 0.09, 0.16] : pattern === 3 || pattern === 4 ? cloth.map((c) => (light ? c * 0.3 : c * 0.5 + 0.1)) : light ? [0.03, 0.06, 0.1] : [0.62, 0.55, 0.42]
     table.set(0, 'hat', accent[0]!, accent[1]!, accent[2]!, 0)
     this.cut = swimwearOf(look.swimwear)
+    this.shape = figureOf(look.build)
+    this.height = this.build.height * scaleOf(look.height)
+    this.animator.girth = clearance(this.shape.girth[sex])
+    this.gear.fit(this.shape.girth[sex])
   }
 
   private dress(): void {
@@ -191,7 +196,7 @@ export class Avatar implements Character {
     const size = s.height / this.build.height
     this.soak(s, around, size)
     table.place(0, animator.root)
-    table.bones(0, animator.posture, undefined, this.inside)
+    table.bones(0, animator.posture, this.shape.girth[this.sex], this.inside)
     const hooded = s.gear?.suit === 'dry'
     for (const { mesh } of this.locks) mesh.visible = !this.inside && !hooded
     if (hair && !this.inside && !hooded) {
@@ -206,12 +211,12 @@ export class Avatar implements Character {
     damp.update(s, around, size, this.eye.y)
     table.setW(0, 'skin', damp.skin)
     const { long, shirt } = this.cut
-    table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), 0, damp.line)
+    table.set(0, 'cover', Number(long?.[this.sex] ?? this.sex === 'man'), Number(!!shirt), this.shape.soft, damp.line)
     table.setW(0, 'hat', damp.hairShare)
     const { x, y, z } = this.eye
     this.level.value = around.waterAt(x, z)
     this.under += (Number(y < this.level.value - 0.05) - this.under) * (1 - Math.exp(-3 * around.dt))
-    table.set(0, 'layers', this.under, s.gear?.suit === 'dry' ? 3 : s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.height : this.height, 0.37)
+    table.set(0, 'layers', this.under, s.gear?.suit === 'dry' ? 3 : s.gear?.suit === 'full' ? 2 : s.gear?.suit === 'shorty' ? 1 : 0, s.gear?.fins && s.prone > 0.45 ? -this.build.height : this.build.height, 0.37)
     table.setW(0, 'head', this.animator.smile)
   }
 }

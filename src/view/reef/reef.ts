@@ -17,6 +17,8 @@ import {
   Matrix4,
   Sphere,
   type BufferGeometry,
+  type Node,
+  type Texture,
 } from 'three/webgpu'
 import {
   positionGeometry,
@@ -28,6 +30,9 @@ import {
   mix,
   transformNormalToView,
   normalize,
+  cameraPosition,
+  length,
+  vec2,
 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -38,6 +43,7 @@ import { Standing } from './standing'
 import { trail } from './trail'
 import type { SwellNodes } from '../water/swell'
 import type { Ground } from '../ground'
+import { shoreline, type Kind } from '../shore/cliff'
 import { CLOSE } from '../shadows'
 import type { Frame, Layer, Quality } from '../stage'
 
@@ -53,6 +59,12 @@ const root = import.meta.env.BASE_URL + 'ground/'
 const transform = new Object3D()
 const tint = new Color()
 
+/** Planes along which a boulder broke: which way each faces and how far out it lies. */
+const BREAKS = Array.from({ length: 17 }, (_, i) => {
+  const y = 0.92 - (i / 16) * 1.6, a = i * 2.4 + 0.5 * Math.sin(i * 7.3), c = Math.sqrt(1 - y * y)
+  return [c * Math.cos(a), y, c * Math.sin(a), 0.8 + 0.15 * Math.abs(Math.sin(i * 4.7))] as const
+})
+
 function crag(detail: number, seed: number) {
   const geo = new IcosahedronGeometry(1, detail)
   const p = geo.getAttribute('position')
@@ -67,7 +79,11 @@ function crag(detail: number, seed: number) {
       seed === 19
         ? Math.floor((y + x * 0.34) * 7) * 0.019 - y * 0.13 + 0.075 * Math.abs(Math.sin(13 * z + 4 * x))
         : 0
-    const r = 1 + fracture + folds * 0.16 + pits * 0.042 + 0.044 * Math.sin(17 * y + folds)
+    let r = 1 + fracture + folds * 0.16 + pits * 0.042 + 0.044 * Math.sin(17 * y + folds)
+    if (seed === 19) {
+      const worn = 1 + folds * 0.035 + pits * 0.022
+      for (const [a, b, c, d] of BREAKS) r = Math.min(r, (d * worn) / Math.max(0.2, a * x + b * y + c * z))
+    }
     // Extend the buried half through sloping pavement.
     const depth = y < 0 && (seed === 8 || seed === 5) ? 2.15 : 1
     p.setXYZ(i, x * r, y * r * (1.27 - 0.27 * y * y) * depth, z * r)
@@ -212,6 +228,8 @@ export class Reef implements Layer {
     private fallback = false,
     /** Metres at which things disappear in the clearest water. */
     private clear = 20,
+    noise?: Texture,
+    kind: Kind = { beds: 0, shells: 0 },
   ) {
     this.afar = new Afar(CELL, (i, j) => this.grow(i, j), (hex) => tint.setHex(hex), (kind) =>
       kind === LEDGE ? this.rocks : kind >= LOBES && kind < TURF ? this.mounds : undefined)
@@ -256,7 +274,7 @@ export class Reef implements Layer {
     basalt.colorNode = mix(project(lava), fissures.mul(vec3(0.32, 0.42, 0.55)), 0.62)
       .mul(smoothstep(0.06, 0.24, fissures.r).mul(0.81).add(0.42))
       .mul(shade)
-      .mul(mix(vec3(0.58, 0.62, 0.72), vec3(2.85, 2.68, 2.4), smoothstep(0.12, 0.87, positionWorld.y)))
+      .mul(mix(vec3(0.58, 0.62, 0.72), vec3(2.6, 2.56, 2.44), smoothstep(-0.1, 0.87, positionWorld.y)))
     const rind = texture(normal, uv.xz.mul(3.2).add(uv.y)).rg.sub(0.5)
     const algae = smoothstep(-0.47, -0.05, positionWorld.y).mul(
       smoothstep(0.0, 0.35, positionWorld.y.add(rind.x)).oneMinus(),
@@ -265,6 +283,13 @@ export class Reef implements Layer {
       .mul(mix(vec3(1), vec3(0.65, 1.18, 0.47), algae))
       .mul(rind.x.mul(0.65).add(1))
       .mul(vec3(...(ground.reef.stones ?? [1, 1, 1])))
+    if (noise) {
+      const p = positionWorld
+      const at = vec2(p.x.add(p.z.mul(0.6)), p.y.add(p.z.mul(0.5)))
+      const wide = texture(noise, p.xz.div(77)) as unknown as Node<'vec4'>
+      const near = texture(noise, at.div(5)) as unknown as Node<'vec4'>
+      basalt.colorNode = shoreline(basalt.colorNode as Node<'vec3'>, p.y, at, near.toVar(), wide.toVar(), noise, kind, length(p.sub(cameraPosition)))
+    }
     const bumps = project(normal).rg.sub(0.5).mul(1.8).add(rind.mul(0.75))
     basalt.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bumps.x, bumps.y, bumps.x.mul(0.4)))))
     const add = (kind: number, g: BufferGeometry, m: MeshLambertNodeMaterial, limit: number, shadow = true) => {

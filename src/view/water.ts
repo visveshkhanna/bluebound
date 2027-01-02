@@ -329,6 +329,9 @@ export class WaterView {
         // Something afloat well above the bottom therefore bends only a little, and hides what is deeper.
         // Under a mere film it hardly bends at all, or its waterline would show as a cut.
         const afloat = step(-0.05, under).mul(smoothstep(0.55, 0.4, under.div(max(depth, 0.01)))).toVar()
+        // Where a body comes through, the water climbs it a little and holds a broken line of froth.
+        const rim = afloat.mul(smoothstep(0.032, 0.01, under)).mul(smoothstep(-0.012, 0.004, under)).mul(smoothstep(14, 5, distance))
+        foam.assign(max(foam, rim.mul(smoothstep(0.38, 0.62, froth.g.mul(0.5).add(bubbles.g.mul(0.5)))).mul(0.5)))
         bend.mulAssign(mix(float(1), min(smoothstep(0, 0.25, under).mul(0.012).div(length(bend).max(1e-4)), 1), afloat))
         const found = look(screenUV.add(bend)).toVar()
         const past = afloat.mul(step(found.a, under.max(0).mul(-1.6).sub(0.2)))
@@ -391,7 +394,7 @@ export class WaterView {
         const shade = hollow ? hollow.mul(-0.62).add(1) : float(1)
         const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected).mul(shade)
         // The last film of water thins out to nothing, on the sand and over a body.
-        const film = mix(float(1), smoothstep(0, 0.06, under), afloat)
+        const film = mix(float(1), smoothstep(0, 0.035, under), afloat)
         const cover = max(smoothstep(0.0, 0.012, depth).mul(film), foam)
         out.assign(vec4(above.mul(cover), cover))
       }).Else(() => {

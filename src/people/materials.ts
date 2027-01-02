@@ -256,7 +256,9 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const model = varying(positionGeometry.mul(1.2).add(vec3(0, 0.95, 0))) as unknown as Vec3
   const cover = field('cover').toVar()
   const bodyWet = field('skin').w
-  const wet = smoothstep(0.04, -0.04, model.y.sub(cover.w)).mul(bodyWet).toVar()
+  // Water runs down in streaks, so it ends in a ragged line and dries in patches.
+  const runs = stuff === 'skin' ? (texture(pics.noise, vec2(model.x.add(model.z.mul(0.8)).mul(5.3), model.y.mul(0.9))).b.toVar() as Float) : (float(0.5).toVar() as Float)
+  const wet = smoothstep(0.03, -0.03, model.y.sub(cover.w).add(runs.sub(0.5).mul(0.16))).mul(smoothstep(0, 0.45, bodyWet.mul(1.45).sub(runs.mul(0.9)))).toVar()
   const layers = field('layers').toVar()
   const seed = layers.w
   const strand = varyingProperty('vec3', 'vStrand') as unknown as Vec3
@@ -297,15 +299,15 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     const base = (loose ? hair.rgb : mix(painted, hair.rgb.mul(dot(painted, LUMA).mul(build.y.mul(14).add(4)).add(build.y.mul(0.12))), hair.w)) as Vec3
     // Sun-lightened ends.
     const ends = loose ? mix(vec3(1), vec3(1.35, 1.22, 1.1), smoothstep(0.3, 1, s.b).mul(s.g.mul(0.7).add(0.3)).mul(float(1).sub(short))) : vec3(1)
-    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.44), damp)).mul(loose ? shade.mul(0.7).add(0.3) : shade.mul(0.4).add(0.6)).toVar() as Vec3
+    const colour = base.mul(ends).mul(shadeOf).mul(mix(float(1), float(0.33), damp)).mul(loose ? shade.mul(0.7).add(0.3) : shade.mul(0.4).add(0.6)).toVar() as Vec3
     // A strand about a pixel wide would be cut into steps, so it stays blended up to nearly full cover.
     // The surface of the water hides everything blended behind it.
     const level = tones.level ?? float(0)
     const seen = step(0, cameraPosition.y.sub(level).mul(positionWorld.y.sub(level).sub(0.01)))
     const solid = mix(float(SOLID), float(0.94), clamp(fwidth(s.a).mul(4)).mul(seen)).toVar()
     material.colorNode = vec4(colour, stuff === 'fringe' ? s.a.div(solid) : s.a)
-    material.roughnessNode = mix(float(0.62), float(0.3), damp)
-    material.specularIntensityNode = float(loose ? 0.1 : 0.03)
+    material.roughnessNode = mix(float(0.62), float(0.24), damp)
+    material.specularIntensityNode = mix(float(loose ? 0.1 : 0.03), float(loose ? 0.34 : 0.12), damp)
     material.aoNode = shade
     // Light finds its way between strands, so hair never falls wholly into its own shadow.
     material.receivedShadowNode = Fn(([shadow]: [Vec3]) => mix(vec3(0.38), vec3(1), shadow)) as never
@@ -361,10 +363,10 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     const print = cloth(bottom.rgb, bottom.w, model, field('hat').rgb, vec2(at.x.mul(8), at.y.mul(4.6)) as Vec2)
     const band = smoothstep(0.075, 0.065, at.y)
     const hem = smoothstep(0.004, 0.0, abs(at.y.sub(0.955)).sub(0.002))
-    const colour = mix(print, bottom.rgb.mul(0.8), band).mul(float(1).sub(hem.mul(0.35))).mul(weave.b.sub(0.5).mul(close).mul(0.08).add(1)).mul(mix(float(1), float(0.72), wet))
+    const colour = mix(print, bottom.rgb.mul(0.8), band).mul(float(1).sub(hem.mul(0.35))).mul(weave.b.sub(0.5).mul(close).mul(0.08).add(1)).mul(mix(float(1), float(0.56), wet))
     material.colorNode = vec4(colour, 1)
-    material.roughnessNode = mix(float(0.86), float(0.72), wet)
-    material.specularIntensityNode = float(0.24)
+    material.roughnessNode = mix(float(0.86), float(0.5), wet)
+    material.specularIntensityNode = mix(float(0.24), float(0.42), wet)
     const drape = texture(pics.noise, vec2(at.x.mul(2.6).add(seed), at.y.mul(0.35).add(at.x.mul(0.5)))).rg.sub(0.5)
     material.normalNode = normalMap(vec3(drape.mul(smoothstep(0, 0.5, at.y).mul(0.7).add(0.25)).add(weave.rg.sub(0.5).mul(close.mul(0.1))).mul(0.5).add(0.5), 1) as never)
     material.aoNode = shade
@@ -385,8 +387,8 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const soft = cover.z
   const blurred = pics.body && isArray(pics.body)
     ? (texture(pics.body, at).depth(int(layers.x.add(0.5))).bias(float(4.5)) as unknown as Vec4).rgb
-    : sampled.rgb
-  const raw = mix(sampled.rgb, blurred, soft.mul(0.25).add(full.mul(0.5)).mul(select(onHead, float(0), float(1)))).toVar() as Vec3
+    : tones.eyes && pics.body ? (texture(pics.body, at).bias(float(3.5)) as unknown as Vec4).rgb : sampled.rgb
+  const raw = mix(sampled.rgb, blurred, soft.mul(tones.eyes ? 0.6 : 0.25).add(full.mul(0.5)).mul(select(onHead, float(0), float(1)))).toVar() as Vec3
   const detail = (pics.body
     ? select(onHead, look(pics.headDetail!, at, headLayer), look(pics.bodyDetail!, at, wornLayer))
     : look(pics.headDetail!, at, headLayer)).toVar() as unknown as Vec4
@@ -484,7 +486,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
     through = (through ?? float(1)).mul(float(1).sub(own.cover)) as Float
   }
   const isSkin = clamp(float(1).sub(fabric).sub(hairy).sub(eye)).toVar()
-  const darker = mix(mix(float(0.55), float(0.72), fabric), float(0.89), isSkin)
+  const darker = mix(mix(float(0.48), float(0.56), fabric), float(0.72), isSkin)
   const final = max(colour.mul(mix(float(1), darker, wet)).mul(mix(vec3(0.68, 0.63, 0.6), vec3(1), smoothstep(0, 0.75, shade))), 0.001).toVar() as Vec3
   material.colorNode = vec4(final, 1)
   material.albedoNode = final
@@ -495,7 +497,7 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const drops = texture(pics.noise, at.mul(vec2(34, 29)).add(seed)).toVar()
   const bead = smoothstep(0.69, 0.765, drops.b).mul(film).mul(isSkin).mul(near).toVar()
   const pores = fuzz.rg.sub(0.5).mul(mix(float(0.09), float(0.045), wet)).mul(near)
-  const firm = crowd && !tones.dressed ? mix(mix(float(0.8), float(0.55), soft).mul(float(1).sub(full.mul(0.6))).add(age.mul(0.35)), float(0.84), fabric) : mix(float(0.7), float(0.84), max(soft, fabric.mul(tones.dressed ? 0 : 1)))
+  const firm = crowd && !tones.dressed ? mix(mix(float(0.8), float(0.55), soft).mul(float(1).sub(full.mul(0.6))).add(age.mul(0.35)), float(0.84), fabric) : mix(mix(float(0.7), float(0.84), fabric.mul(tones.dressed ? 0 : 1)), float(0.38), soft.mul(float(1).sub(fabric)))
   const flat = firm.mul(float(1).sub(eye)).mul(through ?? 1)
   // The pictures count up as up, while their coordinates run down.
   const lines = detail.rg.sub(0.5).mul(vec2(2, -2)).mul(flat).add(pores.mul(float(1).sub(eye))).add(drops.rg.sub(0.5).mul(bead.mul(1.2)))
@@ -504,11 +506,13 @@ export function personMaterial(stuff: Stuff, table: Table, pics: Pictures, tones
   const shine = tones.eyes ? detail.a : crowd ? clamp(detail.a.mul(2).sub(1)) : float(0.5)
   const dry = float(0.69).sub(shine.mul(0.12))
   const sheen = smoothstep(0.27, 0.73, fuzz.a).toVar()
-  const skinRough = mix(dry, float(0.54).sub(sheen.mul(0.13)), film).sub(bead.mul(0.1))
-  const clothRough = float(0.88).sub(wet.mul(0.15))
-  material.roughnessNode = mix(mix(mix(skinRough, clothRough, fabric), mix(float(0.68), float(0.46), film), hairy), float(0.14), eye)
-  const strength = mix(float(0.48), sheen.mul(0.44).add(0.36), film).add(bead.mul(0.4))
-  const specular = mix(mix(strength, float(0.22), fabric), float(0.08), hairy)
+  // Where a streak runs the film is whole and mirrors the sky.
+  const slick = smoothstep(0.42, 0.66, runs).mul(0.5).add(sheen.mul(0.5)).toVar()
+  const skinRough = mix(dry, float(0.42).sub(slick.mul(0.24)), film).sub(bead.mul(0.1))
+  const clothRough = float(0.88).sub(wet.mul(0.34))
+  material.roughnessNode = mix(mix(mix(skinRough, clothRough, fabric), mix(float(0.68), float(0.34), film), hairy), float(0.14), eye)
+  const strength = mix(float(0.48), slick.mul(0.9).add(0.6), film).add(bead.mul(0.4))
+  const specular = mix(mix(strength, wet.mul(0.2).add(0.22), fabric), film.mul(0.2).add(0.08), hairy)
   material.specularIntensityNode = mix(specular, ball ? ball.a : float(0.6), eye).mul(sunk.mul(-0.6).add(1)).mul(smoothstep(0.1, 0.7, shade))
   material.aoNode = shade
   if (tones.behind) {
