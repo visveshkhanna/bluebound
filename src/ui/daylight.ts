@@ -1,8 +1,9 @@
 import { months } from '../site/seasons'
-export interface Calendar { read(): number; change(month: number): void }
 import type { Day } from '../sim/day'
 import { skies, type Weather } from '../view/weather'
 import { el } from './dom'
+
+export interface Calendar { read(): number; change(month: number): void }
 
 const presets = [['Morning', 6.5], ['Midday', 12], ['Evening', 16.25], ['Night', 19.5]] as const
 

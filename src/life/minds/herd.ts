@@ -181,7 +181,7 @@ export class Herd {
       }
     }
     if (info.id === 'la-jolla') {
-      const a = this.add(world, 'Gray whale', { x: -1540, z: -120, y: -9, yaw: 0, length: 13.8,
+      const a = this.add(world, 'Gray whale', { x: -1390, z: -120, y: -9, yaw: 0, length: 13.8,
         home: { heading: 0, radius: 45, run: 950, depth: 9 } })
       a.role = 'traveller'
       a.pose.lift = a.home.depth

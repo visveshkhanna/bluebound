@@ -173,7 +173,8 @@ export const progress: CreateFeature = async game => {
     controls.pitch = -0.08
     game.drop(start.x + 1.35 * Math.cos(controls.yaw), start.z - 1.35 * Math.sin(controls.yaw), 0)
     swim.reset()
-    race = new Race(course, profile.records[course.id]?.value)
+    const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
+    race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
     run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
     buoy = to

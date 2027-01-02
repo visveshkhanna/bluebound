@@ -77,3 +77,18 @@ test('a visiting shark remains in the notebook away from its island and reuses o
   notebook.close()
   expect(revoke).toHaveBeenCalledWith(make.mock.results[0]!.value)
 })
+
+test('known individuals can be renamed without changing the species list', () => {
+  const { notebook, tab, store } = book()
+  const entry = { name: 'Pearl', species: 'California sea lion', site: 'la-jolla', first: 1, last: 3, times: 2 }
+  store.profile.familiar = { 'la-jolla:california-sea-lion-1': entry }
+  vi.spyOn(store, 'save').mockImplementation(() => {})
+  tab('Known')
+  const name = notebook.root.querySelector('input')!
+  name.value = 'Fern'
+  name.onchange!(new Event('change'))
+  expect(entry.name).toBe('Fern')
+  expect(notebook.root.textContent).toContain('California sea lion')
+  expect(notebook.root.textContent).toContain('Seen 2 times')
+  expect(store.save).toHaveBeenCalled()
+})

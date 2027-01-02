@@ -369,7 +369,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const animals = scan(new Attention(murk), LINGER, true)
     for (const g of animals) {
       const a = herd.seen(g.id)
-      if (a) notebook.recognise(a, g.away, canvas)
+      if (a) notebook.recognise(a, g.away, canvas, g)
     }
     const shot = { species: scan(new Attention(murk), LINGER).map(g => g.id), at: Date.now(), activity: game.swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) }
     canvas.toBlob((blob) => {

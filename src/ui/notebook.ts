@@ -1,3 +1,5 @@
+import { device } from '../input/device'
+import { spell } from './spell'
 import { markings } from '../life/marks'
 import type { Creature } from '../sim/types'
 import { counts, labels } from '../game/finds'
@@ -285,7 +287,7 @@ export class Notebook implements Screen {
     )
   }
 
-  recognise(a: Creature, away: number, canvas: HTMLCanvasElement) {
+  recognise(a: Creature, away: number, canvas: HTMLCanvasElement, atLens?: Glimpse) {
     if (!this.store || away > 4 + a.length * 0.9) return
     const { profile, hud, swimmer } = this.game
     const key = this.site + ':' + a.id
@@ -299,8 +301,13 @@ export class Notebook implements Screen {
     if (old && this.store.photos.has(portrait(this.site, key))) return
     const photo = document.createElement('canvas')
     photo.width = 480
-    photo.height = Math.round(canvas.height * 480 / canvas.width)
-    photo.getContext('2d')!.drawImage(canvas, 0, 0, photo.width, photo.height)
+    photo.height = 300
+    const fov = this.game.cameras.camera.fov * Math.PI / 180
+    const target = atLens ? Math.max(0.32, atLens.width / Math.tan(fov / 2)) * canvas.height : canvas.width
+    const w = Math.min(canvas.width, canvas.height * 1.6, target), h = w / 1.6
+    const left = Math.max(0, Math.min(canvas.width - w, (1 + (atLens?.u ?? 0)) * canvas.width / 2 - w / 2))
+    const top = Math.max(0, Math.min(canvas.height - h, (1 - (atLens?.v ?? 0)) * canvas.height / 2 - h / 2))
+    photo.getContext('2d')!.drawImage(canvas, left, top, w, h, 0, 0, photo.width, photo.height)
     const activity = swimmer.activity
     photo.toBlob(blob => {
       if (blob && profile.familiar?.[key]) this.store!.put({ id: portrait(this.site, key), site: this.site, species: [key], width: 1,
@@ -316,17 +323,25 @@ export class Notebook implements Screen {
       const show = () => {
         const name = el('input', { type: 'text', value: note.name, maxLength: 32, ariaLabel: 'Animal name' })
         name.dataset.item = ''
-        name.onchange = () => {
+        const letters = el('div', { className: 'spell', hidden: true })
+        name.onkeydown = e => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          if (device.now !== 'pad') return row.focus()
+          name.value = ''
+          spell(letters, name, 'Done', () => {}, () => { rename(); row.focus() })
+        }
+        const rename = name.onchange = () => {
           const chosen = name.value.trim()
           if (chosen && !(chosen in Object.prototype)) note.name = chosen
           name.value = note.name
           row.querySelector('.line-name')!.textContent = note.name
           this.game.save()
         }
-        page.replaceChildren(...(photo ? [this.image(photo, note.species)] : []), name,
+        page.replaceChildren(...(photo ? [this.image(photo, note.species)] : []), name, letters,
           el('p', {}, note.species + ' · ' + markings(key.slice(note.site.length + 1)).description),
           el('p', {}, place(note.site) + ' · First met ' + date(note.first)),
-          el('p', {}, 'Seen ' + note.times + ' times · Last ' + date(note.last)))
+          el('p', {}, note.times === 1 ? 'Seen once' : 'Seen ' + note.times + ' times · Last ' + date(note.last)))
       }
       const row = act(note.name, '', () => { show(); page.querySelector('input')!.focus() }).root
       row.onfocus = show

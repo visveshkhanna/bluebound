@@ -73,3 +73,9 @@ test('a damaged controller layout keeps its good parts and a way to pause', () =
   expect(pad).toMatchObject({ south: 'dive', east: 'dive', menu: 'pause', west: 'act' })
   expect({ deadZone, touchSize, hands }).toEqual({ deadZone: 0.5, touchSize: 0.8, hands: 'both' })
 })
+
+test('only real months and known race opponents survive a restart', () => {
+  expect(load({ month: 10, ghost: 'Friend' })).toMatchObject({ month: 10, ghost: 'Friend' })
+  expect(load({ month: 1.5 }).month).toBeUndefined()
+  expect(load({ ghost: 'online' }).ghost).toBeUndefined()
+})
