@@ -4,6 +4,7 @@ import { fallback, offline, supported } from './ui/offline'
 import { shift } from './sim/day'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
+import { handheld } from './input/device'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
 import { Line3, Vector3 } from 'three/webgpu'
@@ -39,6 +40,7 @@ import { leaveFor, takeTrip } from './ui/visit'
 import { lastVisit } from './game/store'
 import './ui/style.css'
 import './ui/hud.css'
+import './ui/touch.css'
 import { skies } from './view/weather'
 import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
@@ -55,6 +57,7 @@ import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
 import { activities } from './game/activities'
+import { Handling } from './game/handling'
 import { Interface } from './game/interface'
 import { createProfile } from './game/profile'
 
@@ -162,6 +165,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     photo.showKeys(settings.keys)
     sound.volume()
     controls.look = settings
+    handling.apply()
     cameras.reducedMotion = settings.reducedMotion
     cameras.fov = settings.fov
     saveSettings(settings)
@@ -173,6 +177,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     quiet()
     sound.play(on)
     mode = on ? 'play' : 'pause'
+    if (!on) handling.rest()
     clock.reset()
     arrange()
     if (on) controls.start()
@@ -658,6 +663,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   controls.onZoom = (steps) => mode === 'photo' ? (tripod.fov = Math.min(75, Math.max(12, tripod.fov * 1.08 ** steps))) : (flying ? drone.zoom(steps) : cameras.zoom(steps))
   controls.onAction = (action) => {
+    if (mode === 'play' && handling.action(action)) return
     if (action === 'photo') return frameUp(mode !== 'photo')
     if (mode === 'photo' && action !== 'earlier' && action !== 'later') return
     if (action === 'notebook') return read()
@@ -820,7 +826,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     save() {},
   }
   const shown = new Interface(game)
-  added.push(shown)
+  const handling = new Handling(game, screens, canvas)
+  added.push(handling, shown)
   screens.cue = (cue) => sound.ui(cue)
   sound.onCaption((text) => hud.caption(text))
 
@@ -924,7 +931,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
 
   // Fetched early so that changing who you are is quick. Choosing them tries again if this fails.
-  void filled.then(() => fetchAvatar(first.sex === 'man' ? 'woman' : 'man')).catch(() => {})
+  // Phones and tablets wait until then, and save the download.
+  if (!handheld) void filled.then(() => fetchAvatar(first.sex === 'man' ? 'woman' : 'man')).catch(() => {})
 
   if (import.meta.env.DEV) {
     Object.assign(window, {

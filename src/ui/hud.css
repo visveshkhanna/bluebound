@@ -1052,6 +1052,32 @@ button.quiet {
   margin-bottom: 0.3em;
 }
 
+.buddy-signals button {
+  display: block;
+  width: 100%;
+  padding: 0.15em 0.4em;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.buddy-signals button.lit {
+  background: var(--breath);
+  color: #02202c;
+}
+
+.thumbs .buddy-signals {
+  z-index: 3;
+}
+
+.thumbs .buddy-signals button {
+  min-height: 2.6em;
+}
+
 .buddy-signals kbd {
   display: inline-block;
   width: 1.65em;

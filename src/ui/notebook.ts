@@ -310,7 +310,7 @@ export class Notebook implements Screen {
       this.image(p, p.caption || `${place(p.site)}, ${date(p.at)}`),
       el('div', { className: 'page' }, caption, el('dl', {}, ...facts.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { className: 'lines' }, back.root,
-          act('Save to this computer', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
+          act('Save to this device', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
           act('Delete', '', () => {
             store.delete(p.id)
             this.escape()
@@ -412,7 +412,7 @@ export class Notebook implements Screen {
       }),
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
-      act('Erase everything', 'Progress, records and photographs of every place, on this computer.', () => {
+      act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
         reading++
         chosen = undefined
         replace.root.hidden = true

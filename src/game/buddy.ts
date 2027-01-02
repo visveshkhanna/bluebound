@@ -1,4 +1,5 @@
-import { nameOf } from '../input/keys'
+import { device } from '../input/device'
+import { nameOf, padCap } from '../input/keys'
 import { Buddy, paired } from '../people/buddy'
 import type { Gesture } from '../people/manner'
 import { el } from '../ui/dom'
@@ -77,8 +78,14 @@ export function buddy(game: Game): Feature {
     }
     openedFor = s.activity
     signals.show(items, performance.now())
-    choices.replaceChildren(...items.map(({ name }, index) => el('div', {}, el('kbd', {}, String(index + 1)), name)))
-    footer.textContent = nameOf(settings.keys.buddy) + ' or Esc to close'
+    const numbers = device.now === 'keys'
+    choices.replaceChildren(...items.map(({ name }, index) => {
+      const button = el('button', { type: 'button', tabIndex: -1 }, ...(numbers ? [el('kbd', {}, String(index + 1))] : []), name)
+      button.onclick = () => signals.pick(index)
+      return button
+    }))
+    footer.textContent = device.now === 'pad' ? `${padCap('up')} ${padCap('down')} choose · ${padCap('south')} send · ${padCap('east')} close` :
+      numbers ? nameOf(settings.keys.buddy) + ' or Esc to close' : 'Tap one, or Buddy to close'
   }
 
   function updatePanel() {
@@ -88,6 +95,7 @@ export function buddy(game: Game): Feature {
     if (!p || p.away || s.activity !== openedFor || s.passage || s.vitals?.out || s.vitals?.resting || game.flying || game.mode !== 'play') signals.close()
     if (panel.hidden === signals.visible) panel.hidden = !signals.visible
     if (!p || panel.hidden) return
+    if (device.now === 'pad') for (let i = 0; i < choices.children.length; i++) choices.children[i]!.classList.toggle('lit', i === signals.at)
     const a = s.position, b = p.body.position
     const distance = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
     const air = s.activity === 'scuba' ? ' · Air ' + Math.round(mind.reserve * 100) + '%' : ''

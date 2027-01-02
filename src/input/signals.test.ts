@@ -20,3 +20,15 @@ test('a tap sends OK, holding leaves a live list until a choice or cancellation'
   expect(ok).toHaveBeenCalledOnce()
   expect(signals.open).toBe(false)
 })
+
+test('without number keys the lit choice is moved and sent, and letting go does not send the first', () => {
+  const signals = new Signals()
+  const sent: string[] = []
+  const list = ['ok', 'wait', 'up'].map((name) => ({ name, send: () => void sent.push(name) }))
+  signals.show(list, performance.now())
+  signals.stay()
+  signals.release(performance.now())
+  signals.step(-1)
+  signals.pick(signals.at)
+  expect(sent).toEqual(['up'])
+})

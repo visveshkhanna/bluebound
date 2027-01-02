@@ -88,6 +88,10 @@ export class SwimmerScreen implements Screen {
     this.actions.frame(false)
   }
 
+  tilt(x: number): void {
+    this.actions.turn(x * 3)
+  }
+
   private fill(): void {
     const { actions } = this
     const profile = actions.profile()

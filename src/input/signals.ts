@@ -6,6 +6,8 @@ export interface Signal {
 /** The same choices can be sent by number, controller or touch. */
 export class Signals {
   choices: readonly Signal[] = []
+  /** The choice that is lit, for hands without number keys. */
+  at = 0
   private since = 0
   private held = false
 
@@ -17,6 +19,16 @@ export class Signals {
     this.choices = choices
     this.since = now
     this.held = true
+    this.at = 0
+  }
+
+  /** Keeps the choices up without a button being held. */
+  stay() {
+    this.held = false
+  }
+
+  step(by: number) {
+    this.at = (this.at + by + this.choices.length) % this.choices.length
   }
 
   get visible() {
