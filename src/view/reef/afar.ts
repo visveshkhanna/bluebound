@@ -32,6 +32,8 @@ export type Put = (kind: number, form: number, rows: Float32Array, at: number, s
 export class Afar {
   private readonly chunks = new Map<string, Chunk>()
   private growing = false
+  /** A chunk in the making, which takes longer than one frame can spare. */
+  private begun: { key: string; heads: Head[]; cells: number } | undefined
   readonly view: View = { eye: uniform(new Vector3()), from: uniform(0), to: uniform(0), time: uniform(0) }
   private readonly size: number
 
@@ -47,6 +49,7 @@ export class Afar {
 
   clear(): void {
     for (const key of this.chunks.keys()) this.drop(key)
+    this.begun = undefined
   }
 
   private drop(key: string): void {
@@ -79,8 +82,14 @@ export class Afar {
           if (chunks.has(key)) continue
           const away = Math.hypot((i + 0.5) * size - eye.x, Math.max(0, eye.y - 4), (j + 0.5) * size - eye.z)
           if (away > reach + size * 0.71) continue
-          if (performance.now() - began > budget) return changed
-          const chunk = this.make(i, j, settled ? 1 : 0)
+          if (this.begun?.key !== key) this.begun = { key, heads: [], cells: 0 }
+          const { begun } = this
+          for (; begun.cells < SIDE * SIDE; begun.cells++) {
+            if (performance.now() - began > budget) return changed
+            begun.heads.push(...this.populate(i * SIDE + Math.floor(begun.cells / SIDE), j * SIDE + (begun.cells % SIDE)))
+          }
+          this.begun = undefined
+          const chunk = this.make(i, j, begun.heads, settled ? 1 : 0)
           if (!settled) this.growing = true
           chunks.set(key, chunk)
           changed = true
@@ -90,10 +99,8 @@ export class Afar {
     return changed
   }
 
-  private make(i: number, j: number, age: number): Chunk {
+  private make(i: number, j: number, all: Head[], age: number): Chunk {
     const { size } = this
-    const all: Head[] = []
-    for (let a = 0; a < SIDE; a++) for (let b = 0; b < SIDE; b++) all.push(...this.populate(i * SIDE + a, j * SIDE + b))
     all.sort((a, b) => b.r - a.r)
     const heads: Head[] = []
     const apart = new Map<Standing, Head[]>()
