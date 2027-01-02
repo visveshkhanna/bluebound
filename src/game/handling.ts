@@ -1,4 +1,4 @@
-import { look, scene, useOf, type PadButton } from '../input/actions'
+import { look, scene, standsFor, useOf, type PadButton } from '../input/actions'
 import { device, handheld } from '../input/device'
 import { bindings, named, names, pressed, type Binding, type Press } from '../input/keys'
 import { labelOf, offersFor, type Offer } from '../input/offers'
@@ -235,9 +235,9 @@ export class Handling implements Feature {
     }
     const pace = settings.padLook * seconds
     if (settings.hands === 'left' || settings.hands === 'right') {
-      // One stick walks and turns. Moving on by itself, it only looks.
+      // One stick walks and turns. Moving on by itself, or framing a photo, it only looks.
       const one = settings.hands === 'left' ? left : right
-      const free = controls.holding('auto')
+      const free = controls.holding('auto') || game.mode === 'photo'
       const steers = !free && (!!game.swimmer.passage || !!game.swimmer.ride) && !game.flying
       controls.lean(steers ? one.x : 0, free ? 0 : one.y)
       if (!steers) this.turn(one.x * TURN * pace, free ? -one.y * TILT * pace : 0)
@@ -250,9 +250,11 @@ export class Handling implements Feature {
 
   private cross: string | undefined
 
-  private down(button: PadButton): void {
+  private down(at: PadButton): void {
     const { game } = this
     const { controls } = game
+    const aloft = game.mode === 'photo' || game.flying
+    const button = this.menus || aloft ? standsFor(at, this.menus ? 'menu' : 'aloft') : at
     const arrow = ({ up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' } as Partial<Record<PadButton, string>>)[button]
     if (this.menus) {
       if (arrow) this.cross = arrow
@@ -264,7 +266,7 @@ export class Handling implements Feature {
       }
       return
     }
-    if (game.mode === 'photo' || game.flying) return this.aloft(button, arrow)
+    if (aloft) return this.aloft(button, arrow, at)
     const use = useOf(button)
     if (use === 'pause') return controls.leave()
     if (use === 'none') return
@@ -274,14 +276,14 @@ export class Handling implements Feature {
   }
 
   /** The cross goes through the panel of the drone or the camera, and everything else flies. */
-  private aloft(button: PadButton, arrow: string | undefined): void {
+  private aloft(button: PadButton, arrow: string | undefined, holder: PadButton): void {
     const { game } = this
     const { controls } = game
     const photo = game.mode === 'photo'
     const flies = ({ rt: 'rise', lt: 'dive', l3: 'fast' } as const)[button as 'rt']
     if (arrow) return this.panel(arrow, photo)
     if (flies) {
-      this.grips.set(button, flies)
+      this.grips.set(holder, flies)
       return controls.hold(flies, true)
     }
     if (button === 'lb' || button === 'rb') return controls.onZoom(button === 'lb' ? 1 : -1)

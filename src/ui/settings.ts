@@ -149,7 +149,7 @@ export function loadSettings(): Settings {
     for (const b of PAD_BUTTONS) {
       const use = pad?.[b]
       // Without a way to pause there would be no way back to these settings.
-      if (b !== 'menu' && use && (use in defaults || ['act', 'pause', 'none'].includes(use))) settings.pad[b] = use
+      if (b !== 'menu' && use && (Object.hasOwn(defaults, use) || ['act', 'pause', 'none'].includes(use))) settings.pad[b] = use
     }
     if (Number.isInteger(saved.demand)) settings.demand = Math.min(5, Math.max(1, saved.demand as number)) as Demand
   } catch {

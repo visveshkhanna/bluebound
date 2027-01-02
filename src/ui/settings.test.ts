@@ -48,3 +48,17 @@ test('existing key choices survive new clock and torch bindings without duplicat
     vi.unstubAllGlobals()
   }
 })
+
+test('settings saved before controllers and touch screens play as they did', () => {
+  const { auto, more, lookLeft, lookRight, lookUp, lookDown, ...before } = defaults
+  const old = load({ keys: { ...before, dive: auto }, sprint: 'toggle' })
+  expect(old).toMatchObject({ sprint: 'toggle', hands: 'both', holds: 'hold', stickSide: 'left' })
+  expect(old.keys).toMatchObject({ ...before, dive: auto })
+  expect(new Set(Object.values(old.keys)).size).toBe(Object.keys(defaults).length)
+})
+
+test('a damaged controller layout keeps its good parts and a way to pause', () => {
+  const { pad, deadZone, touchSize, hands } = load({ pad: { south: 'dive', east: 'toString', menu: 'none', west: 7 }, deadZone: 4, touchSize: 0, hands: 'three' })
+  expect(pad).toMatchObject({ south: 'dive', east: 'dive', menu: 'pause', west: 'act' })
+  expect({ deadZone, touchSize, hands }).toEqual({ deadZone: 0.5, touchSize: 0.8, hands: 'both' })
+})

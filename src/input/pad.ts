@@ -28,7 +28,7 @@ export function shape(x: number, y: number, dead: number, curve: number, out: St
 }
 
 export function namesFor(id: string): PadNames {
-  if (/054c|playstation|dualshock|dualsense|wireless controller/i.test(id)) return 'playstation'
+  if (/054c|playstation|dualshock|dualsense|^wireless controller/i.test(id)) return 'playstation'
   return /057e|nintendo|switch|joy-?con|pro controller/i.test(id) ? 'nintendo' : 'xbox'
 }
 

@@ -21,7 +21,7 @@ import type { Binding } from './keys'
 export interface ActionSpec {
   /** The word on its touch button, kept short. Otherwise that of the hint. */
   label?: string | ((game: Game) => string)
-  /** The controller button it takes from whatever else has it, while `when` holds. */
+  /** The controller button it takes from whatever else has it, while `when` holds. With one hand it is in the quick menu. */
   pad?: PadButton
   /** Whether it can be used now. It then has a touch button even without a hint. Asked several times a second. */
   when?(game: Game): boolean
@@ -44,6 +44,18 @@ const ONE_HANDED: Record<'left' | 'right', Partial<PadLayout>> = {
   right: { north: 'rise', south: 'dive', west: 'act', east: 'more', rb: 'fast', rt: 'inspect', r3: 'auto', menu: 'pause' },
 }
 
+/** Which buttons one hand has in place of those out of its reach, in menus and while a camera flies. */
+const STAND_INS: Record<'left' | 'right', Record<'menu' | 'aloft', Partial<Record<PadButton, PadButton>>>> = {
+  left: { menu: { lt: 'south', view: 'east' }, aloft: { lb: 'rt', l3: 'south', view: 'east' } },
+  right: { menu: {}, aloft: { rb: 'rt', rt: 'lt', west: 'down', r3: 'l3' } },
+}
+/** The button that this one counts as. */
+export const standsFor = (button: PadButton, where: 'menu' | 'aloft'): PadButton =>
+  (scene.hands === 'left' || scene.hands === 'right' ? STAND_INS[scene.hands][where][button] : undefined) ?? button
+/** The button within reach that counts as this one. */
+export const standIn = (button: PadButton, where: 'menu' | 'aloft'): PadButton =>
+  (scene.hands === 'left' || scene.hands === 'right' ? PAD_BUTTONS.find((b) => STAND_INS[scene.hands as 'left'][where][b] === button) : undefined) ?? button
+
 const specs = new Map<Binding, ActionSpec>()
 export function declare(id: Binding, spec: ActionSpec): void {
   specs.set(id, { ...specs.get(id), ...spec })
@@ -62,14 +74,19 @@ export function look(game: Game): void {
 /** What a controller button does now. */
 export function useOf(button: PadButton): Exclude<PadUse, 'act'> {
   const { hands, pad, open, offer } = scene
-  const use = (hands === 'left' || hands === 'right' ? ONE_HANDED[hands][button] : undefined) ?? pad[button]
+  const near = hands === 'left' || hands === 'right' ? ONE_HANDED[hands][button] : undefined
+  const use = near ?? pad[button]
   if (use === 'pause') return use
-  for (const id of open) if (specs.get(id)!.pad === button) return id
+  // One hand has no button to spare for anything else, and finds the rest in the quick menu.
+  if (!near) for (const id of open) if (specs.get(id)!.pad === button) return id
   return use === 'act' ? offer ?? 'boat' : use
 }
 
-/** The controller button for something, if it has one now. */
-export const buttonFor = (id: PadUse): PadButton | undefined => PAD_BUTTONS.find((b) => useOf(b) === id)
+/** The controller button for something, if the player can reach one now. */
+export function buttonFor(id: PadUse): PadButton | undefined {
+  const { hands } = scene
+  return PAD_BUTTONS.find((b) => useOf(b) === id && (hands === 'both' || hands === 'mouse' || b in ONE_HANDED[hands]))
+}
 
 const riding = (g: Game) => g.swimmer.ride?.phase
 const loose = (g: Game) => !g.swimmer.passage && !g.swimmer.ride

@@ -200,11 +200,18 @@ body {
   position: absolute;
   right: 16px;
   bottom: calc(2 * var(--key) + 38px);
-  display: flex;
-  flex-wrap: wrap-reverse;
-  flex-direction: row-reverse;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, auto);
+  justify-items: start;
   gap: 8px;
-  max-width: 46%;
+  /* A second column goes inwards. */
+  direction: rtl;
+}
+
+.touch-side .touch-key {
+  max-width: 11em;
+  direction: ltr;
 }
 
 .touch-side .here {
@@ -299,7 +306,7 @@ body {
 [data-stick='right'][data-hands='both'] .touch-side {
   right: auto;
   left: 16px;
-  flex-direction: row;
+  direction: ltr;
 }
 
 [data-stick='right'][data-hands='both'] .touch-go {
@@ -329,13 +336,11 @@ body {
   right: auto;
   left: 16px;
   bottom: calc(var(--stick) + 30px);
-  flex-direction: row;
-  max-width: calc(var(--stick) + 20px);
+  direction: ltr;
 }
 
 [data-hands='right'] .touch-side {
   bottom: calc(var(--stick) + 30px);
-  max-width: calc(var(--stick) + 20px);
 }
 
 [data-hands='right'] .stick-zone {
@@ -478,7 +483,7 @@ body {
   left: 1.8rem;
   right: auto;
   bottom: auto;
-  width: 9rem;
+  width: 10rem;
   translate: none;
 }
 
@@ -486,9 +491,22 @@ body {
   height: min(8rem, 17vh);
 }
 
+.thumbs .gauge-computer {
+  margin-top: 0.2rem;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+@media (max-height: 560px) {
+  .thumbs .gauge:has(.gauge-computer:not([hidden])) canvas {
+    display: none;
+  }
+}
+
 .thumbs .toasts {
-  top: 64px;
-  right: 14px;
+  top: 84px;
+  right: 10.5rem;
 }
 
 .thumbs .fps {
@@ -748,6 +766,7 @@ body {
   .explore-plan .line.primary {
     position: sticky;
     bottom: 0;
+    box-shadow: 0 1rem 0 var(--ink);
   }
 
   .swimmer .line:has(.swatches) .turn {
@@ -811,11 +830,129 @@ body {
     grid-template-columns: minmax(0, 1fr) 13rem;
   }
 
+  .map-scale {
+    white-space: nowrap;
+  }
+
   .explore-body {
     grid-template-columns: 16rem minmax(0, 1fr);
   }
 
   .book {
     grid-template-columns: 17rem minmax(0, 1fr);
+  }
+}
+
+/* The page about an animal takes the place of the readings. */
+.thumbs .study-page {
+  top: 10px;
+  left: 12px;
+  right: auto;
+  width: 17rem;
+  max-height: calc(100vh - var(--stick) - 36px);
+  translate: none;
+}
+
+.thumbs .hud:has(.study:not([hidden])) :is(.gauge, .goal, .compass, .race) {
+  display: none;
+}
+
+.thumbs .hud:has(.study:not([hidden])) .toasts {
+  top: 84px;
+  right: 10.5rem;
+}
+
+.thumbs[data-hands='left'] .study-page {
+  top: 64px;
+  left: auto;
+  right: 12px;
+  max-height: calc(100vh - 80px);
+}
+
+/* Beside the buttons that are above the left thumb. */
+.thumbs[data-hands='both'][data-stick='right'] .study-page {
+  left: calc(var(--touch) * 104px + 12px);
+  max-height: calc(100vh - 20px);
+}
+
+@media (max-height: 500px) {
+  .thumbs .study-page {
+    gap: 0.4rem;
+    padding-block: 0.6rem;
+    font-size: 0.92rem;
+  }
+
+  .thumbs .study-page canvas,
+  .thumbs .study-page dt:nth-of-type(n + 4),
+  .thumbs .study-page dd:nth-of-type(n + 4) {
+    display: none;
+  }
+
+  .thumbs .study-head h2 {
+    font-size: 1.4rem;
+  }
+}
+
+/* Readings go to the side without buttons. */
+.thumbs[data-hands='left'] :is(.goal, .race) {
+  left: auto;
+  right: 1.8rem;
+}
+
+.thumbs[data-hands='left'] .compass {
+  left: calc(var(--row) + 20px);
+  right: calc(min(15rem, 24vw) + 2.6rem);
+}
+
+.thumbs:is([data-hands='left'], [data-hands='both'][data-stick='right']) .gauge {
+  left: auto;
+  right: 1.8rem;
+}
+
+.thumbs:is([data-hands='left'], [data-hands='both'][data-stick='right']) .toasts {
+  right: 13rem;
+}
+
+.thumbs[data-hands='left'] .hud:has(.study:not([hidden])) .toasts {
+  right: calc(17rem + 24px);
+}
+
+.thumbs:is([data-hands='left'], [data-hands='right']) .touch-side .touch-key {
+  max-width: calc(var(--stick) + 10px);
+}
+
+.thumbs[data-hands='both'][data-stick='right'] .touch-side .touch-key {
+  max-width: calc(var(--touch) * 104px - 10px);
+}
+
+/* Too narrow for a map beside the button to go back, so it goes below. */
+@media (max-height: 500px) and (max-width: 760px) {
+  .map {
+    padding-left: max(3vw, var(--left));
+    gap: 1rem;
+  }
+
+  .map-holder {
+    padding-top: 3.6rem;
+  }
+
+  .map .sheet {
+    --tall: calc(100vh - 6rem);
+  }
+
+  .map-key {
+    gap: 0.25rem 0.5rem;
+  }
+}
+
+/* Low enough that the sky and the time can be seen to follow. */
+@media (max-height: 380px) {
+  .places {
+    gap: 0;
+  }
+
+  .place {
+    padding-block: 0.15rem;
+    min-height: 44px;
   }
 }

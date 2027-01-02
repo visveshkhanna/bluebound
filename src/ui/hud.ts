@@ -1,5 +1,5 @@
 import { lengthIn } from './units'
-import { describe } from '../input/keys'
+import { describe, tucked } from '../input/keys'
 import { Guide } from './guide'
 import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
@@ -165,7 +165,9 @@ export class Hud {
     const hints = hintsFor(s, depth)
     if (this.boatCall) hints.unshift(['R', this.boatCall])
     this.hinted = hints
-    const named = hints.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
+    const shown = hints.filter(([k]) => !tucked(k))
+    if (shown.length < hints.length) shown.splice(-1, 0, ['2', 'more'])
+    const named = shown.map(([k, does]): Hint => [describe(this.settings.keys, k), does])
     const key = named.join()
     if (key !== this.shown) {
       this.shown = key
@@ -180,7 +182,7 @@ export class Hud {
     this.kitting.update(now)
     this.goaling.update(now)
     this.last = now
-    if (this.waiting.length && this.toasts.childElementCount < 2) this.raise(this.waiting.shift()!)
+    if (this.waiting.length && this.toasts.childElementCount < (window.innerHeight < 500 ? 1 : 2)) this.raise(this.waiting.shift()!)
   }
 
   clear(): void {

@@ -1,4 +1,4 @@
-import { buttonFor, scene, type PadButton } from './actions'
+import { buttonFor, scene, standIn, type PadButton } from './actions'
 import { device, type Hands } from './device'
 
 export const defaults = {
@@ -74,8 +74,9 @@ const MOVES: readonly (Binding | undefined)[] = ['forward', 'left', 'back', 'rig
 
 /** The key, controller button or touch button for something, as the player would name it. */
 export function buttonName(id: Binding, keys: Keys = names.keys): string {
-  if (device.now === 'keys') return scene.hands === 'mouse' ? names.label(id) : capOf(keys[id])
-  if (device.now === 'touch') return MOVES.includes(id) ? 'Stick' : names.label(id)
+  const onScreen = device.now === 'touch' || (device.now === 'keys' && scene.hands === 'mouse')
+  if (onScreen) return MOVES.includes(id) ? 'Stick' : `“${names.label(id)}”`
+  if (device.now === 'keys') return capOf(keys[id])
   if (MOVES.includes(id)) return sticks()[0]
   // Anything without a button of its own is in the quick menu.
   const button = buttonFor(id) ?? buttonFor('more')
@@ -93,15 +94,18 @@ const hintKeys = new Map(bindings.map(k => [capOf(defaults[k]), k]))
 export const named = (hint: string): Binding[] => hint.split(' ').flatMap((part) => hintKeys.get(part) ?? [])
 
 /** Buttons that mean something else while a camera flies. */
-const ALOFT: Readonly<Record<string, readonly PadButton[]>> = { Space: ['rt'], C: ['lt'], Shift: ['l3'], Wheel: ['lb', 'rb'], Enter: ['south'], F: ['east'] }
+const ALOFT: Readonly<Record<string, readonly PadButton[]>> = { Space: ['rt'], C: ['lt'], Shift: ['l3'], Wheel: ['lb', 'rb'], Enter: ['south'], F: ['east'], J: ['view'], L: ['view'] }
+
+/** Whether what a hint names is only in the quick menu of a controller. */
+export const tucked = (hint: string): boolean => device.now === 'pad' && named(hint).some((id) => !MOVES.includes(id) && !buttonFor(id))
 
 /** Turns a hint written for the default keys into what the player has in hand. `aloft` is for the drone and the camera. */
 export function describe(keys: Keys, hint: string, aloft?: 'drone' | 'photo'): string {
   const parts = hint.split(' ').flatMap(part => {
     if (device.now === 'pad') {
       if (part === 'Mouse' || part === 'Drag') return sticks()[1]
-      if (part === 'Esc') return padCap(aloft === 'photo' ? 'east' : buttonFor('pause') ?? 'menu')
-      if (aloft && ALOFT[part]) return ALOFT[part].map(padCap)
+      if (part === 'Esc') return padCap(aloft === 'photo' ? standIn('east', 'aloft') : buttonFor('pause') ?? 'menu')
+      if (aloft && ALOFT[part]) return ALOFT[part].map((b) => padCap(standIn(b, 'aloft')))
     }
     const key = hintKeys.get(part)
     return key ? buttonName(key, keys) : part
@@ -120,7 +124,7 @@ export function menuCap(key: string): string {
   if (device.now === 'touch') return key === 'Enter' ? 'Tap again' : key
   if (device.now !== 'pad') return key
   const button = ({ Enter: 'south', Esc: 'east', Q: 'lb', E: 'rb', Z: 'north' } as Record<string, PadButton>)[key]
-  return button ? padCap(button) : key === 'Drag' ? 'Right stick' : key
+  return button ? padCap(standIn(button, 'menu')) : key === 'Drag' ? sticks()[1] : key
 }
 
 export function watchLayout(refresh: () => void): void {
