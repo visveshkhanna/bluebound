@@ -12,7 +12,7 @@ const bay = 'hanauma-bay'
 const turtle = 'green-turtle-2'
 const sites = [bay, 'fifty-metre-pool', 'la-jolla', bay, bay]
 const titles = ['Meet a turtle at Hanauma', 'Swim 25 m in the pool', 'Glide into the La Jolla kelp', 'Recognise your turtle back home', 'Follow the Turtle Passage']
-const marks = markings(turtle).description
+const marks = markings(turtle).description.toLowerCase()
 const lane = { x: 1.25, z: -18 }
 const forest = { x: -540, z: 150 }
 
@@ -41,9 +41,10 @@ export function homecoming(game: Game) {
     game.save()
   }
   function blocked() {
-    if (chapter() === 4 && here()) return game.settings.shallow ? 'Turn off Shallows to follow Turtle Passage.' : !game.company?.buddy ? 'Wait for the guide to arrive.' : held(game)
     if (game.guidance) return 'Leave the current outing first.'
     if (game.flying) return 'Land the drone first.'
+    if (chapter() === 4 && here() && game.settings.shallow) return 'Turn off Shallows to follow Turtle Passage.'
+    if (here() && !game.company?.buddy) return 'Wait for the guide to arrive.'
     return held(game)
   }
   function go() {
