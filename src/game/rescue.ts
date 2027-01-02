@@ -47,6 +47,7 @@ export class Rescue {
       game.sound.ui('confirm')
     }
     offerUse(game, () => {
+      if (!this.following) return
       if (this.bird?.visible && !this.lifted) {
         const distance = distanceTo(game, this.exit)
         if (distance <= 1.7) return { distance, label: this.hint, use }
@@ -58,6 +59,12 @@ export class Rescue {
       return { distance, label: this.hint, use }
     })
     game.startRescue = species => this.begin(species)
+  }
+
+  get following() {
+    const { profile, guidance, hud } = this.game
+    const id = profile.tracked
+    return !guidance && !hud.raceTarget && (!id || id === 'none' || id === 'release' || profile.goals[id]?.done)
   }
 
   private sendHome() {
@@ -213,7 +220,7 @@ export class Rescue {
     const a = this.animal
     if (!a) {
       if (this.next === Infinity) return
-      if ((!game.guidance && !profile.tracked && world.time >= this.next) || (profile.tracked === 'release' && !profile.goals.release?.done && world.time > 2)) {
+      if (this.following && (world.time >= this.next || (profile.tracked === 'release' && !profile.goals.release?.done && world.time > 2))) {
         this.next = Infinity
         if (!this.begin() && profile.tracked === 'release') {
           hud.say('No wildlife rescue calls at this place. Try a coastal bay.', 5)
@@ -237,7 +244,7 @@ export class Rescue {
         return
       }
       this.hint = (gap > 2.5 ? 'Offshore team' : 'Rescue team') + ' working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
-      if (distance <= this.range(a) && this.alongside > 3 && (!profile.tracked || profile.tracked === 'release')) this.look(a.position)
+      if (distance <= this.range(a) && this.alongside > 3 && this.following) this.look(a.position)
       this.alongside += TICK
       if (this.alongside < 5) return
       this.sendHome()
@@ -249,7 +256,7 @@ export class Rescue {
       remember(profile, site + '/help/' + a.species, { site, at: Date.now(), name: a.species, kind: 'help' })
       game.save()
       sound.ui('chime')
-      hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
+      if (this.following) hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
       return
     }
     const v = swimmer.velocity

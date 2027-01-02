@@ -392,9 +392,9 @@ export function cleanup(game: Game): Feature {
       } else if (recorder.out) hud.use = ['E', recorder.frame()]
       else {
         const target = nearest(game)
-        const helping = profile.tracked === 'release' || (!profile.tracked && !guide && !game.guidance)
+        const helping = rescue.following && (profile.tracked === 'release' || (!guide && !!rescue.hint))
         if (helping && rescue.destination) game.errand = rescue.destination
-        const hint = helping ? rescue.hint : guide
+        const hint = helping ? rescue.hint : game.guidance || hud.raceTarget ? '' : guide
         if (target) hud.use = ['E', target.label]
         else if (hint && game.settings.hints) hud.use = hint
       }

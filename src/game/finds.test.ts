@@ -140,3 +140,15 @@ test('a stalled responder and a swimmer drifting close cannot strand a rescue', 
   expect(animal.snagged).toBe(false)
   expect(rescue.hint).toBe('')
 })
+
+test('the rescue prompt yields to the tour and comes back afterwards', () => {
+  const { run, game } = incident()
+  run(2)
+  expect(nearest(game)).toBeDefined()
+  game.guidance = { name: 'Reef walk', progress: 0 }
+  run(2)
+  expect(nearest(game)).toBeUndefined()
+  game.guidance = undefined
+  run(2)
+  expect(nearest(game)).toBeDefined()
+})
