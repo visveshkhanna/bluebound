@@ -1028,6 +1028,85 @@ button.quiet {
   }
 }
 
+/* The wind round a dinghy, and how fast anything small goes. */
+.sail-dial {
+  position: absolute;
+  right: 1.8rem;
+  bottom: 1.4rem;
+  display: grid;
+  grid-auto-flow: column;
+  align-items: end;
+  gap: 0.9rem;
+  text-align: right;
+  background: var(--plate);
+}
+
+.sail-dial[hidden] {
+  display: none;
+}
+
+.sail-dial p {
+  display: grid;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.sail-dial strong {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sail-dial span:empty {
+  display: none;
+}
+
+.sail-dial svg {
+  order: 1;
+  width: 7.2rem;
+  height: 7.2rem;
+  overflow: visible;
+}
+
+.sail-dial circle {
+  fill: rgb(6 32 43 / 0.55);
+  stroke: var(--foam);
+  stroke-width: 1.5;
+}
+
+.sail-dial .dead {
+  fill: var(--mark);
+  fill-opacity: 0.32;
+}
+
+.sail-dial .arrow {
+  fill: var(--breath);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.sail-dial .hull {
+  fill: none;
+  stroke: var(--foam);
+  stroke-width: 2.5;
+}
+
+.sail-dial .boom {
+  fill: none;
+  stroke: var(--land);
+  stroke-width: 4;
+  stroke-linecap: round;
+  transform-origin: 0 -9px;
+}
+
+.sail-dial .boom.slack {
+  stroke-dasharray: 4 5;
+}
+
+.hud:has(.study:not([hidden])) .sail-dial {
+  right: 22.6rem;
+}
+
 .buddy-signals {
   position: absolute;
   top: 50%;

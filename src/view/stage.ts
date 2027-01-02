@@ -23,6 +23,7 @@ import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
 import type { Boat } from '../sim/boat'
+import type { Craft } from '../sim/craft'
 import { skiff } from './skiff'
 import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
@@ -110,6 +111,7 @@ export class Stage {
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
+  crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
   private rain?: Rain
   private readonly water: WaterView
@@ -380,6 +382,7 @@ export class Stage {
     this.surf.update(this.time, dt, camera.position)
     this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
     this.water.hulls(this.boats)
+    this.water.hollow(this.crafts, camera.position)
     this.water.face(camera)
     if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)

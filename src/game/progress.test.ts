@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { createCraft, CRAFTS } from '../sim/craft'
 import { createSwimmer, createWorld } from '../sim/step'
 import { fresh } from '../sim/vitals'
 import { DAYS } from '../site/fixture'
@@ -18,19 +19,21 @@ async function play() {
   const swimmer = createSwimmer('me', site.info.entries[0]!, env)
   swimmer.vitals = fresh()
   const world = createWorld()
+  world.crafts = CRAFTS.map(kind => createCraft(kind, 0, 0, 0))
   const events = new Events()
   const profile = createProfile()
   const prompt = vi.fn()
+  const controls: { yaw?: number } = {}
   let goals!: Source
   const feature = await progress({
     site, settings: {}, herd: { animals: [] }, environment: env, swimmer, world, events, profile, me: 'me', mode: 'play',
     stage: { add() {}, ground: { brokenAt: () => 0 }, weather: { choice: 'Clear' } }, notebook: { connect() {} },
-    hud: { prompt, race() {} }, controls: {}, choices: {}, play() {},
+    hud: { prompt, race() {} }, controls, choices: {}, play() {},
     open(screen: { source: Source }) { goals = screen.source },
     drop(x: number, z: number) { Object.assign(swimmer.position, { x, z }); swimmer.mode = 'surface' },
   } as unknown as Game)
   feature.action!('goals')
-  return { goals, swimmer, feature, events, prompt, profile }
+  return { goals, swimmer, feature, events, prompt, profile, controls }
 }
 
 test('starting a race cannot surface a diver or evade a blackout', async () => {
@@ -59,6 +62,18 @@ test('the prompt at the buoy follows starts and stops even without moving', asyn
   feature.arrive!()
   expect(goals.near()).toBe(false)
   expect(race).toHaveBeenCalledTimes(1)
+})
+
+test.each(CRAFTS)('a race in the %s begins seated at the start buoy, facing the first', async kind => {
+  const { goals, swimmer, controls } = await play()
+  const course = goals.courses.find(c => c.craft === kind)!
+  const start = course.marks[0]!
+  goals.start(course)
+  expect(goals.racing()).toBe(course)
+  expect(swimmer.crew).toMatchObject({ kind, phase: 'ride' })
+  expect(Math.hypot(swimmer.position.x - start.x, swimmer.position.z - start.z)).toBeLessThan(4)
+  const first = course.marks[1]!
+  expect(controls.yaw).toBeCloseTo(Math.atan2(start.x - first.x, start.z - first.z))
 })
 
 test('travelling from Jump Rock cannot stand in for jumping into the bay', async () => {

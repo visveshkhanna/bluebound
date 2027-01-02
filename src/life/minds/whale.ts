@@ -26,6 +26,10 @@ function trouble(a: Animal, s: Scene): Trouble | undefined {
     if (press > 0.03 && press > (best?.press ?? 0)) best = { x, z, press, who }
   }
   for (const b of s.boats) if (abs(b.speed) > 0.5) weigh(b.x, b.z, 30 + abs(b.speed) * 8, 1)
+  for (const c of s.crafts) {
+    const speed = hypot(c.vx, c.vz)
+    if (c.rider && speed > 0.3) weigh(c.x, c.z, 22 + speed * 6, 0.8)
+  }
   for (const p of s.people) if (p.wet) weigh(p.x, p.z, a.role === 'calf' ? 14 : TRAITS['Humpback whale'].space, 0.6 + 0.4 * p.noise, p.id)
   return best
 }

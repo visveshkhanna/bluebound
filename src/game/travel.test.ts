@@ -24,6 +24,18 @@ test('travel waits for a safe surface and for a pursuing animal to break off', (
   expect(held(game)).toContain('danger')
 })
 
+test('a warning to somebody else holds up travel only from close by', () => {
+  const game = trip(DAYS[0]!)
+  const { x, z } = game.swimmer.position
+  const warn = (gap: number, target: string) => {
+    game.world.creatures = { seal: { species: 'California sea lion', mood: 'warn', target, position: { x: x + gap, y: 0, z } } } as unknown as typeof game.world.creatures
+    return held(game)
+  }
+  expect(warn(30, 'other')).toBe('')
+  expect(warn(10, 'other')).toContain('danger')
+  expect(warn(30, 'me')).toContain('danger')
+})
+
 test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('visited regions have an open landing at $label', day => {
   const game = trip(day)
   for (const region of day.info.regions.filter(r => day.env.terrain.heightAt(r.x, r.z) < 0)) {

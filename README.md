@@ -1,6 +1,6 @@
 # Bluebound
 
-Walk in from the beach and swim, dive and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, and La Jolla in California. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
+Walk in from the beach and swim, dive, paddle, sail and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, and La Jolla in California. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
 
 Everything runs on the player's own computer. There is no server, account or tracking, and progress is kept in the browser.
 

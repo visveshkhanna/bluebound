@@ -6,6 +6,7 @@ import type { Settings } from './settings'
 import type { Swimmer } from '../sim/types'
 import { LIE_DOWN, REACH } from '../sim/step'
 import { el } from './dom'
+import { craftHints } from '../game/craftHints'
 import { surfHints } from '../game/surfHints'
 import type { RaceReading } from '../game/races'
 import { Compass, type Point } from './compass'
@@ -29,6 +30,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3): Hint[
   }
   if (s.passage) return []
   if (s.ride) return surfHints(s.ride)
+  if (s.crew) return craftHints(s.crew)
   if (s.ladder) return [['V', 'view']]
   if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
@@ -154,7 +156,7 @@ export class Hud {
     if (this.root.hidden) return
     const now = performance.now() / 1000
     // The boat and the board have hints of their own, which matter more.
-    if (s.passage || s.ladder || s.ride) this.guide.root.hidden = true
+    if (s.passage || s.ladder || s.ride || s.crew) this.guide.root.hidden = true
     else this.guide.update(s.mode, depth, time, depth > LIE_DOWN * s.height)
 
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
@@ -186,7 +188,7 @@ export class Hud {
       this.hints.replaceChildren(...named.map(([k, does]) => el('span', {}, el('kbd', {}, k), ` ${does}`)))
     }
     // Small changes, such as of stroke, were asked for and need no reminder of everything else.
-    const mode = `${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.gear?.scooter}${this.boatCall}`
+    const mode = `${s.mode}${!!s.vitals?.resting}${s.activity}${s.passage?.phase ?? ''}${s.crew?.phase ?? ''}${s.crew?.byHand ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.atEdge}${!!s.haul}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) {
       this.hinting.show(now, HINTS)
       if (!this.use && this.settings.hints && this.guide.root.hidden) speak(this.settings, named.slice(0, 3).map(([k, action]) => instruction(k, action)).join('. '))

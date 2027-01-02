@@ -228,7 +228,7 @@ export function cleanup(game: Game): Feature {
     for (const item of beach.pieces) {
       if (!item.object.visible || profile.finds?.[item.key]?.kind === 'look') continue
       const d = distanceTo(game, item.at)
-      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride) offer(item.at, (leaveBehind(site, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
+      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride && !game.swimmer.crew) offer(item.at, (leaveBehind(site, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
     }
     const ring = carried('lost')
     if (!ring && !bag.visible) return best

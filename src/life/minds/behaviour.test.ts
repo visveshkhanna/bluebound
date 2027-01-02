@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { createBoat } from '../../sim/boat'
+import { createCraft } from '../../sim/craft'
 import { fresh, injure, revive } from '../../sim/vitals'
 import { TRAITS } from '../traits'
 import type { Animal } from './animal'
@@ -387,4 +388,57 @@ test('nobody is charged who never had the shark in view, and a bite from behind 
     expect(least).toBeLessThan(0.6)
   }
   expect(bites).toBeGreaterThan(2)
+})
+
+/** A dinghy that runs along a line at a steady pace, with somebody in it. */
+function dinghy(world: ReturnType<typeof bay>['world'], x: number, z: number, yaw: number, speed: number) {
+  const c = createCraft('sail', x, z, yaw)
+  world.crafts = [c]
+  Object.assign(c, { rider: 'me', vx: -Math.sin(yaw) * speed, vz: -Math.cos(yaw) * speed })
+  return { c, go: () => void Object.assign(c, { x: c.x + c.vx / 60, z: c.z + c.vz / 60 }) }
+}
+
+test('dolphins come to the bow of a dinghy too', () => {
+  const { world, herd, live } = bay(day('waimea-bay'))
+  const pod = herd.animals.filter((a) => a.kind === 'dolphin')
+  live(15)
+  const { x, z } = pod[0]!.position
+  const { c, go } = dinghy(world, x, z, pod[0]!.home.heading + Math.PI, 3)
+  let riding = 0
+  live(30, () => {
+    go()
+    if (world.tick > 2000) riding = Math.max(riding, pod.filter((a) => a.mood === 'play' && apart(a.position, c) < 9).length)
+  })
+  expect(riding).toBeGreaterThan(3)
+})
+
+test('a whale keeps its distance from a craft under way, and takes no notice of an empty one', () => {
+  const minds = (rider: string | undefined) => {
+    const { world, herd, live } = bay(day('waimea-bay'))
+    const whale = herd.animals.find((a) => a.role === 'singer')!
+    const { c } = dinghy(world, whale.position.x + 12, whale.position.z, 0, 1.5)
+    if (!rider) delete c.rider
+    live(1, () => void Object.assign(c, { x: whale.position.x + 12, z: whale.position.z }))
+    return whale.mood
+  }
+  expect(minds('me')).not.toBe('rest')
+  expect(minds(undefined)).toBe('rest')
+})
+
+test('a shark may look a craft over, and never goes for the person on it', () => {
+  const { world, herd, live, float } = bay(day('hanauma-bay'))
+  const me = float(-150, 0.3, -150)
+  herd.animals.length = 0
+  const shark = herd.summon(world, 'Tiger shark', { x: -135, z: -150, yaw: 0 })!
+  const { c } = dinghy(world, -150, -150, 0, 0)
+  let near = Infinity
+  const moods = new Set<string>()
+  live(120, () => {
+    Object.assign(me.position, { x: -150, y: 0.3, z: -150 })
+    Object.assign(me, { immersion: 0, mode: 'walk' })
+    moods.add(shark.mood)
+    near = Math.min(near, apart(shark.position, c))
+  })
+  expect(near).toBeLessThan(12)
+  expect([...moods]).toEqual(['cruise'])
 })

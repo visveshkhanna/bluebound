@@ -159,7 +159,7 @@ export class Avatar implements Character {
   }
 
   /** The body as last posed. */
-  get figure(): Figure & Pick<Animator, 'board'> {
+  get figure(): Figure & Pick<Animator, 'board' | 'held'> {
     return this.animator
   }
 
