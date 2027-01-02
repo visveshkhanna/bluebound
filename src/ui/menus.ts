@@ -1,3 +1,4 @@
+import { WORDS } from '../site/waters'
 import { frightening } from '../life/calm'
 import type { Sex } from '../people/manner'
 import { pictureOf, type Place } from '../site/places'
@@ -100,7 +101,7 @@ export class Loading implements Screen, Loads {
     this.root.append(
       el('div', { className: 'loading-column' }, el('h2', {}, place.name), el('p', { className: 'region' }, place.region), this.tip, el('div', { className: 'loading-foot' }, this.status, this.bar)),
     )
-    this.ready(4, 'Reading the survey of the sea floor')
+    this.ready(4, place.body === 'pool' ? 'Reading the plan of the pool' : `Reading the survey of the ${WORDS[place.body ?? 'sea'].floor}`)
   }
 
   /** `value` in percent. */
@@ -152,9 +153,9 @@ export class Loading implements Screen, Loads {
 }
 
 const ACTIVITY_NOTES: Record<Activity, string> = {
-  swim: 'Strokes at the surface. The quickest way across the bay.',
+  swim: 'Strokes at the surface. The quickest way to get anywhere.',
   freedive: 'One breath, long glides and quiet company below.',
-  snorkel: 'Float face down with a mask and watch the reef go by.',
+  snorkel: 'Float face down with a mask and watch what lives below.',
   scuba: 'Watch air and no-stop time. Rise slowly and pause at 3–6 m. Game simulation only, never for dive planning.',
   surf: 'Paddle out past the break, turn and catch a wave.',
 }

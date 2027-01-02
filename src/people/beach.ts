@@ -31,6 +31,9 @@ export class Beach {
   private readonly x0: number
   private readonly z0: number
 
+  /** Whether a pool's wall lies between the cells beside each other here. */
+  private readonly walled: boolean
+
   constructor(
     readonly env: Environment,
     readonly home: Spot,
@@ -38,6 +41,7 @@ export class Beach {
     this.x0 = home.x - REACH
     this.z0 = home.z - REACH
     this.level = env.sea.level
+    this.walled = !!env.lido
     this.survey()
   }
 
@@ -67,13 +71,23 @@ export class Beach {
     this.open[queue[0]!] = 1
     for (let k = 0; k < queue.length; k++) {
       for (const j of this.around(queue[k]!)) {
-        if (fit[j] && !this.open[j]) {
+        if (fit[j] && !this.open[j] && !this.drops(queue[k]!, j)) {
           this.open[j] = 1
           queue.push(j)
         }
       }
     }
     this.measure()
+  }
+
+  /** True across the edge of a pool, which people do not walk over. */
+  private drops(i: number, j: number): boolean {
+    return this.walled && this.ground[i]! > DRY !== this.ground[j]! > DRY && abs(this.ground[i]! - this.ground[j]!) > 1.15
+  }
+
+  /** The same between two places. */
+  edgeBetween(ax: number, az: number, bx: number, bz: number): boolean {
+    return this.walled && this.drops(this.cell(ax, az), this.cell(bx, bz))
   }
 
   cell(x: number, z: number): number {
@@ -168,10 +182,12 @@ export class Beach {
   clear(a: Spot, b: Spot, dry: boolean): boolean {
     const d = hypot(b.x - a.x, b.z - a.z)
     const steps = Math.ceil(d / 1)
+    let last = this.cell(a.x, a.z)
     for (let k = 1; k <= steps; k++) {
       const i = this.cell(a.x + ((b.x - a.x) * k) / steps, a.z + ((b.z - a.z) * k) / steps)
       const c = this.cost(i, dry)
-      if (c === 0 || this.clutter[i]! > 0) return false
+      if (c === 0 || this.clutter[i]! > 0 || this.drops(last, i)) return false
+      last = i
     }
     return true
   }
@@ -198,6 +214,7 @@ export class Beach {
         for (let dx = -1; dx <= 1; dx++) {
           if ((!dx && !dz) || x + dx < 0 || x + dx >= SIDE || z + dz < 0 || z + dz >= SIDE) continue
           const j = i + dx + dz * SIDE
+          if (this.drops(i, j)) continue
           const c = this.cost(j, dry) || (j === goal ? 2 : 0)
           if (!c || (dx && dz && (!this.open[i + dx] || !this.open[i + dz * SIDE]))) continue
           const total = cost[i]! + c * (dx && dz ? Math.SQRT2 : 1)

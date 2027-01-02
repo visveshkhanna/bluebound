@@ -26,6 +26,16 @@ const trails: Record<string, Trail> = {
     { x: -589, z: 220, story: 'Watch the rocky reef for bright orange garibaldi defending their patches.' },
     { x: -589, z: 199, story: 'The shelf slopes away here. Look out into deeper water for passing sea lions.' },
   ] },
+  'sand-harbor': { name: 'Boulder garden', stops: [
+    { x: -408, z: 302, story: 'These granite boulders were rounded where they lie, by frost, rain and waves. Look for the gaps beneath them.' },
+    { x: -408, z: 286, story: 'Crayfish shelter under the stones by day. Look for a pair of claws at the edge of the shade.' },
+    { x: -408, z: 268, story: 'Small redsides keep to the rocks, where trout find them harder to catch. Hold still and let them come back.' },
+  ] },
+  'fifty-metre-pool': { name: 'First breaths', stops: [
+    { x: 1.25, z: 4, story: 'Stop and float here. Breathe slowly, and let each breath out take longer than the one before.' },
+    { x: 1.25, z: -9, story: 'The floor begins to slope. Ease your ears early and often, before they ache.' },
+    { x: 1.25, z: -19, story: 'Five metres of water below. Hang still, look up at the light, and practise keeping your depth.' },
+  ] },
 }
 
 export function trailAt(site: Site): Trail | undefined {

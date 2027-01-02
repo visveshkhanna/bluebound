@@ -215,7 +215,7 @@ export class Atlas {
     this.chosen = undefined
     this.pinned = at
     const out = ground < 0 && !this.actions.inside(at.x, at.z)
-    this.fill(out ? 'Open sea' : ground < 0 ? 'This spot' : 'On the sand', out ? 'Too far out. You start at the nearest place where you can swim.' : '', ground < 0 ? [['Depth', `${(-ground).toFixed(1)} m`]] : [], at, 20)
+    this.fill(out ? 'Open water' : ground < 0 ? 'This spot' : 'On land', out ? 'Too far out. You start at the nearest place where you can swim.' : '', ground < 0 ? [['Depth', `${(-ground).toFixed(1)} m`]] : [], at, 20)
   }
 
   private depth({ x, z, radius }: Region): string {

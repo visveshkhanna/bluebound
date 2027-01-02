@@ -35,7 +35,7 @@ function launch({ info, env } = DAYS[0]!) {
   return { world, s, input, b, tick }
 }
 
-describe.each(DAYS)('$label', (day) => {
+describe.each(DAYS.filter((d) => d.info.moorings))('$label', (day) => {
   const { info, env: { terrain } } = day
 
   test('the initial heading leads to open water', () => {

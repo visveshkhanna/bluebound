@@ -25,10 +25,14 @@ HERE = Path(__file__).parent
 
 
 def photo(name, spec, cache):
+    name = spec["photo"]["url"].rsplit("/", 1)[1].split(".")[0] if spec.get("hand") else name
     file = cache / f"{name}.jpg"
     if not file.exists():
         request = urllib.request.Request(spec["photo"]["url"], headers={"User-Agent": "curl/8"})
         file.write_bytes(urllib.request.urlopen(request, timeout=60).read())
+    if spec.get("hand"):
+        image = cv2.imread(str(file))
+        return image, np.zeros(image.shape[:2], np.uint8)
     matte = cache / f"{name}-matte.png"
     if not matte.exists():
         from rembg import new_session, remove
@@ -118,6 +122,35 @@ def tone(spec, colour, body):
     return np.clip((colour - 0.4) * k + 0.4, 0, 1)
 
 
+def traced(spec, body):
+    """The fish's outline from the points alone, for a picture whose background cannot be told apart."""
+    top, bottom = spec["tail"]
+    parts = [top + spec["fork"] + bottom[::-1], *(spec[k] for k in ("dorsal", "anal", "pelvic")), *spec.get("extra", [])]
+    return cv2.GaussianBlur(np.maximum.reduce([body, *map(polygon, parts)]), (0, 0), 1.2).astype(np.float32) / 255
+
+
+def silver(spec, colour, body, top, bottom):
+    """Bright scales over a dark back, for a fish whose own picture shows other colours. The head keeps its lines."""
+    back, flank, belly = (np.array(c[::-1]) for c in spec["silver"])
+    y, x = np.mgrid[0:HIGH, 0:WIDE].astype(np.float32)
+    v = np.clip((y - top(x)) / (bottom(x) - top(x)), 0, 1)[..., None]
+    smooth = lambda a, b: np.clip((v - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((v - a) / (b - a), 0, 1))
+    skin = back + (flank - back) * smooth(0.06, 0.42) + (belly - flank) * smooth(0.45, 0.95)
+    row = y / 9
+    scales = np.hypot((x / 11 + np.floor(row) % 2 / 2) % 1 - 0.5, row % 1 - 0.5)[..., None]
+    patch = cv2.GaussianBlur(np.random.default_rng(7).normal(size=(HIGH, WIDE)), (0, 0), 14)[..., None]
+    skin = skin * (1.04 - 0.09 * scales + patch * 0.5)
+    grey = cv2.GaussianBlur(colour, (0, 0), 5).mean(2, keepdims=True)
+    lines = grey / np.maximum(cv2.GaussianBlur(grey, (0, 0), 40)[..., None], 0.05)
+    head = np.clip((330 - x) / 50, 0, 1)[..., None]
+    skin = skin * (1 + (np.clip(lines, 0.35, 1.5) - 1) * head * 0.7)
+    eye = np.clip(1.25 - np.hypot(x - spec["eye"][0], y - spec["eye"][1]) / spec["eye"][2], 0, 0.25)[..., None] * 4
+    skin = skin * (1 - eye) + colour * eye
+    inside = cv2.GaussianBlur(body, (0, 0), 2)[..., None] / 255
+    fins = 0.3 + 0.35 * cv2.GaussianBlur(colour, (0, 0), 7).mean(2, keepdims=True)
+    return fins * (1 - inside) + skin * inside
+
+
 def side_fin(root, tip, cover):
     """A spread side fin: rays fan out from its root at the left, with clear skin between them."""
     w, h = LAYER[0] // PATCH[0] // 2, LAYER[1] // PATCH[1] // 2
@@ -152,6 +185,8 @@ def build(name, spec, cache):
     body = polygon(list(zip(xs, tops)) + list(zip(xs, bottoms))[::-1])
 
     image = mend(spec, image, body)
+    if spec.get("hand"):
+        matte = traced(spec, body)
     if "add" in spec:
         matte = np.maximum(matte, cv2.GaussianBlur(polygon(spec["add"]), (0, 0), 1.2) / 255)
     if "cut" in spec:
@@ -159,7 +194,10 @@ def build(name, spec, cache):
     alpha = np.clip((matte - 0.35) / 0.4, 0, 1)
     inner = cv2.erode(body, np.ones((9, 9)))
     known = np.maximum((inner > 127).astype(np.float32), (cv2.erode(alpha, np.ones((5, 5))) > 0.9) * (1 - (cv2.dilate(body, np.ones((3, 3))) > 127) * 1.0))
-    colour = spread(tone(spec, image.astype(np.float32) / 255, body), known.astype(np.float32))
+    colour = tone(spec, image.astype(np.float32) / 255, body)
+    if "silver" in spec:
+        colour = silver(spec, colour, body, top, bottom)
+    colour = spread(colour, known.astype(np.float32))
     alpha[cv2.dilate(body, np.ones((5, 5))) > 127] = 1
     if "tailAlpha" in spec:
         alpha[:, end + 12 :] *= spec["tailAlpha"]

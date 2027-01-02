@@ -3,6 +3,8 @@ import { shift } from './day'
 import { flood } from './tide'
 import { aboard, boatsStep } from './boat'
 import { surfing } from './surf'
+import { hauling } from './ledge'
+import { heavier } from '../site/waters'
 import { pressure } from './vitals'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
@@ -350,7 +352,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
 
   const thickness = (1 - blend) * s.height + blend * 0.36
   s.immersion = clamp((surface - p.y + blend * 0.18) / thickness)
-  const lift = a.lift ?? (free ? 0.015 : 0.24)
+  const lift = (a.lift ?? (free ? 0.015 : 0.24)) - (env.waters ? heavier(env.waters) : 0)
   if (dy < 0) dy *= 1 - 0.82 * pressure(surface - p.y, a.maxDepth)
   const buoyancy = (9.81 + lift) * s.immersion - 9.81
   // Surface strokes hold the face above the moving waterline.
@@ -376,7 +378,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
     if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
       s.charge = Math.min(1, s.charge + dt / 60)
     }
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env)) advance(s, intents?.[id], env, world.time)
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], env, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

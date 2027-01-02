@@ -92,6 +92,8 @@ export interface SeaInfo {
   swells: [Swell, Swell]
   /** Metres from rest to crest of the smallest wave that reaches the sand, 0.115 if not given. */
   lap?: number
+  /** Share of the usual ripple of thin water running over sand, 1 if not given. */
+  wash?: number
   /** Short waves raised by the local wind: heading in degrees, then metres. */
   chop: [Ripple, Ripple, Ripple, Ripple]
   break?: Break
@@ -118,6 +120,8 @@ const DRY = 2.5
 export interface SwellField {
   swells: SeaInfo['swells']
   chop: [Wave, Wave, Wave, Wave]
+  /** As in `SeaInfo`. */
+  wash: number
   along: ReturnType<typeof setAlong>
   ridge: Ridge
   /** Takes over outside this one. It has as many samples, further apart. */
@@ -387,7 +391,7 @@ interface Solved {
 const RIM = 12
 
 function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: SeaInfo, size: number, tide: number, outer?: Solved): Solved {
-  const { swells, chop, lap = LAP } = sea
+  const { swells, chop, lap = LAP, wash = 1 } = sea
   const spot = outer ? sea.break : undefined
   const { width, height, cell: step, x: x0, z: z0 } = at
   const cells = width * height
@@ -578,6 +582,7 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   const field: SwellField = {
     swells,
     chop: chop.map((w) => wave(w.heading, w.length, w.amplitude, w.phase)) as SwellField['chop'],
+    wash,
     along,
     ridge: ridgeOf(swells[0]),
     width, height, cell: step, x: x0, z: z0, waves, slopes, breaking: mean.breaking,
@@ -940,7 +945,7 @@ export class Sea {
     this.sample(x, z)
     let y = this.level + this.train(0, x, z, time) + this.train(1, x, z, time)
     const chop = chopScale(ground - this.level)
-    const wash = lobeScale(ground - this.level)
+    const wash = this.field.wash * lobeScale(ground - this.level)
     if (wash > 0) for (const l of LOBES) y += wash * l.height * sin(l.x * x + l.z * z + l.rate * time)
     if (chop > 0) for (const w of this.field.chop) y += chop * w.amplitude * sin(w.k * (w.dx * x + w.dz * z) - w.omega * time + w.phase)
     return this.pools && ground > this.level - 1 ? standing(this.pools, x, z, ground, y, this.level) : y

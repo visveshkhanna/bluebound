@@ -4,6 +4,7 @@
   "region": "San Diego, California",
   "latitude": 32.851,
   "longitude": -117.266,
+  "waters": {"warmth": {"top": 20, "deep": 12, "from": 5, "to": 24}},
   "survey": {
     "origin": [475100, 3635000],
     "ledges": [

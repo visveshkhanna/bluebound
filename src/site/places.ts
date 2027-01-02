@@ -1,3 +1,5 @@
+import type { Body } from './waters'
+
 /** What the start screen shows of a place before anything of it is downloaded. */
 export interface Place {
   /** Folder in public/sites, and its name in the address. */
@@ -9,6 +11,8 @@ export interface Place {
   activities?: string[]
   /** What makes it worth a visit. */
   line: string
+  /** The sea unless given. */
+  body?: Body
 }
 
 export const PLACES: readonly Place[] = [
@@ -35,6 +39,20 @@ export const PLACES: readonly Place[] = [
     name: 'Trunk Bay',
     region: 'St John, U.S. Virgin Islands',
     line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',
+  },
+  {
+    id: 'sand-harbor', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'fresh water', 'lake'],
+    name: 'Sand Harbor',
+    region: 'Lake Tahoe, Nevada',
+    line: 'A cold, clear mountain lake. Swim between granite boulders under tall pines, then out over deep blue water.',
+    body: 'lake',
+  },
+  {
+    id: 'fifty-metre-pool', difficulty: 'easy', activities: ['swimming', 'freediving', 'scuba diving', 'racing', 'practice'],
+    name: 'Fifty Metre Pool',
+    region: 'A practice pool in the sun',
+    line: 'Warm, clear and still. Learn the strokes, hold your breath in the deep end, or race the clock over fifty metres.',
+    body: 'pool',
   },
 ]
 

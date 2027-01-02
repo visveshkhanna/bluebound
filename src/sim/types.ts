@@ -2,6 +2,9 @@ import type { Day } from './day'
 import type { Boat, Passage } from './boat'
 import type { Surfing } from './surf'
 import type { Tide } from './tide'
+import type { Lido } from '../site/pool'
+import type { Waters } from '../site/waters'
+import type { Haul } from './ledge'
 import type { Sea } from './waves'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0, and `Sea.level` is where the tide has it. */
@@ -140,10 +143,14 @@ export interface Swimmer {
   gear?: Gear
   ride?: Surfing
   passage?: Passage
+  /** Climbing out over an edge, as of a pool. */
+  haul?: Haul
   boardHeld?: boolean
   jumpHeld?: boolean
   ladder?: boolean
   nearBoat?: boolean
+  /** Within reach of an edge to climb out at. */
+  atEdge?: boolean
   id: string
   /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3
@@ -204,8 +211,12 @@ export interface Environment {
   /** Nothing where the water stands still. */
   tide?: Tide
   bounds: Bounds
+  /** Warm sea water if not given. */
+  waters?: Waters
   /** Places that the people on the beach leave to the animals. */
   quiet?: { x: number; z: number; r: number }[]
+  /** Present at a built pool. */
+  lido?: Lido
 }
 
 export const TICK = 1 / 60

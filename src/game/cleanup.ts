@@ -33,8 +33,9 @@ export function scatter(game: Game, root: Group, seed: number) {
   const offset = (d: number, side: number) => ({ x: e.x + d * x - side * z, z: e.z + d * z + side * x })
   const tower = crowd?.props.find(p => p.kind === 'tower')
   const beach = crowd?.beach
-  const clear = Math.min(info.land.grass[0], info.plants.from) - 0.12
+  const clear = info.pool ? info.plants.from : Math.min(info.land.grass[0], info.plants.from) - 0.12
   const sand = ({ x, z }: Spot) => {
+    if (info.pool) return Math.abs(stage.groundAt(x, z) - info.pool.deck) < 0.02
     if (!info.sands.some(s => x > s.west && x < s.east && z > s.north && z < s.south)) return false
     const h = stage.groundAt(x, z)
     return h < clear && stage.ground.brokenAt(x, z) < 0.6 &&
@@ -45,7 +46,7 @@ export function scatter(game: Game, root: Group, seed: number) {
   // Heights of the beach are measured from the highest water of the day.
   const line = beach?.level ?? level
   const dry = beach?.find(e, (h, d, p) => h > 0.35 && d > 2 && d < 21 && sand(p)) ?? []
-  const tide = beach?.find(e, (h, d) => Math.abs(h) < 0.55 && Math.abs(d) <= 3) ?? []
+  const tide = info.pool ? dry : beach?.find(e, (h, d) => Math.abs(h) < 0.55 && Math.abs(d) <= 3) ?? []
   const wet = beach?.find(e, h => h + line < level - 0.9) ?? []
   const towels = crowd?.props.filter(p => p.kind === 'towel' && p.out && stage.groundAt(p.x, p.z) < clear) ?? []
   const shades = crowd?.props.filter(p => p.kind === 'umbrella' && p.out) ?? []
@@ -72,7 +73,7 @@ export function scatter(game: Game, root: Group, seed: number) {
     object.rotateY(yaw)
     if (['Bottle', 'Can', 'Old bottle'].includes(name)) object.rotateZ(1.57)
     if (drift) at.y = stage.waterAt(at.x, at.z)
-    const shade = !drift && floor > level - 0.45 ? footprint(name) : undefined
+    const shade = !drift && floor > level - 0.45 && !info.pool ? footprint(name) : undefined
     if (shade) {
       shade.position.set(at.x, floor + 0.006, at.z)
       environment.terrain.normalAt(at.x, at.z, normal)
@@ -96,10 +97,10 @@ export function scatter(game: Game, root: Group, seed: number) {
     }
     return fallback
   }
-  const pool = info.id.includes('pool')
+  const pool = !!info.pool
   const shore = pick(tide, offset(7, 2), 12)
   pieces.push(place('Gold ring', shore, 'Gold ring/0.1'), place('Coin', pick(dry, offset(4, -3), 35), 'Coin/2'))
-  for (let i = 0; i < (pool ? 3 : 13); i++) {
+  for (let i = 0; i < (pool ? 6 : 13); i++) {
     const base = i < 4 ? pick(towels, pick(dry, e)) : pick(tide, pick(dry, e), i < 7 ? 18 : tide.length)
     for (let j = 0; j < (i % 3 ? 1 : 3); j++) {
       const p = { x: base.x + rng.between(-2, 2), z: base.z + rng.between(-2, 2) }
@@ -285,7 +286,7 @@ export function cleanup(game: Game): Feature {
         if (Number.isFinite(looking) && bather && game.company?.crowd && !bather.duty && !bather.surf) {
           game.company.crowd.show(bather, carried('lost') ? 'hail' : 'shade')
           if (!carried('lost') && distanceTo(game, bather.body.position) < 6) {
-            hud.say('“I lost a gold band on the way in. Could you check the tide line?”', 4)
+            hud.say('“I lost a gold band on the way in. Could you check ' + (info.pool ? 'round the edge' : 'the waterline') + '?”', 4)
           }
         }
       }
@@ -301,7 +302,7 @@ export function cleanup(game: Game): Feature {
       if (game.flying || game.swimmer.vitals?.out) return false
       if (action === 'recorder') {
         if (recorder.out) recorder.stop()
-        else if (site.includes('pool')) hud.say('No wild sound sources in the pool. Take the recorder to open water.', 4, true)
+        else if (info.pool) hud.say('No wild sound sources in the pool. Take the recorder to open water.', 4, true)
         else if (profile.stowed?.recorder) hud.say('Pack the hydrophone in Gear first.', 3, true)
         else if (!pickup) recorder.out = true
         return true
@@ -310,7 +311,7 @@ export function cleanup(game: Game): Feature {
       if (!pickup && !recorder.out) {
         const target = nearest(game)
         if (target) target.use()
-        else hud.say(rescue.hint || guide || 'Check the sand near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
+        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
       }
       return true
     },

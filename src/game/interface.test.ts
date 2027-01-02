@@ -12,7 +12,7 @@ test('the map marks an encounter once and clears the previous visit on arrival',
   vi.stubGlobal('document', document)
   const events = new Events()
   const ui = new Interface({
-    events, drawn: { position: { x: 1, z: 2 } }, hud: { root: document.body }, settings: {},
+    site: { info: {} }, events, drawn: { position: { x: 1, z: 2 } }, hud: { root: document.body }, settings: {},
   } as unknown as Game)
   events.send('seen', { species: 'Green turtle', first: true })
   events.send('seen', { species: 'Green turtle', first: false })

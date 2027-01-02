@@ -44,6 +44,7 @@ export const TROPICAL: WaterLook = {
   down: [0.24, 0.042, 0.027],
   glow: [[0.04, 0.2, 0.25], [0.01, 0.09, 0.2]],
   beam: [0.14, 0.5 / 0.93, 0.6 / 0.82],
+  ripple: 1,
 }
 
 /**
