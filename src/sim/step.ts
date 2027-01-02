@@ -415,6 +415,10 @@ export const layer = (env: Environment, { x, y, z }: Vec3): Environment =>
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
   flood(world, env, dt)
+  if (env.ice) {
+    env.ice.sea = env.sea
+    env.ice.time = world.time
+  }
   boatsStep(world, intents, env)
   craftsStep(world, intents, env)
   if (env.ice) {
