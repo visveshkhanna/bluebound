@@ -2,6 +2,7 @@ import { labels, type Find } from './finds'
 import { surveys } from '../site/index'
 import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
+import { races } from './races'
 import { activities } from './activities'
 import { gearList, owns } from './gear'
 import { forgetMoment, useGeneration } from './moment'
@@ -24,6 +25,7 @@ const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v ===
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !(v in Object.prototype)
 const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
+const courses = new Set(Object.values(races).flat().map(c => c.id))
 const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)
 const time = (v: unknown): v is number => number(v) && v < 8.64e15
 const entries = (v: unknown) => object(v) ? Object.entries(v).filter(([k]) => id(k)) : []
@@ -67,7 +69,7 @@ export function readProfile(raw: unknown): Profile {
   if (object(raw.stowed)) p.stowed = { bag: raw.stowed.bag === true, recorder: raw.stowed.recorder === true }
   for (const group of ['ghosts', 'guests'] as const) {
     for (const [key, v] of entries(raw[group])) {
-      if (!object(v) || !key.startsWith('race/') || !activity(v.activity) || !number(v.seconds) || !number(v.step) || v.step < 0.1 ||
+      if (!object(v) || !courses.has(key) || !activity(v.activity) || !number(v.seconds) || !number(v.step) || v.step < 0.1 ||
         !Array.isArray(v.path) || !v.path.length || v.path.length > 30000 || v.path.length % 5 ||
         !v.path.every(n => Number.isSafeInteger(n) && Math.abs(n) < 1e8) || Math.abs(v.path.length / 5 * v.step - v.seconds) > v.step + 0.05) continue
       ;(p[group] ??= {})[key] = { activity: v.activity, seconds: v.seconds, step: v.step, path: v.path }
@@ -281,10 +283,32 @@ interface Save {
 }
 
 // A UTF-8 manifest followed by JPEGs keeps the original blobs out of JS strings.
-export function pack({ profile, photos }: Save): Blob {
-  const manifest = new TextEncoder().encode(JSON.stringify({
+const limit = 32e6
+function manifestOf({ profile, photos }: Save) {
+  return new TextEncoder().encode(JSON.stringify({
     bluebound: 1, profile, photos: photos.map(({ blob, ...meta }) => ({ ...meta, size: blob.size })),
   }))
+}
+
+export function pack(save: Save, trimmed?: () => void): Blob {
+  const { photos } = save
+  let manifest = manifestOf(save)
+  if (manifest.length + 4 > limit) {
+    const profile = { ...save.profile }
+    let excess = manifest.length + 4 - limit
+    for (const group of ['guests', 'ghosts'] as const) {
+      const runs = profile[group] = { ...profile[group] }
+      const sizes = Object.entries(runs).map(([key, run]) => ({ key, size: JSON.stringify(run).length }))
+      for (const { key, size } of sizes.sort((a, b) => b.size - a.size)) {
+        if (excess <= 0) break
+        delete runs[key]
+        excess -= size + key.length + 3
+      }
+    }
+    manifest = manifestOf({ profile, photos })
+    if (manifest.length + 4 > limit) throw Error('The notebook is too large to copy.')
+    trimmed?.()
+  }
   const header = new DataView(new ArrayBuffer(4))
   header.setUint32(0, manifest.length)
   return new Blob([header, manifest, ...photos.map(p => p.blob)], { type: 'application/octet-stream' })
@@ -294,7 +318,7 @@ export async function unpack(file: Blob): Promise<Save> {
   const invalid = new Error('This is not a complete Bluebound save.')
   if (file.size < 5) throw invalid
   const offset = 4 + new DataView(await file.slice(0, 4).arrayBuffer()).getUint32(0)
-  if (offset > file.size || offset > 32e6) throw invalid
+  if (offset > file.size || offset > limit) throw invalid
   const data: unknown = JSON.parse(await file.slice(4, offset).text())
   if (!object(data) || data.bluebound !== 1 || !object(data.profile) || data.profile.version !== 1 || !Array.isArray(data.photos)) throw invalid
   const profile = readProfile(data.profile)
@@ -474,10 +498,44 @@ export class Store {
     }
   }
 
-  async export(): Promise<Blob> {
+  async addShared(copy: Save) {
+    const photos = copy.photos.filter(p => p.width === undefined).map(p => ({ ...p, id: crypto.randomUUID() }))
+    const runs = copy.profile.ghosts ?? {}
+    const merge = (profile: Profile, existing: Photo[]) => {
+      profile.guests = { ...profile.guests, ...runs }
+      return manifestOf({ profile, photos: [...existing, ...photos] }).length + 4 <= limit
+    }
+    await this.flush()
+    if (this.db) {
+      await replay(this.db)
+      const tx = this.db.transaction(['profile', 'photos'], 'readwrite')
+      const slot = tx.objectStore('profile'), album = tx.objectStore('photos')
+      const stamp = slot.get('generation'), player = slot.get('player'), all = album.getAll()
+      let accepted = false
+      all.onsuccess = () => {
+        if ((stamp.result ?? '') !== this.generation) return
+        const profile = readProfile(player.result)
+        if (!merge(profile, all.result.filter(picture))) return
+        slot.put(profile, 'player')
+        for (const photo of photos) album.add(photo)
+        accepted = true
+      }
+      await done(tx)
+      if ((stamp.result ?? '') !== this.generation) throw Error('Profile changed')
+      if (!accepted) return
+      await this.refresh()
+    } else {
+      if (!merge({ ...this.profile }, [...this.photos.values()])) return
+      this.profile.guests = { ...this.profile.guests, ...runs }
+      for (const p of photos) this.photos.set(p.id, p)
+    }
+    return { photos: photos.length, runs: Object.keys(runs).length }
+  }
+
+  async export(trimmed?: () => void): Promise<Blob> {
     await this.flush()
     await this.refresh().catch(() => this.fallback())
-    return pack({ profile: this.profile, photos: [...this.photos.values()] })
+    return pack({ profile: this.profile, photos: [...this.photos.values()] }, trimmed)
   }
 
   async replace(save: Save = { profile: createProfile(), photos: [] }): Promise<void> {

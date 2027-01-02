@@ -470,13 +470,10 @@ export class Notebook implements Screen {
       shared.value = ''
       if (!file) return
       try {
-        const copy = await unpack(file)
-        const photos = copy.photos.filter(p => p.width === undefined)
-        const runs = copy.profile.ghosts ?? {}
-        for (const p of photos) store.put({ ...p, id: crypto.randomUUID() })
-        this.game.profile.guests = { ...this.game.profile.guests, ...runs }
-        store.save()
-        note.textContent = 'Added photographs (' + photos.length + ') and runs (' + Object.keys(runs).length + '). Choose Friend in Goals → Races → Race ghost.'
+        const added = await store.addShared(await unpack(file))
+        note.textContent = added
+          ? 'Added photographs (' + added.photos + ') and runs (' + added.runs + '). Choose Friend in Goals → Races → Race ghost.'
+          : 'These photographs and runs would make your copy too large. Nothing was added.'
       } catch { note.textContent = 'Could not read the shared file.' }
     }
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
@@ -508,8 +505,13 @@ export class Notebook implements Screen {
     }
     const rows: Row[] = [
       act('Keep a copy', 'Downloads one file with your progress and photographs. Do this before you clear the data of this site or change computers.', async () => {
-        download(await store.export(), 'Bluebound.bluebound')
-        note.textContent = 'The copy is in your downloads.'
+        try {
+          let trimmed = false
+          download(await store.export(() => { trimmed = true }), 'Bluebound.bluebound')
+          note.textContent = trimmed ? 'The copy is in your downloads. Some large race ghosts were left out to make it fit.' : 'The copy is in your downloads.'
+        } catch {
+          note.textContent = 'Your notebook is too large to copy. Try removing some photographs.'
+        }
       }),
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
