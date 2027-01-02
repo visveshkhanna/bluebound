@@ -92,3 +92,14 @@ test('known individuals can be renamed without changing the species list', () =>
   expect(notebook.root.textContent).toContain('Seen 2 times')
   expect(store.save).toHaveBeenCalled()
 })
+
+test('Finds counts every listed entry and groups recordings by source', () => {
+  const { notebook, tab, store } = book()
+  store.profile.finds = {
+    bag: { name: 'Bag', kind: 'clean', site: 'la-jolla', at: 1 },
+    first: { name: 'Surf', kind: 'sound', site: 'la-jolla', at: 2 },
+    second: { name: 'Surf', kind: 'sound', site: 'trunk-bay', at: 3 },
+  }
+  tab('Finds')
+  expect(notebook.root.querySelector('.page h3')?.textContent).toBe('3 entries · 1 sound source')
+})

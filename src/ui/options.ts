@@ -248,7 +248,7 @@ export class Options implements Screen {
       ]),
       tab('controls', 'Controls', HAND_KEYS, [
         pick({
-          name: 'Hands', help: 'What you play with. One hand gets keys, controller or touch buttons that all lie within its reach, and presses that keep going.',
+          name: 'Hands', help: 'Changing hands resets custom keys. One hand puts controls within reach and lets a single press keep an action going.',
           options: [
             { value: 'both', label: 'Both' },
             { value: 'left', label: 'Left only', help: 'W and S walk, A and D turn, R and F look up and down. On a controller everything is on the left side.' },

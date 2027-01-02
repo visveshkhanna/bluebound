@@ -99,7 +99,7 @@ export class Hud {
   private readonly meters = new Meters()
   private readonly racing = new RaceDisplay()
   boatCall = ''
-  use?: Hint
+  use?: Hint | string
   /** What can be done now, as the keys are named to begin with. */
   hinted: readonly Hint[] = []
   offered: Hint | undefined
@@ -163,18 +163,21 @@ export class Hud {
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
-    this.offered = s.vitals?.resting ? undefined : this.use ?? promptFor(s) ?? this.extra
-    const prompt = s.vitals?.resting ? undefined : this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : this.offered)
-    const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
+    this.offered = s.vitals?.resting || typeof this.use === 'string' ? undefined : this.use ?? promptFor(s) ?? this.extra
+    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (!captured ? (['Click', 'to look around'] as Hint) : undefined)
+    const button = Array.isArray(prompt) ? describe(this.settings.keys, prompt[0]) : ''
+    const message = typeof prompt === 'string' ? prompt : prompt?.[1] ?? ''
+    const text = button + message
     if (text !== this.prompted) {
       const meter = /[▮·]{10}/
       const changed = cueOf(text.replace(meter, '')) !== cueOf(this.prompted.replace(meter, ''))
       this.prompted = text
-      if (changed && prompt && (captured || this.use) && this.settings.hints && this.guide.root.hidden) {
-        speak(this.settings, instruction(describe(this.settings.keys, prompt[0]), prompt[1].replace(meter, '')))
+      if (changed && prompt && (this.offered || this.use) && this.settings.hints && this.guide.root.hidden) {
+        speak(this.settings, button ? instruction(button, message.replace(meter, '')) : message)
       }
       this.action.hidden = !prompt
-      if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
+      if (button) this.action.replaceChildren(el('kbd', {}, button), message)
+      else this.action.textContent = message
     }
 
     const hints = hintsFor(s, depth, this.settings.demand)

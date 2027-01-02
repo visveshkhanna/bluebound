@@ -169,6 +169,7 @@ export class Screens {
   }
 
   private pressed = (e: KeyboardEvent): void => {
+    this.byMouse = false
     const { front } = this
     if (!front) return
     if (front.key?.(e)) {

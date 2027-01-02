@@ -789,9 +789,8 @@ body {
     --tall: calc(100vh - 15.5rem);
   }
 
-  .explore-chart .tide-table {
-    width: 17rem;
-    margin-top: 0.5rem;
+  .explore-chart {
+    overflow-y: auto;
   }
 
   .explore-plan .line.primary {

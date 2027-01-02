@@ -155,3 +155,13 @@ test('hints name what is in the player’s hands', () => {
   device.use('touch')
   expect(say('C')).toBe('“Dive”')
 })
+
+test('typing a choice in a drone dropdown does not trigger gameplay shortcuts', () => {
+  controls.start()
+  controls.setFree(true)
+  controls.onAction = vi.fn()
+  vi.stubGlobal('HTMLElement', EventTarget)
+  Object.assign(view, { matches: (selector: string) => selector === 'select' })
+  expect(key('keydown', 'KeyN')).toBe(true)
+  expect(controls.onAction).not.toHaveBeenCalled()
+})

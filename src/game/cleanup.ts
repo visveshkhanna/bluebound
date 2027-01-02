@@ -15,6 +15,10 @@ import { direction, distanceTo, nearest, offerUse, type Offer } from './use'
 const litter = ['Bottle', 'Can', 'Bag', 'Mask', 'Line']
 const day = 86400000
 
+export function ringGlint(time: number, reducedMotion: boolean) {
+  return reducedMotion ? 1 : Math.max(0, Math.cos(time * 1.64)) ** 48
+}
+
 function recovery(name: string) {
   return name === 'Line' || name === 'Mask' ? 7 * day : name === 'Can' ? 3 * day : day
 }
@@ -339,9 +343,9 @@ export function cleanup(game: Game): Feature {
       for (const item of beach.pieces) {
         const { at, object } = item
         object.visible = at.distanceToSquared(game.cameras.camera.position) < 11 ** 2 && stillHere(profile.finds?.[item.key], now)
-        if (object.visible && item.name === 'Gold ring' && !pickup && !game.settings.reducedMotion &&
+        if (object.visible && item.name === 'Gold ring' && !pickup &&
           game.world.day.hour > 6 && game.world.day.hour < 18 && distanceTo(game, at) < 12) {
-          const flash = Math.max(0, Math.cos(time * 1.64)) ** 48
+          const flash = ringGlint(time, game.settings.reducedMotion)
           glint.visible = flash > 0.03
           glint.position.copy(at)
           glint.position.y += 0.006
@@ -383,7 +387,7 @@ export function cleanup(game: Game): Feature {
         const target = nearest(game)
         const hint = rescue.hint || guide
         if (target) hud.use = ['E', target.label]
-        else if (hint && game.settings.hints) hud.use = ['E', hint]
+        else if (hint && game.settings.hints) hud.use = hint
       }
     },
   }

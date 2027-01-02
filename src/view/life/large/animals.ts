@@ -6,7 +6,7 @@ import type { Site } from '../../../site/site'
 import type { Layer, Stage } from '../../stage'
 import { dolphins, humpbacks, grayWhales } from './cetaceans'
 import { seaLions } from './cove'
-import { release, type Body, type Kin, type LoadKin } from './kin'
+import { looms, release, type Body, type Kin, type LoadKin } from './kin'
 import { eagleRays } from './ray'
 import { sharks } from './sharks'
 import { stingrays } from './stingrays'
@@ -45,6 +45,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     if (!a || !loaded || loaded === 'coming') return
     const body = loaded.body(a)
     if (species !== 'Suwannee cooter') markSkin(body.object, id)
+    looms(body.object, a.length)
     bodies.set(id, body)
     return body
   }
