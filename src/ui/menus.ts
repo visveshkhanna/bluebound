@@ -20,18 +20,20 @@ export interface Choices {
 }
 
 export interface MenuItem {
-  name: string
+  name: string | (() => string)
   /** Shown beside it while it is chosen. */
   note?(): string
   go(): void
   /** Whether it can be chosen now. */
   ready?(): boolean
+  /** Whether it is left out now. */
+  hidden?(): boolean
 }
 
 /** A list of things to do. A lead on its line marks the one that is chosen, as when sounding for depth. */
 export class Menu implements Screen {
   readonly root = el('section', { className: 'menu-screen' })
-  private readonly buttons: { item: MenuItem; button: HTMLButtonElement; note: HTMLElement }[]
+  private readonly buttons: { item: MenuItem; button: HTMLButtonElement; name: HTMLElement; note: HTMLElement }[]
   private readonly list = el('nav', { className: 'menu' })
 
   constructor(
@@ -44,11 +46,12 @@ export class Menu implements Screen {
   ) {
     this.buttons = items.map((item) => {
       const note = el('small')
-      const button = el('button', { type: 'button', className: 'menu-item' }, el('span', {}, item.name), note)
+      const name = el('span')
+      const button = el('button', { type: 'button', className: 'menu-item' }, name, note)
       button.dataset.item = ''
       button.onclick = item.go
       button.onfocus = () => this.sound(button)
-      return { item, button, note }
+      return { item, button, name, note }
     })
     this.buttons[0]!.button.dataset.first = ''
     this.list.append(el('i', { className: 'lead' }), ...this.buttons.map((b) => b.button))
@@ -62,7 +65,9 @@ export class Menu implements Screen {
   }
 
   refresh(): void {
-    for (const { item, button, note } of this.buttons) {
+    for (const { item, button, name, note } of this.buttons) {
+      name.textContent = typeof item.name === 'string' ? item.name : item.name()
+      button.hidden = !!item.hidden?.()
       note.textContent = item.note?.() ?? ''
       button.disabled = item.ready?.() === false
     }

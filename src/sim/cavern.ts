@@ -41,6 +41,19 @@ export class Caving {
 
   constructor(private readonly caves: Caves) {}
 
+  /** What a visit needs to be taken up again. */
+  get kept() {
+    const { inside, cave, silt, turnAt, led = '', turned, signed, dusted } = this
+    return { inside, cave, silt, turnAt, led: led as string, turned, signed, dusted }
+  }
+
+  resume({ led, cave, ...kept }: Caving['kept'], { x, z }: Vec3): void {
+    Object.assign(this, kept)
+    this.cave = this.caves.mouths[cave] === undefined ? 0 : cave
+    this.led = led === 'line' || led === 'rise' ? led : undefined
+    this.last = { x, z }
+  }
+
   /** How far along each line the sign stands. */
   signAt(cave: number): number {
     return this.caves.signs[cave] ?? Infinity

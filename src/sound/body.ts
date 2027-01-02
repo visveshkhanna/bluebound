@@ -25,6 +25,7 @@ const fins = [0, 0.25, 0.5, 0.75]
 export class Body {
   private step = 0
   private phase = 0
+  private legs = 0
   private water = false
   private descent = 0
   private ride?: Ride['phase']
@@ -147,7 +148,9 @@ export class Body {
         if (s.mode === 'surface' && s.activity !== 'snorkel' && s.activity !== 'scuba' && handEntry(this.phase, s.phase, s.stroke)) {
           m.splash(0.62 * s.effort, m.stereo(m.close, s.stroke === 'breaststroke' ? 0 : s.phase < 0.5 ? -0.45 : 0.45))
         }
-        const kicks = s.stroke === 'breaststroke' ? frog : below ? fins : flutter
+        const { own, legs = 0 } = s
+        if (own && own.kick.since < own.kick.lasts && crossed(this.legs, legs, own.kick.lasts > 0.75 ? 0.5 : 0.25)) m.rush(m.close, s.gear?.fins ? 145 : 245, (s.gear?.fins ? 0.34 : 0.2) * (1.4 - 0.5 * own.kick.good), 0.39)
+        const kicks = own ? [] : s.stroke === 'breaststroke' ? frog : below ? fins : flutter
         for (const k of kicks) {
           if (crossed(this.phase, s.phase, k)) m.rush(m.close, s.gear?.fins ? 145 : 245, (s.gear?.fins ? 0.34 : 0.2) * s.effort, 0.39)
         }
@@ -159,6 +162,7 @@ export class Body {
     this.water = water
     this.descent = Math.max(0, -s.velocity.y)
     this.phase = s.phase
+    this.legs = s.legs ?? 0
     this.step = step
   }
 }

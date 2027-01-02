@@ -6,6 +6,7 @@ import { speak } from '../ui/speech'
 import { lengthIn } from '../ui/units'
 import { CaveLines } from '../view/river/line'
 import type { Feature, Game } from './game'
+import { adopt } from './moment'
 import { trial } from './trial'
 
 /** Seconds between puffs of silt. */
@@ -50,6 +51,12 @@ export function cavern(game: Game): Feature {
   }
 
   return {
+    name: 'cavern',
+    keep: () => state.kept,
+    resume(kept) {
+      state.resume(adopt(state.kept, kept), game.swimmer.position)
+      if (state.led) told = state.led === 'line' ? 'led' : 'rising'
+    },
     arrive() {
       state = new Caving(caves)
       stage.within = game.led = false

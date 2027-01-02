@@ -73,6 +73,8 @@ export interface RaceReading {
   next: string
   /** Metres to it. */
   away: number
+  /** What stands on the plate instead of the way to give up. */
+  note?: string
   /** Share of the course that is behind. */
   done: number
   /** Seconds ahead of the best time so far, negative when behind. */

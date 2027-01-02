@@ -7,7 +7,7 @@ export function finKick(pose: Pose, s: Readonly<Swimmer>, effort: number, time: 
   trail(pose, 1)
   const scuba = s.activity === 'scuba'
   const frog = scuba && s.stroke === 'breaststroke'
-  const cycle = 2 * Math.PI * s.phase
+  const cycle = 2 * Math.PI * (s.legs ?? s.phase)
   const draw = (1 - Math.cos(cycle)) / 2
   const sweep = Math.max(0, -Math.sin(cycle)) * effort
   pose.trunk.nod = scuba ? -0.89 : s.mode === 'surface' ? -0.16 : -0.55

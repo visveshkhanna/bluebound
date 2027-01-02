@@ -1,6 +1,6 @@
 import type { Game } from '../game/game'
 import { paired } from '../people/buddy'
-import type { Hands } from './device'
+import { device, type Hands } from './device'
 import type { Binding } from './keys'
 
 /**
@@ -94,7 +94,7 @@ const loose = (g: Game) => !g.swimmer.passage && !g.swimmer.ride && !g.swimmer.c
 
 declare('rise', { when: loose, label: (g) => (g.swimmer.mode === 'walk' || g.swimmer.passage ? 'Jump' : riding(g) === 'paddle' ? 'Stand up' : riding(g) ? 'Ride out' : 'Up') })
 declare('dive', { when: (g) => loose(g) && g.swimmer.mode !== 'walk', label: (g) => (riding(g) === 'paddle' ? 'Duck' : riding(g) ? 'Crouch' : g.swimmer.mode === 'wade' ? 'Swim' : 'Dive') })
-declare('fast', { when: loose, label: (g) => (g.swimmer.mode === 'walk' ? 'Run' : 'Faster') })
+declare('fast', { when: loose, label: (g) => (g.swimmer.mode === 'walk' ? 'Run' : g.swimmer.own ? 'Kick' : 'Faster') })
 declare('defend', {
   label: 'Push away',
   when({ world, me }) {
@@ -120,6 +120,7 @@ declare('buddy', {
 declare('use', { label: 'Use' })
 declare('recorder', { label: 'Recorder' })
 declare('skip', { pad: 'view', when: (g) => !g.hud.guide.root.hidden, label: 'Skip guide' })
+declare('level', { label: 'Centre', when: (g) => g.settings.tilt && device.now === 'touch' })
 declare('auto', { label: 'Go' })
 declare('inspect', { label: 'Study' })
 declare('camera', { label: 'View' })

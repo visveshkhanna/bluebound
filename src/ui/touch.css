@@ -196,6 +196,14 @@ body {
   grid-area: faster;
 }
 
+.touch-main .forward {
+  grid-area: pull;
+}
+
+.touch-main:has(.forward) {
+  grid-template-areas: 'faster rise' 'pull dive';
+}
+
 .touch-side {
   position: absolute;
   right: 16px;
@@ -312,6 +320,11 @@ body {
 [data-stick='right'][data-hands='both'] .touch-go {
   left: auto;
   right: calc(var(--stick) + 34px);
+}
+
+[data-stick='right'][data-hands='both'] .touch-main:has(.forward),
+[data-hands='left'] .touch-main:has(.forward) {
+  grid-template-areas: 'rise faster' 'dive pull';
 }
 
 /* Everything within the swing of one thumb. */

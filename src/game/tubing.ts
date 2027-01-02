@@ -4,6 +4,7 @@ import type { Swimmer } from '../sim/types'
 import { lengthIn } from '../ui/units'
 import { Tubes, type Stack } from '../view/river/tubes'
 import type { Feature, Game } from './game'
+import { adopt } from './moment'
 import { held } from './travel'
 import { distanceTo, offerUse } from './use'
 
@@ -97,6 +98,11 @@ export function tubing(game: Game): Feature {
   }
 
   return {
+    name: 'tubing',
+    keep: () => ({ last, told }),
+    resume(kept) {
+      ({ last, told } = adopt({ last, told }, kept))
+    },
     arrive() {
       game.swimmer.tube = undefined
     },

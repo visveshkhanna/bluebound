@@ -6,6 +6,7 @@ import { saveSettings } from '../ui/settings'
 import { sample, keepRun, type Run } from './ghost'
 import { safeSurface } from './return'
 import { TICK } from '../sim/types'
+import { adopt } from './moment'
 import { GoalsScreen } from '../ui/goals'
 import { skies } from '../view/weather'
 import { Buoys } from '../view/buoys'
@@ -259,6 +260,14 @@ export const progress: CreateFeature = async game => {
     back: () => game.back(),
   })
   return {
+    name: 'progress',
+    keep: () => ({ race: race?.course.name ?? '', follows: game.notebook.habitat.id ?? '', call: game.herd.animals.find((a) => a.snagged)?.species ?? '' }),
+    resume(kept) {
+      const { race, follows, call } = adopt({ race: '', follows: '', call: '' }, kept)
+      if (follows) game.notebook.follow(follows)
+      if (call) game.startRescue?.(call)
+      if (race) return `The race “${race}” is over. Carry on, or start it again from Goals.`
+    },
     arrive() {
       near = false
       end()

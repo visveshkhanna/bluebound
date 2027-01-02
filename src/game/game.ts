@@ -25,6 +25,8 @@ export interface Outing {
   state(): string
   story(): string
   go(): void
+  /** Listed under Freediving. */
+  dives?: true
 }
 
 export interface Game {
@@ -105,6 +107,12 @@ export interface Feature {
   action?(action: Action): boolean
   /** The world was made anew. */
   arrive?(): void
+  /** What it keeps is written down under this name. */
+  readonly name?: string
+  /** What it takes to carry on from this moment later, as plain data. Times are best kept as seconds from now. */
+  keep?(): unknown
+  /** Takes up what `keep` returned, after `arrive`. May be from another version. Returns what the player should be told. */
+  resume?(kept: unknown): string | void
 }
 
 export type CreateFeature = (game: Game) => Feature | Promise<Feature>

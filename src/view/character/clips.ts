@@ -420,6 +420,22 @@ export function flutterKick(pose: Pose, phase: number, effort: number, feel: Fee
   pose.trunk.twist = -0.04 * sin(a)
 }
 
+const LEGS = ['footX', 'footY', 'footZ', 'kneeX', 'kneeY', 'toe', 'level'] as const
+
+/** Takes the legs of another pose. */
+export function legsOf(pose: Pose, other: Pose): void {
+  for (const k of LEGS) {
+    pose.right[k] = other.right[k]
+    pose.left[k] = other.left[k]
+  }
+}
+
+/** Each leg down once from a straight line and back to it, as `phase` goes from 0 to 1. */
+export function kickOnce(pose: Pose, phase: number, size: number): void {
+  flutter(pose.right, TAU * phase, size)
+  flutter(pose.left, TAU * phase + PI, size)
+}
+
 /** Kick, a pull right down to the thighs, a long glide, and hands slipped forward close to the body. */
 const PULL = aim([
   [0.0, ...AHEAD],

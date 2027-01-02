@@ -6,6 +6,7 @@ import { held } from './travel'
 import { diveData } from './dive'
 import { highlight, trailAt } from './trails'
 import { nameOf } from '../input/keys'
+import { adopt } from './moment'
 import { TICK, type Intent, type Vec3 } from '../sim/types'
 
 export function tours(game: Game, buddy: () => Buddy) {
@@ -209,5 +210,24 @@ export function tours(game: Game, buddy: () => Buddy) {
       say('Trail complete. Thanks for swimming with me.')
     }
   }
-  return { tick, leave, trim }
+  const PHASES = ['dive', 'swim', 'look', 'stop', 'rise'] as const
+  function keep() {
+    return activity && { activity, phase, index, low, depth, remaining, variant, wait: Math.max(0, until - game.world.time), seen: [...seen] }
+  }
+  function resume(kept: unknown): string | undefined {
+    const old = adopt({ activity: '', phase: '', index: 0, low: false, depth: 0, remaining: 0, variant: 0, wait: 0 }, kept)
+    const on = PHASES.find((p) => p === old.phase)
+    if (!on || !trail?.stops[old.index] || old.activity !== game.swimmer.activity || (old.activity !== 'snorkel' && old.activity !== 'scuba')) return
+    activity = old.activity
+    phase = on
+    ;({ index, low, depth, remaining, variant } = old)
+    until = game.world.time + old.wait
+    nextHint = until + 3
+    focus = subject = undefined
+    seen.clear()
+    for (const name of (kept as { seen?: unknown[] }).seen ?? []) if (typeof name === 'string') seen.add(name)
+    buddy().touring = true
+    return 'Your guide is beside you. ' + trail.name + ', stop ' + (index + 1) + ' of ' + trail.stops.length + '.'
+  }
+  return { tick, leave, trim, keep, resume }
 }

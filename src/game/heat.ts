@@ -90,5 +90,5 @@ export function surfHeat(game: Game, tow: () => void) {
     column.append(act('Keep surfing', '', game.play, 'primary').root)
     game.open(board)
   }
-  return { stop, tick, score }
+  return { stop, tick, score, get on() { return !!end } }
 }
