@@ -1,6 +1,6 @@
 import { within } from './step'
 import { TICK as dt, type Environment, type Intent, type Ride, type Swimmer, type Vec3, type World } from './types'
-import { bearings, createFace, createLip, dropped, lipOf, type Arriving, type Break } from './waves'
+import { bearings, createFace, createLip, dropped, lipOf, RETREAT, type Arriving, type Break } from './waves'
 
 /**
  * Surfing. The board slides on the very surface that is drawn: gravity pulls it down the face, its rails
@@ -174,7 +174,7 @@ function look(env: Environment, x: number, z: number, yaw: number, b: Board, tim
   if (!sea.on) return
   const { ahead, tall, nx, nz, speed, weight } = face
   sea.crest = face.since - ahead / tall
-  sea.high = clamp(mid / tall + 0.14)
+  sea.high = clamp((mid - env.sea.level) / tall + 0.14)
   // Water climbs the face, and at the top it goes nearly as fast as the wave. A broken one pushes all of it along.
   sea.foam = weight * ramp(2.6, 4.4, sea.crest) * ramp(2.4, 1.1, ahead / tall) * ramp(-1, 0, ahead / tall) * ramp(0.25, 0.5, tall)
   const along = weight * speed * max(0.55 * sea.high ** 1.5 * ramp(-1.6, 0, ahead / tall), 0.92 * sea.foam)
@@ -217,7 +217,7 @@ function go(s: Swimmer, env: Environment): number {
   let x = p.x + v.x * dt
   let z = p.z + v.z * dt
   const { terrain } = env
-  if (terrain.heightAt(x, z) > 0.5) {
+  if (terrain.heightAt(x, z) > env.sea.level + 0.5) {
     v.x *= 0.5
     v.z *= 0.5
     x = p.x
@@ -232,7 +232,7 @@ function go(s: Swimmer, env: Environment): number {
   }
   p.x = x
   p.z = z
-  return -terrain.heightAt(x, z)
+  return env.sea.level - terrain.heightAt(x, z)
 }
 
 function enter(r: Surfing, phase: Ride['phase'], time: number): void {
@@ -273,7 +273,7 @@ function lay(s: Swimmer, r: Surfing): void {
 function carry(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environment, time: number): boolean {
   const { position: p } = s
   const floor = env.terrain.heightAt(p.x, p.z)
-  const still = -floor
+  const still = env.sea.level - floor
   const depth = level(env, p.x, p.z, time) - floor
   const moving = input && (input.forward !== 0 || input.strafe !== 0)
   const lies = (still > DEEP && moving) || still > 1.25 || (depth > FLOATS && still > 0.35 && (input?.vertical ?? 0) < -0.1)
@@ -368,7 +368,7 @@ function paddle(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environm
   const before = p.y
   const rest = sea.level + float(b, ramp(2, 5, moved)) + CHEST + 0.1 * r.sit
   // Never through the sand.
-  const goal = max(rest - depth * r.under, -still + 0.24)
+  const goal = max(rest - depth * r.under, env.sea.level - still + 0.24)
   p.y += (goal - p.y) * (1 - exp(-(r.mount < 1 ? 7 : 24) * dt))
   const rose = (p.y - before) / dt
   r.lift += (clamp((rose - v.y) / dt, -8, 12) - r.lift) * 6 * dt
@@ -413,7 +413,7 @@ function paddle(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environm
   r.nose = clamp(r.nose + dt * (drops > 0 ? (2.2 * drops) / sqrt(ease(r, b)) : -2))
   if (r.nose >= 1) return fallOff(s, r, 'nose', time)
   const peel = env.sea.field?.peel
-  if (sea.on && peel && r.under < 0.5 && face.tall > 1.2 && lipOf(face, sea.crest, peel.spot.hollow, lip)) {
+  if (sea.on && peel && r.under < 0.5 && face.tall > 1.2 && lipOf(face, sea.crest, env.sea.hollow, lip)) {
     const tip = lip.throw * lip.falling
     if (face.ahead > 0 && abs(face.ahead - tip) < 0.5 && (1 - sea.high) * face.tall > dropped(lip.falling) - 0.3) return fallOff(s, r, 'lip', time)
   }
@@ -501,7 +501,7 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
   const fell = v.y - G * dt
   const lying = popping ? CHEST * (1 - ramp(0.25, 0.75, t)) : b.prone ? CHEST : 0
   let hit = 0
-  const floor = -still + 0.06
+  const floor = env.sea.level - still + 0.06
   const surface = max(rest, floor)
   // The rise from the chest to the feet is no jump.
   const next = r.at.y + fell * dt
@@ -550,7 +550,7 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
   let knock = 0.12 * max(0, hit - 2.5)
   r.tube = false
   const peel = env.sea.field?.peel
-  if (sea.on && peel && lipOf(face, sea.crest, peel.spot.hollow, lip) && face.ahead > -0.2) {
+  if (sea.on && peel && lipOf(face, sea.crest, env.sea.hollow, lip) && face.ahead > -0.2) {
     const tip = lip.throw * lip.falling
     const top = p.y - sea.high * tall + tall
     const head = p.y + (b.prone ? 0.35 : 1.62 - 0.62 * r.crouch)
@@ -601,7 +601,7 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
       s.prone = 0
       s.mode = 'wade'
       s.grounded = true
-      p.y = -still
+      p.y = env.sea.level - still
     } else {
       enter(r, 'paddle', time)
       r.mount = 1
@@ -710,11 +710,11 @@ export function betweenRides(a: Surfing, b: Surfing, t: number, out: Surfing): v
 /** How far past the break people wait, in metres, which is less than nothing. */
 const seat = ({ height }: Break) => -(2.5 + 0.9 * height)
 
-/** The place to wait for waves, just outside where the largest break, and the way to the beach from there. */
-export function lineup(spot: Break, along = 0.12): { x: number; z: number; yaw: number } {
+/** The place to wait for waves, just outside where the largest break, and the way to the beach from there. It lies further out while the sea is low. */
+export function lineup(spot: Break, along = 0.12, level = 0): { x: number; z: number; yaw: number } {
   const way = bearings(spot)
   const reach = way.length * along
-  const out = seat(spot)
+  const out = seat(spot) + level * RETREAT
   const x = spot.from[0] + way.lx * reach + way.nx * out
   const z = spot.from[1] + way.lz * reach + way.nz * out
   return { x, z, yaw: Math.atan2(-way.nx, -way.nz) }
@@ -759,7 +759,7 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
   if (!r || !spot || r.phase === 'wipeout') return mine
   const { time } = world
   const { x, z } = s.position
-  const own = lineup(spot, 0.1 + 0.4 * ((seed * 7.13) % 1))
+  const own = lineup(spot, 0.1 + 0.4 * ((seed * 7.13) % 1), env.sea.level)
   const shore = aim ?? own
   if (r.phase === 'carry') {
     mine.yaw = Math.atan2(x - shore.x, z - shore.z)

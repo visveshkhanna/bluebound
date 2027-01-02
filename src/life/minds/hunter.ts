@@ -43,7 +43,7 @@ export function tempt(a: Animal, s: Scene, p: Person): number {
   const fleeing = p.speed > 1.5 && (p.vx * (p.x - a.position.x) + p.vz * (p.z - a.position.z)) > 0
   const up = 0.05 * p.noise + 0.075 * p.blood + 0.011 * Number(p.company === 0) + 0.017 * s.dusk + 0.012 * (1 - s.light) + 0.01 * murk +
     0.022 * Number(fleeing) + 0.014 * a.hunger
-  const down = 0.034 * Number(watched(a, s, p)) + 0.016 * (1 - smooth(0.1, 0.4, p.noise)) + 0.008 * min(3, p.company) + 0.03 * smooth(-2, -1, s.terrain.heightAt(p.x, p.z))
+  const down = 0.034 * Number(watched(a, s, p)) + 0.016 * (1 - smooth(0.1, 0.4, p.noise)) + 0.008 * min(3, p.company) + 0.03 * smooth(-2, -1, s.terrain.heightAt(p.x, p.z) - s.sea.level)
   return up * at(BOLD, s.demand) * (a.species === 'Caribbean reef shark' ? 0.75 : 1) - down / max(0.6, at(BOLD, s.demand))
 }
 
@@ -193,7 +193,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
   const edge = clamp(visibility(s, it.x, it.z) * 0.62, 4.5, 14)
   const out = atan2(p.x - it.x, p.z - it.z)
   // Shows its fin to somebody at the surface, who would not see it coming otherwise.
-  const shallow = it.y > -0.8 && (0.03 - a.build.deep) * a.length - 0.06
+  const shallow = it.y > s.sea.level - 0.8 && s.sea.level + (0.03 - a.build.deep) * a.length - 0.06
 
   if (a.plan === 'circle' || a.plan === 'close') {
     if (unseen) parade(a, s, it, clamp(visibility(s, it.x, it.z) * 0.5, 3.4, min(it.over ? 5 : 6.5, a.length * 2)))
@@ -203,7 +203,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
       head(a, it.x + sin(round) * wide, it.z + cos(round) * wide)
       a.aim.speed = a.build.cruise * (a.plan === 'close' ? 1.5 : 1.15) + smooth(wide, wide * 2.2, gap) * 1.2
     }
-    a.aim.y = ((unseen || a.plan === 'close' || sin(s.time * 0.3 + a.rank) > 0.1) && shallow) || cruiseAt(a, s, max(0.9, -it.y + (a.plan === 'close' ? 0.4 : 1.6)), a.length * 0.24)
+    a.aim.y = ((unseen || a.plan === 'close' || sin(s.time * 0.3 + a.rank) > 0.1) && shallow) || cruiseAt(a, s, max(0.9, s.sea.level - it.y + (a.plan === 'close' ? 0.4 : 1.6)), a.length * 0.24)
     // Somebody it cannot get at, such as in the shallows, is not followed or warned, however tempting.
     if (a.plan === 'circle' && a.nerve > 0.45 && gap < edge * 2) become(a, s, 'close', 'stalk', 40)
     else if (a.plan === 'close' && (a.nerve < 0.33 || gap > edge * 2.6)) become(a, s, 'circle', 'curious', among(a, 14, 24))
@@ -225,7 +225,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
     const soon = min(2.5, gap / max(1, a.speed))
     if (a.goal.x >= 0) head(a, it.x + it.vx * soon + sin(beside) * far, it.z + it.vz * soon + cos(beside) * far)
     a.aim.speed = a.build.cruise * 1.9
-    a.aim.y = shallow || cruiseAt(a, s, max(0.6, -it.y), a.length * 0.2)
+    a.aim.y = shallow || cruiseAt(a, s, max(0.6, s.sea.level - it.y), a.length * 0.2)
     if (gap < a.length * 0.5 + 0.9 && a.goal.x >= 0) {
       a.goal.x = -1
       a.until = min(a.until, s.time + 1.8)
@@ -243,7 +243,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
     const far = clamp(edge * 1.05, 8, 13)
     a.aim.yaw = gap < far ? out + clamp(turnTo(out, a.yaw), -0.7, 0.7) : atan2(it.x - p.x, it.z - p.z)
     a.aim.speed = a.build.cruise * (gap < far ? 2.1 : 1.2)
-    a.aim.y = shallow || cruiseAt(a, s, max(1, -it.y + 1.4), a.length * 0.24)
+    a.aim.y = shallow || cruiseAt(a, s, max(1, s.sea.level - it.y + 1.4), a.length * 0.24)
     const facing = cos(turnTo(a.yaw, atan2(it.x - p.x, it.z - p.z)))
     const warned = s.time - a.goal.y > WARNING
     if (gap > far * 0.92 && facing > 0.8) {
@@ -261,7 +261,7 @@ export function thinkHunter(a: Animal, s: Scene): void {
     head(a, it.x + it.vx * ahead * 0.6 + it.lookX * on - it.lookZ * side, it.z + it.vz * ahead * 0.6 + it.lookZ * on + it.lookX * side)
     // Gathers itself first, mouth open and side fins down, and then comes. From behind it leaves longer to be noticed by other signs.
     a.aim.speed = since < (a.blind ? BEHIND : 0.7) ? a.build.cruise : at(RUSH, s.demand)
-    a.aim.y = clamp(it.y, -99, -a.build.deep * a.length - 0.1)
+    a.aim.y = clamp(it.y, -99, s.sea.level - a.build.deep * a.length - 0.1)
     const meant = a.goal.z > 0 && it.hunted && s.demand > 2
     // Once, just before the end, it weighs up somebody who stares straight back.
     if (gap < 4.6 + a.length * 0.4 && a.goal.z < 2) {

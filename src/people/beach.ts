@@ -17,14 +17,17 @@ const STEEP = 0.5
 
 /** A coarse map of the sand and the shallows around one entry, for choosing places and ways. */
 export class Beach {
-  /** Height of the ground in each cell. */
+  /** Height of the ground over still water in each cell. */
   private readonly ground = new Float32Array(SIDE * SIDE)
+  private readonly fits = new Uint8Array(SIDE * SIDE)
   /** 0 where nobody goes. */
   private readonly open = new Uint8Array(SIDE * SIDE)
   /** Extra cost of walking over things people have put down. */
   readonly clutter = new Float32Array(SIDE * SIDE)
   /** Metres to the water's edge: positive on sand, negative in the sea. */
   private readonly shore = new Float32Array(SIDE * SIDE)
+  /** Where the sea stands. Every height here is measured from it. */
+  level: number
   private readonly x0: number
   private readonly z0: number
 
@@ -34,20 +37,32 @@ export class Beach {
   ) {
     this.x0 = home.x - REACH
     this.z0 = home.z - REACH
-    const { terrain, bounds, quiet = [] } = env
+    this.level = env.sea.level
+    this.survey()
+  }
+
+  /** Call when the sea has moved. */
+  rise(level: number): void {
+    this.level = level
+    this.survey()
+  }
+
+  private survey(): void {
+    const { env: { terrain, bounds, quiet = [] }, home, level } = this
     const n = { x: 0, y: 1, z: 0 }
-    const fit = new Uint8Array(SIDE * SIDE)
+    const fit = this.fits
     for (let i = 0; i < fit.length; i++) {
       const { x, z } = this.middle(i)
-      const h = (this.ground[i] = terrain.heightAt(x, z))
+      const h = (this.ground[i] = terrain.heightAt(x, z) - level)
       terrain.normalAt(x, z, n)
       const slope = hypot(n.x, n.z) / n.y
-      if (h > DRY) fit[i] = Number(h < bounds.maxLandHeight - 0.6 && slope < STEEP)
+      if (h > DRY) fit[i] = Number(h + level < bounds.maxLandHeight - 0.6 && slope < STEEP)
       else fit[i] = Number(h > -4 && edgeDistance(x, z, bounds.water) > bounds.soften)
       if (terrain.walls?.keepOut({ x, z }, CELL / 2)) fit[i] = 0
       if (quiet.some((q) => hypot(x - q.x, z - q.z) < q.r)) fit[i] = 0
     }
     // Only what can be reached from the entry counts.
+    this.open.fill(0)
     const queue = [this.cell(home.x, home.z)]
     this.open[queue[0]!] = 1
     for (let k = 0; k < queue.length; k++) {
@@ -113,7 +128,7 @@ export class Beach {
   }
 
   heightAt(x: number, z: number): number {
-    return this.env.terrain.heightAt(x, z)
+    return this.env.terrain.heightAt(x, z) - this.level
   }
 
   toShore(x: number, z: number): number {

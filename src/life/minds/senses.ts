@@ -3,7 +3,7 @@ import { clamp, cos, hypot, max, min, mix, sin, smooth, type Animal, type Person
 
 /** Metres at which something the size of a person shows at a place. */
 export function visibility(s: Scene, x: number, z: number): number {
-  const clear = mix(s.clear[0], s.clear[1], smooth(1.5, 9, -s.terrain.heightAt(x, z)))
+  const clear = mix(s.clear[0], s.clear[1], smooth(1.5, 9, s.sea.level - s.terrain.heightAt(x, z)))
   return clear * 1.15 * (0.28 + 0.72 * s.light)
 }
 

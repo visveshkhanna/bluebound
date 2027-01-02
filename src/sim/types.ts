@@ -1,9 +1,10 @@
 import type { Day } from './day'
 import type { Boat, Passage } from './boat'
 import type { Surfing } from './surf'
+import type { Tide } from './tide'
 import type { Sea } from './waves'
 
-/** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
+/** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0, and `Sea.level` is where the tide has it. */
 export interface Vec3 {
   x: number
   y: number
@@ -162,6 +163,8 @@ export interface Swimmer {
 /** Plain data only, so it can be saved, replayed or sent over a network. */
 export interface World {
   day: Day
+  /** Height of still water. It follows the tide of `day`, quickly but never at once. */
+  tide?: number
   boats?: Boat[]
   creatures?: Record<string, Creature>
   tick: number
@@ -191,6 +194,8 @@ export interface Bounds {
 export interface Environment {
   terrain: Terrain
   sea: Sea
+  /** Nothing where the water stands still. */
+  tide?: Tide
   bounds: Bounds
   /** Places that the people on the beach leave to the animals. */
   quiet?: { x: number; z: number; r: number }[]

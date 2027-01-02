@@ -54,7 +54,7 @@ const VISITS = [[14, 26], [12, 24], [9, 20], [5, 11], [2.5, 6]] as const
 export interface Place {
   info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks'>
   terrain: Pick<Terrain, 'heightAt' | 'roofAt'>
-  sea: Pick<Sea, 'height'>
+  sea: Pick<Sea, 'height' | 'level'>
 }
 
 /** What the herd is told about the moment besides what the world says. */
@@ -117,7 +117,7 @@ export class Herd {
     this.scene.topAt = (x, z) => {
       const ground = terrain.heightAt(x, z)
       const { focus } = this
-      return ground < 0 && abs(x - focus.x) < 40 && abs(z - focus.z) < 40 ? max(ground, bed.topAt(x, z)) : ground
+      return ground < max(0, this.place.sea.level) && abs(x - focus.x) < 40 && abs(z - focus.z) < 40 ? max(ground, bed.topAt(x, z)) : ground
     }
   }
   private readonly focus = { x: Infinity, z: Infinity }
@@ -136,7 +136,7 @@ export class Herd {
     this.scene.time = world.time
     this.visit = { due: Infinity, dice: (this.seed * 7919 + 17) | 0 }
     this.demand = 0
-    const { info } = this.place
+    const { info, sea } = this.place
     for (const [rank, h] of (info.honu ?? []).entries()) {
       const a = this.add(world, h.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle', { ...h, yaw: h.heading, rank, home: h })
       a.tone = h.tone
@@ -152,7 +152,7 @@ export class Herd {
     }
     if (info.eagleRay) {
       const { x, z, radius, depth } = info.eagleRay
-      this.add(world, 'Eagle ray', { x: x + radius, z, y: -depth, yaw: 0, home: { x, z, radius, depth } })
+      this.add(world, 'Eagle ray', { x: x + radius, z, y: sea.level - depth, yaw: 0, home: { x, z, radius, depth } })
     }
     for (const [rank, h] of (info.seaLions ?? []).entries()) {
       const a = this.add(world, 'California sea lion', { x: h.x, z: h.z, yaw: h.heading, length: h.length, rank, home: { radius: h.pose === 'swim' ? h.radius : 0 } })
@@ -187,7 +187,7 @@ export class Herd {
 
   private offshore(world: World, { nursery, singer, traveller, spinners }: NonNullable<SiteInfo['offshore']>): void {
     const whale = (role: NonNullable<Animal['role']>, home: typeof nursery & { radius?: number; run?: number }, length: number, out: number) => {
-      const a = this.add(world, 'Humpback whale', { x: home.x + out, z: home.z, y: -home.depth, yaw: home.heading, length, home: { radius: 34, ...home } })
+      const a = this.add(world, 'Humpback whale', { x: home.x + out, z: home.z, y: this.place.sea.level - home.depth, yaw: home.heading, length, home: { radius: 34, ...home } })
       a.role = role
       a.tone = { mother: 1, calf: 1.4, traveller: 0.9, singer: 0.81 }[role]
       a.pose.lift = home.depth
@@ -208,7 +208,7 @@ export class Herd {
     let chief: Animal | undefined
     for (let rank = 0; rank < 12; rank++) {
       const a = this.add(world, 'Spinner dolphin', {
-        x: spinners.x + (rank % 3) * 3, z: spinners.z - Math.floor(rank / 3) * 4, y: -spinners.depth, yaw: spinners.heading, rank,
+        x: spinners.x + (rank % 3) * 3, z: spinners.z - Math.floor(rank / 3) * 4, y: this.place.sea.level - spinners.depth, yaw: spinners.heading, rank,
         length: 1.9 + 0.17 * cos(rank * 2.4), home: spinners,
       })
       a.pose.dive = spinners.depth
@@ -447,11 +447,11 @@ export class Herd {
     const across = side * ((turtle ? 0.55 : 0.83) * time + (turtle ? 4 : 0))
     const x = from.x - sin(yaw) * ahead + cos(yaw) * across
     const z = from.z - cos(yaw) * ahead - sin(yaw) * across
-    if (!inside(this.bounds, x, z) || this.scene.topAt(x, z) > -5) return
+    if (!inside(this.bounds, x, z) || this.scene.topAt(x, z) > this.place.sea.level - 5) return
     if (this.animals.some(a => a.species === species && hypot(a.position.x - x, a.position.z - z) < 65)) return
     const angle = yaw - side * PI / 2
     const depth = turtle ? 2 : 3.6
-    const a = this.add(world, species, { x, z, y: -depth, yaw: angle, home: { radius: 15, depth } })
+    const a = this.add(world, species, { x, z, y: this.place.sea.level - depth, yaw: angle, home: { radius: 15, depth } })
     this.passing = a
     a.speed = a.build.cruise
     a.goal.x = x + sin(angle) * 80
@@ -473,7 +473,7 @@ export class Herd {
       const turn = from + (n * TURN) / 24
       const x = near.x + sin(turn) * far
       const z = near.z + cos(turn) * far
-      const deep = -this.place.terrain.heightAt(x, z)
+      const deep = this.place.sea.level - this.place.terrain.heightAt(x, z)
       if (!open({ build }, this.scene, x, z) || deep <= (best?.deep ?? 0) + 0.5) continue
       if (!open({ build }, this.scene, mix(x, near.x, 0.5), mix(z, near.z, 0.5))) continue
       best = { x, z, deep }
@@ -481,7 +481,7 @@ export class Herd {
     if (!best) return undefined
     const { x, z, deep } = best
     const a = this.add(world, species, {
-      x, z, y: -min(deep * 0.6, deep - length * 0.3), yaw: atan2(near.x - x, near.z - z) + 0.5, length,
+      x, z, y: this.place.sea.level - min(deep * 0.6, deep - length * 0.3), yaw: atan2(near.x - x, near.z - z) + 0.5, length,
       home: { x: mix(x, near.x, 0.7), z: mix(z, near.z, 0.7), radius: 26, depth: min(6, deep * 0.55) },
     })
     a.visitor = true
@@ -514,9 +514,9 @@ export class Herd {
         const x = near.x - sin(near.yaw + turn) * far
         const z = near.z - cos(near.yaw + turn) * far
         if (!open({ build }, this.scene, x, z)) continue
-        const deep = -this.place.terrain.heightAt(x, z)
+        const deep = this.place.sea.level - this.place.terrain.heightAt(x, z)
         const a = this.add(world, species as Species, {
-          x, z, y: kind === 'stingray' ? undefined : -deep * 0.5, yaw: near.yaw + 1.6, length,
+          x, z, y: kind === 'stingray' ? undefined : this.place.sea.level - deep * 0.5, yaw: near.yaw + 1.6, length,
           home: { radius: kind === 'whale' ? 40 : kind === 'lion' ? 11 : 9, depth: clamp(deep * 0.45, 1, 12), run: 90 },
         })
         a.calm = world.time + 1

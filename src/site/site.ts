@@ -5,6 +5,7 @@ import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
+import { reachOf, tideOf } from '../sim/tide'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
 export interface Entry {
@@ -277,8 +278,9 @@ export function quietOf(info: SiteInfo): Environment['quiet'] {
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */
 export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info.sea, size = 1): SwellField {
   const { caves } = terrain
+  const tide = tideOf(info.id)
   const bed = (x: number, z: number) => terrain.heightAt(x, z)
-  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far)
+  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }
 
 export async function loadSite(id: string): Promise<Site> {
