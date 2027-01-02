@@ -7,8 +7,11 @@ import { el } from '../ui/dom'
 import type { Signal } from '../input/signals'
 import { lengthIn } from '../ui/units'
 import type { Feature, Game } from './game'
+import { adopt } from './moment'
 import { trial } from './trial'
 import { aside } from './lookout'
+
+const ORDERS: readonly Buddy['order'][] = ['follow', 'wait', 'lead', 'guide', 'home', 'help', 'up']
 
 export function buddy(game: Game): Feature {
   let mind = new Buddy()
@@ -114,6 +117,30 @@ export function buddy(game: Game): Feature {
     if (heading.textContent !== title) heading.textContent = title
   }
   return {
+    name: 'buddy',
+    keep() {
+      const p = game.company?.buddy
+      if (!p || p.away) return
+      const { order, reserve, anchor } = mind
+      return { order, reserve, anchor, at: p.body.position, tour: tour.keep() }
+    },
+    resume(kept) {
+      const p = game.company?.buddy
+      const { swimmer: s } = game
+      if (!p || !kept || s.passage || !paired(s.activity)) return
+      const old = kept as { anchor?: unknown; at?: unknown; tour?: unknown }
+      mind.join(p, s, floor, false, environment.sea.level)
+      const { order, reserve } = adopt({ order: 'follow', reserve: 1 }, kept)
+      mind.order = ORDERS.find((o) => o === order) ?? 'follow'
+      // Enough for two to come up on.
+      mind.reserve = Math.max(0.3, reserve)
+      mind.anchor = adopt({ x: s.position.x, y: s.position.y, z: s.position.z }, old.anchor)
+      if (p.body.prone) {
+        const { x, y, z } = adopt({ ...p.body.position }, old.at)
+        if (floor(x, z) < y && Math.hypot(x - s.position.x, z - s.position.z) < 40) Object.assign(p.body.position, { x, y, z })
+      }
+      return tour.resume(old.tour)
+    },
     frame: updatePanel,
     intent: tour.trim,
     arrive() {

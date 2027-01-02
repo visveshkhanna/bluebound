@@ -16,6 +16,12 @@ export class DiveCare {
   depth = 0
   blocked = false
 
+  /** What stays true from one visit to the next. */
+  get kept() {
+    const { ears, balanced, depth, blocked, assisted, wet, leak } = this
+    return { ears, balanced, depth, blocked, assisted, wet, leak }
+  }
+
   move(input: Intent, fog: number): Intent {
     this.holding = !!input.care
     this.moving = !!(input.forward || input.strafe || input.vertical)

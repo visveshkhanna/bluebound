@@ -5,6 +5,7 @@ import { lostLines } from '../view/lostLine'
 import { el } from '../ui/dom'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
+import { adopt } from './moment'
 import { trial } from './trial'
 
 export function care(game: Game): Feature {
@@ -29,6 +30,13 @@ export function care(game: Game): Feature {
     m.rush(m.close, frequency * 2, 0.24, duration)
   }
   return {
+    name: 'care',
+    keep: () => state.kept,
+    resume(kept) {
+      // Nobody starts off tangled.
+      Object.assign(state, adopt(state.kept, kept))
+      game.swimmer.vitals!.snagged = false
+    },
     arrive() {
       for (const line of lines.children) line.userData.cut = false
       state = new DiveCare()

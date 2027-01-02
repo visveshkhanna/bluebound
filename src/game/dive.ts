@@ -5,6 +5,7 @@ import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
 import { nextBuoy } from './progress'
 import { activities } from './activities'
+import { adopt } from './moment'
 import { trial } from './trial'
 import type { CreateFeature } from './game'
 
@@ -36,7 +37,11 @@ export function equipped(gear: Gear, activity: Activity): Gear {
   return worn
 }
 
+/** Share of a cylinder that a slow way up takes from this depth, with the seconds still to stop for, and a little to spare. */
+export const enoughToRise = (depth: number, stop: number) => ((depth / 9) * 30 * (1 + depth / 20) + (stop / 60) * 38 + 60) / 2400
+
 export const dive: CreateFeature = (game) => {
+  const { settings } = game
   const breath = new Breath(game.stage, game.events)
   game.stage.add(breath)
   const { style } = game.stage.renderer.domElement
@@ -60,6 +65,19 @@ export const dive: CreateFeature = (game) => {
   }
 
   return {
+    name: 'dive',
+    keep: () => ({ ...log }),
+    resume(kept) {
+      adopt(log, kept)
+      const { swimmer: s } = game
+      dress(s.activity)
+      if (s.activity !== 'scuba' || s.mode !== 'underwater') return
+      const need = enoughToRise(log.depth, log.safetyStop)
+      const short = log.tank < need && settings.demand > 1
+      log.tank = Math.max(log.tank, need)
+      if (s.vitals) s.vitals.tank = log.tank
+      if (short) return 'Your cylinder was nearly empty, and has enough again for a slow way up.'
+    },
     arrive() {
       Object.assign(log, newDive())
       previous = undefined

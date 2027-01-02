@@ -120,6 +120,11 @@ export class Notebook implements Screen {
     this.pages.get(this.site)!.push(...pages)
   }
 
+  follow(id: string): void {
+    const page = this.pages.get(this.site)!.find((p) => p.id === id)
+    if (page) this.habitat.follow(page)
+  }
+
   private readonly arrived = Date.now()
   private visible = new Set<string>()
   observe(glimpses: Glimpse[]) {

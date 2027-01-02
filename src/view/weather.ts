@@ -23,6 +23,12 @@ export class Weather {
     this.elapsed = 0
   }
 
+  /** Has the sky as chosen at once. */
+  settle(): void {
+    this.elapsed = Math.min(this.elapsed, SECONDS - 1e-6)
+    this.advance(SECONDS)
+  }
+
   advance(seconds: number): void {
     if (this.elapsed === SECONDS) return
     this.elapsed = Math.min(SECONDS, this.elapsed + seconds)

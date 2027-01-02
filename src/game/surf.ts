@@ -10,6 +10,8 @@ import { Boards, type Carried } from '../view/boards'
 import { activities } from './activities'
 import type { CreateFeature, Game } from './game'
 import { gearList, owns } from './gear'
+import { adopt } from './moment'
+import { safeSurface } from './return'
 
 /** Rides for which the next step is explained. */
 const LESSONS = 4
@@ -331,6 +333,21 @@ const { units } = settings
   }
 
   return {
+    name: 'surf',
+    keep: () => ({ phase: game.swimmer.ride?.phase ?? '', heat: heat.on }),
+    resume(kept) {
+      const { phase, heat } = adopt({ phase: '', heat: false }, kept)
+      const s = game.swimmer
+      if (!phase || phase === 'carry') return
+      const { x, z } = s.position
+      const line = spot()
+      const rode = phase !== 'paddle'
+      // Where a ride broke off, the next wave may be about to land.
+      const to = rode && line && !safeSurface(game, { x, z, yaw: s.yaw }) ? lineup(line, undefined, site.sea.level) : { x, z, yaw: s.yaw }
+      game.drop(to.x, to.z)
+      controls.yaw = s.yaw = to.yaw
+      if (rode || heat) return `${heat ? 'The heat' : 'That ride'} is over. You are on your board${rode && to.x !== x ? ', out where the waves begin' : ''}.`
+    },
     tick() {
       const s = game.swimmer
       const on = game.mode === 'play' && wants()
