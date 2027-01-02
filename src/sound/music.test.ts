@@ -21,3 +21,21 @@ test('a discovery interrupts the quiet passage, danger takes priority, then nigh
   expect(m.caption).toHaveBeenLastCalledWith('Low chords under the stars')
   expect(m.tone.mock.calls.at(-1)![0]).toBe(m.calm)
 })
+
+test('the low voices overlap between phrases and depth takes priority over swell', () => {
+  const music = new Music()
+  const m = { calm: { gain: {} }, music: {}, target: vi.fn(), tone: vi.fn(), caption: vi.fn() }
+  let tail = 0
+  for (let i = 0; i < 600; i++) {
+    const time = i * 0.15
+    music.play(m as unknown as Mixer, time, 0, 0, time > 45, time > 45 ? 10 : 0, 3)
+    for (const [, , , gain, duration, delay, attack] of m.tone.mock.calls) {
+      expect(gain).toBeLessThan(0.05)
+      expect(attack * duration).toBeGreaterThan(0.02)
+      tail = Math.max(tail, time + duration + delay)
+    }
+    expect(tail).toBeGreaterThan(time)
+    m.tone.mockClear()
+  }
+  expect(m.caption.mock.calls.flat()).toEqual(['A rolling pulse under the swell', 'A deep chord hangs in the water'])
+})
