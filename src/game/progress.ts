@@ -208,6 +208,7 @@ export const progress: CreateFeature = async game => {
   const under = (course: Course, to: { x: number; z: number }) => {
     swim.reset()
     const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
+    if (game.stage.weather.choice === 'Changing') game.stage.weather.startRace()
     race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
     run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
