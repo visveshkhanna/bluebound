@@ -348,7 +348,19 @@ export class WaterView {
         })
         const body = medium.seen(medium.glow(float(1), seabed, brown).mul(0.35), positionWorld, positionWorld.y, seabed, daylit, brown)
         // What just breaks the surface may still lie behind the flat cells it is drawn with.
-        const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.6), 0.02)).mul(float(1).sub(past))).toVar()
+        const lowest = min(reach.mul(-0.6), 0.02).toVar()
+        const clear = step(highest, lowest).mul(float(1).sub(past)).toVar()
+        const plain = straight.rgb.toVar()
+        // Something in front is in the way of the bent ray. It bends as far as it can beside that, or the thing would trail a box as wide as itself.
+        If(clear.lessThan(0.5).and(under.greaterThan(0.05)).and(afloat.lessThan(0.5)), () => {
+          const free = float(0).toVar()
+          for (const part of [0.5, 0.25, 0.125, 0.0625]) {
+            const next = free.add(part)
+            free.addAssign(step(look(screenUV.add(bend.mul(next))).a, lowest).mul(part))
+          }
+          plain.assign(look(screenUV.add(bend.mul(free.mul(0.94)))).rgb)
+        })
+        const floor = mix(mix(body, plain, step(-0.05, under)), found.rgb, clear).toVar()
         floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
 
         // Light that comes through the back of a wave as it stands up.
