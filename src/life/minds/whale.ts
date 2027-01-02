@@ -116,16 +116,16 @@ export function liveWhale(a: Animal, s: Scene): void {
   const v = cos(a.yaw)
   const noseX = p.x + u * 5.06 * scale
   const noseZ = p.z + v * 5.06 * scale
-  const mid = shallow ? level(s, p.x, p.z) : 0
-  const surface = mid + ((shallow ? level(s, noseX, noseZ) : 0) - mid) * (1 - bend) * breathe
+  const mid = shallow ? level(s, p.x, p.z) : s.sea.level
+  const surface = mid + ((shallow ? level(s, noseX, noseZ) : s.sea.level) - mid) * (1 - bend) * breathe
   const active = travelling ? 1 : 0.55 + 0.45 * ramp((t + 38) / 13) * ramp((78 - t) / 13)
   const bed = bottom(a, s) + a.length * 0.13
   const wanted = home.depth * (1 + 0.7 * a.nerve) + (travelling ? 1.6 : 0.22) * sin(s.time * 0.087 + phase)
   // Kept apart from the surfacing, so that uneven ground is smoothed out of it.
   if (!pose.lift) pose.lift = wanted
-  pose.lift += (min(wanted, -bed) - pose.lift) * ease(0.35)
+  pose.lift += (min(wanted, s.sea.level - bed) - pose.lift) * ease(0.35)
   const depth = pose.lift
-  const cruise = -depth + shallow * (depth - 3.1 * scale + surface)
+  const cruise = s.sea.level - depth + shallow * (depth - s.sea.level - 3.1 * scale + surface)
   a.beat += TURN * TICK * (role === 'calf' ? 0.36 : 0.229) * (1 + 1.2 * a.nerve) + 0.28 * 0.59 * cos(s.time * 0.59) * TICK
   const push = 0.34 + 0.66 * ramp(1.1 + 1.5 * sin(s.time * 0.213 + phase) + 2 * a.nerve)
   const effort = active * push * (1 - 0.92 * breathe)

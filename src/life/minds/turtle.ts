@@ -64,7 +64,7 @@ export function thinkTurtle(a: Animal, s: Scene): void {
   if (a.plan === 'rise') {
     a.aim.yaw = clearWay(a, s, a.yaw, 2.5)
     a.aim.speed = a.build.cruise * 1.25
-    a.aim.y = 1
+    a.aim.y = s.sea.level + 1
     return
   }
   if (a.plan === 'breathe') {
@@ -119,7 +119,7 @@ export function liveTurtle(a: Animal, s: Scene): void {
   const up = a.plan === 'breathe'
   if (up) {
     a.air = AIR * (0.85 + 0.3 * sin(a.rank * 3) ** 2)
-    a.aim.y = 1
+    a.aim.y = s.sea.level + 1
   }
   pose.breath += (Number(up) - pose.breath) * ease(2)
   pose.moving += (Number(!grounded) - pose.moving) * ease(1.1)

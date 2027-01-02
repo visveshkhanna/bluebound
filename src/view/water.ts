@@ -59,6 +59,7 @@ import {
 } from 'three/tsl'
 import { HULLS, onHull, type Craft } from '../sim/craft'
 import type { Boat } from '../sim/boat'
+import { APART, type Pool } from '../sim/pools'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
 import { rings } from './rain'
@@ -188,6 +189,7 @@ export class WaterView {
     shore: Shore,
     wakes: Wakes,
     count: number,
+    pools: readonly Pool[] = [],
   ) {
     this.footprints = Array.from({ length: count }, () => uniform(new Vector4(1e5, 1e5, 1, 0)))
     const material = new MeshBasicNodeMaterial({
@@ -213,7 +215,13 @@ export class WaterView {
     // Heaped foam is for distant breakers. Close by, the surface is the one people swim in.
     const clump = texture(lace, xz.div(13)).level(float(0)).a
     const heap = curl.heap.mul(clump.mul(1.5).add(0.25)).mul(smoothstep(12, 40, length(positionLocal.xz)))
-    const level = swell.height(xz, bed, train, broken, face).add(heap).mul(fade).toVar()
+    const still = swell.level
+    // Waves of the sea do not reach into a pool that it has left.
+    const sunk = pools.reduce<Node<'float'>>(
+      (sum, p) => sum.add(step(length(xz.sub(vec2(p.x, p.z))), p.radius * 1.25).mul(step(still, p.level - APART)).mul(2)),
+      float(0),
+    )
+    const level = swell.height(xz, bed, train, broken, face).sub(still).add(heap).mul(fade).add(still).sub(sunk).toVar()
     const thrown = xz.add(curl.push.mul(smoothstep(160, 60, length(positionLocal.xz)))).toVar()
     material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)
@@ -244,7 +252,7 @@ export class WaterView {
       If(direction.y.lessThan(0.48), () => {
         for (let d = 10; d < 960; d *= 1.31) {
           const hill = relief(xz.add(direction.xz.mul(d)))
-          blocked.assign(max(blocked, smoothstep(0, 1 + d * 0.025, hill.sub(direction.y.mul(d)))))
+          blocked.assign(max(blocked, smoothstep(0, 1 + d * 0.025, hill.sub(still).sub(direction.y.mul(d)))))
         }
       })
       return blocked.mul(smoothstep(0.48, 0.33, direction.y))
@@ -260,12 +268,12 @@ export class WaterView {
       const depth = surface.sub(seabed).toVar()
       const roofed = !!ground.site.caves
       const daylit = float(1).toVar()
-      if (roofed) daylit.assign(ground.daylight(vec3(at.x, 0, at.y)))
+      if (roofed) daylit.assign(ground.daylight(vec3(at.x, still, at.y)))
       const dim = medium.dim(daylit).toVar()
 
       // Wind reaches the sheltered flats less than the open bay, and in moving patches.
       const gust = texture(lace, at.div(340)).a.mul(0.7).add(texture(lace, at.div(97)).a.mul(0.5))
-      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, seabed.negate())).mul(gust.add(0.45)).mul(medium.water.ripple).toVar()
+      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, still.sub(seabed))).mul(gust.add(0.45)).mul(medium.water.ripple).toVar()
       const sway = swell.sway(at, s, seabed).toVar()
       const fine = ripples.slope(at.sub(sway.mul(0.6)), calm).toVar()
       const marks = shore.at(at).toVar()
@@ -338,7 +346,7 @@ export class WaterView {
         // Light that comes through the back of a wave as it stands up.
         const low = normalize(vec3(view.x, 0, view.z))
         const against = max(dot(low.negate(), normalize(vec3(direction.x, 0, direction.z))), 0).mul(0.75).add(0.25)
-        const standing = smoothstep(0.05, 0.5, surface).mul(smoothstep(0.02, 0.28, length(slope)))
+        const standing = smoothstep(0.05, 0.5, surface.sub(still)).mul(smoothstep(0.02, 0.28, length(slope)))
         const glow = vec3(0.03, 0.3, 0.27).mul(tint).mul(standing).mul(against).mul(float(1).sub(fresnel))
         // Bubbles just below fresh foam make the water milky.
         const milk = smoothstep(0.1, 1.1, marks.r.add(marks.b.mul(0.12))).mul(0.55).mul(smoothstep(0.04, 0.7, depth))
@@ -491,9 +499,9 @@ export class WaterView {
       const seen = look(land.uv).toVar()
       // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
       const bed = float(-10).toVar()
-      const plain = this.medium.seen(vec3(...(this.ground.site.ice ? [0.55, 0.66, 0.75] : [0.2, 0.17, 0.11]) as [number, number, number]).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), float(0), bed)
+      const plain = this.medium.seen(vec3(...(this.ground.site.ice ? [0.55, 0.66, 0.75] : [0.2, 0.17, 0.11]) as [number, number, number]).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), this.medium.swell.level, bed)
       // Whoever stands in front of the hill is not part of it.
-      const expected = positionWorld.y.add(direction.y.mul(reach))
+      const expected = positionWorld.y.sub(this.medium.swell.level).add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))
       return vec4(mix(plain, seen.rgb, known), met)
     })() as unknown as Node<'vec4'>

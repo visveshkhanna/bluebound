@@ -9,6 +9,8 @@ import type { PoolPlan } from './pool'
 import { readIce, type IceShapes, type PolarPlan } from './polar'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
+import { carve, type Basin } from '../sim/pools'
+import { reachOf, tideOf } from '../sim/tide'
 import type { Waters } from './waters'
 import { Ice } from '../sim/ice'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
@@ -196,6 +198,8 @@ export interface SiteInfo {
   /** Present if the site pack has buildings and streets, in town.dat. */
   town?: TownInfo
   caves?: CaveInfo[]
+  /** Hollows in the rock that keep their water at low tide. */
+  pools?: Basin[]
   plants: Plants
   pines?: Pines
   pool?: PoolPlan
@@ -319,7 +323,9 @@ async function get(url: string): Promise<Response> {
 /** The land and the sea of a place, from its unpacked files. */
 export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array, ice?: IceShapes): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
-  let terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
+  const ground = decodeHeights(heights, info.grid)
+  const pools = info.pools && carve(ground, info.grid, info.pools)
+  let terrain = new HeightGrid(info.grid, ground, around)
   if (stones) lay(stones, info.grid, terrain.heights)
   if (info.caves) {
     const caves = new Caves(info.caves, terrain)
@@ -332,7 +338,9 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
     terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
     terrain.walls.raise([[-2.75, -1.8], [2.75, -1.8], [2.75, 1.8], [-2.75, 1.8]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + 4)
   }
-  return { info, terrain, sea: new Sea(swellOf(info, terrain)), ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
+  const sea = new Sea(swellOf(info, terrain))
+  sea.pools = pools
+  return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
 }
 
 /** Where animals rest ashore, with room around them. */
@@ -351,8 +359,9 @@ export function quietOf(info: SiteInfo): Environment['quiet'] {
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */
 export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info.sea, size = 1): SwellField {
   const { caves } = terrain
+  const tide = tideOf(info.id)
   const bed = (x: number, z: number) => terrain.heightAt(x, z)
-  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far)
+  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }
 
 export async function loadSite(id: string): Promise<Site> {

@@ -47,6 +47,7 @@ export class Lifeguard {
     private readonly crowd: Crowd,
     private readonly tower: Prop | undefined,
     private readonly ground: (x: number, z: number) => number,
+    private readonly sea: { level: number },
   ) {}
 
   /** Someone is in trouble in the water. */
@@ -78,9 +79,9 @@ export class Lifeguard {
       const { out, hurt } = g.vitals ?? {}
       if (out && time - out.at < 30) this.call(g.id, out.at)
       // A scrape, a sting or a shiver is not worth leaving everyone else for.
-      else if (hurt && g.vitals!.health < WEAK && time - hurt.at < 15 && g.position.y < 0.2) this.call(g.id, hurt.at)
+      else if (hurt && g.vitals!.health < WEAK && time - hurt.at < 15 && g.position.y < this.sea.level + 0.2) this.call(g.id, hurt.at)
       const called = this.trouble.get(g.id)
-      if (called === undefined || time - called > IN_TIME || g.position.y > 0.3) {
+      if (called === undefined || time - called > IN_TIME || g.position.y > this.sea.level + 0.3) {
         this.trouble.delete(g.id)
         continue
       }
@@ -174,7 +175,7 @@ export class Lifeguard {
           }
           return
         }
-        const lost = !guest || now - duty.called > IN_TIME + 20 || (guest.position.y > 0.3 && !guest.vitals?.out)
+        const lost = !guest || now - duty.called > IN_TIME + 20 || (guest.position.y > this.sea.level + 0.3 && !guest.vitals?.out)
         if (lost) return this.turnBack(duty)
         if (!crowd.race(p, guest.position, 2.4)) return
         if (now - duty.called < IN_TIME) crowd.cues.push({ kind: 'rescued', by: p.member.guard ? 'lifeguard' : 'friend' })
@@ -185,7 +186,7 @@ export class Lifeguard {
       }
       case 'beside':
         // Keeps them company on the way in.
-        if (!guest || now - duty.since > BESIDE * (guest.position.y < 0.3 ? 3 : 1) || hypot(guest.position.x - p.body.position.x, guest.position.z - p.body.position.z) > 25) return this.turnBack(duty)
+        if (!guest || now - duty.since > BESIDE * (guest.position.y < this.sea.level + 0.3 ? 3 : 1) || hypot(guest.position.x - p.body.position.x, guest.position.z - p.body.position.z) > 25) return this.turnBack(duty)
         if (!crowd.race(p, guest.position, 2.2)) return
         p.intent.yaw = atan2(p.body.position.x - guest.position.x, p.body.position.z - guest.position.z)
         p.act = p.body.prone > 0 ? p.act : 'talk'

@@ -1,6 +1,6 @@
 # Bluebound
 
-Walk in from the beach and swim, dive, paddle, sail and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, and La Jolla in California. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
+Walk in from the beach and swim, dive, paddle, sail and explore real places in the browser: Hanauma Bay and Waimea Bay in Hawaiʻi, Trunk Bay on St John, La Jolla in California, Sand Harbor at Lake Tahoe and Neko Harbour in Antarctica. You can also practise in a fifty-metre pool. The shape of the land and the sea floor comes from public survey data, and the animals are the ones that live there.
 
 Everything runs on the player's own computer. There is no server, account or tracking, and progress is kept in the browser.
 
@@ -33,6 +33,7 @@ Chrome, Edge and Safari draw with WebGPU. Browsers without it fall back to WebGL
 | `src/view` | Drawing |
 | `src/sound`, `src/input`, `src/ui` | Sound, controls and screens |
 | `public/sites` | One folder of data for each place |
+| `public/ice` | Shapes of icebergs, above and below the water |
 | `scripts` | Turns survey data and models into the files in `public` |
 
 Sources and licences are listed beside the files they cover, and under Credits in the game.

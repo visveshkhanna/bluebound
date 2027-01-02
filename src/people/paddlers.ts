@@ -67,7 +67,7 @@ function findTrip(env: Environment, entry: Spot & { facing: [number, number] }, 
     if (!inside || distance < 14 || (terrain.roofAt && terrain.roofAt(x, z) < Infinity)) return false
     // Outside the place where the swell gets steep.
     const swell = sea.reach(x, z)
-    if (swell > MILD || terrain.heightAt(x, z) > -under - 2.5 * swell) return false
+    if (swell > MILD || terrain.heightAt(x, z) > sea.level - under - 2.5 * swell) return false
     // Where a wave peels is for those who ride it.
     if (!way) return true
     const cx = (spot.from[0] + spot.to[0]) / 2, cz = (spot.from[1] + spot.to[1]) / 2
@@ -151,7 +151,7 @@ export class Paddlers {
     trip.next = (trip.next + trip.way + CORNERS) % CORNERS
     const to = this.at(trip)
     Object.assign(craft, createCraft(craft.kind, at.x, at.z, atan2(at.x - to.x, at.z - to.z), craft.look), { stored: false })
-    Object.assign(body.position, { x: at.x, y: 0, z: at.z })
+    Object.assign(body.position, { x: at.x, y: this.env.sea.level, z: at.z })
     p.away = false
     this.board(p, trip, world, true)
   }
@@ -288,14 +288,14 @@ export class Paddlers {
     }
     for (const id in world.swimmers) {
       const s = world.swimmers[id]!
-      if (id !== craft.rider && !s.crew && s.mode !== 'walk' && s.position.y > -2.5) from(s.position.x, s.position.z, 14)
+      if (id !== craft.rider && !s.crew && s.mode !== 'walk' && s.position.y > this.env.sea.level - 2.5) from(s.position.x, s.position.z, 14)
     }
     for (const c of world.crafts!) if (c !== craft && !c.stored && !c.ashore) from(c.x, c.z, 13)
     for (const b of world.boats ?? []) from(b.x, b.z, 30)
     // Never so far aside that they run aground.
-    const { terrain } = this.env
+    const { terrain, sea } = this.env
     const ahead = { x: craft.x - 5 * sin(craft.yaw), z: craft.z - 5 * cos(craft.yaw) }
-    if (max(terrain.heightAt(craft.x, craft.z), terrain.heightAt(ahead.x, ahead.z)) > -1.6) {
+    if (max(terrain.heightAt(craft.x, craft.z), terrain.heightAt(ahead.x, ahead.z)) > sea.level - 1.6) {
       const dx = this.middle.x - craft.x, dz = this.middle.z - craft.z
       const far = max(1, hypot(dx, dz))
       Object.assign(push, { x: (3 * dx) / far, z: (3 * dz) / far })

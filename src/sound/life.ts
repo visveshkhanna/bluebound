@@ -2,6 +2,7 @@ import { bray, trill } from './polar'
 import { Music } from './music'
 import { PITCH, ROW, X, Y, Z } from '../life/fish/shoals'
 import type { Creature, Vec3, World } from '../sim/types'
+import type { Sea } from '../sim/waves'
 import type { Fish } from '../view/life/fish/fish'
 import { between, limit, type Mixer } from './mixer'
 
@@ -22,7 +23,7 @@ export class Life {
   private talk = 0
   readonly music = new Music()
 
-  constructor(private m: Mixer) {
+  constructor(private m: Mixer, private readonly sea: Pick<Sea, 'level'>) {
     this.side = m.stereo(m.voices, 0)
     this.crowd = m.bus(this.side, 0)
   }
@@ -102,12 +103,12 @@ export class Life {
           continue
         }
         if (/seal$/.test(species)) {
-          const wet = position.y < -0.35
+          const wet = position.y < this.sea.level - 0.35
           if (wet ? below && m.distance(position) < 160 : m.distance(position) < 40) trill(m, position, species, wet)
           continue
         }
         if (species !== 'California sea lion') continue
-        const wet = position.y < -0.35
+        const wet = position.y < this.sea.level - 0.35
         if (m.distance(position) < (wet ? 32 : 105)) this.call(position, length, wet)
       }
     }

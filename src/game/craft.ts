@@ -91,7 +91,7 @@ export const craft: CreateFeature = async (game) => {
   /** The places for all three at an entry. */
   const room = (id: string) => {
     let list = spots.get(id)
-    if (!list) spots.set(id, (list = launches(environment, site.info.entries.find((e) => e.id === id)!, CRAFTS.length)))
+    if (!list || list.some((p) => environment.terrain.heightAt(p.x, p.z) < environment.sea.level + 0.1)) spots.set(id, (list = launches(environment, site.info.entries.find((e) => e.id === id)!, CRAFTS.length)))
     return list
   }
   const lay = (from: { x: number; z: number }) => {
@@ -272,7 +272,7 @@ export const craft: CreateFeature = async (game) => {
       hud.say(`${the} waits at anchor. The compass shows the way back`, 5)
     } else {
       note('left', before.kind)
-      hud.say(-stage.groundAt(c.x, c.z) >= ROPE ? 'Too deep to anchor here. It drifts with the wind and the current' : 'It is not anchored, and drifts with the wind and the current', 5)
+      hud.say(environment.sea.level - stage.groundAt(c.x, c.z) >= ROPE ? 'Too deep to anchor here. It drifts with the wind and the current' : 'It is not anchored, and drifts with the wind and the current', 5)
     }
   }
 
@@ -327,7 +327,7 @@ export const craft: CreateFeature = async (game) => {
           const to = controls.activity
           const old = world.crafts![s.crew.craft]!
           const { x, z } = s.position
-          if (s.crew.phase === 'ride' && !old.anchor && -environment.terrain.heightAt(old.x, old.z) < ROPE) old.anchor = onHull(old, 0, -HULLS[old.kind].length * 0.45)
+          if (s.crew.phase === 'ride' && !old.anchor && environment.sea.level - environment.terrain.heightAt(old.x, old.z) < ROPE) old.anchor = onHull(old, 0, -HULLS[old.kind].length * 0.45)
           was = undefined
           game.drop(x, z)
           choose(to)
@@ -341,7 +341,7 @@ export const craft: CreateFeature = async (game) => {
       const out = { ...intent, activity: s.crew.kind, byHand: settings.byHand, anchor: pulls }
       const c = world.crafts![s.crew.craft]!
       if (nextBuoy()) return { ...out, board: false, anchor: false }
-      const deep = -environment.terrain.heightAt(c.x, c.z)
+      const deep = environment.sea.level - environment.terrain.heightAt(c.x, c.z)
       if (pulls && s.crew.phase === 'ride') {
         if (c.anchor) hud.say('Anchor up')
         else if (deep >= ROPE) hud.say('Too deep to anchor here')

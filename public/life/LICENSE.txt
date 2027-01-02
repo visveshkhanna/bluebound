@@ -59,3 +59,5 @@ Brown trout by Duane Raver, US Fish and Wildlife Service — https://commons.wik
 Lake trout by Timothy Knepp, US Fish and Wildlife Service — https://commons.wikimedia.org/wiki/File:Lake_trout_fishes_salvelinus_namaycush.jpg (public domain).
 Redside, a close relative of the Lahontan redside, by Derek D. Houston — https://commons.wikimedia.org/wiki/File:Redside_Shiner.png (CC0 1.0).
 Kokanee salmon: the outline of the rainbow trout above, with silver skin drawn by scripts/fish/build.py.
+
+Gentoo penguins, seals, krill, sea stars, urchins, sponges and seaweed of Neko Harbour — Original shapes and colours for Bluebound, drawn in src/view/life/large and src/view/polar.

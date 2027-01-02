@@ -1,10 +1,13 @@
 import { CatmullRomCurve3, Group, Mesh, MeshStandardNodeMaterial, SphereGeometry, TubeGeometry, Vector3 } from 'three/webgpu'
+import { reachOf, tideOf } from '../sim/tide'
 import type { Site } from '../site/site'
 import { CLOSE } from './shadows'
 
 /** Loops caught on the bottom, lifted by a cork. */
 export function lostLines(site: Site) {
   const lines = new Group()
+  const tide = tideOf(site.info.id)
+  const top = -2.6 - (tide ? reachOf(tide) : 0)
   if (site.info.pool) return lines
   const cord = new MeshStandardNodeMaterial({ color: 0xb3c69a, roughness: 0.4 })
   const cork = new MeshStandardNodeMaterial({ color: 0xe57732 })
@@ -17,7 +20,7 @@ export function lostLines(site: Site) {
   for (const spot of site.info.regions) {
     const x = spot.x + Math.min(4, spot.radius * 0.4), z = spot.z
     const y = site.terrain.heightAt(x, z)
-    if (y > -2.6 || y < -24 || spot.offshore) continue
+    if (y > top || y < -24 || spot.offshore) continue
     const line = new Mesh(coil, cord)
     line.position.set(x, y, z)
     const buoy = new Mesh(float, cork)

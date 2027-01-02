@@ -32,7 +32,7 @@ test('a deep drop turns a swimmer back gradually and prevents a deep or obstruct
   const game = {
     settings: { shallow: true, calmAnimals: true }, world: createWorld(), herd: { animals: [] },
     swimmer: { position }, hud: { say }, environment: {
-      terrain, sea: { height: () => 0 }, bounds: { water: [[-20,-20], [20,-20], [20,20], [-20,20]] },
+      terrain, sea: { level: 0, height: () => 0 }, bounds: { water: [[-20,-20], [20,-20], [20,20], [-20,20]] },
     },
   } as unknown as Game
   const guard = await shallows(game)
@@ -45,6 +45,11 @@ test('a deep drop turns a swimmer back gradually and prevents a deep or obstruct
   expect(guard.intent!(input).forward).toBe(-1)
   expect(say).toHaveBeenCalledOnce()
   expect(safeSurface(game, position)).toBe(false)
+  // With the sea two metres lower the same bottom is within reach again.
+  Object.assign(game.environment.sea, { level: -2, height: () => -2 })
+  position.z = -2.5
+  expect(safeSurface(game, position)).toBe(true)
+  expect(guard.intent!(input)).toBe(input)
   game.settings.shallow = false
   terrain.roofAt = () => 2
   expect(safeSurface(game, position)).toBe(false)

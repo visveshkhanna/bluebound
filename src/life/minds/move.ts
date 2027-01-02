@@ -23,7 +23,7 @@ export function inside(water: Bounds['water'], x: number, z: number, margin = MA
 
 /** Whether there is water enough at a place, under the open sky and within bounds. */
 export function open(a: Pick<Animal, 'build'>, s: Scene, x: number, z: number): boolean {
-  if (s.topAt(x, z) > -a.build.draft) return false
+  if (s.topAt(x, z) > s.sea.level - a.build.draft) return false
   return !(!a.build.ice && s.terrain.roofAt && s.terrain.roofAt(x, z) < Infinity) && inside(s.water, x, z)
 }
 
@@ -128,7 +128,7 @@ export function cruiseAt(a: Animal, s: Scene, depth: number, room: number): numb
   const { x, z } = a.position
   const ahead = max(1.5, a.length * 0.6 + a.speed * 1.4)
   const bed = max(bottom(a, s), s.topAt(x + sin(a.yaw) * ahead, z + cos(a.yaw) * ahead))
-  return min(max(-depth, bed + room), -a.build.deep * a.length - 0.25)
+  return min(max(s.sea.level - depth, bed + room), s.sea.level - a.build.deep * a.length - 0.25)
 }
 
 /** Keeps its place beside something that moves: aims so as to be at x, z, going `speed` along `yaw`. */

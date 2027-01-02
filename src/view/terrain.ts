@@ -117,7 +117,8 @@ export class TerrainView {
     noise: Texture,
     info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar'>,
     light: Daylight,
-    private readonly fallback = false,
+    private readonly fallback: boolean,
+    tide: Tidemarks,
   ) {
     const { x, z, width, height, cell } = ground.extent
     this.top = Math.ceil(Math.log2((Math.max(width, height) * cell + 1800) / LEAF))
@@ -140,11 +141,11 @@ export class TerrainView {
     const order = new BufferAttribute(new Uint16Array(index), 1)
     const maps = new Surfaces(fallback, info.land.pictures)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
-    this.open = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback))
+    this.open = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, tide))
     this.mesh = this.open.mesh
     this.paved = info.pool?.paved
     if (ground.site.caves || this.paved) {
-      this.cut = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, true))
+      this.cut = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, tide, true))
       this.mesh.add(this.cut.mesh)
     }
   }
@@ -251,6 +252,8 @@ export class TerrainView {
   }
 }
 
+/** Heights of the sea, and of the line up to which it left the shore wet. */
+type Tidemarks = Record<'level' | 'damp', Node<'float'>>
 /** Tint of hard ground under water in its hollows and on its rises, and how bright the rubble is. */
 const FILM = {
   warm: { low: [0.26, 0.49, 0.34], high: [1.1, 1.04, 0.91], rubble: 1.39 },
@@ -269,6 +272,7 @@ function createMaterial(
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
+  tide: Tidemarks,
   /** Leaves room for the caves. Only for patches near one: cutting holes stops the card from skipping what is hidden. */
   caves = false,
 ): MeshLambertNodeMaterial {
@@ -318,8 +322,9 @@ function createMaterial(
     const broad = texture(noise, p.div(77)).toVar()
     const grain = fine.b.add(broad.a).sub(1).toVar()
     const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2)))).toVar()
-    const wet = float(1).sub(smoothstep(0.05, 0.58, y.add(grain.mul(0.32)))).toVar()
-    const submerged = smoothstep(0.04, 0.7, y.negate()).toVar()
+    const above = y.sub(tide.damp).toVar()
+    const wet = float(1).sub(smoothstep(0.05, 0.58, above.add(grain.mul(0.32)))).toVar()
+    const submerged = smoothstep(0.04, 0.7, tide.level.sub(y)).toVar()
     const away = length(positionWorld.sub(cameraPosition)).toVar()
     const warp = broad.ba.sub(0.5).mul(0.52).toVar()
     const uv = p.add(warp).toVar()
@@ -391,8 +396,8 @@ function createMaterial(
         const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
         const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65)).toVar()
         const debris = maps.relief.at('wrack', p.div(6.4)).mul(inland || polar ? 0 : 1).toVar()
-        const trail = smoothstep(0.32, 0.91, y).mul(float(1).sub(smoothstep(7, 16, away))).toVar()
-        const strand = float(1).sub(smoothstep(0.04, 0.23, y.add(grain.mul(0.38)).sub(0.46).abs()))
+        const trail = smoothstep(0.32, 0.91, above).mul(float(1).sub(smoothstep(7, 16, away))).toVar()
+        const strand = float(1).sub(smoothstep(0.04, 0.23, above.add(grain.mul(0.38)).sub(0.46).abs()))
         const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
           .mul(trail)
           .mul(0.045)

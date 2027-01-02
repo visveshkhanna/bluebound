@@ -7,7 +7,7 @@ import type { Feature, Game } from './game'
 
 /** Time is counted only while making way across open water. */
 export function crossings(game: Game): Feature {
-  const { site: { info, terrain }, herd } = game
+  const { site, site: { info, terrain }, herd } = game
   const seed = game.seed + 381
   const chance = new Chance(seed)
   let left = 0
@@ -42,21 +42,21 @@ export function crossings(game: Game): Feature {
       if (s.ride || s.vitals?.out || (!s.passage && s.crew?.phase !== 'ride' && s.prone < 1)) return
       const speed = Math.hypot(s.velocity.x, s.velocity.z)
       if (speed < 0.8 || (s.effort < 0.1 && !s.powered && s.passage?.phase !== 'helm' && s.crew?.kind !== 'sail')) return
-      if (world.tick % 30 !== 0 || terrain.heightAt(p.x, p.z) > -3) return
+      if (world.tick % 30 !== 0 || site.sea.level - terrain.heightAt(p.x, p.z) < 3) return
       if (info.entries.some(e => Math.hypot(p.x - e.x, p.z - e.z) < 65)) return
       left -= 30 * TICK
       if (left > 0) return
       const yaw = Math.atan2(-s.velocity.x, -s.velocity.z)
-      const depth = -terrain.heightAt(p.x, p.z)
+      const depth = site.sea.level - terrain.heightAt(p.x, p.z)
       const side = chance.next() < 0.5 ? -1 : 1
       const options: string[] = [school]
-      if (info.honu?.length && speed < 5 && p.y > -6) options.push('Green turtle')
+      if (info.honu?.length && speed < 5 && p.y > site.sea.level - 6) options.push('Green turtle')
       if (info.eagleRay && depth > 5 && speed < 5) options.push('Eagle ray')
       if (info.id === 'trunk-bay' && !game.settings.calmAnimals && depth < 20) options.push('barracuda')
       const pod = info.offshore && herd.animals.find(a => a.pod && a.plan === 'lane' &&
         Math.hypot(a.position.x - p.x, a.position.z - p.z) < 155)
       if (pod && depth > 8) options.push('dolphins', 'dolphins')
-      if (info.id === 'hanauma-bay' && !game.settings.calmAnimals && depth > 10 && p.y < -0.5) options.push('song')
+      if (info.id === 'hanauma-bay' && !game.settings.calmAnimals && depth > 10 && p.y < site.sea.level - 0.5) options.push('song')
       const choice = chance.pick(options.length > 1 ? options.filter(o => o !== last || o === school) : options)
       left = chance.between(60, 90)
       if (choice === 'dolphins' && pod) {

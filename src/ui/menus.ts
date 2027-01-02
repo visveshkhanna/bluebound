@@ -15,6 +15,8 @@ export interface Choices {
   character: Sex
   /** Time of day on arrival. */
   hour: number
+  /** Seconds on the clock for each second in the water. The light and the tide hold if it is 0 or not given. */
+  pace?: number
 }
 
 export interface MenuItem {
@@ -219,7 +221,7 @@ export class CreditsScreen implements Screen {
         el('h3', {}, 'Throughout the game'),
         ...everywhere.map(say),
         el('p', {}, 'Drawn with Three.js, used under the ', link(`${base}licences/three.txt`, 'MIT licence'), '.'),
-        el('p', {}, 'Sources and licences for ', link(`${base}life/LICENSE.txt`, 'animals'), ', ', link(`${base}people/LICENSE.txt`, 'people'), ' and ', link(`${base}sound/credits.txt`, 'recordings'), '.'),
+        el('p', {}, 'Sources and licences for ', link(`${base}life/LICENSE.txt`, 'animals'), ', ', link(`${base}people/LICENSE.txt`, 'people'), ', ', link(`${base}ice/LICENSE.txt`, 'ice'), ' and ', link(`${base}sound/credits.txt`, 'recordings'), '.'),
         el('p', {}, 'Ocean waves by transitking and jasinski, from OpenGameArt, ', link(`${base}licences/CC0.txt`, 'CC0 1.0'), '.'),
       ),
       foot([['↑ ↓', 'Read on'], ['Tab', 'Links']], { label: 'Back', go: back }),

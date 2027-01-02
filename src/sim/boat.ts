@@ -79,12 +79,29 @@ function water(b: Mooring, env: Environment) {
       const side = (i * width) / 2
       const px = x + r * side + (f * j) / 2
       const pz = z - f * side + (r * j) / 2
-      depth = min(depth, -terrain.heightAt(px, pz))
+      depth = min(depth, env.sea.level - terrain.heightAt(px, pz))
       // Boats stay out of caves.
       if (terrain.roofAt && terrain.roofAt(px, pz) < Infinity) return 0
     }
   }
   return depth
+}
+
+/** Metres of water that a boat needs. */
+const DRAFT = 0.28
+
+/** The falling tide takes a boat along instead of leaving it on the sand. */
+function ebb(b: Boat, env: Environment) {
+  const { terrain } = env
+  const d = 2.5
+  const dx = terrain.heightAt(b.x - d, b.z) - terrain.heightAt(b.x + d, b.z)
+  const dz = terrain.heightAt(b.x, b.z - d) - terrain.heightAt(b.x, b.z + d)
+  const steep = Math.hypot(dx, dz)
+  if (steep < 1e-4) return
+  const x = b.x + (dx / steep) * 1.6 * dt, z = b.z + (dz / steep) * 1.6 * dt
+  if (terrain.heightAt(x, z) > terrain.heightAt(b.x, b.z)) return
+  b.x = x
+  b.z = z
 }
 
 function drive(b: Boat, world: World, env: Environment, input?: Pick<Intent, 'forward' | 'strafe'>) {
@@ -100,7 +117,9 @@ function drive(b: Boat, world: World, env: Environment, input?: Pick<Intent, 'fo
   if (!thrust && abs(b.speed) < 0.015) b.speed = 0
   const yaw = b.yaw - dt * b.steer * (b.pickup ? 1 : Math.tanh(b.speed * 0.8)) * 0.72
   const next = { ...point({ ...b, yaw }, 0, -b.speed * dt), yaw }
-  let safe = water(next, env) >= 0.28
+  const clear = water(next, env)
+  // One that the ebb left in the shallows can still back out of them.
+  let safe = clear >= DRAFT || (depth < DRAFT && clear > depth)
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
     if (s.passage || s.position.y + (1 - s.prone) * s.height < b.y - 0.64) continue
@@ -116,6 +135,7 @@ function drive(b: Boat, world: World, env: Environment, input?: Pick<Intent, 'fo
   }
   if (safe) Object.assign(b, next)
   else b.speed = 0
+  if (depth < DRAFT) ebb(b, env)
   const sample = (side: number, aft: number) => {
     const { x, z } = point(b, side, aft)
     return env.sea.height(x, z, world.time, env.terrain.heightAt(x, z))
@@ -124,7 +144,7 @@ function drive(b: Boat, world: World, env: Environment, input?: Pick<Intent, 'fo
     stern = sample(0, 2),
     left = sample(-0.9, 0),
     right = sample(0.9, 0)
-  const lift = (bow + stern + left + right) / 4
+  const lift = max((bow + stern + left + right) / 4, env.terrain.heightAt(b.x, b.z) + DRAFT)
   const rate = (lift - b.y) * 10
   b.slap = max(b.slap * 0.9, max(0, rate - b.heave) * abs(b.speed))
   b.heave = rate
@@ -270,7 +290,8 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
     const surface = env.sea.height(p.x, p.z, world.time, floor)
     const before = s.prone
     s.prone = a.dive ? (flight ? ease(t / 0.44) : 1) : flight ? 0 : ease(t / 0.55)
-    if (!flight && floor > -LIE_DOWN * s.height) s.prone = a.dive ? 1 - ease(t / 0.78) : 0
+    const shallow = floor > env.sea.level - LIE_DOWN * s.height
+    if (!flight && shallow) s.prone = a.dive ? 1 - ease(t / 0.78) : 0
     p.y += (s.prone - before) * s.height * 0.55
     s.pitch = a.dive ? -0.91 * (flight ? ease((t - 0.23) / 0.34) : 1 - ease(t / 0.8)) : 0
     if (flight && (p.y + (a.dive ? sin(s.pitch) * 0.9 : 0) <= surface || p.y <= floor + s.prone * 0.48)) {
@@ -278,7 +299,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
       a.phase = 'glide'
       a.elapsed = 0
     }
-    if (!flight && floor > -LIE_DOWN * s.height) s.pitch *= s.prone
+    if (!flight && shallow) s.pitch *= s.prone
     const bottom = floor + s.prone * 0.48
     if (p.y < bottom) {
       p.y = bottom
@@ -286,7 +307,7 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
     }
     s.immersion = clamp((surface - p.y + 0.18 * s.prone) / (s.height * (1 - s.prone) + 0.36 * s.prone))
     if (!flight) {
-      s.mode = floor > -LIE_DOWN * s.height ? 'wade' : p.y < surface - 0.29 ? 'underwater' : 'surface'
+      s.mode = shallow ? 'wade' : p.y < surface - 0.29 ? 'underwater' : 'surface'
       if (t > 0.85) s.passage = undefined
     }
   }
