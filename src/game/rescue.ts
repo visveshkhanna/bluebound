@@ -2,6 +2,7 @@ import { CylinderGeometry, DoubleSide, Mesh, MeshStandardNodeMaterial, Vector3 }
 import { createDuty } from '../people/lifeguard'
 import type { Person } from '../people/crowd'
 import type { Animal } from '../life/minds/animal'
+import { reachOf } from '../sim/tide'
 import { TICK } from '../sim/types'
 import { gullGeometry } from '../view/shore/birds'
 import { beachObject } from '../view/finds'
@@ -114,9 +115,16 @@ export class Rescue {
       const e = info.entries.find(entry => entry.id === game.choices.entry)!
       const a = Math.atan2(e.x - e.facing[0], e.z - e.facing[1])
       const x = Math.cos(a), z = -Math.sin(a)
-      this.exit.set(e.x + 5 * x, 0, e.z + 5 * z)
+      // Far enough up the beach that the tide does not reach the net.
+      const { tide, sea } = game.environment
+      const high = (tide ? reachOf(tide) : sea.level) + 0.2
+      const inland = (d: number) => ({ x: e.x + d * Math.sin(a), z: e.z + d * Math.cos(a) })
+      let back = 0
+      while (back < 40 && [5, 11].some(side => game.stage.groundAt(inland(back).x + side * x, inland(back).z + side * z) < high)) back++
+      const from = inland(back)
+      this.exit.set(from.x + 5 * x, 0, from.z + 5 * z)
       this.exit.y = game.stage.groundAt(this.exit.x, this.exit.z) + 0.1
-      const p = this.bird.position.set(e.x + 11 * x, 0, e.z + 11 * z)
+      const p = this.bird.position.set(from.x + 11 * x, 0, from.z + 11 * z)
       p.y = game.stage.groundAt(p.x, p.z) + 0.24
       this.bird.rotation.y = a
       this.bird.visible = true

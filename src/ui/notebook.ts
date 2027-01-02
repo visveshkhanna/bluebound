@@ -24,7 +24,7 @@ import { foot, type Screen } from './screens'
 import { factsOf, known, labelOf, type Fact } from './study'
 import { Tabs } from './tabs'
 import { entryOf, pageOf } from './traits'
-import { lengthIn, distanceIn } from './units'
+import { distanceIn, lengthIn, speedIn } from './units'
 
 export interface Page extends Entry {
   id: string
@@ -118,6 +118,7 @@ export class Notebook implements Screen {
     this.pages.get(this.site)!.push(...pages)
   }
 
+  private readonly arrived = Date.now()
   private visible = new Set<string>()
   observe(glimpses: Glimpse[]) {
     const visible = new Set<string>()
@@ -293,7 +294,7 @@ export class Notebook implements Screen {
     const key = this.site + ':' + a.id
     const book = profile.familiar ??= {}
     const at = Date.now(), old = book[key]
-    if (old && at - old.last < 60000) return
+    if (old && old.last >= this.arrived && at - old.last < 60000) return
     const note = book[key] = { site: this.site, species: a.species, first: old?.first ?? at, last: at,
       name: old?.name ?? a.species + ' ' + (Object.keys(book).length + 1), times: (old?.times ?? 0) + 1 }
     hud.say((old ? 'Seen again · ' : 'Notebook → Known · ') + note.name + ' · ' + markings(a.id).description, 5)
@@ -311,7 +312,7 @@ export class Notebook implements Screen {
     const activity = swimmer.activity
     photo.toBlob(blob => {
       if (blob && profile.familiar?.[key]) this.store!.put({ id: portrait(this.site, key), site: this.site, species: [key], width: 1,
-        at, blob, depth: Math.max(0, -a.position.y), activity, caption: '' })
+        at, blob, depth: Math.max(0, this.game.environment.sea.level - a.position.y), activity, caption: '' })
     }, 'image/jpeg', 0.9)
   }
 
@@ -402,6 +403,8 @@ export class Notebook implements Screen {
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
       ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
       ...(!totals.rides && !rideable(this.game.site.info) ? [] : [['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet']] as [string, string][]),
+      ['Distance paddled', distanceIn(totals.paddled ?? 0, units)], ['Distance sailed', distanceIn(totals.sailed ?? 0, units)],
+      ['Fastest under sail', best('sailSpeed') ? speedIn(best('sailSpeed'), units) : 'None yet'], ['Longest stand on a paddleboard', duration(best('stand'))],
     ]
     const recent = dives.slice(0, 40)
     const deepest = Math.max(3, ...recent.map((d) => d.depth))

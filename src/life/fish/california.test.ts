@@ -26,7 +26,7 @@ test('garibaldi and señorita settle onto the bed after dusk and resume swimming
     reefs: [{ x: 0, z: 0, across: 32, along: 32 }],
   }
   const shoals = new Shoals(7, info, { topAt: () => -5, reefAt: () => 0 }, { heightAt: () => -5 }, {
-    height: () => 0, flow: () => ({ x: 0, z: 0 }),
+    level: 0, height: () => 0, flow: () => ({ x: 0, z: 0 }),
   })
   const here = [{ x: 0, z: 0 }]
   shoals.enter(0, here)
@@ -50,7 +50,7 @@ test('garibaldi patrol a small territory and return to the same shelter', () => 
     species: [{ id: 'garibaldi', count: 1, length: 0.25, depth: [1, 12], ground: 'reef', group: [1, 1], range: 3 }],
   }
   const shoals = new Shoals(7, info, { topAt: () => -5, reefAt: () => 1 }, { heightAt: () => -5 }, {
-    height: () => 0, flow: () => {},
+    level: 0, height: () => 0, flow: () => {},
   })
   const here = [{ x: 0, z: 0 }]
   shoals.enter(0, here)

@@ -13,11 +13,6 @@
   "jellyfish": {"x": 155, "z": 390, "row": -3},
   "leap": {"x": 24, "z": 556, "reach": 32},
   "keepsakes": ["Empty shell", "Sea glass"],
-  "tour": {"name": "Pinballs", "stops": [
-    {"x": 109, "z": 155, "story": "The rocks under Pinballs lift incoming waves. Watch for foam above the ledges."},
-    {"x": 109, "z": 138, "story": "Look for the line where the rock meets sand. Fish patrol both habitats here."},
-    {"x": 109, "z": 120, "story": "This is turtle feeding ground. Watch from here and leave a clear path to the surface."}
-  ]},
   "waters": {"warmth": {"top": 25, "deep": 23.5, "from": 20, "to": 60}},
   "survey": {
     "origin": [596700, 2393700],

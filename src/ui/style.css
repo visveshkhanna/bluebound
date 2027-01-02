@@ -793,6 +793,7 @@ h1 + .where {
 .explore-body {
   display: grid;
   grid-template-columns: 21rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 2.6vw;
   align-items: start;
   width: 69vw;
@@ -805,6 +806,7 @@ h1 + .where {
   gap: 1.1rem;
   max-height: 100%;
   overflow-y: auto;
+  scroll-padding-bottom: 4rem;
   margin: -0.3rem 0 0 -1rem;
   padding: 0.3rem 0.3rem 0.3rem 0;
 }
@@ -860,7 +862,7 @@ h1 + .where {
 }
 
 .explore-chart .sheet {
-  --tall: calc(100vh - 14.2rem);
+  --tall: calc(100vh - 21rem);
   width: min(100%, var(--tall) * var(--ratio));
 }
 
@@ -881,6 +883,9 @@ h1 + .where {
 }
 
 .explore-plan .line.primary {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 1rem 0 var(--ink);
   flex: none;
   min-height: 3rem;
   margin-left: 1rem;
@@ -1074,6 +1079,12 @@ h1 + .where {
 .pin.boat i {
   background: var(--ink);
   clip-path: polygon(0 45%, 100% 45%, 80% 90%, 20% 90%);
+}
+
+.pin.craft i {
+  height: 0.6rem;
+  background: #c2410c;
+  clip-path: polygon(0 50%, 22% 10%, 78% 10%, 100% 50%, 78% 90%, 22% 90%);
 }
 
 .pin.animal i {
@@ -1677,6 +1688,57 @@ input::placeholder {
   animation: none !important;
   transition-duration: 0s !important;
   transition-delay: 0s !important;
+}
+
+/* Tide */
+
+.tide-table {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.tide-table figcaption strong {
+  color: var(--land);
+  font-weight: inherit;
+}
+
+.tide-table svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.tide-water {
+  fill: var(--breath);
+  opacity: 0.16;
+}
+
+.tide-line {
+  fill: none;
+  stroke: var(--breath);
+  stroke-width: 1.6;
+}
+
+.tide-table text {
+  font-size: 9px;
+  text-anchor: middle;
+  fill: var(--foam);
+}
+
+.tide-now line {
+  stroke: var(--land);
+  stroke-width: 1;
+}
+
+.tide-now circle {
+  fill: var(--land);
+  stroke: var(--ink);
+}
+
+.explore-chart .tide-table {
+  width: 24rem;
+  max-width: 100%;
+  margin-top: 1rem;
 }
 
 .finder { margin-left: 1rem; }

@@ -24,6 +24,7 @@ import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
 import type { Boat } from '../sim/boat'
+import type { Craft } from '../sim/craft'
 import { skiff } from './skiff'
 import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
@@ -38,6 +39,7 @@ import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
+import { PoolWater } from './water/pools'
 import { Ripples } from './water/ripples'
 import { Shore } from './water/shore'
 import { Spray } from './water/spray'
@@ -111,6 +113,7 @@ export class Stage {
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
+  crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
   private rain?: Rain
   private readonly water: WaterView
@@ -175,8 +178,8 @@ export class Stage {
     this.surf = new Surf(site.sea, this.groundAt, this.spray)
     this.medium = new Medium(this.ground, site.sea, this.sky, this.ripples, this.shore, water)
     this.shore.connect(this.ground, this.medium.swell, this.wakes)
-    this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback)
-    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length)
+    this.terrain = new TerrainView(this.ground, this.noise, site.info, light, fallback, this.medium.swell)
+    this.water = new WaterView(this.ground, this.medium, this.ripples, this.shore, this.wakes, this.vessels.length, site.sea.pools)
     if (site.info.kelp) {
       this.forest = new Forest(site.info.kelp, this.ground, this.medium, fallback)
       this.add(this.forest)
@@ -186,8 +189,9 @@ export class Stage {
     if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
     this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
     this.add(this.reef)
+    if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
     if (site.info.birds) this.add(new Birds(site.info.birds, this.waterAt))
-    if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
+    if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     if (site.stones) this.add(new Boulders(site.stones, fallback))
@@ -314,6 +318,11 @@ export class Stage {
   roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
   topAt = (x: number, z: number, room: number): number => this.ground.site.walls?.topAt(x, z, room) ?? -Infinity
 
+  /** Height up to which the shore is wet, above the sea or level with it. */
+  set damp(height: number) {
+    this.medium.swell.damp.value = height
+  }
+
   /** Call after the sea of the site has changed size. */
   refreshSea(): void {
     this.medium.swell.refresh()
@@ -382,6 +391,7 @@ export class Stage {
     this.surf.update(this.time, dt, camera.position)
     this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
     this.water.hulls(this.boats)
+    this.water.hollow(this.crafts, camera.position)
     this.water.face(camera)
     if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)

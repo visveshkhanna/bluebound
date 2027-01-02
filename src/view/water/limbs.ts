@@ -6,7 +6,7 @@ import { BONE, type BoneName } from '../character/skeleton'
 const { min, max, hypot, exp, round, sin, cos, PI } = Math
 
 /** What is needed of anyone in the water. Every `Swimmer` fits. */
-export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'prone' | 'passage'>
+export type Bather = Pick<Swimmer, 'id' | 'position' | 'velocity' | 'yaw' | 'mode' | 'prone' | 'passage' | 'crew'>
 
 /** A body as it was last drawn: joints in its own space, and where that is. */
 export interface Figure {
@@ -142,7 +142,7 @@ export class Limbs {
       if (away > this.range) continue
       const ride = s.passage?.phase
       // On a boat, feet are below the level of the sea but dry.
-      if (ride && ride !== 'flight' && ride !== 'glide') continue
+      if ((ride && ride !== 'flight' && ride !== 'glide') || s.crew?.phase === 'ride') continue
       const body = figure(s.id)
       if (body) this.body(s, body, dt, away)
     }

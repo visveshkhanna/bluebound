@@ -16,7 +16,7 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
     const where = () => herd.seen(id)?.position ?? NOWHERE
     const beside = () => {
       const { x, y, z } = where()
-      return { x: x + 6.4, y: Math.min(-1.5, y), z: z - 1.8 }
+      return { x: x + 6.4, y: Math.min(site.sea.level - 1.5, y), z: z - 1.8 }
     }
     if (kind === 'whale') {
       if (role && role !== 'calf') sights.push({ name: species === 'Gray whale' ? species : WHALES[role], species, size: role === 'mother' ? 13 : 12, where, land: beside })
@@ -25,7 +25,7 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
     } else {
       sights.push({
         name: species, where,
-        ...(stance && { about: 'Resting on the ledge. Watch from a distance.', land: () => ({ ...site.info.entries[0]!, y: 0 }) }),
+        ...(stance && { about: 'Resting on the ledge. Watch from a distance.', land: () => ({ ...site.info.entries[0]!, y: Infinity }) }),
       })
     }
   }

@@ -13,12 +13,16 @@ import {
   Vector4,
   type Node,
 } from 'three/webgpu'
-import { clamp, cos, dot, exp, float, floor, fract, If, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec4 } from 'three/tsl'
-import { FACE, LOBES, LUMPS, PAST, PEAK, SET, SET_DEPTH, type Sea, type Swell as Train, type SwellField } from '../../sim/waves'
+import { clamp, cos, dot, exp, float, floor, fract, If, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { FACE, LOBES, LUMPS, PAST, PEAK, SET, SET_DEPTH, STEEP, type Sea, type Swell as Train, type SwellField } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
 const AXES = ['x', 'y', 'z', 'w'] as const
 const DUAL = ['x', 'y'] as const
+/** Two numbers of this many steps fit into one float. */
+const STEPS = 4096
+/** Heights between which waves feel the ground. */
+const FELT = { from: -16, to: 4 } as const
 
 /** What the shaders need to know about the swell at one spot. */
 export interface Swell {
@@ -63,6 +67,16 @@ export class SwellNodes {
   private readonly sets = uniform(new Vector4())
   private readonly lumps = uniform(new Vector2())
   private readonly surfed: boolean
+  /** Height of still water. */
+  readonly level = uniform(0)
+  /** Height up to which the shore is wet from the water that was there before. */
+  readonly damp = uniform(0)
+  /** How much of the waves is that of the sea at its mean, lowest and highest. */
+  private readonly stage = uniform(new Vector3(1, 0, 0))
+  /** The first rows of the stage in `breaks` that the sea is on its way to, and how far along it is. */
+  private readonly other = uniform(new Vector2())
+  /** What the packed amplitudes are multiplied by. */
+  private readonly most = uniform(1)
   /** For each ripple, how its phase grows along x and z, its height in metres and its radians per metre. */
   private readonly ripples = Array.from({ length: 4 }, () => uniform(new Vector4()))
 
@@ -78,7 +92,7 @@ export class SwellNodes {
     this.slopes.minFilter = this.slopes.magFilter = LinearFilter
     this.slopes.wrapS = this.slopes.wrapT = ClampToEdgeWrapping
     this.slopes.needsUpdate = true
-    this.breaks = new DataTexture(breaking, width, rows, this.surfed ? RGBAFormat : RedFormat)
+    this.breaks = new DataTexture(breaking, width, sea.field.tides ? rows * 3 : rows, this.surfed ? RGBAFormat : RedFormat)
     this.breaks.minFilter = this.breaks.magFilter = LinearFilter
     this.breaks.unpackAlignment = 1
     this.breaks.needsUpdate = true
@@ -88,35 +102,49 @@ export class SwellNodes {
   /** The samples of the field, and under them those of the wider one. */
   private pack() {
     const { field } = this.sea
-    const both = (pick: (f: SwellField) => Float32Array<ArrayBuffer>) => {
-      const near = pick(field)
-      if (!field.far) return near
-      const all = new Float32Array(near.length * 2)
-      all.set(near)
-      all.set(pick(field.far), near.length)
-      return all
-    }
-    return {
-      waves: both((f) => f.waves),
-      slopes: Uint16Array.from(both((f) => f.slopes), (v) => DataUtils.toHalfFloat(v)),
-      breaking: this.surfed ? this.packPeel() : Uint8Array.from(both((f) => f.breaking), (v) => v * 255),
-    }
-  }
-
-  /** Energy lost, metres past the break in two halves, and how much there is to surf. Filtering works on each half alone. */
-  private packPeel(): Uint8Array<ArrayBuffer> {
-    const { field } = this.sea
+    const fields = field.far ? [field, field.far] : [field]
     const count = field.breaking.length
-    const out = new Uint8Array(count * (field.far ? 8 : 4))
-    field.far?.breaking.forEach((v, a) => (out[(count + a) * 4] = v * 255))
-    for (let a = 0; a < count; a++) {
-      const past = field.peel ? Math.round(((field.peel.past[a * 2]! - PAST.from) / (PAST.to - PAST.from)) * 65535) : 0
-      out[a * 4] = field.breaking[a]! * 255
-      out[a * 4 + 1] = past >> 8
-      out[a * 4 + 2] = past & 255
-      out[a * 4 + 3] = Math.round((field.peel?.past[a * 2 + 1] ?? 0) * 255)
+    const waves = new Float32Array(count * 4 * fields.length)
+    const slopes = new Uint16Array(count * 4 * fields.length)
+    const stages = (f: SwellField) => [undefined, ...(f.tides ?? [])]
+    let most = 0
+    for (const f of fields) {
+      for (let a = 0; a < count; a++) most = Math.max(most, f.waves[a * 4 + 2]!)
+      for (const t of f.tides ?? []) for (const v of t.tall) most = Math.max(most, v)
     }
-    return out
+    this.most.value = most / (STEPS - 1)
+    const step = (share: number) => Math.round(Math.min(1, Math.max(0, share)) * (STEPS - 1))
+    fields.forEach((f, n) => {
+      const first = n * count * 4
+      const [, low, high] = stages(f)
+      for (let a = 0; a < count; a++) {
+        const o = first + a * 4
+        const mean = f.waves[a * 4 + 2]!
+        waves[o] = f.waves[a * 4]!
+        waves[o + 1] = f.waves[a * 4 + 1]!
+        waves[o + 2] = step(mean / most) * STEPS + step((low ? low.tall[a]! : mean) / most)
+        waves[o + 3] = step((high ? high.tall[a]! : mean) / most) * STEPS + step((f.waves[a * 4 + 3]! - FELT.from) / (FELT.to - FELT.from))
+      }
+      for (let a = 0; a < count * 4; a++) slopes[first + a] = DataUtils.toHalfFloat(f.slopes[a]!)
+    })
+    // Energy lost. Where waves are surfed also the metres past the break, in two halves, and how much there is to surf.
+    // Filtering works on each half alone.
+    const size = this.surfed ? 4 : 1
+    const breaking = new Uint8Array(count * fields.length * size * stages(field).length)
+    stages(field).forEach((_, k) => fields.forEach((f, n) => {
+      const first = (k * fields.length + n) * count
+      const { breaking: lost, past } = stages(f)[k] ?? { breaking: f.breaking, past: f.peel?.past }
+      for (let a = 0; a < count; a++) {
+        const o = (first + a) * size
+        breaking[o] = lost[a]! * 255
+        if (!this.surfed || !past) continue
+        const metres = Math.round(((past[a * 2]! - PAST.from) / (PAST.to - PAST.from)) * 65535)
+        breaking[o + 1] = metres >> 8
+        breaking[o + 2] = metres & 255
+        breaking[o + 3] = Math.round(past[a * 2 + 1]! * 255)
+      }
+    }))
+    return { waves, slopes, breaking }
   }
 
   private describe(): void {
@@ -127,7 +155,7 @@ export class SwellNodes {
     this.along.value.set(along.x, along.z)
     if (peel) {
       const { spot, sets: { mean, once, twice } } = peel
-      this.spot.value.set(spot.height, spot.hollow, mean)
+      this.spot.value.set(spot.height, this.sea.hollow, mean)
       this.sets.value.set(...once, ...twice)
     }
     chop.forEach((w, i) => this.ripples[i]!.value.set(w.dx * w.k, w.dz * w.k, w.amplitude, w.k))
@@ -144,6 +172,13 @@ export class SwellNodes {
   }
 
   setTime(time: number): void {
+    const { level, hollow, field: { tides } } = this.sea
+    const stage = level < 0 ? 0 : 1
+    const share = tides ? Math.min(1, level / tides[stage].level) : 0
+    this.level.value = level
+    this.stage.value.set(1 - share, stage ? 0 : share, stage ? share : 0)
+    this.other.value.set((stage + 1) / 3, share)
+    this.spot.value.y = hollow
     const [a, b] = this.sea.field.swells
     const wrap = (s: Train) => ((TAU / s.period) * time + s.phase) % (TAU * SET)
     this.trains.value.set(wrap(a), wrap(b), 0, 0)
@@ -182,6 +217,15 @@ export class SwellNodes {
     return clamp(p, vec2(0), vec2(width - 1, height - 1)).add(vec2(0.5, row.add(0.5))).div(vec2(width, far ? height * 2 : height))
   }
 
+  /** Energy lost and, where waves are surfed, the metres past the break and how much there is to surf. */
+  private broken(xz: Node<'vec2'>): Node<'vec4'> {
+    const at = this.soft(xz)
+    const read = (uv: Node<'vec2'>) => texture(this.breaks, uv).level(float(0)) as unknown as Node<'vec4'>
+    if (!this.sea.field.tides) return read(at)
+    const uv = at.mul(vec2(1, 1 / 3)).toVar()
+    return mix(read(uv), read(uv.add(vec2(0, this.other.x))), this.other.y)
+  }
+
   /** Arrivals, amplitude and steepness. Interpolated by hand: filtering would cost precision. */
   sample(xz: Node<'vec2'>): Node<'vec4'> {
     const { width, height } = this.sea.field
@@ -190,11 +234,19 @@ export class SwellNodes {
     const q = clamp(p, vec2(0), vec2(width - 1.001, height - 1.001)).toVar()
     const i = floor(q).toVar()
     const f = fract(q).toVar()
-    const load = (dx: number, dz: number) => textureLoad(this.waves, ivec2(i.add(vec2(dx, row.add(dz)))))
-    const inside = mix(mix(load(0, 0), load(1, 0), f.x), mix(load(0, 1), load(1, 1), f.x), f.y)
+    const load = (dx: number, dz: number) => {
+      const t = textureLoad(this.waves, ivec2(i.add(vec2(dx, row.add(dz))))).toVar()
+      const first = floor(t.zw.div(STEPS)).toVar()
+      const second = t.zw.sub(first.mul(STEPS)).toVar()
+      return vec4(t.xy, dot(vec3(first.x, second.x, first.y), this.stage), second.y)
+    }
+    const inside = mix(mix(load(0, 0), load(1, 0), f.x), mix(load(0, 1), load(1, 1), f.x), f.y).toVar()
+    const tall = inside.z.mul(this.most).toVar()
+    const depth = this.level.sub(inside.w.mul((FELT.to - FELT.from) / (STEPS - 1)).add(FELT.from)).max(STEEP.least)
+    const steep = smoothstep(STEEP.from, STEEP.to, tall.mul(this.tall.x).div(depth))
     const past = p.sub(q).mul(cell).toVar()
     const g = this.gentle(xz).toVar()
-    return inside.add(vec4(dot(past, g.xy), dot(past, g.zw), 0, 0))
+    return vec4(inside.xy.add(vec2(dot(past, g.xy), dot(past, g.zw))), tall, steep)
   }
 
   private angle(n: 0 | 1, s: Node<'vec4'>): Node<'float'> {
@@ -217,7 +269,7 @@ export class SwellNodes {
   /** Metres past the break, and the mark that `peelAt` gives a place. */
   peel(xz: Node<'vec2'>): Node<'vec2'> | undefined {
     if (!this.surfed) return undefined
-    const t = (texture(this.breaks, this.soft(xz)).level(float(0)) as unknown as Node<'vec4'>).toVar()
+    const t = this.broken(xz).toVar()
     return vec2(t.g.mul(256).add(t.b).mul((255 / 65535) * (PAST.to - PAST.from)).add(PAST.from), t.a).toVar()
   }
 
@@ -278,7 +330,7 @@ export class SwellNodes {
   }
 
   private chopScale(ground: Node<'float'>): Node<'float'> {
-    const t = clamp(ground.negate().div(3), 0, 1).toVar()
+    const t = clamp(this.level.sub(ground).div(3), 0, 1).toVar()
     return t.mul(float(2).sub(t))
   }
 
@@ -301,8 +353,8 @@ export class SwellNodes {
     LOBES.forEach((l, i) => {
       lobes = lobes.add(sin(dot(xz, vec2(l.x, l.z)).add(this.lobe[AXES[i]!])).mul(l.height))
     })
-    y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground)).mul(this.wash))
-    return y
+    y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground.sub(this.level))).mul(this.wash))
+    return y.add(this.level)
   }
 
   /** Slope of the surface along x and z. Waves too short for the distance are left out. `peel` is what that method gives here. */
@@ -350,7 +402,7 @@ export class SwellNodes {
       return smoothstep(late.sub(0.62), late.mul(0.7).sub(0.25), a).mul(smoothstep(0.55, -0.1, a)).mul(tall)
     }
     const crest = front(0).add(front(1).mul(0.3)).toVar()
-    const made = crest.mul(texture(this.breaks, this.soft(xz)).level(float(0)).r)
+    const made = crest.mul(this.broken(xz).r)
     if (!face) return { made, crest }
     // White water runs from the lip down the front, and is thickest where the lip lands.
     const { ahead, tall, since } = face
@@ -380,8 +432,9 @@ export class SwellNodes {
     const { rise } = ridge
     const a = this.pace(ridge.a).toVar()
     const tall = s.z.mul(this.tall.x.mul(2)).mul(set).toVar()
-    const near = smoothstep(-1.5, -0.6, ground).mul(smoothstep(0.25, -0.15, ground))
-    const broken = texture(this.breaks, this.soft(xz)).level(float(0)).r
+    const above = ground.sub(this.level).toVar()
+    const near = smoothstep(-1.5, -0.6, above).mul(smoothstep(0.25, -0.15, above))
+    const broken = this.broken(xz).r.toVar()
     // The wave that is surfed is drawn exactly as it is ridden.
     const wild = peel ? smoothstep(0.5, 1, peel.y).oneMinus() : float(1)
     const lip = s.w.mul(near.max(broken)).mul(wild).mul(rise.mul(rise).mul(rise)).mul(smoothstep(0.35, 0.8, set))
@@ -392,7 +445,7 @@ export class SwellNodes {
   /** Metres that water at the surface has been carried from its rest position by the swell. */
   sway(xz: Node<'vec2'>, s: Node<'vec4'>, ground: Node<'float'>): Node<'vec2'> {
     const g = this.gentle(xz).toVar()
-    const depth = ground.negate().max(0.5)
+    const depth = this.level.sub(ground).max(0.5)
     const w = this.rate.x
     const slow = dot(g.xy, g.xy).sqrt().max(1e-4)
     const kh = slow.mul(w).mul(depth).min(3)

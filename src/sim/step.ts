@@ -1,6 +1,8 @@
 import { trim as scubaTrim } from './scuba'
 import { shift } from './day'
+import { flood } from './tide'
 import { aboard, boatsStep } from './boat'
+import { crafting, craftsStep } from './craft'
 import { surfing } from './surf'
 import { hauling } from './ledge'
 import { heavier } from '../site/waters'
@@ -13,10 +15,37 @@ export function createWorld(): World {
   return { day: { hour: 12, speed: 0 }, tick: 0, time: 0, swimmers: {} }
 }
 
+/** Metres of sand between still water and where people arrive. */
+const DRY = 0.35
+/** Most metres that the tide can push someone who arrives up the beach. */
+const BACK = 45
+
+/** Where to arrive at an entry: the place itself, or further up the beach while the tide covers it. */
+export function landing({ x, z, facing }: Pick<Entry, 'x' | 'z' | 'facing'>, env: Environment): { x: number; z: number } {
+  if (!env.tide) return { x, z }
+  const { terrain, sea, bounds } = env
+  const away = Math.hypot(facing[0] - x, facing[1] - z) || 1
+  const dx = (x - facing[0]) / away
+  const dz = (z - facing[1]) / away
+  const best = { x, z }
+  let highest = terrain.heightAt(x, z)
+  for (let d = 1; d < BACK && highest < sea.level + DRY; d++) {
+    const at = { x: x + dx * d, z: z + dz * d }
+    const ground = terrain.heightAt(at.x, at.z)
+    if (ground > bounds.maxLandHeight || ground > highest + 1.2 || terrain.walls?.keepOut({ ...at }, 0.5)) break
+    if (ground > highest) {
+      highest = ground
+      Object.assign(best, at)
+    }
+  }
+  return best
+}
+
 export function createSwimmer(id: string, entry: Entry, env: Environment): Swimmer {
+  const { x, z } = landing(entry, env)
   return {
     id,
-    position: { x: entry.x, y: env.terrain.heightAt(entry.x, entry.z), z: entry.z },
+    position: { x, y: env.terrain.heightAt(x, z), z },
     velocity: { x: 0, y: 0, z: 0 },
     yaw: Math.atan2(entry.x - entry.facing[0], entry.z - entry.facing[1]),
     pitch: 0,
@@ -260,7 +289,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   const swimDepth = s.height * (lying ? LIE_DOWN : AFLOAT)
   // A passing wave neither floats someone who stands nor puts a swimmer on their feet.
   // Only a deliberate start or stop, or the depth of the water at rest, changes that.
-  const still = -floor
+  const still = env.sea.level - floor
   const swim = wasSwimming
     ? (standing ? still : Math.max(depth, still)) > standDepth
     : ((lying || moving) && !standing ? depth : still) > swimDepth
@@ -371,7 +400,9 @@ export const layer = (env: Environment, { x, y, z }: Vec3): Environment =>
 
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
+  flood(world, env, dt)
   boatsStep(world, intents, env)
+  craftsStep(world, intents, env)
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
     if (s.powered) s.powered = false
@@ -379,7 +410,7 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
       s.charge = Math.min(1, s.charge + dt / 60)
     }
     const here = layer(env, s.position)
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], here, world.time)
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], here, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

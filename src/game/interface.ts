@@ -9,7 +9,9 @@ import { defence } from '../ui/study'
 import { entryOf, pageOf } from '../ui/traits'
 import { warmthAt, watersOf, type Waters } from '../site/waters'
 import { nameOf, physical } from '../input/keys'
+import { CRAFTS } from '../sim/craft'
 import { activities } from './activities'
+import { CALLED } from './crafts'
 import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
@@ -189,7 +191,11 @@ export class Interface implements Feature {
     }
     if (this.coming && boat && !boat.pickup && !drawn.passage && away(boat) < 12) hud.say('Boat nearby. Swim to the ladder.', 4)
     this.coming = !!boat?.pickup
-    hud.boatCall = !boat || drawn.passage || drawn.ride || nextBuoy() ? '' : this.coming ? 'stop boat'
+    world.crafts?.forEach((c, i) => {
+      // Those still waiting on the beach are no news to someone far from it.
+      if (i < CRAFTS.length && c.rider !== game.me && away(c) < (c.ashore ? 60 : 900)) add(CALLED[c.kind].on, 'boat', c)
+    })
+    hud.boatCall = !boat || drawn.passage || drawn.ride || drawn.crew || nextBuoy() ? '' : this.coming ? 'stop boat'
       : away(way) > 90 && away(boat) > 20 && drawn.prone > 0.5 ? 'call boat' : ''
     for (const r of site.info.regions) if (away(r) < 320 && away(r) > r.radius) add(r.name, 'water', r)
     threats.length = 0
@@ -213,7 +219,7 @@ export class Interface implements Feature {
       }
     } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
-    else hud.follow(this.coming ? undefined : goal)
+    else hud.follow(this.coming ? undefined : goal, !!game.guidance)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
@@ -274,8 +280,9 @@ export class Interface implements Feature {
   /** Whether the water is clear enough to make it out. Leaves its place in `spot`. */
   private near(w: Watched, ease: number): boolean {
     const eye = this.game.cameras.camera.position
+    const { level } = this.game.site.sea
     w.where(this.spot)
-    const wet = eye.y < 0.1 || this.spot.y < -0.3
+    const wet = eye.y < level + 0.1 || this.spot.y < level - 0.3
     return !wet || this.spot.distanceTo(eye) < this.game.murk * (1 + w.length / 5) * ease
   }
 
@@ -369,7 +376,7 @@ export class Interface implements Feature {
   }
 }
 
-const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', calm: 'Calm' }
+const SKILLS: Readonly<Record<string, string>> = { breath: 'Breath', depth: 'Depth', stamina: 'Strength', swimming: 'Swimming', surfing: 'Surfing', paddling: 'Paddling', sailing: 'Sailing', calm: 'Calm' }
 /** An animal's name inside a sentence, where only names of places keep their capital. */
 const spoken = (name: string) => (/^Cali|^Carib/.test(name) ? name : name.toLowerCase())
 const speedOf = ({ x, y, z }: Vec3) => Math.hypot(x, y, z)

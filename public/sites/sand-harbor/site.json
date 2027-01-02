@@ -5,11 +5,6 @@
  "region": "Lake Tahoe, Nevada",
  "latitude": 39.198,
  "longitude": -119.932,
- "tour": {"name": "Boulder garden", "stops": [
-    {"x": -408, "z": 302, "story": "These granite boulders were rounded where they lie, by frost, rain and waves. Look for the gaps beneath them."},
-    {"x": -408, "z": 286, "story": "Crayfish shelter under the stones by day. Look for a pair of claws at the edge of the shade."},
-    {"x": -408, "z": 268, "story": "Small redsides keep to the rocks, where trout find them harder to catch. Hold still and let them come back."}
-  ]},
  "waters": {
   "body": "lake",
   "density": 1.0,

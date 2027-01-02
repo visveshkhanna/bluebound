@@ -1,3 +1,4 @@
+import { isCraft } from '../sim/craft'
 import { airAt, watersOf } from '../site/waters'
 import { logDive, newDive, type DiveData } from '../sim/scuba'
 import type { Activity, Gear } from '../sim/types'
@@ -14,6 +15,10 @@ export function equipped(gear: Gear, activity: Activity): Gear {
   const worn = { ...gear }
   if (activity !== 'surf') delete worn.board
   if (activity !== 'scuba') delete worn.tank
+  if (isCraft(activity)) {
+    for (const slot of ['scooter', 'mask', 'fins', 'belt'] as const) delete worn[slot]
+    return worn
+  }
   if (activity === 'snorkel') {
     worn.mask = 'snorkel'
     worn.fins ??= 'short-fins'
@@ -81,7 +86,8 @@ export const dive: CreateFeature = (game) => {
       const index = activities.findIndex(a => a.id === game.controls.activity)
       for (let i = 1; i <= activities.length; i++) {
         const next = activities[(index + i) % activities.length]!
-        if (!next.allowed(game)) continue
+        // Those are taken from the beach, and not swum into.
+        if (isCraft(next.id) || !next.allowed(game)) continue
         game.controls.activity = game.choices.activity = next.id
         dress(next.id)
         game.hud.say(next.name)

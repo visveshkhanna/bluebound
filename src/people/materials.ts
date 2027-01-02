@@ -169,7 +169,7 @@ function person(table: Table) {
 }
 
 /** Skins the mesh on the GPU, and keeps the normal in step. */
-function place(table: Table, grow?: (p: Vec3, n: Vec3) => Vec3, strand?: Vec3): Vec3 {
+export function place(table: Table, grow?: (p: Vec3, n: Vec3) => Vec3, strand?: Vec3): Vec3 {
   const { row, at } = person(table)
   return Fn(() => {
     const bones = bytes('bones').toVar()

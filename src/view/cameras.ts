@@ -13,6 +13,9 @@ const WATERLINE = 0.32
 /** Radians the swimmer may sit above or below the middle of the picture. */
 const FRAME = 0.4
 
+/** How far the camera stands back from each small craft, as a share of that for the boat. */
+const BACK = { kayak: 0.28, paddleboard: 0.34, sail: 0.85 } as const
+
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
 export class CameraRig {
@@ -81,7 +84,8 @@ export class CameraRig {
     const height = body.centre.y + 0.42 + (s.mode === 'underwater' ? -0.1 : 0.3) * swim
     target.y = this.fresh ? height : target.y + (height - target.y) * settle(s.mode === 'underwater' ? 14 : 8)
     target.y = min(target.y, roofAt(target.x, target.z) - 0.3)
-    this.deck += (Number(!!s.passage && s.passage.phase !== 'glide') - this.deck) * settle(3)
+    const deck = s.crew ? BACK[s.crew.kind] : Number(!!s.passage && s.passage.phase !== 'glide')
+    this.deck += (deck - this.deck) * settle(3)
     pitch -= this.deck * (1 - this.blend) * 0.2
     const beside = 0.34 * trail * max(0, 2 * trail - 1)
     const reach = (trail * 1.3 + this.reach + this.deck * 3.7) * (1 - 0.2 * (1 - this.side))

@@ -16,6 +16,7 @@ export function paired(a: Activity): a is keyof typeof kit {
 
 export class Buddy {
   order: 'follow' | 'wait' | 'lead' | 'guide' | 'home' | 'help' | 'up' = 'follow'
+  touring = false
   goal?: Region
   anchor?: Vec3
   reserve = 1
@@ -27,16 +28,17 @@ export class Buddy {
   private previous?: Vec3
   private beside = 0
 
-  join(p: Person, s: Swimmer, floor: (x: number, z: number) => number, rescue = false) {
+  join(p: Person, s: Swimmer, floor: (x: number, z: number) => number, rescue = false, sea = 0) {
     const b = p.body
     const side = s.yaw - (rescue ? 1.1 : 1.94)
     const x = s.position.x - sin(side) * (rescue ? 1.2 : 2.7)
     const z = s.position.z - cos(side) * (rescue ? 1.2 : 2.7)
     const y = floor(x, z)
-    Object.assign(b.position, { x, z, y: y < -1.5 ? max(y + 0.45, s.activity === 'freedive' ? -0.17 : s.position.y) : y })
+    const afloat = y < sea - 1.5
+    Object.assign(b.position, { x, z, y: afloat ? max(y + 0.45, s.activity === 'freedive' ? sea - 0.17 : s.position.y) : y })
     Object.assign(b.velocity, { x: 0, y: 0, z: 0 })
-    Object.assign(b, { mode: y < -1.5 ? b.position.y < -0.4 ? 'underwater' : 'surface' : 'walk',
-      prone: Number(y < -1.5), grounded: y >= -1.5, yaw: side + Math.PI, pitch: 0, jacket: 0 })
+    Object.assign(b, { mode: afloat ? b.position.y < sea - 0.4 ? 'underwater' : 'surface' : 'walk',
+      prone: Number(afloat), grounded: !afloat, yaw: side + Math.PI, pitch: 0, jacket: 0 })
     Object.assign(b.abilities, { walkSpeed: 1.8, runSpeed: 5, swimSpeed: 1.7 })
     Object.assign(p.intent, { yaw: b.yaw, forward: 0, strafe: 0, vertical: 0, fast: false })
     p.away = false
@@ -47,8 +49,8 @@ export class Buddy {
     this.warned = this.last = ''
   }
 
-  rescue(p: Person, s: Swimmer, time: number, floor: (x: number, z: number) => number) {
-    this.join(p, s, floor, true)
+  rescue(p: Person, s: Swimmer, time: number, floor: (x: number, z: number) => number, sea = 0) {
+    this.join(p, s, floor, true, sea)
     this.beside = time + 6
     p.body.gear = undefined
     p.gaze = s.position
@@ -63,7 +65,7 @@ export class Buddy {
   }
 
   think(p: Person, s: Swimmer, world: World, visibility: number, floor: (x: number, z: number) => number, problem: boolean, unlimited = false) {
-    const { time } = world
+    const { time, tide: sea = 0 } = world
     const v = s.vitals!
     const b = p.body, a = s.position, at = b.position, i = p.intent
     const moved = this.previous && hypot(a.x - this.previous.x, a.z - this.previous.z) > 12
@@ -76,7 +78,7 @@ export class Buddy {
       p.away = true
       return
     }
-    if (p.away || moved) this.join(p, s, floor)
+    if (p.away || moved) this.join(p, s, floor, false, sea)
     p.act = 'stand'
     const scuba = s.activity === 'scuba'
     b.gear = kit[s.activity]
@@ -91,7 +93,7 @@ export class Buddy {
     if (!unlimited && scuba && b.mode === 'underwater') {
       const requested = this.order === 'help' && (v.tank ?? 1) < 0.21 && s.mode === 'underwater'
       v.sharing = (empty || requested) && distance < 2.3 && this.reserve > 0
-      this.reserve = max(0, this.reserve - TICK * (1 + max(0, -at.y) / 10) * (v.sharing ? 34 : 13) / 144000)
+      this.reserve = max(0, this.reserve - TICK * (1 + max(0, sea - at.y) / 10) * (v.sharing ? 34 : 13) / 144000)
     }
     const low = scuba ? min(v.tank ?? 1, this.reserve) < 0.21 : v.air < v.airFull * 0.35
     const alert = help ? 'problem' : low ? scuba ? 'low' : 'up' : (v.narcosis ?? 0) > 0.32 ? 'up' : ''
@@ -103,7 +105,7 @@ export class Buddy {
     this.warned = alert
     if (v.sharing && !shared) message = 'Take my spare regulator'
     if (time >= this.until) p.gesture = undefined
-    if (!help && !low && time >= this.next && !p.gesture && distance < visibility) {
+    if (!this.touring && !help && !low && time >= this.next && !p.gesture && distance < visibility) {
       this.next = time + 8
       let near = min(visibility, 16)
       let animal
@@ -140,6 +142,7 @@ export class Buddy {
       x = a.x + lead * dx
       z = a.z + lead * dz
       if (this.order === 'guide') {
+        y = this.anchor.y
         x += 1.15 * dz / max(1, far)
         z -= 1.15 * dx / max(1, far)
       } else if (far < 3) {
@@ -151,7 +154,7 @@ export class Buddy {
       x = a.x
       z = a.z
     }
-    if (watch || this.order === 'up') y = -0.15
+    if (watch || this.order === 'up') y = sea - 0.15
     const dx = x - at.x, dz = z - at.z, dy = y - at.y
     const way = hypot(dx, dz)
     const face = p.gesture && this.sight ? this.sight : a
@@ -159,6 +162,19 @@ export class Buddy {
     const stop = way < (help ? 0.35 : 0.7)
     const moving = hypot(s.velocity.x, s.velocity.z) > 0.3
     const alongside = v.sharing && way < 0.85
+    if (this.touring && !help) {
+      const hold = this.order === 'wait'
+      const yaw = hold || stop ? atan2(at.x - a.x, at.z - a.z) : atan2(-dx, -dz)
+      i.yaw = yaw
+      i.pitch = 0
+      i.forward = hold || stop ? max(-1, min(1, -dx * sin(yaw) - dz * cos(yaw))) : min(1, way * 0.75)
+      i.strafe = hold || stop ? max(-1, min(1, dx * cos(yaw) - dz * sin(yaw))) : 0
+      i.fast = !hold && way > 1.8
+      i.vertical = !scuba || y > -0.4 ? Number(b.mode === 'underwater') :
+        Math.abs(dy) < 0.1 ? 0 : max(-0.78, min(i.fast ? 0.24 : 1, dy * 2.5))
+      b.abilities.fastSwimSpeed = max(2.6, hypot(s.velocity.x, s.velocity.z) + 0.55)
+      return message
+    }
     const target = alongside || (stop && moving && this.order === 'follow' && !help) ? s.yaw :
       stop ? atan2(at.x - face.x, at.z - face.z) : atan2(-dx, -dz)
     const turn = atan2(sin(target - i.yaw), cos(target - i.yaw))

@@ -15,6 +15,7 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   RedFormat,
+  Vector2,
   Vector3,
   type Camera,
   type Node,
@@ -56,7 +57,9 @@ import {
   vec4,
   viewportTexture,
 } from 'three/tsl'
+import { HULLS, onHull, type Craft } from '../sim/craft'
 import type { Boat } from '../sim/boat'
+import { APART, type Pool } from '../sim/pools'
 import type { Ground } from './ground'
 import type { Medium } from './medium'
 import { rings } from './rain'
@@ -144,6 +147,8 @@ export class WaterView {
   private readonly plain = disc(192, 190)
 
   private readonly footprints
+  /** The small craft nearest to the eye: its place and heading, then half its length and width. */
+  private readonly craft = { at: uniform(new Vector4(1e5, 1e5, 1, 0)), size: uniform(new Vector2(1, 1)) }
 
   /** Leaves out the sea behind the eye. */
   face(camera: Camera): void {
@@ -157,6 +162,26 @@ export class WaterView {
     boats.forEach((b, i) => this.footprints[i]?.value.set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw)))
   }
 
+  /** Keeps the water out of one small hull. Those further off are seen too low for it to matter. */
+  hollow(crafts: readonly Craft[], eye: { x: number; z: number }): void {
+    const { at, size } = this.craft
+    let least = 40
+    at.value.x = 1e5
+    for (const c of crafts) {
+      const away = Math.hypot(c.x - eye.x, c.z - eye.z) - (c.rider ? 4 : 0)
+      if (away >= least || c.over || c.ashore) continue
+      least = away
+      const { length, beam } = HULLS[c.kind]
+      at.value.set(c.x, c.z, Math.cos(c.yaw), Math.sin(c.yaw))
+      // Only what lies below the water: the ends of a kayak and a board and the stem of a dinghy rise clear of it.
+      const sail = c.kind === 'sail'
+      const { x, z } = onHull(c, 0, sail ? 0.55 : 0)
+      at.value.x = x
+      at.value.y = z
+      size.value.set(sail ? 1.48 : length * 0.34, (beam / 2) * (sail ? 0.78 : 0.84))
+    }
+  }
+
   constructor(
     private readonly ground: Ground,
     private readonly medium: Medium,
@@ -164,6 +189,7 @@ export class WaterView {
     shore: Shore,
     wakes: Wakes,
     count: number,
+    pools: readonly Pool[] = [],
   ) {
     this.footprints = Array.from({ length: count }, () => uniform(new Vector4(1e5, 1e5, 1, 0)))
     const material = new MeshBasicNodeMaterial({
@@ -189,7 +215,13 @@ export class WaterView {
     // Heaped foam is for distant breakers. Close by, the surface is the one people swim in.
     const clump = texture(lace, xz.div(13)).level(float(0)).a
     const heap = curl.heap.mul(clump.mul(1.5).add(0.25)).mul(smoothstep(12, 40, length(positionLocal.xz)))
-    const level = swell.height(xz, bed, train, broken, face).add(heap).mul(fade).toVar()
+    const still = swell.level
+    // Waves of the sea do not reach into a pool that it has left.
+    const sunk = pools.reduce<Node<'float'>>(
+      (sum, p) => sum.add(step(length(xz.sub(vec2(p.x, p.z))), p.radius * 1.25).mul(step(still, p.level - APART)).mul(2)),
+      float(0),
+    )
+    const level = swell.height(xz, bed, train, broken, face).sub(still).add(heap).mul(fade).add(still).sub(sunk).toVar()
     const thrown = xz.add(curl.push.mul(smoothstep(160, 60, length(positionLocal.xz)))).toVar()
     material.positionNode = vec3(thrown.x, level, thrown.y)
     const surface = varying(level)
@@ -220,7 +252,7 @@ export class WaterView {
       If(direction.y.lessThan(0.48), () => {
         for (let d = 10; d < 960; d *= 1.31) {
           const hill = relief(xz.add(direction.xz.mul(d)))
-          blocked.assign(max(blocked, smoothstep(0, 1 + d * 0.025, hill.sub(direction.y.mul(d)))))
+          blocked.assign(max(blocked, smoothstep(0, 1 + d * 0.025, hill.sub(still).sub(direction.y.mul(d)))))
         }
       })
       return blocked.mul(smoothstep(0.48, 0.33, direction.y))
@@ -237,12 +269,12 @@ export class WaterView {
       const depth = surface.sub(seabed).toVar()
       const roofed = !!ground.site.caves
       const daylit = float(1).toVar()
-      if (roofed) daylit.assign(ground.daylight(vec3(at.x, 0, at.y)))
+      if (roofed) daylit.assign(ground.daylight(vec3(at.x, still, at.y)))
       const dim = medium.dim(daylit).toVar()
 
       // Wind reaches the sheltered flats less than the open bay, and in moving patches.
       const gust = texture(lace, at.div(340)).a.mul(0.7).add(texture(lace, at.div(97)).a.mul(0.5))
-      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, seabed.negate())).mul(gust.add(0.45)).mul(medium.water.ripple).toVar()
+      const calm = mix(float(0.55), float(1.05), smoothstep(0.5, 8, still.sub(seabed))).mul(gust.add(0.45)).mul(medium.water.ripple).toVar()
       const sway = swell.sway(at, s, seabed).toVar()
       const fine = ripples.slope(at.sub(sway.mul(0.6)), calm).toVar()
       const marks = shore.at(at).toVar()
@@ -315,7 +347,7 @@ export class WaterView {
         // Light that comes through the back of a wave as it stands up.
         const low = normalize(vec3(view.x, 0, view.z))
         const against = max(dot(low.negate(), normalize(vec3(direction.x, 0, direction.z))), 0).mul(0.75).add(0.25)
-        const standing = smoothstep(0.05, 0.5, surface).mul(smoothstep(0.02, 0.28, length(slope)))
+        const standing = smoothstep(0.05, 0.5, surface.sub(still)).mul(smoothstep(0.02, 0.28, length(slope)))
         const glow = vec3(0.03, 0.3, 0.27).mul(tint).mul(standing).mul(against).mul(float(1).sub(fresnel))
         // Bubbles just below fresh foam make the water milky.
         const milk = smoothstep(0.1, 1.1, marks.r.add(marks.b.mul(0.12))).mul(0.55).mul(smoothstep(0.04, 0.7, depth))
@@ -409,6 +441,13 @@ export class WaterView {
         const width = float(0.87).sub(max(aft.negate().sub(1.46), 0).mul(0.63))
         out.mulAssign(max(step(2.39, aft), step(width, side)))
       }
+      const { at: hull, size } = this.craft
+      const delta = positionWorld.xz.sub(hull.xy)
+      const aft = dot(delta, hull.wz).div(size.x)
+      const side = abs(delta.x.mul(hull.z).sub(delta.y.mul(hull.w)))
+      // Widest a little aft of the middle, and drawn in towards the bow.
+      const width = size.y.mul(float(1).sub(aft.sub(0.15).mul(0.87).pow2()).max(0).sqrt())
+      out.mulAssign(max(step(1, abs(aft)), step(width, side)))
       return out
     })() as unknown as Node<'vec4'>
 
@@ -461,9 +500,9 @@ export class WaterView {
       const seen = look(land.uv).toVar()
       // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
       const bed = float(-10).toVar()
-      const plain = this.medium.seen((this.ground.wooded ? vec3(0.07, 0.085, 0.035) : vec3(0.2, 0.17, 0.11)).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), float(0), bed)
+      const plain = this.medium.seen((this.ground.wooded ? vec3(0.07, 0.085, 0.035) : vec3(0.2, 0.17, 0.11)).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), this.medium.swell.level, bed)
       // Whoever stands in front of the hill is not part of it.
-      const expected = positionWorld.y.add(direction.y.mul(reach))
+      const expected = positionWorld.y.sub(this.medium.swell.level).add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))
       return vec4(mix(plain, seen.rgb, known), met)
     })() as unknown as Node<'vec4'>

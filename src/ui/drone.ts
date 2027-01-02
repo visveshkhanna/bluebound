@@ -24,6 +24,11 @@ interface DroneActions {
 }
 
 /** What the tab for trying things out can do. Anything missing is left out. */
+interface Choice {
+  name: string
+  go(): void
+}
+
 export interface Workbench {
   /** Kinds of animals here, by the name to show. */
   animals: readonly { id: string; name: string }[]
@@ -34,6 +39,9 @@ export interface Workbench {
   join(species: string): void
   /** Spots to be put at straight away. */
   spots: readonly DronePlace[]
+  /** Craft to be put on the water in straight away, and winds to sail them in. */
+  crafts: readonly Choice[]
+  winds: readonly Choice[]
   switches: readonly { name: string; read(): boolean; write(on: boolean): void }[]
 }
 
@@ -110,7 +118,7 @@ export class DronePanel {
   }
 
   /** Fills the second tab, once the animals of the place are known. */
-  equip({ animals, summon, rescue, join, spots, switches }: Workbench): void {
+  equip({ animals, summon, rescue, join, spots, crafts, winds, switches }: Workbench): void {
     const select = <T,>(options: readonly T[], name: (o: T) => string, change?: (o: T) => void) => {
       const s = el('select', {}, ...options.map((o, i) => el('option', { value: String(i) }, name(o))))
       s.onchange = () => {
@@ -132,6 +140,7 @@ export class DronePanel {
       setTimeout(() => (help.textContent = 'Start wildlife rescue'), 2200)
     })
     const spot = select(spots, (s) => s.name)
+    const craft = select(crafts, (c) => c.name)
     const boxes = switches.map(({ name, read, write }) => {
       const input = el('input', { type: 'checkbox' })
       input.onchange = () => {
@@ -148,6 +157,8 @@ export class DronePanel {
       ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
       ...(rescue ? [help] : []),
       el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
+      ...(crafts.length ? [el('fieldset', {}, el('legend', {}, 'Craft'), craft, el('div', { className: 'actions' }, this.button('Take it out', () => crafts[craft.selectedIndex]!.go())),
+        el('label', { className: 'row' }, el('span', {}, 'Wind'), select(winds, (w) => w.name, (w) => w.go())))] : []),
       ...(this.seas.length > 1 ? [el('label', { className: 'row' }, el('span', {}, this.water), select(this.seas, (s) => s, (s) => this.sea(this.seas.indexOf(s))))] : []),
       this.daylight,
       el('fieldset', {}, el('legend', {}, 'Rules'), ...boxes.map((b) => b.root)),

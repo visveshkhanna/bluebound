@@ -32,7 +32,7 @@ export function buddy(game: Game): Feature {
   })
   events.on('rescued', () => {
     const p = game.company?.buddy
-    if (p && game.swimmer.vitals?.resting) mind.rescue(p, game.swimmer, game.world.time, floor)
+    if (p && game.swimmer.vitals?.resting) mind.rescue(p, game.swimmer, game.world.time, floor, environment.sea.level)
   })
 
   function menu() {
@@ -46,6 +46,12 @@ export function buddy(game: Game): Feature {
     const choose = (name: string, order: Buddy['order'], gesture: Gesture, note: string): Signal => ({
       name, send() {
         if (game.swimmer !== s || s.vitals?.out || s.vitals?.resting || s.passage || !paired(s.activity)) return
+        if (mind.touring && gesture === 'ok') {
+          count('buddyOK')
+          mind.signal(p, 'ok', world.time, a)
+          hud.say('Guide · OK. Stay with me.', 3)
+          return
+        }
         tour.leave()
         mind.order = order
         mind.anchor = { ...b }
@@ -109,6 +115,7 @@ export function buddy(game: Game): Feature {
   }
   return {
     frame: updatePanel,
+    intent: tour.trim,
     arrive() {
       signals.close()
       tour.leave()
@@ -137,7 +144,7 @@ export function buddy(game: Game): Feature {
       tour.tick()
       const message = mind.think(p, s, world, game.murk, floor,
         !!s.vitals?.snagged || (!!s.vitals?.flooded && s.mode === 'underwater'), settings.demand === 1 || !trial.limits)
-      if (message && !s.vitals?.out) {
+      if (message && !mind.touring && !s.vitals?.out) {
         hud.say('Buddy · ' + message + ' · ' + nameOf(settings.keys.buddy) + ' OK · hold for signals', 4)
         game.sound.active?.caption('Buddy signals · ' + message)
       }

@@ -10,11 +10,6 @@
   "whaleSong": true,
   "rip": {"from": [-382, -89], "to": [-201, -86], "width": 14, "speed": 0.55},
   "jellyfish": {"x": -255, "z": -299, "row": 3},
-  "tour": {"name": "Coral gardens", "stops": [
-    {"x": -166, "z": -199, "story": "Look down into the coral gardens. Fish shelter in the spaces between coral heads."},
-    {"x": -166, "z": -216, "story": "Watch for green turtles grazing on algae. Give them room to come up for air."},
-    {"x": -166, "z": -234, "story": "The bottom rises toward the crest. Watch how the swell steepens over the reef."}
-  ]},
   "waters": {"warmth": {"top": 25.5, "deep": 24, "from": 15, "to": 45}},
   "grid": {
     "width": 1600,

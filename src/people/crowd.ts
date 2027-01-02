@@ -7,6 +7,8 @@ import type { Member } from './cast'
 import { Chance } from './chance'
 import { createDuty, Lifeguard, type Duty } from './lifeguard'
 import { ON_SAND, type Act, type Gesture, type Manner } from './manner'
+import { launches } from '../sim/launch'
+import { Paddlers, paddlersOf, roundTrip, type Outing } from './paddlers'
 import { Lineup, surfersOf, type Surf } from './surfers'
 import { aside, createMind, interestsOf, meet, tire, watch, wonder, type Interest, type Mind, type Situation } from './mind'
 
@@ -20,6 +22,8 @@ const LOOK_ROUND = 30
 /** Nobody comes or goes nearer to a player than this, in metres. */
 const OUT_OF_SIGHT = 62
 export const PLATFORM = 2.1
+/** Metres that the sea rises or falls before people look at the beach anew. */
+const TURNED = 0.12
 /** Rain from 0 to 1 at which people look for shelter, and at which the dry ones give up. */
 const SHOWER = 0.3
 /** Tallest swell, in metres from rest to crest, that people who came for the beach go into. */
@@ -124,6 +128,8 @@ export interface Person extends Manner {
   duty: Duty | undefined
   /** For those who came to surf. */
   surf: Surf | undefined
+  /** For those out on a kayak or a board. */
+  outing: Outing | undefined
   /** Took their things home. */
   packed: boolean
   veer: number
@@ -160,16 +166,17 @@ interface Game extends Spot {
 export class Crowd {
   readonly people: Person[] = []
   readonly props: Prop[] = []
+  private readonly berths: Hazard[] = []
   readonly beach: Beach
   readonly intents: Record<string, Intent> = {}
   readonly chance: Chance
   private readonly fixed: Hazard[] = []
   private readonly near: Hazard[] = []
-  private readonly gates: Spot[]
-  private readonly waist: Spot[]
+  private gates: Spot[] = []
+  private waist: Spot[] = []
   private readonly lanes: [Spot, Spot][] = []
-  private readonly reef: Spot[]
-  private readonly calm: Spot[]
+  private reef: Spot[] = []
+  private calm: Spot[] = []
   private groups: Group[] = []
   private guests: Swimmer[] = []
   private time = 0
@@ -191,10 +198,11 @@ export class Crowd {
   readonly games: Game[] = []
   private readonly lifeguard: Lifeguard
   private readonly lineup: Lineup | undefined
+  private readonly paddlers: Paddlers | undefined
   /** World time of the last shout, so that a crowd does not become a din. */
   private shouted = -Infinity
   private laughed = -Infinity
-  private readonly firm: Spot[]
+  private firm: Spot[] = []
   /** How much lower the dry ground lies here than sand that people sit on. */
   private readonly low: number
 
@@ -203,9 +211,49 @@ export class Crowd {
     private readonly env: Environment,
     readonly entry: { id: string; name: string; x: number; z: number; facing: [number, number] },
     cast: readonly Member[],
+    /** The highest the sea gets today. Nobody puts a towel below that. */
+    high = env.sea.level,
   ) {
     this.chance = new Chance(seed)
     const beach = (this.beach = new Beach(env, entry))
+    if (high > beach.level) beach.rise(high)
+    const { lido } = env
+    this.low = lido?.low ?? 0
+    // Kayaks, boards and a dinghy lie here, with the sand towards the water free.
+    if (!lido) for (const { x, z, yaw } of launches(env, entry, 3)) {
+      this.solid(x - 1.3 * sin(yaw), z - 1.3 * cos(yaw), x + 1.3 * sin(yaw), z + 1.3 * cos(yaw), 0.7, 'craft')
+      this.berths.push({ ax: x + 2 * sin(yaw), az: z + 2 * cos(yaw), bx: x - 9 * sin(yaw), bz: z - 9 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 })
+    }
+    if (lido) {
+      const [a, b, r] = lido.block
+      this.solid(a.x, a.z, b.x, b.z, r, 'platform')
+    }
+    this.putTower()
+    this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z), env.sea)
+    const surfers = surfersOf(cast, entry, env, seed)
+    const trip = roundTrip(env, entry)
+    const paddlers = trip ? paddlersOf(cast.filter((m) => !surfers.includes(m)), seed) : []
+    this.settleParties(cast.filter((m) => !surfers.includes(m) && !paddlers.includes(m)))
+    if (beach.level !== env.sea.level) beach.rise(env.sea.level)
+    this.chart()
+    this.begin()
+    if (trip && paddlers.length) {
+      this.paddlers = new Paddlers(this, env, trip, seed)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of paddlers) this.paddlers.join(this.person(m, party, undefined))
+    }
+    if (surfers.length) {
+      this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
+      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
+      for (const m of surfers) this.lineup.join(this.person(m, party, undefined))
+    }
+  }
+
+  // ---- setting up
+
+  /** Looks for the places that depend on where the sea stands. */
+  private chart(): void {
+    const { beach, entry, env } = this
     const fromHome = (s: Spot) => hypot(s.x - entry.x, s.z - entry.z)
     const spaced = (from: Spot[], gap: number, most: number) => {
       const out: Spot[] = []
@@ -213,7 +261,6 @@ export class Crowd {
       return out
     }
     const { lido } = env
-    this.low = lido?.low ?? 0
     this.gates = lido?.gates ?? spaced(beach.find(entry, (h, d, s) => h > 1.9 && d > 14 && fromHome(s) > 40).reverse(), 12, 14)
     // Nobody goes in where the waves would knock them over.
     const mild = (s: Spot) => env.sea.reach(s.x, s.z) < MILD
@@ -227,26 +274,10 @@ export class Crowd {
     this.calm = lido ? spaced(beach.find(entry, (h, d, s) => h < -1.25 && h > -2 && d < -2 && lido.lanes.every(([a]) => abs(a.x - s.x) > 1.6)), 4, 8) : swims(2.6, 70, 9, 10)
     this.reef = lido ? [] : swims(3.2, 80, 12, 14)
     this.firm = beach.find(entry, (h, d, s) => h > DRY + 0.05 && d > 1 && d < 7 && fromHome(s) < 90)
+    this.lanes.length = 0
     if (lido) this.lanes.push(...lido.lanes)
     else this.findLanes()
-
-    if (lido) {
-      const [a, b, r] = lido.block
-      this.solid(a.x, a.z, b.x, b.z, r, 'platform')
-    }
-    this.putTower()
-    this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
-    const surfers = surfersOf(cast, entry, env, seed)
-    this.settleParties(cast.filter((m) => !surfers.includes(m)))
-    this.begin()
-    if (surfers.length) {
-      this.lineup = new Lineup(this, env, env.sea.field.peel!.spot, seed, this.gates)
-      const party: Party = { x: entry.x, z: entry.z, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }
-      for (const m of surfers) this.lineup.join(this.person(m, party, undefined))
-    }
   }
-
-  // ---- setting up
 
   private findLanes(): void {
     const { beach } = this
@@ -279,7 +310,7 @@ export class Crowd {
     const { entry } = this
     const yaw = this.beach.seaward(entry.x, entry.z)
     const path = { ax: entry.x, az: entry.z, bx: entry.x - 40 * sin(yaw), bz: entry.z - 40 * cos(yaw), r: 0, vx: 0, vz: 0, of: 0 }
-    return gap(path, x, z) < room
+    return gap(path, x, z) < room || this.berths.some((b) => gap(b, x, z) < min(room, 1.9))
   }
 
   private put(kind: Prop['kind'], x: number, z: number, yaw: number, out = true): Prop {
@@ -291,7 +322,10 @@ export class Crowd {
   private putTower(): void {
     const { beach, entry } = this
     const fits = beach.find(entry, (h, d, s) => h + this.low > 0.9 && (this.low ? d > 1.5 && d < 4 && h < 0.6 : d > 7 && d < 13) && !this.inTheWay(s.x, s.z, this.low ? 4 : 9))
-    const at = fits.find((s) => hypot(s.x - entry.x, s.z - entry.z) > (this.low ? 9 : 15) && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    const range = fits.filter((s) => hypot(s.x - entry.x, s.z - entry.z) > (this.low ? 9 : 15) && hypot(s.x - entry.x, s.z - entry.z) < 60)
+    // Level enough that its ladder reaches the sand.
+    const even = (s: Spot) => [0, 1, 2, 3].every((k) => abs(beach.heightAt(s.x + 2 * sin((k * PI) / 2), s.z + 2 * cos((k * PI) / 2)) - beach.heightAt(s.x, s.z)) < 0.16)
+    const at = (this.low ? undefined : range.find(even)) ?? range[0]
     if (!at) return
     this.put('tower', at.x, at.z, beach.seaward(at.x, at.z))
     this.solid(at.x, at.z, at.x, at.z, 1.75, 'tower')
@@ -318,7 +352,7 @@ export class Crowd {
       p.body.stroke = 'freestyle'
       p.lifted = PLATFORM
       const back = 0.1
-      Object.assign(p.body.position, { x: tower.x + back * sin(tower.yaw), z: tower.z + back * cos(tower.yaw), y: beach.heightAt(tower.x, tower.z) + PLATFORM })
+      Object.assign(p.body.position, { x: tower.x + back * sin(tower.yaw), z: tower.z + back * cos(tower.yaw), y: this.env.terrain.heightAt(tower.x, tower.z) + PLATFORM })
       p.body.yaw = tower.yaw
       p.act = 'chair'
     }
@@ -329,7 +363,7 @@ export class Crowd {
       // People sit closer together where there is little sand.
       const roomy = (apart: number) => sand.filter((s) => this.free(s.x, s.z, apart + size * 0.55))
       const wide = roomy(3.2)
-      const near = wide.length ? wide : roomy(2.3)
+      const near = wide.length ? wide : ((this.low ? [2.3] : [2.3, 1.7]).map(roomy).find((s) => s.length) ?? [])
       if (!near.length) break
       // Closer to the entry is likelier, so the crowd thins out along the beach.
       const at = near[Math.floor(chance.next() ** 1.5 * near.length)]!
@@ -394,7 +428,7 @@ export class Crowd {
       id: member.id, member, body, place, party, seed: chance.next(), act: 'stand', doing: 'rest', away: false, carrying: false, geared: false, lifted: 0,
       intent: { forward: 0, strafe: 0, vertical: 0, yaw: body.yaw, pitch: 0, fast: false, stroke: body.stroke, activity: 'swim' },
       mind, tasks: [], actUntil: 0, after: undefined, busyUntil: 0, veer: 0, gesture: undefined, since: 0, habit: undefined, habitUntil: 0,
-      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, packed: false,
+      dodge: undefined, alert: undefined, duty: undefined, surf: undefined, outing: undefined, packed: false,
       stuck: { x: 0, z: 0, since: 0, tries: 0 },
     }
     party.members.push(p)
@@ -442,7 +476,7 @@ export class Crowd {
     const t = p.tasks[0]
     if (t?.kind === 'swim') {
       const s = t.points[0]!
-      Object.assign(position, { x: s.x, z: s.z, y: -0.15 })
+      Object.assign(position, { x: s.x, z: s.z, y: this.env.sea.level - 0.15 })
       Object.assign(p.body, { prone: 1, mode: 'surface', grounded: false })
     } else if (t?.kind === 'do') {
       Object.assign(position, { x: t.x, z: t.z, y: ground(t) })
@@ -462,13 +496,19 @@ export class Crowd {
     this.cues.length = 0
     const jumped = this.hour === undefined || abs(wrap(((world.day.hour - this.hour) / 12) * PI)) > 0.01
     this.hour = world.day.hour
+    if (abs(this.env.sea.level - this.beach.level) > TURNED) {
+      this.beach.rise(this.env.sea.level)
+      this.chart()
+    }
     if (world.tick % LOOK_ROUND === 0) this.survey(world)
     this.converse()
     for (const game of this.games) this.play(game)
     if (this.games.some((g) => this.finished(g))) this.games.splice(0, this.games.length, ...this.games.filter((g) => !this.finished(g)))
     this.lineup?.begin(world, this.guests, jumped)
+    this.paddlers?.begin(world, this.guests, jumped)
     this.people.forEach((p, i) => {
       if (p.surf) this.lineup!.think(p, world, this.guests, i % THINK)
+      else if (p.outing) this.paddlers!.think(p, world, this.guests, i % THINK)
       else if (!this.awayOvernight(p, world.day.hour, jumped) && ((world.tick + i) % THINK === 0 || !this.intents[p.id])) this.decide(p)
       this.lifeguard.climb(p)
       this.intents[p.id] = p.intent
@@ -528,9 +568,9 @@ export class Crowd {
 
     lookouts.length = 0
     for (const { id, body, member, away, lifted, duty } of this.people) {
-      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && (immersed(body) || (!!body.ride && body.ride.phase !== 'carry')), guard: member.guard && !!duty })
+      if (!away) lookouts.push({ id, x: body.position.x, z: body.position.z, wet: !lifted && (immersed(body, this.beach.level) || (!!body.ride && body.ride.phase !== 'carry')), guard: member.guard && !!duty })
     }
-    for (const guest of this.guests) if (immersed(guest)) lookouts.push({ id: guest.id, x: guest.position.x, z: guest.position.z, wet: true, guard: false })
+    for (const guest of this.guests) if (immersed(guest, this.beach.level)) lookouts.push({ id: guest.id, x: guest.position.x, z: guest.position.z, wet: true, guard: false })
     const was = alarm.phase
     const by = alarm.look(time, LOOK_ROUND * TICK, world.creatures, this.dangerOf, lookouts, (x, z) => this.beach.toShore(x, z), chance)
     if (alarm.phase === 'alarm' && was !== 'alarm') this.warn(by)
@@ -576,7 +616,7 @@ export class Crowd {
     p.alert = undefined
     if (alarm.phase !== 'alarm' || p.doing === 'leave') return
     const { x, y, z } = p.body.position
-    const wet = y < 0
+    const wet = y < beach.level
     const { sleepy, bold } = p.mind.temper
     const threat = alarm.threat!
     const d = hypot(threat.x - x, threat.z - z)
@@ -694,7 +734,7 @@ export class Crowd {
         return
       }
       flying(ball.flight, time, ball.lies)
-      const ground = max(0, this.beach.heightAt(ball.lies.x, ball.lies.z)) + 0.1
+      const ground = this.beach.level + max(0, this.beach.heightAt(ball.lies.x, ball.lies.z)) + 0.1
       if (ball.lies.y > ground) return
       ball.lies.y = ground
       ball.flight = undefined
@@ -705,7 +745,7 @@ export class Crowd {
       const last = this.people.find((p) => p.id === ball.holder)
       if (last && !who(ball.holder) && ball.at < time) {
         // Dropped by someone with other things on their mind.
-        ball.lies = { ...last.body.position, y: max(0, this.beach.heightAt(last.body.position.x, last.body.position.z)) + 0.1 }
+        ball.lies = { ...last.body.position, y: this.beach.level + max(0, this.beach.heightAt(last.body.position.x, last.body.position.z)) + 0.1 }
         ball.holder = undefined
       }
       return
@@ -942,7 +982,7 @@ export class Crowd {
     const d = hypot(t.x - x, t.z - z)
     if (d < t.near) return true
     const goal = this.beach.heightAt(t.x, t.z)
-    const wet = body.position.y < DRY || goal < DRY
+    const wet = body.position.y < this.beach.level + DRY || goal < DRY
     // Nobody wades to get somewhere while there is danger in the water.
     const wary = t.gait !== 'run' && this.beach.toShore(x, z) > 0 && goal >= DRY && !p.duty && this.alarm.phase !== 'calm'
     if (wary && !t.dry) t.way = undefined
@@ -995,7 +1035,7 @@ export class Crowd {
     const highest = swimming ? needs : Infinity
     const here = this.beach.heightAt(x, z)
     // Once stuck in a corner, rough ground is better than staying.
-    const edge = !swimming && (p.stuck.tries > 0 || (gait === 'run' && y < DRY)) ? 0.5 : 8
+    const edge = !swimming && (p.stuck.tries > 0 || (gait === 'run' && y < this.beach.level + DRY)) ? 0.5 : 8
     let best = Infinity
     // Someone running looks no further ahead than they could stop.
     const reach = min(1, 1.5 / top)
@@ -1195,19 +1235,19 @@ export class Crowd {
     const me: Situation = {
       x, z,
       blind: p.act === 'snorkel' || p.act === 'float' || (body.prone > 0.5 && !still) || (p.act === 'supine' && mind.temper.sleepy > 0.4),
-      wet: body.position.y < 0,
+      wet: body.position.y < this.beach.level,
       free: still && !vigil && !p.duty && p.habit === undefined && !(t.kind === 'do' && t.ball),
     }
     if (alarm.threat && (vigil || (p.duty?.stage === 'stand' && alarm.phase === 'alarm') || (p.duty && p.duty.stage !== 'seat'))) {
       const at = this.guest(p.duty?.guest)?.position ?? alarm.threat
-      p.gaze = { x: at.x, y: max(0, at.y), z: at.z }
+      p.gaze = { x: at.x, y: max(this.beach.level, at.y), z: at.z }
       return
     }
     if (p.doing !== 'flee') this.attend(p, me)
     if (p.gaze) return
     if (p.doing === 'guard') {
       const a = body.yaw + 0.8 * sin(time * 0.11 + p.seed * 6)
-      p.gaze = { x: x - 40 * sin(a), y: 0, z: z - 40 * cos(a) }
+      p.gaze = { x: x - 40 * sin(a), y: this.beach.level, z: z - 40 * cos(a) }
       return
     }
     const ball = t?.kind === 'do' ? t.ball : undefined
@@ -1276,7 +1316,7 @@ export class Crowd {
       const d = hypot(o.body.position.x - x, o.body.position.z - z)
       if (!(group?.members.includes(o.id) || (o.party === p.party && d < 9) || (it.kind === 'leap' && d < 14 && chance.next() < 0.7))) continue
       const still = o.tasks[0]?.kind === 'do' && !o.habit
-      o.mind.heed = watch(o.mind, it, time, false, { x: o.body.position.x, z: o.body.position.z, blind: false, wet: o.body.position.y < 0, free: still }, chance)
+      o.mind.heed = watch(o.mind, it, time, false, { x: o.body.position.x, z: o.body.position.z, blind: false, wet: o.body.position.y < this.beach.level, free: still }, chance)
     }
   }
 
@@ -1329,7 +1369,7 @@ export class Crowd {
     const { dressed, snorkel } = p.member
     const { temper, energy } = p.mind
     const { bold, sporty, sleepy } = temper
-    const inSea = p.body.position.y < 0
+    const inSea = p.body.position.y < this.beach.level
     const { phase, since } = this.alarm
     // After a scare people go back in little by little, the bold ones first.
     const wary = phase === 'calm' ? clamp((time - since) / (90 + 200 * (1 - bold)) - 0.25, 0, 1) : 0
@@ -1370,7 +1410,7 @@ export class Crowd {
     if (member.dressed && (SEAGOING.has(doing) || doing === 'jog')) return
     /** People who could be asked along: friends first, then neighbours. */
     const company = (most: number, swimmers: boolean) => {
-      const free = (o: Person) => o !== p && !o.away && !o.duty && !o.geared && o.body.prone === 0 && o.body.position.y > DRY && !(swimmers && (o.member.dressed || o.mind.energy < 0.4)) && (!o.tasks.length || time === 0 || (o.tasks[0]!.kind === 'do' && o.doing === 'rest' && o.party === p.party))
+      const free = (o: Person) => o !== p && !o.away && !o.duty && !o.geared && o.body.prone === 0 && o.body.position.y > this.beach.level + DRY && !(swimmers && (o.member.dressed || o.mind.energy < 0.4)) && (!o.tasks.length || time === 0 || (o.tasks[0]!.kind === 'do' && o.doing === 'rest' && o.party === p.party))
       const own = p.party.members.filter(free)
       return (own.length ? own : this.people.filter((o) => free(o) && hypot(o.party.x - p.party.x, o.party.z - p.party.z) < 18)).slice(0, most)
     }
@@ -1558,7 +1598,7 @@ export class Crowd {
   /** Some put on sunscreen before they go in. */
   private ready(p: Person): Task[] {
     const { place, seed } = p
-    if (!place || this.time === 0 || (seed * 7 + this.time / 97) % 1 > 0.35 || p.body.position.y < DRY) return []
+    if (!place || this.time === 0 || (seed * 7 + this.time / 97) % 1 > 0.35 || p.body.position.y < this.beach.level + DRY) return []
     const { x, z } = p.body.position
     return [{ kind: 'do', acts: ['stand'], x, z, yaw: p.body.yaw + 0.4, lasts: 11, habits: { lotion: 1 } }]
   }
@@ -1576,7 +1616,7 @@ const isUmbrella = (of: unknown) => (of as Partial<Prop>).kind === 'umbrella'
 const stands = (of: unknown) => typeof of === 'object' && isUmbrella(of) && (of as Prop).out
 
 /** In the water, where a swimmer at the surface may ride above its mean level. */
-const immersed = ({ mode, position }: Readonly<Swimmer>) => mode === 'surface' || mode === 'underwater' || position.y < -0.3
+const immersed = ({ mode, position }: Readonly<Swimmer>, level: number) => mode === 'surface' || mode === 'underwater' || position.y < level - 0.3
 
 /** Where to look to meet someone's eyes. */
 const face = ({ position: { x, y, z }, prone, height }: Readonly<Swimmer>) => ({ x, y: y + (prone > 0.5 ? 0.15 : 0.92 * height), z })

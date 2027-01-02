@@ -1,6 +1,6 @@
 import { DoubleSide, Group, MeshBasicNodeMaterial, Vector2, type Node, type Texture } from 'three/webgpu'
 import { attribute, cameraPosition, cross, dot, float, Fn, length, max, mix, normalize, positionWorld, pow, reflect, select, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl'
-import { bearings, createFace, createLip, dropped, faceDrop, LIP, lipOf, type Break, type Sea } from '../../sim/waves'
+import { bearings, createFace, createLip, dropped, faceDrop, LIP, lipOf, RETREAT, type Break, type Sea } from '../../sim/waves'
 import type { Ground } from '../ground'
 import type { Medium } from '../medium'
 import type { Frame, Layer } from '../stage'
@@ -83,7 +83,8 @@ export class Breaker implements Layer {
     if (!peel) return
     const { spot } = peel
     const { nx, nz, lx, lz, length } = bearings(spot)
-    const [x0, z0] = spot.from
+    // The bar stays where it is, so at low tide the waves break further out on it.
+    const x0 = spot.from[0] + nx * sea.level * RETREAT, z0 = spot.from[1] + nz * sea.level * RETREAT
     const eye = camera.position
     const mid = length / 2
     if (hypot(x0 + lx * mid - eye.x, z0 + lz * mid - eye.z) > FAR) return
@@ -126,7 +127,7 @@ export class Breaker implements Layer {
         }
         const q = (x - x0) * -nz + (z - z0) * nx
         const top = sea.height(x, z, time, this.ground.heightAt(x, z))
-        const hollow = lipOf(face, face.since, spot.hollow, this.lip)
+        const hollow = lipOf(face, face.since, sea.hollow, this.lip)
         if (hollow && face.weight > 0.6) this.throwLip(x, top, z, q, time, spot.height)
         else lips.rest()
         // The bank of foam follows the crest as a whole, not each lump on it.
@@ -174,7 +175,7 @@ export class Breaker implements Layer {
   private roll(x: number, top: number, z: number, q: number, time: number, spot: Break, hollow: boolean): void {
     const { foam: { at, more }, face, lip, mounds } = this
     const { tall, since, speed, wave, nx, nz } = face
-    const throws = hollow || spot.hollow >= LIP.least
+    const throws = hollow || this.sea.hollow >= LIP.least
     const lands = throws ? (sqrt((2 * tall) / G) * speed) / tall : 0.2
     const grown = ramp(lands - 0.2, lands + 2.6, since + 0.7 * uneven(q * 0.6, wave + 5))
     const left = 1 - ramp(TIRES[0], TIRES[1], since)

@@ -4,11 +4,6 @@
  "region": "A practice pool in the sun",
  "latitude": 33.9,
  "longitude": -117.8,
- "tour": {"name": "First breaths", "stops": [
-    {"x": 1.25, "z": 4, "story": "Stop and float here. Breathe slowly, and let each breath out take longer than the one before."},
-    {"x": 1.25, "z": -9, "story": "The floor begins to slope. Ease your ears early and often, before they ache."},
-    {"x": 1.25, "z": -19, "story": "Five metres of water below. Hang still, look up at the light, and practise keeping your depth."}
-  ]},
  "waters": {"body": "pool", "density": 1.0, "altitude": 60, "warmth": {"top": 27, "deep": 26.5, "from": 2, "to": 5}},
  "grid": {"width": 416, "height": 512, "cell": 0.25, "x": -51.875, "z": -63.875, "base": -8},
  "far": {"width": 416, "height": 512, "cell": 10, "x": -2075, "z": -2555, "base": -8},

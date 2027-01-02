@@ -1,3 +1,6 @@
+import { bare } from '../sim/pools'
+import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
+import { refusal } from '../sim/launch'
 import { Ghost } from '../view/ghost'
 import { saveSettings } from '../ui/settings'
 import { sample, keepRun, type Run } from './ghost'
@@ -10,7 +13,7 @@ import { activities } from './activities'
 import type { CreateFeature } from './game'
 import { advance, gentle, current, destination, goalsAt, rewards, type Observation } from './goals'
 import { distance, Race, races, stopwatch, type Course } from './races'
-import { best, logDive, logRide, Swim, swimming } from './records'
+import { best, logDive, logRide, logTrip, Swim, swimming } from './records'
 import { Store } from './store'
 import { held } from './travel'
 
@@ -23,12 +26,15 @@ interface Tracked {
 
 let tracked: Tracked | undefined
 let buoy: { x: number; z: number } | undefined
+let craft: CraftKind | undefined
 export function trackedGoal() { return tracked }
 /** The next buoy of the race that is on. */
 export function nextBuoy() { return buoy }
+/** What the race that is on is raced in, if it is not swum. */
+export function raceCraft() { return craft }
 
 export const progress: CreateFeature = async game => {
-  const { profile, events, hud, site: { info, terrain }, controls } = game
+  const { profile, events, hud, site: { info, terrain, sea: tidal }, controls } = game
   const site = info.id
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
@@ -54,11 +60,11 @@ export const progress: CreateFeature = async game => {
   const local = goalsAt(info)
   const quiet = local.map(gentle)
   const stories = () => game.settings.calmAnimals ? quiet : local
-  const courses = races[site]!
+  const courses = races[site]!.filter(c => !c.craft || !refusal(game.environment, c.craft))
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)
-  const ghost = new Ghost(game.stage.waterAt)
+  const ghost = new Ghost(game)
   game.stage.add(ghost)
   let run: Run | undefined
   let race: Race | undefined
@@ -76,7 +82,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), ...event }
+    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -123,7 +129,7 @@ export const progress: CreateFeature = async game => {
     update({ seen: species })
   })
   events.on('photo', ({ blob, species, at, depth, activity }) => {
-    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, -game.swimmer.position.y),
+    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, game.site.sea.level - game.swimmer.position.y),
       activity: activity ?? game.swimmer.activity, species, caption: '' })
     update({ photo: species })
     persist()
@@ -141,6 +147,8 @@ export const progress: CreateFeature = async game => {
     update({ ride: true })
     store.save()
   })
+  events.on('craft', craft => update({ craft }))
+  events.on('trip', trip => logTrip(profile, trip, site, Date.now()))
   events.on('skill', () => store.save())
   events.on('race', ({ id, seconds, finished }) => {
     if (!finished) return
@@ -161,7 +169,7 @@ export const progress: CreateFeature = async game => {
     ghost.show()
     events.send('race', { id: race.course.id, seconds: Math.max(0, race.seconds), finished })
     race = undefined
-    buoy = undefined
+    buoy = craft = undefined
     offer()
     hud.race()
     buoys.show()
@@ -171,24 +179,47 @@ export const progress: CreateFeature = async game => {
     climbing = 0
     for (const boat of game.world.boats ?? []) boat.pickup = undefined
     const to = course.marks[1]!
+    if (course.craft) return launch(course, course.craft, to)
     controls.activity = game.choices.activity = game.swimmer.activity = 'swim'
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
     const beside = course.walls ? 0 : 1.35
-    game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw), 0)
+    game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw))
     // Shallow enough to stand in, but a length begins afloat.
     if (course.walls) {
       Object.assign(game.swimmer, { prone: 1, mode: 'surface', grounded: false })
-      game.swimmer.position.y = -0.17
+      game.swimmer.position.y = tidal.level - 0.17
     }
+    under(course, to)
+  }
+  const under = (course: Course, to: { x: number; z: number }) => {
     swim.reset()
     const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
     race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
     run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
     buoy = to
+    craft = course.craft
     near = true
     offer()
+  }
+  /** Puts the player at the start buoy, seated in the craft. */
+  const launch = (course: Course, kind: CraftKind, to: { x: number; z: number }) => {
+    const { world, swimmer: s, environment } = game
+    const i = world.crafts?.findIndex((c, n) => n < CRAFTS.length && c.kind === kind) ?? -1
+    const c = world.crafts?.[i]
+    if (!c) return hud.say('There is no craft to race here.')
+    const yaw = Math.atan2(start.x - to.x, start.z - to.z)
+    const x = start.x + 2.2 * Math.cos(yaw), z = start.z - 2.2 * Math.sin(yaw)
+    game.drop(x, z, 0)
+    beach(c, environment, x, z, yaw)
+    takeCraft(world, s, i, environment, {
+      demand: game.settings.demand, skill: profile.skills[kind === 'sail' ? 'sailing' : 'paddling'], byHand: game.settings.byHand, seated: true,
+    })
+    controls.activity = game.choices.activity = kind
+    controls.yaw = s.yaw = yaw
+    controls.pitch = -0.08
+    under(course, to)
   }
   store.onReplace = () => {
     swim.reset()
@@ -210,8 +241,9 @@ export const progress: CreateFeature = async game => {
       saveSettings(game.settings)
     },
     racing: () => race?.course,
-    held: () => game.flying ? 'Land the drone to race.' : held(game),
+    held: () => game.flying ? 'Land the drone to race.' : game.swimmer.crew?.phase === 'ride' && !game.swimmer.vitals?.out ? '' : held(game),
     near: () => near || !!race,
+    aboard: () => game.swimmer.crew?.kind,
     start(course) {
       game.play()
       begin(course)
@@ -276,7 +308,7 @@ export const progress: CreateFeature = async game => {
       }
       if (world.tick % 6 === 0) {
         update()
-        const close = swimming(s) && distance(s.position, start) < 6
+        const close = (swimming(s) || s.crew?.phase === 'ride') && distance(s.position, start) < 6
         if (near !== close) {
           near = close
           offer()
@@ -285,21 +317,21 @@ export const progress: CreateFeature = async game => {
       }
       if (!race) return
       const result = race.tick(s)
-      if (run && race.seconds >= 0) sample(run, s, race.seconds)
+      if (run && race.seconds >= 0) sample(run, s, race.seconds, tidal.level)
       if (result === 'split') {
         buoys.show(race.course, race.next)
         buoy = race.course.marks[race.next]
         hud.say(`${race.course.walls ? race.splits.length * 50 + ' m' : 'Buoy ' + race.splits.length} at ${stopwatch(race.seconds)}`)
       } else if (result) {
-        if (result === 'cancel') hud.say('Race stopped. Stay in swimming mode and follow the course.', 4)
+        if (result === 'cancel') hud.say(race.course.craft ? 'Race stopped. Stay with your craft and follow the course.' : 'Race stopped. Stay in swimming mode and follow the course.', 4)
         end(result === 'finish')
       }
     },
-    frame() {
+    frame(dt) {
       if (race) {
         const mode = game.settings.ghost
         const opponent = mode === 'Off' ? undefined : mode === 'Friend' ? profile.guests : profile.ghosts
-        ghost.show(opponent?.[race.course.id], race.seconds)
+        ghost.show(opponent?.[race.course.id], race.seconds, dt, tidal.level)
         hud.race(race.reading(game.swimmer.position))
       }
     },

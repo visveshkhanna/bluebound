@@ -1,4 +1,5 @@
 import type { Intent, Ride, Stroke, Swimmer, Vitals } from '../sim/types'
+import type { Sea } from '../sim/waves'
 import type { Ground } from '../view/ground'
 import { between, limit, type Mixer } from './mixer'
 
@@ -35,7 +36,7 @@ export class Body {
   private lastInhale = -Infinity
   private lastGasp = -Infinity
 
-  constructor(private m: Mixer, private ground: Ground) {}
+  constructor(private m: Mixer, private ground: Ground, private readonly sea: Pick<Sea, 'level'>) {}
 
   intent(s: Swimmer, mine: Intent) {
     const diving = mine.dive || mine.vertical < -0.1 || (mine.forward > 0 && mine.pitch < -0.6)
@@ -104,7 +105,7 @@ export class Body {
       return
     }
     const rock = !this.ground.sandy(x, z) && this.ground.brokenAt(x, z) > 0.34
-    const wet = this.ground.heightAt(x, z) < 0.38
+    const wet = this.ground.heightAt(x, z) < this.sea.level + 0.38
     m.rush(to, rock ? 310 : wet ? 135 : 220, between(0.34, 0.5), rock ? 0.14 : 0.24, 0, 0.045)
     m.rush(to, rock ? 1830 : wet ? 810 : 2950, 0.12, rock ? 0.1 : 0.29, 0.025, 0.19)
     if (rock) m.tone(to, between(380, 512), 260, 0.04, 0.093, 0, 0.03, 'triangle')
@@ -140,8 +141,8 @@ export class Body {
       this.recovery = this.beat = this.glide = 0
       this.nextBreath = m.context.currentTime + 1
     } else if (!s.vitals?.out) {
-      if (water && !this.water && !s.passage) m.splash(Math.min(2, 0.52 + this.descent * 0.25 + s.effort * 0.22))
-      if (s.grounded && step !== this.step && s.effort > 0.1 && !s.passage) this.footsteps(s, step)
+      if (water && !this.water && !s.passage && s.crew?.phase !== 'leave') m.splash(Math.min(2, 0.52 + this.descent * 0.25 + s.effort * 0.22))
+      if (s.grounded && step !== this.step && s.effort > 0.1 && !s.passage && (!s.crew || s.crew.phase === 'haul')) this.footsteps(s, step)
       if (s.prone > 0.5 && s.effort > 0.08 && !s.passage && (!s.ride || s.ride.phase === 'paddle')) {
         if (s.mode === 'surface' && s.activity !== 'snorkel' && s.activity !== 'scuba' && handEntry(this.phase, s.phase, s.stroke)) {
           m.splash(0.62 * s.effort, m.stereo(m.close, s.stroke === 'breaststroke' ? 0 : s.phase < 0.5 ? -0.45 : 0.45))
