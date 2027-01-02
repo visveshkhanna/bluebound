@@ -30,11 +30,18 @@ export function besideWay(p: V2, way: readonly (readonly [number, number])[]): F
   return near
 }
 
+/** How much a face looks north or south rather than east or west. */
+const facing = (tilt: V2): F => smoothstep(0.35, 0.65, abs(tilt.x).div(max(abs(tilt.x).add(abs(tilt.y)), 0.01))) as F
+
+/** A picture laid on a steep face. Both ways of laying it are read, as sliding from one to the other would smear it into rings. */
+function onFace(noise: Texture, p: V2, turn: F, lay: (side: F) => V2): V4 {
+  return mix(texture(noise, lay(p.x as F)), texture(noise, lay(p.y as F)), turn).toVar() as unknown as V4
+}
+
 /** Gullies that run down a mountain face, which hold snow. */
-function wallish(p: V2, y: F, tilt: V2, noise: Texture): F {
-  const side = mix(p.x, p.y, smoothstep(0.35, 0.65, abs(tilt.x).div(max(abs(tilt.x).add(abs(tilt.y)), 0.01))))
-  const wide = texture(noise, vec2(side.div(210), y.div(900))) as unknown as V4
-  const tight = texture(noise, vec2(side.div(61).add(y.div(160)), y.div(330))) as unknown as V4
+function wallish(p: V2, y: F, turn: F, noise: Texture): F {
+  const wide = onFace(noise, p, turn, (side) => vec2(side.div(210), y.div(900)))
+  const tight = onFace(noise, p, turn, (side) => vec2(side.div(61).add(y.div(160)), y.div(330)))
   return wide.b.mul(0.5).add(tight.a.mul(0.5)) as F
 }
 
@@ -56,6 +63,7 @@ interface Lie {
 
 /** Snow over the land of a polar place, and the broken blue ice of its glacier. */
 export function snowfield(plan: PolarPlan, from: number, { p, y, up, tilt, fine, broad, grain, baked, away, noise }: Lie) {
+  const turn = facing(tilt).toVar() as unknown as F
   // High up, whatever is too steep for snow is rock.
   const low = smoothstep(95, 50, y.add(broad.b.mul(30)))
   const glacier = smoothstep(4, -14, p.y.sub(along(p.x, plan.glacier)).add(broad.b.sub(0.5).mul(26))).toVar()
@@ -68,7 +76,7 @@ export function snowfield(plan: PolarPlan, from: number, { p, y, up, tilt, fine,
     bare = max(bare, smoothstep(n.r * 1.25, n.r * 0.55, p.sub(vec2(n.x, n.z)).length().add(broad.b.sub(0.5).mul(n.r)).add(fine.a.sub(0.5).mul(5)))) as F
   }
   bare = bare.toVar()
-  const snow = near.mul(mix(smoothstep(0.58, 0.7, up.add(wallish(p, y, tilt, noise).sub(0.5).mul(0.42))), lies, low.max(smoothstep(300, 60, away)))).mul(bare.mul(smoothstep(0.42, 0.6, broad.a.mul(0.6).add(fine.b.mul(0.4)).add(0.02))).oneMinus()).toVar()
+  const snow = near.mul(mix(smoothstep(0.58, 0.7, up.add(wallish(p, y, turn, noise).sub(0.5).mul(0.42))), lies, low.max(smoothstep(300, 60, away)))).mul(bare.mul(smoothstep(0.42, 0.6, broad.a.mul(0.6).add(fine.b.mul(0.4)).add(0.02))).oneMinus()).toVar()
   const cover = max(snow, glacier.mul(low)).toVar()
 
   // Blown snow lies in low, sharp ridges.
@@ -85,12 +93,11 @@ export function snowfield(plan: PolarPlan, from: number, { p, y, up, tilt, fine,
   snowy.assign(mix(snowy, vec3(0.5, 0.33, 0.26).mul(fine.a.mul(0.5).add(0.75)), guano))
 
   // Faces of ice, seen side on: yearly layers, runnels, and the blue of cracks that hold their light.
-  const side = mix(p.x, p.y, smoothstep(0.35, 0.65, abs(tilt.x).div(max(abs(tilt.x).add(abs(tilt.y)), 0.01)))).toVar()
-  const wall = texture(noise, vec2(side.div(9), y.div(23))).toVar() as unknown as V4
-  const crumbs = texture(noise, vec2(side.div(2.3), y.div(3.1))).toVar() as unknown as V4
+  const broadly = onFace(noise, p, turn, (side) => vec2(side.div(53).add(y.div(190)), y.div(87)))
+  const wall = mix(onFace(noise, p, turn, (side) => vec2(side.div(9), y.div(23)).add(broadly.rg.mul(0.5))), broadly, 0.38).toVar() as unknown as V4
   // Too small to see from afar, where it would only repeat.
-  const flakes = mix(vec4(0.5), crumbs, smoothstep(260, 60, away)).toVar() as V4
-  const layers = sin(y.mul(1.9).add(side.mul(0.11)).add(wall.b.mul(7))).mul(0.5).add(0.5)
+  const flakes = mix(vec4(0.5), onFace(noise, p, turn, (side) => vec2(side.div(3.7).add(y.div(11)), y.div(4.3)).add(wall.ba.mul(0.9))), smoothstep(130, 25, away)).toVar() as V4
+  const layers = sin(y.mul(1.9).add(broadly.b.mul(9)).add(wall.b.mul(4))).mul(0.5).add(0.5)
   const open = smoothstep(0.62, 0.3, baked.a).toVar()
   const sheer = smoothstep(0.86, 0.62, up.add(grain.mul(0.06))).mul(glacier).mul(low).toVar()
   const blue = clamp(open.mul(0.7).add(smoothstep(0.42, 0.72, wall.a.add(flakes.b.mul(0.35)).sub(0.14)).mul(0.62)).add(layers.mul(0.1)).add(smoothstep(9, 0, y).mul(0.2)), 0, 1)

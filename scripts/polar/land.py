@@ -113,7 +113,7 @@ def build(g):
     torn = ease(420, 0, ice_line) * 0.75 + 0.25 * ease(0.1, 0.9, noise(x, z, 160, 48) + 0.3)
     cracks = lines(across, 19) * 7.5 + lines(bend, 27) * 5 * ease(260, 20, ice_line) + abs(noise(x, z, 8, 51, 2)) * 1.6
     cliff -= np.minimum(cracks * torn * ease(0, 9, ice_line), cliff * 0.7) * (1 if fine else 0.55)
-    rise = ease(-0.6 * cell, 2.2 * max(cell, 1), ice_line)
+    rise = ease(-0.6 * cell, 3.6 if fine else 2.2 * cell, ice_line)
     up = shore + (cliff - shore) * ice
     on = np.where(ice > 0.5, ice_line > -0.6 * cell, d > 0)
     up = np.where(ice > 0.5, up * np.maximum(rise, 0.02), up)
@@ -139,6 +139,10 @@ def build(g):
     hard = ease(0.15, 0.75, noise(x, z, 75, 71) + 0.25)
     bed += (abs(noise(x, z, 13, 75, 4)) * 1.5 * hard + noise(x, z, 38, 79) * 0.5) * ease(1.2, 7, -bed) * (1 if fine else 0.6)
     bed = np.minimum(bed, -0.02 - 0.02 * np.minimum(out, 10))
+    if fine:
+        # A wall that crosses the cells at a slant would show their corners as teeth.
+        soft = nd.gaussian_filter(up, 0.9)
+        up = np.where(on & (ice > 0.5), np.where(ice_line > 1, soft, np.minimum(soft, up + 3)), up)
     return np.where(on, np.maximum(up, 0.02), bed), x, z, d, ice, hard
 
 
