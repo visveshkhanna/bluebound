@@ -8,6 +8,8 @@ import { foot, type Screen } from './screens'
 import { Tabs } from './tabs'
 
 interface GoalSource {
+  ghost?(): string
+  switchGhost?(): void
   calm?(): boolean
   site: Site
   profile: Profile
@@ -77,6 +79,9 @@ export class GoalsScreen implements Screen {
     const lines = tab === 2
       ? this.source.courses.map((course) => this.race(course))
       : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(this.source.calm?.() ? gentle(goal) : goal))
+    if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {
+      this.page.replaceChildren(el('h3', {}, 'Race ghost'), el('p', {}, 'Press to cycle through your best run, a friend and off. Finish once to record a ghost. Share or import runs in Notebook → Save.'))
+    }, () => this.source.switchGhost?.()))
     const at = tab === 2 ? 0 : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
     lines[at]!.dataset.first = ''
@@ -143,6 +148,7 @@ export class GoalsScreen implements Screen {
       this.page.replaceChildren(
         this.chart(course.id, marks, [], 0, marks),
         el('h3', {}, course.name),
+        el('p', { className: 'small' }, 'Ghost · ' + (source.ghost?.() ?? 'Best') + (source.ghost?.() === 'Friend' ? source.profile.guests?.[course.id] ? ' · ' + stopwatch(source.profile.guests[course.id]!.seconds) : ' · Import a run in Notebook → Save' : '')),
         el('p', {}, `${Math.round(course.metres)} m, starting at ${course.from}. ${best ? `Your best is ${stopwatch(best)}.` : 'You have no time here yet.'}`),
         el('p', { className: 'story' }, 'You begin at the orange buoy. Wait there for the countdown, then swim past each buoy within 2 m, at the surface.'),
         el('p', { className: held && !on ? 'reward bad' : 'small' }, ...(held && !on ? [held] : [el('kbd', {}, 'Enter'), on ? 'Give up this race' : 'Go to the start'])),

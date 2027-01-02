@@ -7,7 +7,8 @@ import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
 import { duration } from '../game/records'
-import { portrait, Store, unpack, type Photo } from '../game/store'
+import { createProfile } from '../game/profile'
+import { pack, portrait, Store, unpack, type Photo } from '../game/store'
 import { FISH, LARGE, placeOf, type Entry } from '../life/catalogue'
 import { VISITORS } from '../life/traits'
 import type { Glimpse } from '../life/notice'
@@ -365,6 +366,7 @@ export class Notebook implements Screen {
       el('div', { className: 'page' }, caption, el('dl', {}, ...facts.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
         el('div', { className: 'lines' }, back.root,
           act('Save to this device', '', () => download(p.blob, `Bluebound ${new Date(p.at).toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`)).root,
+          act('Share photograph', 'Keep a copy your friend can import.', () => download(pack({ profile: createProfile(), photos: [p] }), 'Photograph.bluebound')).root,
           act('Delete', '', () => {
             store.delete(p.id)
             this.escape()
@@ -432,6 +434,21 @@ export class Notebook implements Screen {
     const file = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
     let chosen: Awaited<ReturnType<typeof unpack>> | undefined
     let reading = 0
+    const shared = el('input', { type: 'file', hidden: true, accept: '.bluebound' })
+    shared.onchange = async () => {
+      const file = shared.files?.[0]
+      shared.value = ''
+      if (!file) return
+      try {
+        const copy = await unpack(file)
+        const photos = copy.photos.filter(p => p.width === undefined)
+        const runs = copy.profile.ghosts ?? {}
+        for (const p of photos) store.put({ ...p, id: crypto.randomUUID() })
+        this.game.profile.guests = { ...this.game.profile.guests, ...runs }
+        store.save()
+        note.textContent = photos.length + ' photographs and ' + Object.keys(runs).length + ' runs added. Choose Friend in Goals → Races → Race ghost.'
+      } catch { note.textContent = 'Could not read the shared file.' }
+    }
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {
       if (!chosen) return
       void store.replace(chosen).then(() => (note.textContent = 'Your copy is back in place.'), () => (note.textContent = 'The copy could not be written. Nothing was lost. Try again.'))
@@ -466,6 +483,10 @@ export class Notebook implements Screen {
       }),
       act('Bring back a copy', 'Opens a file that you kept earlier.', () => file.click()),
       replace,
+      act('Share best runs', 'Only race ghosts are included.', () => {
+        download(pack({ profile: { ...createProfile(), ghosts: this.game.profile.ghosts }, photos: [] }), 'Race ghosts.bluebound')
+      }),
+      act('Add from a friend', 'Copy ghosts and photographs from a Bluebound file. Your records stay yours.', () => shared.click()),
       act('Erase everything', 'Progress, records and photographs of every place, on this device.', () => {
         reading++
         chosen = undefined
@@ -479,7 +500,7 @@ export class Notebook implements Screen {
       name.textContent = help.name
       text.textContent = help.text
     })
-    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file), el('div', { className: 'page' }, name, text, note,
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list, file, shared), el('div', { className: 'page' }, name, text, note,
       el('p', { className: 'small' }, store.persistent ? 'Your progress is kept in this browser.' : 'This browser does not let the game keep anything. Your progress ends with this tab, so keep a copy.'))))
   }
 }
