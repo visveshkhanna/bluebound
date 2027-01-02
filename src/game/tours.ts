@@ -16,11 +16,6 @@ const trails: Record<string, Trail> = {
     { x: -166, z: -216, story: 'Watch for green turtles grazing on algae. Give them room to come up for air.' },
     { x: -166, z: -234, story: 'The bottom rises toward the crest. Watch how the swell steepens over the reef.' },
   ] },
-  'trunk-bay': { name: 'Trunk Cay snorkel trail', stops: [
-    { x: 33, z: 60, story: 'Look across the pale bottom. Sand reflects sunlight back through the water.' },
-    { x: 33, z: 42, story: 'This reef rises toward Trunk Cay. Look for grazing fish along the edge.' },
-    { x: 33, z: 24, story: 'Look into the gaps in the reef. Small fish can hide here when bigger fish pass.' },
-  ] },
   'waimea-bay': { name: 'Pinballs', stops: [
     { x: 109, z: 155, story: 'The rocks under Pinballs lift incoming waves. Watch for foam above the ledges.' },
     { x: 109, z: 138, story: 'Look for the line where the rock meets sand. Fish patrol both habitats here.' },
@@ -35,6 +30,10 @@ const trails: Record<string, Trail> = {
 
 export function trailAt(site: Site): Trail | undefined {
   const { info, terrain } = site
+  if (info.reef.trail?.length) return {
+    name: info.reef.trail[0]!.title,
+    stops: info.reef.trail.map(({ x, z, title, lines }) => ({ x, z, story: title + '. ' + lines.join(' ') })),
+  }
   if (trails[info.id]) return trails[info.id]
   for (const r of info.regions) {
     for (const sign of [1, -1]) {
@@ -76,7 +75,7 @@ export function tours(game: Game, buddy: () => Buddy) {
     ;(game.outings ??= []).push({
       id: key, name: id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
       state: () => activity === id ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
-      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to three stops. Stay close while they point things out. Return here to leave at any time.',
+      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops. Stay close while they point things out. Return here to leave at any time.',
       go() {
         if (activity === id) { leave(); game.play(); say('Tour ended.'); return }
         if (allowed() || !trail) return

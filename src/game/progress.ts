@@ -55,7 +55,7 @@ export const progress: CreateFeature = async game => {
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)
-  const ghost = new Ghost()
+  const ghost = new Ghost(game.stage.waterAt)
   game.stage.add(ghost)
   let run: Run | undefined
   let race: Race | undefined

@@ -43,6 +43,7 @@ async function residents(site: string): Promise<Page[]> {
   if (info.stingrays?.length) large.add('Southern stingray')
   if (info.seaLions?.length) large.add('California sea lion')
   if (info.leopardSharks?.length) large.add('Leopard shark')
+  if (site === 'la-jolla') large.add('Gray whale')
   if (info.offshore) large.add('Spinner dolphin').add('Humpback whale')
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r) }))]
 }
@@ -266,7 +267,7 @@ export class Notebook implements Screen {
     const follow = act(this.habitat.id === id ? 'Stop following' : 'Follow on compass', '', () => {
       if (this.habitat.id === id) this.habitat.stop()
       else if (!this.habitat.follow(entry)) {
-        follow.root.textContent = 'No sightings nearby. Try again later.'
+        follow.root.textContent = this.game.herd.season?.present(id, 0) === false ? 'Try another month in Explore. ' + this.game.herd.season.note : 'No sightings nearby. Try again later.'
         return
       }
       if (this.game.mode === 'menu') this.back()
@@ -316,7 +317,8 @@ export class Notebook implements Screen {
         const name = el('input', { type: 'text', value: note.name, maxLength: 32, ariaLabel: 'Animal name' })
         name.dataset.item = ''
         name.onchange = () => {
-          note.name = name.value.trim() || note.name
+          const chosen = name.value.trim()
+          if (chosen && !(chosen in Object.prototype)) note.name = chosen
           name.value = note.name
           row.querySelector('.line-name')!.textContent = note.name
           this.game.save()
@@ -446,7 +448,7 @@ export class Notebook implements Screen {
         for (const p of photos) store.put({ ...p, id: crypto.randomUUID() })
         this.game.profile.guests = { ...this.game.profile.guests, ...runs }
         store.save()
-        note.textContent = photos.length + ' photographs and ' + Object.keys(runs).length + ' runs added. Choose Friend in Goals → Races → Race ghost.'
+        note.textContent = 'Added photographs (' + photos.length + ') and runs (' + Object.keys(runs).length + '). Choose Friend in Goals → Races → Race ghost.'
       } catch { note.textContent = 'Could not read the shared file.' }
     }
     const replace = act('Put the copy in its place', 'Your progress and photographs here are replaced by those in the file.', () => {

@@ -5,7 +5,7 @@ import type { Herd } from '../../../life/minds/herd'
 import type { Creature } from '../../../sim/types'
 import type { Site } from '../../../site/site'
 import type { Layer, Stage } from '../../stage'
-import { dolphins, humpbacks } from './cetaceans'
+import { dolphins, humpbacks, grayWhales } from './cetaceans'
 import { seaLions } from './cove'
 import { release, type Body, type Kin, type LoadKin } from './kin'
 import { eagleRays } from './ray'
@@ -19,6 +19,7 @@ const KIN: Readonly<Record<string, LoadKin>> = {
   'Eagle ray': eagleRays,
   'Southern stingray': stingrays,
   'California sea lion': seaLions,
+  'Gray whale': grayWhales,
   'Humpback whale': humpbacks,
   'Spinner dolphin': dolphins,
 }

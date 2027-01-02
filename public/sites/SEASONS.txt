@@ -11,3 +11,9 @@ https://www.nps.gov/articles/viis-turtle-monitoring-2017.htm
 
 The particular animals present, migration cutoffs and seasonal changes in swell,
 visibility and temperature are game approximations. They are not forecasts.
+
+La Jolla • Gray whales pass San Diego in winter, returning north in spring.
+https://www.nps.gov/cabr/learn/nature/whale-watching.htm
+https://www.fisheries.noaa.gov/species/gray-whale
+The gray whale adapts the credited humpback.glb mesh with shorter flippers,
+an arched snout, dorsal knobs and mottled skin. See ../life/LICENSE.txt.

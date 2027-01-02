@@ -5,7 +5,7 @@ export class Ghost {
   readonly object = new Group()
   private readonly figure = new Group()
   private readonly shape = new SphereGeometry(1, 16, 10)
-  private readonly mist = new MeshBasicNodeMaterial({ color: 0x99fff3, transparent: true, opacity: 0.34, depthWrite: false })
+  private readonly mist = new MeshBasicNodeMaterial({ color: 0xb4fff7, transparent: true, opacity: 0.49, depthWrite: false })
   private readonly arms: Group[] = []
   private readonly hull = this.part(this.object, 0, 0, 0, 0.33, 0.08, 1.55)
 
@@ -13,11 +13,12 @@ export class Ghost {
     const mesh = new Mesh(this.shape, this.mist)
     mesh.position.set(x, y, z)
     mesh.scale.set(w, h, d)
+    mesh.renderOrder = 4
     parent.add(mesh)
     return mesh
   }
 
-  constructor() {
+  constructor(private water: (x: number, z: number) => number) {
     this.object.visible = false
     this.object.add(this.figure)
     this.part(this.figure, 0, 0.14, 0, 0.21, 0.39, 0.14)
@@ -41,7 +42,9 @@ export class Ghost {
     this.hull.visible = riding
     this.object.position.set(x + 0.9 * Math.cos(yaw), y, z - 0.9 * Math.sin(yaw))
     this.object.rotation.y = yaw
-    this.figure.position.y = riding ? 1 - 0.78 * prone : 0.06
+    const level = this.water(this.object.position.x, this.object.position.z)
+    if (riding || Math.abs(y - level) < 0.85) this.object.position.y = level
+    this.figure.position.y = riding ? 1 - 0.78 * prone : 0.03
     this.figure.rotation.x = -prone * Math.PI / 2
     for (let i = 0; i < 2; i++) {
       const arm = this.arms[i]!

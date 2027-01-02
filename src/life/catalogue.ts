@@ -48,6 +48,7 @@ export const LARGE: Readonly<Record<string, Entry>> = {
   'Southern stingray': { name: 'Southern stingray', latin: 'Hypanus americanus', note: 'Settles on the sand and digs out prey. It is calm if you leave it room.', where: 'On open sand.' },
   'California sea lion': { name: 'California sea lion', latin: 'Zalophus californianus', note: 'Unlike true seals, it has small outer ears and can walk on its flippers.', where: 'On the ledges by the cove, and in the water below them.' },
   'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },
+  'Gray whale': { name: 'Gray whale', latin: 'Eschrichtius robustus', note: 'Migrates along California between northern feeding grounds and lagoons in Mexico.', where: 'Blue water west of the kelp, December to March.' },
   'Humpback whale': { name: 'Humpback whale', latin: 'Megaptera novaeangliae', note: 'Spends the winter in Hawaiʻi to breed. Only males sing.', where: 'Far out in deep water. Take the boat.' },
   'Spinner dolphin': { name: 'Spinner dolphin', latin: 'Stenella longirostris', note: 'Leaps and spins on its long axis. It rests by day, so it is best watched from a distance.', where: 'Out in deep water.' },
   'Tiger shark': { name: 'Tiger shark', latin: 'Galeocerdo cuvier', note: 'A large, unhurried hunter with faded stripes. Face it, stay together and leave the water calmly.', where: 'Rarely seen. Most likely off the reef at dawn and dusk.' },

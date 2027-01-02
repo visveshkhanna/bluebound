@@ -10,6 +10,8 @@ test('winter migration crosses New Year and leaves resident swimmers', () => {
   expect(summer.swell).toBeLessThan(winter.swell)
   expect(summer.clarity).toBeGreaterThan(winter.clarity)
   expect(summer.tilt).toBeGreaterThan(winter.tilt)
+  expect(season('la-jolla', 12).present('Gray whale', 0)).toBe(true)
+  expect(season('la-jolla', 7).present('Gray whale', 0)).toBe(false)
   expect(season('la-jolla', 8).present('Leopard shark', 4)).toBe(true)
   expect(season('la-jolla', 1).present('Leopard shark', 4)).toBe(false)
   expect(season('trunk-bay', 10).present('Hawksbill turtle', 3)).toBe(true)

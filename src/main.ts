@@ -856,7 +856,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   resize()
   applySettings()
   function applyMonth() {
-    const cycle = herd.season = season(site.info.id, currentMonth(settings.month))
+    const cycle = herd.season = season(site.info.id, currentMonth(settings.month), site.info.seasons)
     stage.light.season(cycle.tilt)
     stage.clarity = cycle.clarity
     attention.murk = murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]! * cycle.clarity
