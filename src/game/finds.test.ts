@@ -265,3 +265,17 @@ test.each(['turtle', 'lion', 'eagle', 'stingray'])('Continue keeps the location 
   expect(rescue.hint).toMatch(/Waiting for an available responder/)
   expect(nearest(game)).toBeUndefined()
 })
+
+test('both helpers stand inland until the gull has cleared the flight path', () => {
+  const { game, run } = incident(true)
+  const person = () => ({ member: {}, body: { position: { x: 10, y: 0, z: 0 } } })
+  Object.assign(game, { company: { crowd: { people: [person(), person()], cry() {} } } })
+  run(3)
+  nearest(game)!.use()
+  run(130)
+  const team = game.company!.crowd!.people
+  for (const p of team) expect(p.duty!.wildlife!.z).toBeGreaterThan(4)
+  expect(team[0]!.duty!.wildlife!.x).not.toBe(team[1]!.duty!.wildlife!.x)
+  run(185)
+  for (const p of team) expect(p.duty?.stage).toBe('back')
+})

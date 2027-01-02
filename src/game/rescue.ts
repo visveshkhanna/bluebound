@@ -116,7 +116,13 @@ export class Rescue {
         person.duty = createDuty('out')
       }
       person.tasks = []
-      person.duty.wildlife = at
+      if (this.bird?.visible) {
+        const a = this.bird.rotation.y
+        const along = person === this.helper ? -2 : 2
+        const x = at.x + 5 * Math.sin(a) + along * Math.cos(a)
+        const z = at.z + 5 * Math.cos(a) - along * Math.sin(a)
+        person.duty.wildlife = { x, y: this.game.stage.groundAt(x, z), z }
+      } else person.duty.wildlife = at
       person.duty.stage = person.lifted ? 'down' : 'out'
       person.duty.since = this.game.world.time
       if (person.member.guard && !this.bird?.visible) this.team?.launch(person)
@@ -228,6 +234,7 @@ export class Rescue {
       const t = world.time - this.lifted
       game.liftingNet = t < 3
       if (game.liftingNet) this.look(bird.position)
+      else if (this.helper || this.backup) this.sendHome()
       bird.position.y += TICK * Math.min(3, t * 2)
       bird.translateZ(-TICK * Math.min(8, t * 4))
       bird.rotation.z = 0.15 * Math.sin(4 * t)
@@ -244,7 +251,6 @@ export class Rescue {
     if (game.liftingNet) this.look(bird.position)
     this.hint = !near ? 'Loose net · ' + direction(game, exit) : !calm ? 'Stand still by the loose end' : 'Hold to lift net · ' + Math.ceil(2 - this.held) + ' s'
     if (this.held < 2) return
-    this.sendHome()
     this.liftedFrom.copy(this.float.position)
     this.lifted = world.time
     this.next = Infinity
