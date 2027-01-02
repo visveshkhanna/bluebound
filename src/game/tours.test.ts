@@ -3,7 +3,14 @@ import { defaults } from '../input/keys'
 import { Buddy } from '../people/buddy'
 import { DAYS } from '../site/fixture'
 import type { Game } from './game'
-import { tours } from './tours'
+import { needsSuit, tours } from './tours'
+import { equipped } from './dive'
+import { gearEffects } from './gear'
+import { season } from '../site/seasons'
+import { warmthAt, watersOf } from '../site/waters'
+import { exposure, hazards } from '../sim/hazards'
+import { createSwimmer } from '../sim/step'
+import { fresh } from '../sim/vitals'
 import { createProfile } from './profile'
 import { trailAt } from './trails'
 
@@ -28,8 +35,8 @@ test('the charted tours stay in open swimming water between stops', () => {
   }
 })
 
-function outing(scuba = true) {
-  const { site, env } = DAYS.find(d => d.info.id === 'hanauma-bay')!
+function outing(scuba = true, place = 'hanauma-bay') {
+  const { site, env } = DAYS.find(d => d.info.id === place)!
   const mind = new Buddy()
   const position = { x: 0, y: 0, z: 0 }
   const buddy = { body: { position: { ...position }, velocity: {}, abilities: {} }, intent: {} }
@@ -101,4 +108,54 @@ test('the surface guide invites a duck dive for a submerged turtle', () => {
   const { game, tick } = outing(false)
   tick(6)
   expect(game.hud.say).toHaveBeenCalledWith(expect.stringMatching(/Duck dive with C.*Green turtle/), 8)
+})
+
+test('the lake guide lends an unlocked outfit without changing the saved suit', () => {
+  const { game } = outing(true, 'sand-harbor')
+  expect(game.tourSuit).toBe(true)
+  expect(game.profile.gear.suit).toBeUndefined()
+  expect(equipped({ suit: 'shorty' }, 'scuba', game.tourSuit).suit).toBe('full')
+  expect(equipped({ suit: 'dry' }, 'snorkel', game.tourSuit).suit).toBe('dry')
+})
+
+test('cold ends either polar outing before the buddy asks a chilled swimmer to wait', () => {
+  for (const scuba of [true, false]) {
+    const { game, mind, tick } = outing(scuba, 'neko-harbour')
+    expect(mind.touring).toBe(true)
+    game.swimmer.vitals!.heat = 0.69
+    tick()
+    expect(mind.touring).toBe(false)
+    expect(mind.order).toBe('up')
+    expect(game.guidance).toBeUndefined()
+    expect(game.hud.say).toHaveBeenCalledWith(expect.stringContaining('Warm up'), 8)
+  }
+})
+
+test('every tour equips a first-time swimmer for the coldest water at every stop in all twelve months', () => {
+  for (const { site, env, info } of DAYS) {
+    const trail = trailAt(site)
+    if (!trail) continue
+    const water = watersOf(info)
+    for (const activity of ['snorkel', 'scuba'] as const) {
+      const s = createSwimmer('test', info.entries[0]!, env)
+      s.mode = activity === 'scuba' ? 'underwater' : 'surface'
+      for (let month = 1; month <= 12; month++) {
+        const shift = season(month, info.seasons).temperature
+        const gear = equipped({ suit: 'shorty' }, activity, needsSuit(water, shift))
+        if (info.polar) gear.suit = 'dry'
+        const kit = gearEffects(gear)
+        const v = fresh(), state = exposure()
+        for (const stop of trail.stops) {
+          const floor = site.terrain.heightAt(stop.x, stop.z)
+          const depth = activity === 'scuba' ? Math.min(8.5, -floor - 1.45) : 0
+          const warmth = warmthAt(water, depth, shift)
+          Object.assign(s.position, { ...stop, y: -depth })
+          state.cold = 105
+          hazards(state, s, v, kit, 5, 500, { warmth, body: water.body, floor, surface: 0, flow: { x: 0, z: 0 }, broken: 0, jellies: [], sea: env.sea })
+          expect(state.cold, info.id + ' ' + month + ' ' + activity).toBeLessThan(105)
+          expect(v.hurt).toBeUndefined()
+        }
+      }
+    }
+  }
 })

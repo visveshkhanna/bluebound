@@ -34,6 +34,7 @@ export interface Game {
   guidance?: { name: string; progress: number; at?: { x: number; z: number } }
   errand?: { name: string; at: Vec3 } | undefined
   liftingNet?: boolean
+  tourSuit?: boolean
   startRescue?(species?: string): boolean
   /** Has the buddy, if there is one, swim ahead to a place. Without one, they follow again. */
   ahead?(at?: Vec3): void

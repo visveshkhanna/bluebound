@@ -39,7 +39,7 @@ export function drift(jellies: Jelly[], env: Environment, time: number) {
 }
 
 /** Water below this, in degrees Celsius, chills a swimmer without a suit. */
-const CHILLY = 21
+export const CHILLY = 21
 
 export function exposure() {
   return { cold: 0, reef: 0, wash: 0, jelly: 0, tumble: 0, nextHit: 0, nextRip: 0 }

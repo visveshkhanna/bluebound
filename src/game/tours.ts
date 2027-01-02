@@ -3,14 +3,22 @@ import { activities } from './activities'
 import type { Game } from './game'
 import { distance } from './races'
 import { held } from './travel'
+import { CHILLY } from '../sim/hazards'
+import { watersOf, type Waters } from '../site/waters'
 import { diveData } from './dive'
 import { highlight, trailAt } from './trails'
 import { nameOf } from '../input/keys'
 import { adopt } from './moment'
 import { TICK, type Intent, type Vec3 } from '../sim/types'
 
+export function needsSuit({ warmth }: Waters, season: number) {
+  return Math.min(warmth.top, warmth.deep) + Math.min(0, season) < CHILLY
+}
+
 export function tours(game: Game, buddy: () => Buddy) {
   const trail = trailAt(game.site)
+  const waters = watersOf(game.site.info)
+  const loan = () => !game.site.info.polar && needsSuit(waters, game.herd.season?.temperature ?? 0)
   let activity: 'snorkel' | 'scuba' | undefined
   let index = 0, until = 0, low = false, turnUntil = 0, nextHint = 0
   let phase: 'dive' | 'swim' | 'look' | 'stop' | 'rise' = 'swim'
@@ -32,6 +40,7 @@ export function tours(game: Game, buddy: () => Buddy) {
   function leave() {
     if (!activity) return
     activity = undefined
+    game.tourSuit = false
     game.guidance = undefined
     buddy().touring = false
     buddy().order = 'follow'
@@ -39,12 +48,13 @@ export function tours(game: Game, buddy: () => Buddy) {
   for (const id of ['snorkel', 'scuba'] as const) {
     const key = 'tour/' + game.site.info.id + '/' + id
     const allowed = () => !trail ? 'No open trail here.' : !game.company?.buddy ? 'Wait for your buddy to arrive.' :
+      game.site.info.polar && (game.swimmer.vitals?.heat ?? 1) < 0.72 ? 'Warm up in the refuge or boat before joining the guide.' :
       game.flying ? 'Land the drone first.' : held(game) || (!activities.find(a => a.id === id)?.allowed(game) ? 'This activity is unavailable here.' :
         game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail leaves the shallows.' : '')
     ;(game.outings ??= []).push({
       id: key, name: id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
       state: () => activity === id ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
-      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops in 5–8 minutes. ' + (id === 'scuba' ? 'Descend together, follow the reef and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + ' Return here to leave.',
+      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops in 5–8 minutes. ' + (id === 'scuba' ? 'Descend together, follow the reef and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + (loan() ? ' Full wetsuit on loan until you come ashore.' : '') + ' Return here to leave.',
       go() {
         if (activity === id) { leave(); game.play(); say('Tour ended.'); return }
         if (allowed() || !trail) return
@@ -53,6 +63,7 @@ export function tours(game: Game, buddy: () => Buddy) {
         game.controls.activity = game.choices.activity = game.swimmer.activity = activity = id
         const start = trail.stops[0]!, next = trail.stops[1]!
         game.drop(start.x, start.z)
+        game.tourSuit = loan()
         game.controls.yaw = game.swimmer.yaw = Math.atan2(start.x - next.x, start.z - next.z)
         game.controls.pitch = -0.3
         buddy().join(game.company!.buddy!, game.swimmer, (x, z) => game.site.terrain.heightAt(x, z), false, sea.level)
@@ -88,6 +99,13 @@ export function tours(game: Game, buddy: () => Buddy) {
     const { swimmer: s, world: { time }, company, profile, controls } = game
     const p = company?.buddy, v = s.vitals, mind = buddy(), a = s.position
     if (!p || !v || v.out || v.resting || s.activity !== activity || s.passage || game.flying) return leave()
+    if (game.site.info.polar && (v.heat ?? 1) < 0.7) {
+      leave()
+      mind.order = 'up'
+      mind.signal(p, 'up', time, a)
+      say('Tour ended for warmth. ' + (s.mode === 'underwater' ? 'Rise slowly with me. ' : '') + 'Warm up in the boat or refuge.')
+      return
+    }
     const b = p.body.position, scuba = activity === 'scuba'
     const air = scuba ? Math.min(v.tank ?? 1, mind.reserve) : v.air / v.airFull
     if (air < 0.3 || v.snagged || v.flooded || mind.order === 'help') {
@@ -219,6 +237,7 @@ export function tours(game: Game, buddy: () => Buddy) {
     const on = PHASES.find((p) => p === old.phase)
     if (!on || !trail?.stops[old.index] || old.activity !== game.swimmer.activity || (old.activity !== 'snorkel' && old.activity !== 'scuba')) return
     activity = old.activity
+    game.tourSuit = loan()
     phase = on
     ;({ index, low, depth, remaining, variant } = old)
     until = game.world.time + old.wait
