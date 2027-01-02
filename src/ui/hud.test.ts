@@ -1,6 +1,8 @@
-import { expect, test } from 'vitest'
+import { parseHTML } from 'linkedom'
+import { createSettings } from './settings'
+import { expect, test, vi } from 'vitest'
 import type { Swimmer } from '../sim/types'
-import { hintsFor } from './hud'
+import { hintsFor, Hud } from './hud'
 
 test('the activity and gear controls are discoverable before the first dive', () => {
   for (const mode of ['walk', 'wade', 'surface', 'underwater']) {
@@ -28,4 +30,40 @@ test('the scooter hint gives way to fin swimming when the battery runs out', () 
   expect(hintsFor(s, 5)).toContainEqual(['Shift + W', 'scooter'])
   s.charge = 0
   expect(hintsFor(s, 5)).toContainEqual(['Shift', 'faster'])
+})
+
+test('directions after a rescue call replace the action without offering another key', () => {
+  vi.stubGlobal('document', parseHTML('<html></html>').document)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  try {
+    const hud = new Hud(createSettings(), true)
+    hud.root.hidden = false
+    const swimmer = { mode: 'surface', abilities: {} } as Swimmer
+    hud.use = ['E', 'Hold to report location']
+    hud.update(swimmer, 5, 1)
+    expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('E')
+    hud.use = 'Responder on the way · Keep clear'
+    hud.update(swimmer, 5, 2)
+    expect(hud.root.querySelector('.prompt')?.textContent).toBe(hud.use)
+    expect(hud.offered).toBeUndefined()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('drag look leaves the boarding key visible beside a boat', () => {
+  vi.stubGlobal('document', parseHTML('<html></html>').document)
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  try {
+    const hud = new Hud(createSettings(), true)
+    hud.root.hidden = false
+    const swimmer = { mode: 'surface', abilities: {}, nearBoat: true } as Swimmer
+    hud.update(swimmer, 5, 1, false)
+    expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('G')
+    swimmer.nearBoat = false
+    hud.update(swimmer, 5, 2, false)
+    expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('Click')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

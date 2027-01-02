@@ -2,7 +2,7 @@ import { device } from '../input/device'
 import { spell } from './spell'
 import { markings } from '../life/marks'
 import type { Creature } from '../sim/types'
-import { counts, labels } from '../game/finds'
+import { labels } from '../game/finds'
 import { frightening } from '../life/calm'
 import { quiet, speak } from './speech'
 import { Habitat } from '../game/habitat'
@@ -430,9 +430,9 @@ export class Notebook implements Screen {
   private finds(): void {
     const { profile, settings } = this.game
     const notes = Object.values(profile.finds ?? {}).filter(n => !settings.calmAnimals || !frightening(n.name)).sort((a, b) => b.at - a.at)
-    const { finds, sources } = counts(profile)
+    const sources = new Set(notes.filter(n => n.kind === 'sound').map(n => n.name)).size
     const player = el('audio', { controls: true, hidden: true, volume: settings.volume })
-    const title = el('h3', {}, `${finds} finds · ${sources} sound sources`)
+    const title = el('h3', {}, `${notes.length} ${notes.length === 1 ? 'entry' : 'entries'} · ${sources} sound ${sources === 1 ? 'source' : 'sources'}`)
     const text = el('p', {}, `Use ${nameOf(settings.keys.use)} beside a find. Take out the recorder with ${nameOf(settings.keys.recorder)}, aim and hold ${nameOf(settings.keys.use)} for three seconds. Each place keeps the latest take of each sound.`)
     const rows = notes.map(n => act(n.name + ' · ' + labels[n.kind], place(n.site), () => {
       title.textContent = n.name

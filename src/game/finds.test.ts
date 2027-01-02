@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { stillHere } from './cleanup'
+import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
 import type { Game } from './game'
 import { createProfile } from './profile'
@@ -119,4 +119,11 @@ test('changing the herd cancels a rescue for an animal that left', () => {
   expect(animal.snagged).toBe(false)
   expect(nearest(game)).toBeUndefined()
   expect(rescue.hint).toBe('')
+})
+
+test('the lost ring keeps a steady highlight with reduced motion', () => {
+  expect(ringGlint(0, true)).toBe(1)
+  expect(ringGlint(2, true)).toBe(1)
+  expect(ringGlint(0, false)).toBe(1)
+  expect(ringGlint(2, false)).toBe(0)
 })
