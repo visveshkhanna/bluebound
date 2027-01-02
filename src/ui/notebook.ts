@@ -353,7 +353,7 @@ export class Notebook implements Screen {
 
   private finds(): void {
     const { profile, settings } = this.game
-    const notes = Object.values(profile.finds ?? {}).sort((a, b) => b.at - a.at)
+    const notes = Object.values(profile.finds ?? {}).filter(n => !settings.calmAnimals || !frightening(n.name)).sort((a, b) => b.at - a.at)
     const { finds, sources } = counts(profile)
     const player = el('audio', { controls: true, hidden: true, volume: settings.volume })
     const title = el('h3', {}, `${finds} finds · ${sources} sound sources`)

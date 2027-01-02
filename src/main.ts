@@ -1,6 +1,6 @@
 import { safeSurface } from './game/return'
 import { quiet } from './ui/speech'
-import { fallback, offline, supported } from './ui/offline'
+import { fallback, offline, supported, updateNotice, upgrade } from './ui/offline'
 import { shift } from './sim/day'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
@@ -556,6 +556,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     notebook: { name: 'Notebook', go: read },
   }
   const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
+  if (supported) void updateNotice(heading)
   const main = new Menu(0.37, 'Main menu', heading, [
     { name: again ? 'Continue' : 'Walk in', note: () => `${again?.surface && again.entry === choices.entry ? 'Last swim' : entryName()}, ${clockFace(world.day.hour)}`, go() {
       const at = game.profile.visit?.surface
@@ -1040,7 +1041,9 @@ async function boot(place: Place): Promise<void> {
 }
 
 document.title = `${place.name} · Bluebound`
-boot(place).catch((error: unknown) => {
+if (!trip && await upgrade()) {
+  loading.ready(5, 'Applying update…')
+} else boot(place).catch((error: unknown) => {
   console.error(error)
   loading.fail(`${place.name} could not be loaded. Check your connection, and that your browser allows WebGL or WebGPU.`)
 })
