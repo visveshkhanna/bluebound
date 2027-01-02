@@ -34,6 +34,7 @@ export class Rescue {
   private readonly loose = new Vector3()
   private readonly liftedFrom = new Vector3()
   private alongside = 0
+  private gullCall = false
   private flank: number | undefined
   private animal?: Animal
   private next = 0
@@ -45,7 +46,7 @@ export class Rescue {
   private ready = 0
   private readonly snag = beachObject('Snag')
   private readonly float = beachObject('Buoy')
-  private readonly cord = new Mesh(new CylinderGeometry(0.006, 0.006, 1, 5), new MeshStandardNodeMaterial({ color: '#bbb899' }))
+  private readonly cord = new Mesh(new CylinderGeometry(0.012, 0.012, 1, 5), new MeshStandardNodeMaterial({ color: '#bbb899' }))
   private readonly up = new Vector3(0, 1, 0)
   private readonly delta = new Vector3()
   hint = ''
@@ -136,6 +137,7 @@ export class Rescue {
     this.game.liftingNet = false
     if (this.bird) this.bird.visible = false
     this.engaged = false
+    this.gullCall = false
     this.lifted = 0
     this.next = this.game.world.time + 240
     if (this.animal) this.animal.snagged = false
@@ -188,7 +190,7 @@ export class Rescue {
       this.bird.visible = true
       this.loose.copy(p)
       this.sendHelp(this.loose)
-      game.hud.say('A gull is penned in by a fallen net. Lift the loose end well away from the bird.', 5, true)
+      this.gullCall = true
       return true
     }
     const a = local.sort((a, b) => distanceTo(game, a.position) - distanceTo(game, b.position))[0]
@@ -276,7 +278,15 @@ export class Rescue {
     }
     this.team?.step()
     if (!controls.holding('use') || !free) this.engaged = false
-    if (this.bird?.visible) return this.openNet(this.engaged)
+    if (this.bird?.visible) {
+      const ashore = swimmer.mode === 'walk' && !swimmer.passage && !swimmer.crew && !swimmer.ride
+      if (this.gullCall && this.following && free && (ashore || distanceTo(game, this.exit) < 35)) {
+        this.gullCall = false
+        game.hud.say('A gull is penned in by a fallen net. Lift the loose end well away from the bird.', 5, true)
+      }
+      if (this.gullCall && profile.tracked !== 'release') return
+      return this.openNet(this.engaged)
+    }
     const a = this.animal
     if (!a) {
       if (this.next === Infinity) return
@@ -333,7 +343,8 @@ export class Rescue {
         const { x, z } = nearest.body.position
         const angle = Math.atan2(x - a.position.x, z - a.position.z)
         const side = (swimmer.position.x - x) * Math.cos(angle) - (swimmer.position.z - z) * Math.sin(angle)
-        this.flank = angle + (side < 0 ? Math.PI : 0)
+        // Look across the hands from the responder's side of the line.
+        this.flank = angle - Math.PI / 2 + (side < 0 ? -1 : 1) * Math.PI / 3
       }
       if (distance <= this.range(a) && this.following) this.look(a.position)
       if (!game.company?.figure(nearest.id)) {
@@ -342,7 +353,10 @@ export class Rescue {
       }
       this.hint = 'Rescue team working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
       this.grasp.copy(a.position)
-      this.grasp.y += 0.08 + 0.05 * Math.sin(world.time * 8) + Math.max(0, this.alongside - 3.5) * 0.45
+      const hand = nearest.body.position
+      this.grasp.x += (hand.x - a.position.x) * 0.28
+      this.grasp.z += (hand.z - a.position.z) * 0.28
+      this.grasp.y += 0.23 + 0.05 * Math.sin(world.time * 8) + Math.max(0, this.alongside - 3.5) * 0.45
       gatherLine(nearest, this.grasp, world.time, this.alongside)
       this.alongside += TICK
       if (this.alongside < 5) return
@@ -423,7 +437,7 @@ export class Rescue {
     const at = this.float.position.set(p.x - 0.8 * Math.sin(body.yaw), p.y, p.z - 0.8 * Math.cos(body.yaw))
     at.y = Math.max(p.y, this.game.stage.waterAt(at.x, at.z), this.game.stage.groundAt(at.x, at.z) + 0.1)
     const drawn = Math.min(1, Math.max(0, (this.alongside - 3.5) / 1.5))
-    p.lerp(this.grasp, drawn)
+    if (this.alongside > 0) p.lerp(this.grasp, Math.min(1, this.alongside))
     this.snag.scale.multiplyScalar(1 - drawn * 0.88)
     at.lerp(p, drawn)
     this.cord.position.lerpVectors(p, at, 0.5)
