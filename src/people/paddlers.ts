@@ -61,10 +61,12 @@ function findTrip(env: Environment, entry: Spot & { facing: [number, number] }, 
   const { terrain, sea, bounds } = env
   if (refusal(env, 'kayak') || launches(env, entry, CRAFTS.length).length < CRAFTS.length) return undefined
   const spot = sea.field?.peel?.spot
+  // A river is long rather than wide.
+  const [shore, least] = sea.river ? [5, 8] : [14, LEAST]
   const way = spot && bearings(spot)
   const open = (x: number, z: number) => {
     const { inside, distance } = edge(bounds.water, x, z)
-    if (!inside || distance < 14 || (terrain.roofAt && terrain.roofAt(x, z) < Infinity)) return false
+    if (!inside || distance < shore || (terrain.roofAt && terrain.roofAt(x, z) < Infinity)) return false
     // Outside the place where the swell gets steep.
     const swell = sea.reach(x, z)
     if (swell > MILD || terrain.heightAt(x, z) > sea.level - under - 2.5 * swell) return false
@@ -93,7 +95,7 @@ function findTrip(env: Environment, entry: Spot & { facing: [number, number] }, 
         corners.push({ x: middle.x + sin(a) * max(0, r - 6), z: middle.z + cos(a) * max(0, r - 6) })
       }
       const reach = (c: Spot) => hypot(c.x - middle.x, c.z - middle.z)
-      if (corners.some((c) => reach(c) < LEAST) || corners.some((c, k) => !clear(c, corners[(k + 1) % CORNERS]!))) continue
+      if (corners.some((c) => reach(c) < least) || corners.some((c, k) => !clear(c, corners[(k + 1) % CORNERS]!))) continue
       // Roomy, and near enough to be seen from the beach.
       const worth = corners.reduce((n, c) => n + reach(c), 0) / CORNERS - far * 0.12
       if (worth <= most) continue
@@ -129,8 +131,10 @@ export class Paddlers {
     const { chance } = this
     const kind = n === 1 ? 'paddleboard' : 'kayak'
     const next = Math.floor((n * CORNERS) / 3 + chance.next() * 2) % CORNERS
+    const way = chance.next() < 0.5 ? 1 : -1
     p.outing = {
-      craft: createCraft(kind, 0, 0, 0, n + 1), next, way: chance.next() < 0.5 ? 1 : -1, wide: chance.between(0.66, 0.94),
+      // Between the banks of a river there is no room to meet head on.
+      craft: createCraft(kind, 0, 0, 0, n + 1), next, way: this.env.sea.river ? 1 : way, wide: chance.between(0.66, 0.94),
       rests: 0, tires: chance.between(30, 120), afraid: false,
     }
     p.doing = 'surf'

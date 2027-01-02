@@ -4,11 +4,11 @@ import {
 } from 'three/webgpu'
 import { attribute, float, positionGeometry, positionLocal, sin, texture, uniform, vec3, vertexColor } from 'three/tsl'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { depthAt, laneAt, type PoolPlan } from '../../site/pool'
+import { depthAt, laneAt, ropesOf, type PoolPlan } from '../../site/pool'
 import type { Area } from '../../site/site'
 import type { Frame, Layer } from '../stage'
 import type { Daylight } from '../water/sun'
-import { paving, ropesOf, tiles } from './tiles'
+import { paving, tiles } from './tiles'
 
 const WHITE = 0xdcdedb, CONCRETE = 0xa7a49b, BLUE = 0x0f4c86, DEEP = 0x0b2c55, RED = 0xb3261e, YELLOW = 0xd9a514, GREEN = 0x1f7a3d, RUBBER = 0x26292b, WOOD = 0x8f6a45
 

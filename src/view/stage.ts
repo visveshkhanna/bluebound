@@ -23,6 +23,7 @@ import { Forest } from './kelp/forest'
 import { Garden } from './reef/garden'
 import { Boulders } from './lake/boulders'
 import { Pines } from './lake/pines'
+import { Woods } from './river/woods'
 import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
@@ -126,6 +127,8 @@ export class Stage {
   readonly reef: Reef
   readonly forest?: Forest
   set clarity(value: number) { this.medium.clarity.value = value }
+  /** Silt in the water round the eye, 0 to 1. */
+  set silt(value: number) { this.medium.silt.value = value }
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
@@ -188,7 +191,7 @@ export class Stage {
     this.bubbles = new Bubbles(light.water)
     const water = { ...TROPICAL, ...site.info.water }
     this.motes = new Motes(light.water, light.night, water.down)
-    this.ground = new Ground(site.terrain, site.info)
+    this.ground = new Ground(site.terrain, site.info, site.sea.river)
     if (site.town) this.ground.streets = new Streets(site.town)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
@@ -214,6 +217,7 @@ export class Stage {
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     if (site.stones) this.add(new Boulders(site.stones, fallback, !!site.info.polar))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
+    if (site.info.woods) this.add((this.woods = new Woods(this.ground, site.info.woods, light.ambient, fallback)), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
     if (site.skyline) this.add(new Skyline(site.skyline, this.medium, !!site.info.polar))
     if (site.ice && site.info.polar) {
@@ -345,11 +349,17 @@ export class Stage {
     context?.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
+  private woods?: Woods
+  /** Set while the swimmer is down in a cave that lies under other ground, which then is what the ground and the roof are. */
+  within = false
+  /** How far daylight is, 0 in the open and 1 deep in a cave. */
+  gloom = 0
+
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
-  groundAt = (x: number, z: number): number => this.ground.heightAt(x, z)
+  groundAt = (x: number, z: number): number => this.within && this.ground.site.deep!.caves!.holdsColumn(x, z) ? this.ground.site.deep!.heightAt(x, z) : this.ground.heightAt(x, z)
   /** The same, but over caves instead of in them. */
   landAt = (x: number, z: number): number => this.ground.landAt(x, z)
-  roofAt = (x: number, z: number): number => this.ground.site.roofAt(x, z)
+  roofAt = (x: number, z: number): number => (this.within ? this.ground.site.deep! : this.ground.site).roofAt(x, z)
   topAt = (x: number, z: number, room: number): number => this.ground.site.walls?.topAt(x, z, room) ?? -Infinity
 
   /** Height up to which the shore is wet, above the sea or level with it. */
@@ -393,9 +403,19 @@ export class Stage {
     if (this.light.update(hour, this.weather.cloud, this.weather.rain)) this.illuminate()
   }
 
+  /** Whether the dive torch is on and under water. */
+  get lit(): boolean {
+    return this.lens.torch.value > 0
+  }
+
   diveLight(eye: Vector3, camera: PerspectiveCamera, on: boolean): void {
     const { torch } = this
-    torch.intensity = on ? 36 : 0
+    // Divers carry a strong, wide light into a cave.
+    const { gloom } = this
+    torch.intensity = on ? 36 + 114 * gloom : 0
+    torch.angle = 0.33 + 0.29 * gloom
+    torch.penumbra = 0.58 + 0.37 * gloom
+    torch.distance = 16 + 18 * gloom
     if (on) {
       camera.getWorldDirection(this.lens.aim.value)
       torch.target.position.copy(eye).addScaledVector(this.lens.aim.value, 6)
@@ -439,6 +459,7 @@ export class Stage {
     this.shore.render(renderer, dt, x, z)
     this.terrain.update(camera)
     if (this.weather.cloud < 1) this.shadows.update(focus, dt, this.light.direction.value)
+    if (this.woods) this.woods.object.visible = this.medium.eyeOpen.value > 0.12
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)

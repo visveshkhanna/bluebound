@@ -38,6 +38,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   if (s.haul) return [['V', 'view']]
   if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], ['C', s.mode === 'wade' ? 'lean in and swim' : 'dive'], ['V', 'view'], ...KEEP, PAUSE]
+  if (s.atRope && s.mode === 'surface') return [['C', 'duck under the rope'], ['V', 'view'], ...KEEP, PAUSE]
   const ears: Hint[] = demand >= 3 ? [['Y', 'hold to equalise']] : []
   const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'OK / hold to signal']] : []
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'

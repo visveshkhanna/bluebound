@@ -25,6 +25,16 @@ const trails: Record<string, Trail> = {
     [-411, 130, 'Look back towards shore. Even in clear water the warm colours fade first.'],
     [-434, 166, 'The drop-off lies to the north. Notice how much less of the lake bed you can see out there.'],
   ]),
+  'ginnie-springs': route('Across two waters', [
+    [186, 57, 'We’re over Devil’s Ear. Blue water wells up below, and the brown river slides over the top.'],
+    [196, 28, 'Hold out a hand and watch its colour. The brown comes from leaves steeped in the swamp, like tea.'],
+    [180, 2, 'Feel how the river carries you here. Close to the bottom it runs slower, so fish rest down there.'],
+    [178, -28, 'We’re crossing to the far bank. Aim a little upstream and let the current bring you round.'],
+    [207, -57, 'Twin Spring is out of the current. Manatees come here when the river turns cold.'],
+    [186, -36, 'Look back at the eelgrass. The long leaves all point the way the water goes.'],
+    [148, -50, 'The outside of a bend is the deepest part. The river digs here and drops its sand on the other side.'],
+    [102, -74, 'The fallen trees by the left bank belong to the turtles. Keep low and quiet and they will stay.'],
+  ]),
   'neko-harbour': route('Along the ice', [
     [-46, -36, 'Breathe out slowly and let the cold settle. Your suit is full of air, so you float high.'],
     [-4, -58, 'Look down. The stones were carried here inside the glacier and dropped as it melted.'],

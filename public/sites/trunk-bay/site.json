@@ -4,6 +4,12 @@
   "region": "St John, U.S. Virgin Islands",
   "latitude": 18.355,
   "longitude": -64.768,
+  "seasons": {"warmth": 1.4, "winterSwell": 0.13, "visitors": [
+    {"species": "Hawksbill turtle", "first": 8, "last": 11, "residents": 0, "note": "Hawksbill nesting peaks August to November."}]},
+  "hunter": "Caribbean reef shark",
+  "school": "yellowtailSnapper",
+  "barracuda": true,
+  "rip": {"from": [-114, 287], "to": [-129, 185], "width": 12, "speed": 0.33},
   "waters": {"warmth": {"top": 28, "deep": 26.5, "from": 20, "to": 50}},
   "grid": {"width": 1600, "height": 1600, "cell": 1, "x": -799.5, "z": -799.5, "base": -24},
   "fishPack": "caribbean.bin",

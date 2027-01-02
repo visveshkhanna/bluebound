@@ -1,11 +1,14 @@
 import type { KindId } from '../life/fish/species'
-import type { Gathering, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
+import type { Gathering, Grazer, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
+import type { RipInfo } from '../sim/currents'
+import type { Species } from '../life/traits'
 import type { KelpInfo } from '../life/kelp'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
 import { lay } from './stones'
 import type { PoolPlan } from './pool'
+import { River, type RiverInfo } from './river'
 import { readIce, type IceShapes, type PolarPlan } from './polar'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
@@ -90,7 +93,8 @@ export interface ReefLook {
   stones?: Rgb
   garden?: 'caribbean'
   outcrops?: [number, number, number][]
-  meadows?: { x: number; z: number; radius: number }[]
+  /** Beds of seagrass or eelgrass, `tall` times the height of turtle grass. */
+  meadows?: { x: number; z: number; radius: number; tall?: number }[]
   trail?: { x: number; z: number; title: string; lines: string[] }[]
 }
 
@@ -155,6 +159,12 @@ export interface Pines {
   slopes: [number, number]
 }
 
+/** A flooded forest along a river: metres between trees, and where there are none. */
+export interface Woods {
+  spacing: number
+  clear: Area[]
+}
+
 export interface SiteInfo {
   seasons?: import('./seasons').Cycle
   latitude: number
@@ -167,8 +177,27 @@ export interface SiteInfo {
   fishPack?: string | null
   /** Fish that now and then stream past somebody on a long crossing. */
   school?: KindId
+  /** Whether a big barracuda may keep a swimmer company there. */
+  barracuda?: true
+  /** Dangerous animal that comes by now and then. */
+  hunter?: Species
+  /** A whale that passes up and down the coast, over `run` metres each way. */
+  grayWhale?: { x: number; z: number; run: number; depth: number }
+  /** Whether whales can be heard from far outside. */
+  whaleSong?: true
+  /** Where box jellyfish drift in after a full moon, and metres south from each to the next. */
+  jellyfish?: { x: number; z: number; row: number }
+  rip?: RipInfo
+  /** Whether waves break hard enough on the sand to knock somebody over. */
+  shoreBreak?: true
+  /** A rock to leap from, and metres around it that count. */
+  leap?: { x: number; z: number; reach: number }
+  /** What may be taken home from the shore. Nothing unless given, as in most protected places. */
+  keepsakes?: string[]
   crayfish?: true
   honu?: HonuHome[]
+  /** Manatees and river turtles. */
+  grazers?: Grazer[]
   eagleRay?: RayRange
   stingrays?: StingrayHome[]
   offshore?: Offshore
@@ -202,7 +231,11 @@ export interface SiteInfo {
   pools?: Basin[]
   plants: Plants
   pines?: Pines
+  /** A flooded forest of cypress and oak. */
+  woods?: Woods
   pool?: PoolPlan
+  /** Present if the site pack has the current of a river, in flow.dat. */
+  river?: RiverInfo
   /** Glacier, icebergs and sea ice, and what lives on them. */
   polar?: PolarPlan
   /** Present if the site pack lists single boulders, in stones.dat. */
@@ -234,9 +267,12 @@ export class HeightGrid implements Terrain {
     readonly heights: Float32Array,
     /** Takes over outside this grid. */
     readonly far?: HeightGrid,
-    /** Already cut out of `heights`. */
+    /** Already cut out of `heights`, unless they are deep. */
     readonly caves?: Caves,
   ) {}
+
+  /** The same place down in its caves, where they lie under ground and water that are used. */
+  deep?: HeightGrid
 
   /** What people have built on it. */
   walls?: Walls
@@ -246,7 +282,7 @@ export class HeightGrid implements Terrain {
   /** Underside of the rock overhead, if there is any. */
   roofAt(x: number, z: number): number {
     if (this.ice) return this.ice.underAt(x, z)
-    return this.caves ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
+    return this.caves && !this.deep ? this.caves.roofAt(x, z, this.heightAt(x, z)) : Infinity
   }
 
   /** The top of the land, over any caves. */
@@ -256,7 +292,7 @@ export class HeightGrid implements Terrain {
 
   /** Whether things can stand here. Against the wall of a cave the ground leaps, and they would hang in the water. */
   firm(x: number, z: number): boolean {
-    const floor = this.caves?.floorAt(x, z)
+    const floor = this.deep ? undefined : this.caves?.floorAt(x, z)
     return floor === undefined || Math.abs(this.heightAt(x, z) - floor) < 0.2
   }
 
@@ -321,7 +357,7 @@ async function get(url: string): Promise<Response> {
 }
 
 /** The land and the sea of a place, from its unpacked files. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array, ice?: IceShapes): Site {
+export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town, stones?: Float32Array, flow?: ArrayBuffer, ice?: IceShapes): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
   const ground = decodeHeights(heights, info.grid)
   const pools = info.pools && carve(ground, info.grid, info.pools)
@@ -329,22 +365,33 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffe
   if (stones) lay(stones, info.grid, terrain.heights)
   if (info.caves) {
     const caves = new Caves(info.caves, terrain)
-    terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
+    const cut = new HeightGrid(info.grid, caves.cut(), around, caves)
+    if (caves.deep) {
+      terrain = new HeightGrid(info.grid, terrain.heights, around, caves)
+      terrain.deep = cut
+    } else terrain = cut
   }
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
   if (ice && info.polar) {
     terrain.ice = new Ice(info.polar, ice, terrain)
     const { x, z, yaw } = info.polar.hut
     terrain.walls = new Walls({ buildings: [], lamps: [], palms: [] } as unknown as Town, {} as TownInfo, (x, z) => terrain.landAt(x, z))
-const block = (west: number, north: number, east: number, south: number, high: number) =>
+    const block = (west: number, north: number, east: number, south: number, high: number) =>
       terrain.walls!.raise([[west, north], [east, north], [east, south], [west, south]].map(([a, b]) => [x + a! * Math.cos(yaw) + b! * Math.sin(yaw), z - a! * Math.sin(yaw) + b! * Math.cos(yaw)]), terrain.heightAt(x, z) + high)
     block(-2.75, -1.8, 2.75, 1.8, 4)
     // The steps to the door.
     block(-2.15, -3.9, -0.45, -1.8, 1.2)
   }
   const sea = new Sea(swellOf(info, terrain))
+  if (info.river && flow) sea.river = new River(info.river, flow, terrain.caves)
   sea.pools = pools
   return { info, terrain, sea, ...(town && { town }), ...(stones && { stones }), ...(ice && { ice }) }
+}
+
+/** What there is to know of a place for someone down in its caves, where they are a place of their own. */
+export function under(env: Environment, terrain: HeightGrid): Environment {
+  if (terrain.deep) env.under = { ...env, terrain: terrain.deep }
+  return env
 }
 
 /** Where animals rest ashore, with room around them. */
@@ -365,7 +412,7 @@ export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info
   const { caves } = terrain
   const tide = tideOf(info.id)
   const bed = (x: number, z: number) => terrain.heightAt(x, z)
-  return buildSwell(info.grid, caves ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
+  return buildSwell(info.grid, caves && !caves.deep ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }
 
 export async function loadSite(id: string): Promise<Site> {
@@ -375,11 +422,11 @@ export async function loadSite(id: string): Promise<Site> {
   // Reported when it is awaited below.
   coming.catch(() => {})
   const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
-  const [near, far, town, stones, skyline, ice] = await Promise.all([
-    coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'),
+  const [near, far, town, stones, skyline, flow, ice] = await Promise.all([
+    coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'), info.river && heights('flow.dat'),
     info.polar && get(`${import.meta.env.BASE_URL}ice/bergs.bin`).then(async (r) => readIce(await unpack(await r.arrayBuffer()))),
   ])
-  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), ice)
+  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), flow, ice)
   if (skyline) site.skyline = new Int16Array(skyline)
   return site
 }

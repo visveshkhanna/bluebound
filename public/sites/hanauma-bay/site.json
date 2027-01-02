@@ -4,6 +4,12 @@
   "region": "Oʻahu, Hawaiʻi",
   "latitude": 21.27,
   "longitude": -157.69,
+  "seasons": {"warmth": 1.5, "winterSwell": -0.12, "visitors": [{"species": "Green turtle", "first": 9, "last": 4, "residents": 3, "note": "Some green turtles leave to nest in summer."}]},
+  "hunter": "Tiger shark",
+  "school": "trevally",
+  "whaleSong": true,
+  "rip": {"from": [-382, -89], "to": [-201, -86], "width": 14, "speed": 0.55},
+  "jellyfish": {"x": -255, "z": -299, "row": 3},
   "waters": {"warmth": {"top": 25.5, "deep": 24, "from": 15, "to": 45}},
   "grid": {
     "width": 1600,

@@ -1,6 +1,7 @@
 import { shallows } from './shallows'
 import { TICK } from '../sim/types'
 import type { CreateFeature, Feature, Game } from './game'
+import { cavern } from './cavern'
 import { craft } from './craft'
 import { cleanup } from './cleanup'
 import { crossings } from './crossings'
@@ -17,6 +18,7 @@ import { smallLife } from './smallLife'
 import { sounds } from './sounds'
 import { surf } from './surf'
 import { tides } from './tides'
+import { tubing } from './tubing'
 
 export function conditions(game: Game): Feature {
   return {
@@ -28,4 +30,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, shallows, progress, craft, surf, dive, care, buddy, body, polar, minds, lookout, crossings, smallLife, people, tides, sounds, cleanup]
+export const features: readonly CreateFeature[] = [conditions, shallows, progress, craft, surf, dive, care, buddy, cavern, body, polar, minds, lookout, crossings, smallLife, people, tides, tubing, sounds, cleanup]

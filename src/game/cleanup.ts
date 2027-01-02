@@ -185,7 +185,7 @@ export function cleanup(game: Game): Feature {
   game.events.on('photo', () => {
     const camera = game.cameras.camera
     for (const item of beach.pieces) {
-      if (!leaveBehind(site, item.name) || !item.object.visible || item.at.distanceTo(camera.position) > 4) continue
+      if (!leaveBehind(game.site.info, item.name) || !item.object.visible || item.at.distanceTo(camera.position) > 4) continue
       projected.copy(item.at).project(camera)
       if (Math.abs(projected.x) > 0.9 || Math.abs(projected.y) > 0.9 || projected.z > 1 || projected.z < -1 || !game.sees(item.at)) continue
       log(item, 'look')
@@ -207,7 +207,7 @@ export function cleanup(game: Game): Feature {
     }
   }
   function take(item: Piece) {
-    const reason = leaveBehind(site, item.name)
+    const reason = leaveBehind(game.site.info, item.name)
     if (reason) {
       log(item, 'look')
       tell(reason + ' ' + nameOf(controls.keys.photo) + ' for a photo.', 'Notebook page turns')
@@ -241,7 +241,7 @@ export function cleanup(game: Game): Feature {
     for (const item of beach.pieces) {
       if (!item.object.visible || profile.finds?.[item.key]?.kind === 'look') continue
       const d = distanceTo(game, item.at)
-      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride && !game.swimmer.crew) offer(item.at, (leaveBehind(site, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
+      if (d <= (game.swimmer.prone > 0.5 ? 1.25 : 0.97) && !game.swimmer.passage && !game.swimmer.ride && !game.swimmer.crew) offer(item.at, (leaveBehind(game.site.info, item.name) ? 'Look at ' : 'Pick up ') + item.name.toLowerCase(), () => take(item))
     }
     const ring = carried('lost')
     if (!ring && !bag.visible) return best
