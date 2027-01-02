@@ -1,0 +1,972 @@
+{
+ "id": "ginnie-springs",
+ "name": "Ginnie Springs",
+ "region": "Santa Fe River, Florida",
+ "latitude": 29.836,
+ "longitude": -82.699,
+ "waters": {
+  "body": "river",
+  "density": 1.0,
+  "altitude": 2,
+  "warmth": {
+   "top": 22.2,
+   "deep": 22.2,
+   "from": 5,
+   "to": 10
+  }
+ },
+ "seasons": {
+  "warmth": 6,
+  "winterSwell": 0,
+  "visitors": []
+ },
+ "river": {
+  "discharge": 52,
+  "stain": {
+   "clear": 5.5,
+   "look": [
+    0.24,
+    0.4,
+    0.95
+   ],
+   "down": [
+    0.2,
+    0.42,
+    1.0
+   ],
+   "glow": [
+    [
+     0.1,
+     0.046,
+     0.01
+    ],
+    [
+     0.042,
+     0.015,
+     0.003
+    ]
+   ]
+  },
+  "runs": [
+   [
+    [
+     -163,
+     -57,
+     11,
+     2.6
+    ],
+    [
+     -146,
+     -66,
+     8.5,
+     1.5
+    ],
+    [
+     -128,
+     -74,
+     7,
+     1.15
+    ],
+    [
+     -108,
+     -81,
+     7,
+     1.2
+    ],
+    [
+     -96,
+     -87,
+     8,
+     1.9
+    ]
+   ],
+   [
+    [
+     143,
+     125,
+     3.5,
+     1.1
+    ],
+    [
+     152,
+     108,
+     4,
+     1.2
+    ],
+    [
+     163,
+     92,
+     5.5,
+     1.4
+    ],
+    [
+     176,
+     80,
+     6.5,
+     1.5
+    ],
+    [
+     186,
+     66,
+     8,
+     2.2
+    ]
+   ],
+   [
+    [
+     209,
+     -62,
+     10,
+     2.4
+    ],
+    [
+     203,
+     -48,
+     8,
+     2
+    ],
+    [
+     192,
+     -34,
+     8,
+     2.3
+    ]
+   ],
+   [
+    [
+     -315,
+     -272,
+     7,
+     1.6
+    ],
+    [
+     -322,
+     -290,
+     6,
+     1.3
+    ],
+    [
+     -323,
+     -312,
+     6,
+     1.3
+    ]
+   ]
+  ],
+  "basins": [
+   [
+    -164,
+    -57,
+    13,
+    11.5,
+    -0.3,
+    4.2,
+    3
+   ],
+   [
+    -156,
+    -52,
+    6.5,
+    5,
+    0.6,
+    6.2,
+    3
+   ],
+   [
+    142,
+    126,
+    4.2,
+    1.3,
+    0.9,
+    9.5,
+    6
+   ],
+   [
+    168,
+    86,
+    3.3,
+    3.1,
+    0,
+    7.2,
+    7
+   ],
+   [
+    186,
+    57,
+    5.6,
+    3.4,
+    -0.5,
+    10.6,
+    4
+   ],
+   [
+    211,
+    -64,
+    5,
+    4,
+    0.3,
+    5.2,
+    3
+   ],
+   [
+    -314,
+    -271,
+    4,
+    3.5,
+    0,
+    4.4,
+    3
+   ]
+  ],
+  "springs": [
+   [
+    -156,
+    -52,
+    4,
+    1.9
+   ],
+   [
+    142,
+    126,
+    2.5,
+    0.5
+   ],
+   [
+    168,
+    86,
+    2.5,
+    0.9
+   ],
+   [
+    186,
+    57,
+    3,
+    4.2
+   ],
+   [
+    211,
+    -64,
+    3,
+    0.8
+   ],
+   [
+    -314,
+    -271,
+    3,
+    0.6
+   ]
+  ],
+  "paths": [
+   {
+    "line": [
+     [
+      -176,
+      -28,
+      1.5
+     ],
+     [
+      -171,
+      -38,
+      0.9
+     ],
+     [
+      -168,
+      -46,
+      -0.5
+     ],
+     [
+      -166,
+      -52,
+      -1.5
+     ]
+    ],
+    "width": 5,
+    "soften": 2.5
+   },
+   {
+    "line": [
+     [
+      146,
+      68,
+      1.4
+     ],
+     [
+      155,
+      74,
+      0.9
+     ],
+     [
+      161,
+      80,
+      -0.35
+     ],
+     [
+      166,
+      80,
+      -1.2
+     ]
+    ],
+    "width": 4.5,
+    "soften": 2.5
+   },
+   {
+    "line": [
+     [
+      340,
+      182,
+      1.5
+     ],
+     [
+      338,
+      170,
+      0.8
+     ],
+     [
+      335,
+      158,
+      -0.5
+     ],
+     [
+      331,
+      148,
+      -1.6
+     ]
+    ],
+    "width": 6,
+    "soften": 3
+   }
+  ],
+  "logs": [
+   [
+    118,
+    -52,
+    106,
+    -66,
+    0.34
+   ],
+   [
+    -46,
+    -132,
+    -38,
+    -118,
+    0.4
+   ],
+   [
+    262,
+    38,
+    250,
+    50,
+    0.36
+   ],
+   [
+    -212,
+    -196,
+    -222,
+    -205,
+    0.3
+   ],
+   [
+    176,
+    -34,
+    186,
+    -30,
+    0.28
+   ],
+   [
+    62,
+    -116,
+    58,
+    -106,
+    0.3
+   ],
+   [
+    300,
+    148,
+    292,
+    136,
+    0.35
+   ]
+  ],
+  "width": 400,
+  "height": 330,
+  "cell": 2,
+  "x": -399.0,
+  "z": -329.0
+ },
+ "caves": [
+  {
+   "deep": true,
+   "arch": 2.2,
+   "flow": 1.9,
+   "line": [
+    [
+     -159,
+     -55,
+     5.2,
+     -6.1,
+     -3.0
+    ],
+    [
+     -154,
+     -49,
+     5.4,
+     -7.2,
+     -3.3
+    ],
+    [
+     -147,
+     -40,
+     6.4,
+     -9.6,
+     -4.2
+    ],
+    [
+     -140,
+     -31,
+     7.6,
+     -12.4,
+     -6.4
+    ],
+    [
+     -133,
+     -22,
+     6.6,
+     -14.6,
+     -9.6
+    ],
+    [
+     -129,
+     -17,
+     4.4,
+     -15.3,
+     -12.2
+    ]
+   ]
+  },
+  {
+   "deep": true,
+   "arch": 2.6,
+   "flow": 4.2,
+   "line": [
+    [
+     185,
+     56,
+     3.0,
+     -10.5,
+     -6.4
+    ],
+    [
+     189,
+     63,
+     3.1,
+     -11.8,
+     -8.2
+    ],
+    [
+     192,
+     73,
+     3.4,
+     -14.6,
+     -10.8
+    ],
+    [
+     190,
+     85,
+     4.2,
+     -17.8,
+     -13.6
+    ],
+    [
+     184,
+     97,
+     4.4,
+     -20.8,
+     -17.2
+    ],
+    [
+     173,
+     109,
+     4.0,
+     -23.8,
+     -20.4
+    ],
+    [
+     159,
+     120,
+     4.8,
+     -26,
+     -22.3
+    ],
+    [
+     143,
+     130,
+     5.4,
+     -27.2,
+     -23.6
+    ],
+    [
+     127,
+     141,
+     4.4,
+     -27.8,
+     -24.8
+    ],
+    [
+     112,
+     152,
+     3.2,
+     -28.2,
+     -26.0
+    ],
+    [
+     98,
+     160,
+     4.4,
+     -28.6,
+     -25.4
+    ],
+    [
+     84,
+     172,
+     5.6,
+     -29.2,
+     -25.2
+    ],
+    [
+     74,
+     184,
+     4.2,
+     -29.6,
+     -26.6
+    ]
+   ]
+  },
+  {
+   "deep": true,
+   "arch": 2.0,
+   "flow": 0.9,
+   "line": [
+    [
+     168,
+     86,
+     2.7,
+     -7.1,
+     -3.2
+    ],
+    [
+     172,
+     86.5,
+     2.5,
+     -8.6,
+     -5.4
+    ],
+    [
+     178,
+     87,
+     2.6,
+     -12.2,
+     -9.2
+    ],
+    [
+     184,
+     87.5,
+     2.9,
+     -15.9,
+     -12.6
+    ],
+    [
+     190,
+     87,
+     3.6,
+     -18,
+     -14.2
+    ]
+   ]
+  }
+ ],
+ "bounds": {
+  "water": [
+   [
+    -345,
+    -292
+   ],
+   [
+    384,
+    -292
+   ],
+   [
+    384,
+    300
+   ],
+   [
+    -345,
+    300
+   ]
+  ],
+  "soften": 30,
+  "maxLandHeight": 4.5
+ },
+ "chart": {
+  "west": -330,
+  "east": 390,
+  "north": -320,
+  "south": 240
+ },
+ "surf": {
+  "x": 0,
+  "z": 0,
+  "size": 800
+ },
+ "sands": [
+  {
+   "west": -190,
+   "east": -150,
+   "north": -46,
+   "south": -20
+  },
+  {
+   "west": 140,
+   "east": 168,
+   "north": 60,
+   "south": 90
+  },
+  {
+   "west": 325,
+   "east": 350,
+   "north": 140,
+   "south": 190
+  }
+ ],
+ "land": {
+  "grass": [
+   0.5,
+   1.1
+  ],
+  "lush": 0.55,
+  "sand": [
+   1.06,
+   1.0,
+   0.88
+  ],
+  "rock": [
+   1.25,
+   1.16,
+   0.95
+  ],
+  "litter": [
+   [
+    0.62,
+    0.6,
+    0.42
+   ],
+   [
+    1.0,
+    0.9,
+    0.72
+   ]
+  ],
+  "pictures": {
+   "withered_grass": "leaf_floor"
+  }
+ },
+ "plants": {
+  "from": 0.6,
+  "to": 60,
+  "steep": 0.7,
+  "wood": {
+   "west": -400,
+   "east": 400,
+   "north": -330,
+   "south": 330,
+   "tries": 0,
+   "trees": 0
+  },
+  "hedge": {
+   "west": -400,
+   "east": 400,
+   "north": -330,
+   "south": 330,
+   "tries": 0
+  },
+  "palms": {
+   "west": 0,
+   "east": 0,
+   "north": 0,
+   "south": 0
+  }
+ },
+ "woods": {
+  "spacing": 5.4,
+  "clear": [
+   {
+    "west": -196,
+    "east": -150,
+    "north": -46,
+    "south": -14
+   },
+   {
+    "west": -192,
+    "east": -108,
+    "north": -14,
+    "south": 40
+   },
+   {
+    "west": 138,
+    "east": 166,
+    "north": 56,
+    "south": 92
+   },
+   {
+    "west": 326,
+    "east": 352,
+    "north": 150,
+    "south": 196
+   }
+  ]
+ },
+ "water": {
+  "clear": [
+   52,
+   66
+  ],
+  "look": [
+   0.15,
+   0.024,
+   0.019
+  ],
+  "down": [
+   0.13,
+   0.022,
+   0.018
+  ],
+  "glow": [
+   [
+    0.02,
+    0.2,
+    0.27
+   ],
+   [
+    0.008,
+    0.12,
+    0.22
+   ]
+  ],
+  "beam": [
+   0.2,
+   0.5,
+   0.58
+  ],
+  "ripple": 0.45
+ },
+ "reef": {
+  "cover": 0,
+  "corals": [
+   "#ffffff"
+  ],
+  "growth": "none"
+ },
+ "entries": [
+  {
+   "id": "ginnie",
+   "name": "Ginnie Spring",
+   "x": -176,
+   "z": -27,
+   "facing": [
+    -166,
+    -54
+   ]
+  },
+  {
+   "id": "devils",
+   "name": "Devil's Run",
+   "x": 147,
+   "z": 68.5,
+   "facing": [
+    168,
+    82
+   ]
+  },
+  {
+   "id": "landing",
+   "name": "Upstream landing",
+   "x": 340,
+   "z": 181,
+   "facing": [
+    330,
+    145
+   ],
+   "labelLeft": true
+  }
+ ],
+ "regions": [
+  {
+   "name": "Ginnie Spring",
+   "about": "A round pool as clear as air, 22 °C all year, with pale sand and limestone ledges below.",
+   "life": [
+    "Redbreast sunfish",
+    "Florida gar"
+   ],
+   "x": -163,
+   "z": -57,
+   "radius": 14
+  },
+  {
+   "name": "Ginnie Ballroom",
+   "about": "A wide cavern under the east side of the pool. Daylight shows the way out. A grate closes what lies beyond.",
+   "life": [
+    "Bluegill"
+   ],
+   "x": -145,
+   "z": -38,
+   "radius": 12
+  },
+  {
+   "name": "Ginnie run",
+   "about": "Shallow water over sand, out to where the blue meets the brown.",
+   "life": [
+    "Striped mullet"
+   ],
+   "x": -118,
+   "z": -78,
+   "radius": 12
+  },
+  {
+   "name": "Long bend",
+   "about": "The river runs deepest on the outside of its bend. The water is brown as tea and the bottom comes up suddenly.",
+   "life": [
+    "Florida gar",
+    "Largemouth bass"
+   ],
+   "x": 10,
+   "z": -112,
+   "radius": 26
+  },
+  {
+   "name": "Devil's Ear",
+   "about": "A cleft in the river bed where the strongest of the springs comes up. Brown water slides over the blue.",
+   "life": [
+    "Largemouth bass"
+   ],
+   "x": 186,
+   "z": 57,
+   "radius": 9
+  },
+  {
+   "name": "Devil's Eye",
+   "about": "A round shaft seven metres deep. The cave begins at its foot.",
+   "life": [
+    "Bluegill"
+   ],
+   "x": 168,
+   "z": 86,
+   "radius": 6
+  },
+  {
+   "name": "Little Devil",
+   "about": "A narrow crack at the head of the run. Look down it from above.",
+   "life": [
+    "Redbreast sunfish"
+   ],
+   "x": 143,
+   "z": 124,
+   "radius": 8
+  },
+  {
+   "name": "Devil's gallery",
+   "about": "The cave beyond daylight. Certified cave divers only, along the line, with three lights and two thirds of the air kept for the way out.",
+   "life": [],
+   "x": 159,
+   "z": 120,
+   "radius": 9
+  },
+  {
+   "name": "Twin Spring",
+   "about": "A quiet bay on the far bank, with eelgrass and room to rest out of the current.",
+   "life": [
+    "Manatee",
+    "Suwannee cooter"
+   ],
+   "x": 207,
+   "z": -58,
+   "radius": 14
+  },
+  {
+   "name": "Turtle logs",
+   "about": "Fallen trees at the water's edge where turtles warm themselves. Drift by quietly and they stay.",
+   "life": [
+    "Suwannee cooter"
+   ],
+   "x": 112,
+   "z": -58,
+   "radius": 16
+  }
+ ],
+ "sea": {
+  "name": "Clear and low",
+  "note": "A quiet current, and the springs at their bluest",
+  "swells": [
+   {
+    "period": 1.7,
+    "heading": 300,
+    "amplitude": 0.006,
+    "phase": 0
+   },
+   {
+    "period": 2.1,
+    "heading": 320,
+    "amplitude": 0.004,
+    "phase": 2
+   }
+  ],
+  "lap": 0.006,
+  "wash": 0.1,
+  "chop": [
+   {
+    "heading": 308,
+    "length": 2.6,
+    "amplitude": 0.0032,
+    "phase": 0.4
+   },
+   {
+    "heading": 283,
+    "length": 1.8,
+    "amplitude": 0.0024,
+    "phase": 2
+   },
+   {
+    "heading": 333,
+    "length": 1.3,
+    "amplitude": 0.0018,
+    "phase": 4
+   },
+   {
+    "heading": 297,
+    "length": 0.9,
+    "amplitude": 0.0012,
+    "phase": 1
+   }
+  ]
+ },
+ "fishPack": null,
+ "credits": [
+  "Land, banks and the outlines of river and springs from USGS 3D Elevation Program lidar, FL Peninsular FDEM 2018 D19, 1 m, https://www.usgs.gov/3d-elevation-program. Public domain. Heights are above a river level of 6.45 m, NAVD 88, around UTM 17N E335902 N3301790.",
+  "Widths and depths of the pools, runs and vents from written descriptions: Florida Springs Institute, Florida Springs Conservation Plan, 2018, https://floridaspringsinstitute.org/. The river bed between them, the current and the caves are our own approximation. Cave passages are not a survey.",
+  "Not for navigation or for planning a dive. The real place is a private park with its own rules. No warranty or endorsement."
+ ],
+ "grid": {
+  "width": 1600,
+  "height": 1320,
+  "cell": 0.5,
+  "x": -399.75,
+  "z": -329.75,
+  "base": -11.0
+ },
+ "far": {
+  "width": 1600,
+  "height": 1320,
+  "cell": 2,
+  "x": -1599.0,
+  "z": -1319.0,
+  "base": -4.0
+ }
+}

@@ -1,4 +1,5 @@
 import { offshore, type Rip } from './currents'
+import type { River } from '../site/river'
 import type { Grid } from '../site/site'
 
 /**
@@ -767,6 +768,7 @@ const face = createFace()
 /** Plain data and lookups for one place. */
 export class Sea {
   rip?: Rip
+  river?: River
 
   constructor(public field: SwellField) {}
 
@@ -905,6 +907,7 @@ export class Sea {
       out.x = this.rip.dx * u
       out.z = this.rip.dz * u
     }
+    this.river?.add(x, y, z, ground, out)
     const depth = max(0.4, -ground)
     for (const n of [0, 1] as const) {
       const gx = at[4 + n * 2]!

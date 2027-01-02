@@ -229,6 +229,7 @@ export class WaterView {
     material.outputNode = Fn(() => {
       const at = rest.toVar()
       const seabed = ground.height(at).toVar()
+      const brown = ground.river && ground.brown(at).toVar()
       const s = swell.sample(at).toVar()
       const toEye = cameraPosition.sub(positionWorld).toVar()
       const distance = length(toEye).toVar()
@@ -306,7 +307,7 @@ export class WaterView {
             highest.assign(max(highest, look(screenUV.add(bend).add(vec2(x, y).div(screenSize))).a))
           }
         })
-        const body = medium.seen(medium.glow(float(1), seabed).mul(0.35), positionWorld, positionWorld.y, seabed, daylit)
+        const body = medium.seen(medium.glow(float(1), seabed, brown).mul(0.35), positionWorld, positionWorld.y, seabed, daylit, brown)
         // What just breaks the surface may still lie behind the flat cells it is drawn with.
         const floor = mix(mix(body, straight.rgb, step(-0.05, under)), found.rgb, step(highest, min(reach.mul(-0.6), 0.02)).mul(float(1).sub(past))).toVar()
         floor.assign(mix(floor, body, afloat.mul(smoothstep(2.4, 1.2, distance)).mul(smoothstep(0, 0.4, under).mul(0.42))))
@@ -353,7 +354,7 @@ export class WaterView {
         const relit = lumps.mul(smoothstep(60, 12, distance)).add(1).clamp(0.45, 1.5)
         const lit = vec3(0.64, 0.7, 0.75).mul(white.mul(max(dot(up, direction), 0).mul(0.92).add(0.08)).mul(relit).add(ambient)).mul(smoothstep(0.15, 0.85, pattern).mul(0.5).add(0.5)).mul(thick.mul(0.25).add(0.75)).mul(dim).mul(daylit)
         const shine = mirror.mul(fresnel).add(white.mul(Math.PI).mul(glint).mul(float(1).sub(shoreHit.a.mul(0.6))).mul(daylit))
-        const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed, daylit)
+        const reflected = medium.seen(mix(shine, lit, foam), positionWorld, positionWorld.y, seabed, daylit, brown)
         // Under a falling lip there is little sky to see, and little light.
         const shade = hollow ? hollow.mul(-0.62).add(1) : float(1)
         const above = water.mul(fresnel.oneMinus()).mul(foam.oneMinus()).add(reflected).mul(shade)
@@ -383,12 +384,12 @@ export class WaterView {
         const fall = depth.clamp(0, 12).div(max(bounced.y.negate(), 0.12)).toVar()
         const seen = onScreen(positionWorld.add(bounced.mul(min(fall, 16))))
         const bottom = look(seen.uv).toVar()
-        const deep = medium.glow(float(1.2), seabed).mul(1.05).mul(dim)
+        const deep = medium.glow(float(1.2), seabed, brown).mul(1.05).mul(dim)
         const passed = exp(vec3(0.3, 0.06, 0.045).mul(fall).negate())
         const mirror = mix(deep, mix(deep, bottom.rgb, passed), seen.shown.mul(step(bottom.a, 0.02)).mul(step(bounced.y, -0.02)))
         const veil = vec3(0.75, 0.88, 0.9).mul(white.add(ambient)).mul(0.55).mul(dim)
         const below = mix(mix(window, mirror, fresnel), veil, foam.mul(0.75).add(marks.r.mul(0.12).min(0.12)))
-        const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed, daylit)
+        const seenBelow = medium.seen(below, positionWorld, positionWorld.y, seabed, daylit, brown)
         // With the eye at the water line, whoever stands up through the surface stays in one piece.
         const whole = look(screenUV).toVar()
         const standing = step(-0.5, whole.a).mul(smoothstep(2.6, 2.2, whole.a)).mul(smoothstep(0.55, 0.2, medium.eyeLevel.sub(cameraPosition.y)))
@@ -428,7 +429,7 @@ export class WaterView {
     const h = Math.floor((height * cell) / coarse)
     const data = new Uint16Array(w * h)
     for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.landAt(x + (i + 0.5) * coarse, z + (j + 0.5) * coarse))
+      for (let i = 0; i < w; i++) data[j * w + i] = DataUtils.toHalfFloat(this.ground.skylineAt(x + (i + 0.5) * coarse, z + (j + 0.5) * coarse))
     const map = new DataTexture(data, w, h, RedFormat, HalfFloatType)
     map.minFilter = map.magFilter = LinearFilter
     map.wrapS = map.wrapT = ClampToEdgeWrapping
@@ -460,7 +461,7 @@ export class WaterView {
       const seen = look(land.uv).toVar()
       // Firefox refuses to mix plain numbers in a shader, so this one is held in a variable.
       const bed = float(-10).toVar()
-      const plain = this.medium.seen(vec3(0.2, 0.17, 0.11).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), float(0), bed)
+      const plain = this.medium.seen((this.ground.wooded ? vec3(0.07, 0.085, 0.035) : vec3(0.2, 0.17, 0.11)).mul(this.medium.sky.light.ambient), positionWorld.add(direction.mul(reach)), float(0), bed)
       // Whoever stands in front of the hill is not part of it.
       const expected = positionWorld.y.add(direction.y.mul(reach))
       const known = land.shown.mul(smoothstep(expected.mul(0.35).add(0.3), expected.mul(0.5).add(1), seen.a)).mul(step(seen.a, 90))

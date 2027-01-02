@@ -29,6 +29,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import type { RiverInfo } from '../site/river'
 import type { WaterLook } from '../site/site'
 import type { Sea } from '../sim/waves'
 import type { Ground } from './ground'
@@ -36,6 +37,8 @@ import type { SkyLight } from './sky'
 import type { Ripples } from './water/ripples'
 import type { Shore } from './water/shore'
 import { SwellNodes } from './water/swell'
+
+type Rgb = readonly [number, number, number]
 
 /** Warm water over a reef. Red goes first. */
 export const TROPICAL: WaterLook = {
@@ -74,6 +77,9 @@ export class Medium {
   /** Heights of the bed and of the water at what is drawn. Kept, so that each corner works them out once and not for every use. */
   private readonly bed: Node<'float'>
   private readonly surface: Node<'float'>
+  /** Share of brown river water at what is drawn and at the eye, in a river. */
+  private readonly brown: Node<'float'> | undefined
+  private readonly eyeBrown = uniform(0)
 
   constructor(
     private readonly ground: Ground,
@@ -88,6 +94,7 @@ export class Medium {
     const bed = ground.height(at).toVar()
     this.bed = varying(bed)
     this.surface = varying(this.swell.height(at, bed))
+    if (ground.river) this.brown = varying(ground.brown(at))
   }
 
   update(time: number, camera: PerspectiveCamera, eyeLevel: number, eyeGround: number, slope: { x: number; z: number }): void {
@@ -99,6 +106,7 @@ export class Medium {
     this.near.value = camera.near
     this.eyeOpen.value = this.ground.site.caves?.openAt(camera.position.x, camera.position.y, camera.position.z) ?? 1
     this.time.value = time % 1000
+    if (this.ground.river) this.eyeBrown.value = this.ground.river.brownAt(camera.position.x, camera.position.z)
     camera.getWorldDirection(this.forward.value)
   }
 
@@ -120,19 +128,29 @@ export class Medium {
   beyond(direction: Node<'vec3'>): Node<'vec3'> {
     const end = cameraPosition.add(direction.mul(900)).toVar()
     const sunk = max(this.lensHeight(direction).negate(), 0)
-    return this.seen(vec3(0), end, end.y.add(sunk), this.eyeGround)
+    return this.seen(vec3(0), end, end.y.add(sunk), this.eyeGround, undefined, this.eyeBrown)
   }
 
   /** Light scattered back by a long stretch of water, seen from `depth` metres down. */
-  glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
+  glow(depth: Node<'float'>, ground: Node<'float'>, brown?: Node<'float'>): Node<'vec3'> {
     const open = smoothstep(1, 12, ground.negate())
-    const colour = mix(vec3(...this.water.glow[0]), vec3(...this.water.glow[1]), open)
-    return colour.mul(this.sky.light.water).mul(exp(vec3(...this.water.down).mul(depth.negate())))
+    const shallow = this.stained(this.water.glow[0], (s) => s.glow[0], brown)
+    const colour = mix(shallow, this.stained(this.water.glow[1], (s) => s.glow[1], brown), open)
+    return colour.mul(this.sky.light.water).mul(exp(this.stained(this.water.down, (s) => s.down, brown).mul(depth.negate())))
+  }
+
+  /** A property of the water, where part of it is brown. */
+  private stained(clear: Rgb, of: (stain: RiverInfo['stain']) => Rgb, brown?: Node<'float'>): Node<'vec3'> {
+    const { river } = this.ground
+    return river && brown ? mix(vec3(...clear), vec3(...of(river.info.stain)), brown) : vec3(...clear)
   }
 
   /** Metres at which things disappear into the blue. */
-  private clear(ground: Node<'float'>): Node<'float'> {
-    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate())).mul(this.clarity)
+  private clear(ground: Node<'float'>, brown?: Node<'float'>): Node<'float'> {
+    const clear = mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate())).mul(this.clarity)
+    const { river } = this.ground
+    // Halfway to brown is most of the way to murky.
+    return river && brown ? float(1).div(mix(float(1).div(clear), float(1 / river.info.stain.clear), brown)) : clear
   }
 
   /** Tint of the light in a cave, where `open` of the daylight gets in. Most of it has come through the water. */
@@ -144,7 +162,7 @@ export class Medium {
    * Colour as it reaches the eye. `level` and `ground` are the water and seabed heights at the
    * thing seen, which lies in air where it is above `level`.
    */
-  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>, open?: Node<'float'>): Node<'vec3'> {
+  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>, open?: Node<'float'>, there = this.brown): Node<'vec3'> {
     return Fn(() => {
       const ray = position.sub(cameraPosition).toVar()
       const distance = length(ray).toVar()
@@ -156,13 +174,15 @@ export class Medium {
       const endDepth = max(end.negate(), 0).toVar()
       const wet = distance.mul(eyeDepth.add(endDepth)).div(max(abs(eye).add(abs(end)), 1e-4)).toVar()
 
+      // From the air only the water at the far end is looked through, from below all there is on the way.
+      const brown = there && mix(there, mix(this.eyeBrown, there, 0.5), step(eye, 0)).toVar()
       const byEye = exp(max(eye, 0).negate()).toVar()
-      const visibility = mix(this.clear(ground), this.clear(this.eyeGround), byEye.mul(0.5)).toVar()
+      const visibility = mix(this.clear(ground, brown), this.clear(this.eyeGround, brown), byEye.mul(0.5)).toVar()
       // Seen from the air, scattered light still carries the shape of the bottom.
       const range = visibility.mul(mix(float(1), float(2.4), smoothstep(0, 4, eye))).toVar()
       const reach = min(wet.div(range), 1).toVar()
       const murk = pow(wet.div(range), 1.4).mul(3.2)
-      const passed = exp(vec3(...this.water.look).mul(wet).add(murk).negate())
+      const passed = exp(this.stained(this.water.look, (s) => s.look, brown).mul(wet).add(murk).negate())
       // Beyond the range only water near the eye is seen, so the distance settles on one colour.
       const column = mix(ground, this.eyeGround, byEye.mul(mix(float(0.5), float(1), reach)))
       const lit = mix(eyeDepth, endDepth, min(range.mul(0.5).div(max(wet, 1e-3)), 1))
@@ -179,11 +199,11 @@ export class Medium {
         })
       }
       // Little of the glow leaves the water again, so from the air the deep looks dark.
-      const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
+      const scattered = this.glow(eyeDepth.add(lit).mul(0.5), column, brown).mul(mix(mix(float(1), lean, reach), float(0.34), above.mul(smoothstep(0, 1.5, eye))))
         .mul(shade)
         // Under plants the water is dim, and the light that is left has come through brown leaves.
         .mul(mix(vec3(1), vec3(0.8, 0.62, 0.42), this.canopy.mul(night.mul(-0.85).add(1))))
-      const sunlit = colour.mul(exp(vec3(...this.water.down).mul(endDepth.negate())))
+      const sunlit = colour.mul(exp(this.stained(this.water.down, (s) => s.down, there).mul(endDepth.negate())))
 
       const air = max(distance.sub(wet), 0)
       const haze = float(1).sub(exp(pow(air.div(this.sky.light.visibility), 1.3).negate()))

@@ -6,7 +6,7 @@ import { hauling } from './ledge'
 import { heavier } from '../site/waters'
 import { pressure } from './vitals'
 import type { Entry } from '../site/site'
-import type { Environment, Intent, Swimmer, World } from './types'
+import type { Environment, Intent, Swimmer, Vec3, World } from './types'
 import { TICK as dt } from './types'
 
 export function createWorld(): World {
@@ -365,6 +365,10 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
   move(s, env, floor)
 }
 
+/** A place as it is for someone at a point: in the cave there, or on the ground over it. */
+export const layer = (env: Environment, { x, y, z }: Vec3): Environment =>
+  env.under && env.terrain.caves!.holds(x, y, z) ? env.under : env
+
 /** Advances the world in place by exactly one TICK. */
 export function step(world: World, intents: Readonly<Record<string, Intent>>, env: Environment): void {
   boatsStep(world, intents, env)
@@ -374,7 +378,8 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
     if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
       s.charge = Math.min(1, s.charge + dt / 60)
     }
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], env, world.time)
+    const here = layer(env, s.position)
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], here, world.time)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

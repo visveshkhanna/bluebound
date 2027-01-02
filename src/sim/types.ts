@@ -195,6 +195,7 @@ export interface Terrain {
     /** Moves a place out to `room` metres from everything solid. Returns whether it had to. */
     keepOut(p: { x: number; z: number }, room: number): boolean
   }
+  caves?: { holds(x: number, y: number, z: number): boolean }
 }
 
 export interface Bounds {
@@ -214,6 +215,8 @@ export interface Environment {
   quiet?: { x: number; z: number; r: number }[]
   /** Present at a built pool. */
   lido?: Lido
+  /** The same place for whoever is down in a cave that lies under other ground. */
+  under?: Environment
 }
 
 export const TICK = 1 / 60

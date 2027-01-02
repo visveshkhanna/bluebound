@@ -13,7 +13,7 @@ import type { Sex } from './people/manner'
 import { Company } from './people/company'
 import { Controls } from './input/controls'
 import { addressOf, placeIn, PLACES, type Place } from './site/places'
-import { loadSite, quietOf, swellOf, type Site } from './site/site'
+import { loadSite, quietOf, swellOf, under, type Site } from './site/site'
 import { lidoOf } from './site/pool'
 import { watersOf } from './site/waters'
 import { Herd } from './life/minds/herd'
@@ -101,6 +101,7 @@ interface Bodies {
 
 function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: CameraRig, { first, motions }: Bodies): void {
   const environment: Environment = { terrain: site.terrain, sea: site.sea, bounds: site.info.bounds, quiet: quietOf(site.info), waters: watersOf(site.info), ...(site.info.pool && { lido: lidoOf(site.info.pool) }) }
+  under(environment, site.terrain)
   const controls = new Controls(canvas)
   const avatars: Partial<Record<Sex, Avatar>> = { [first.sex]: first }
   const coming: Partial<Record<Sex, Promise<Avatar>>> = { [first.sex]: Promise.resolve(first) }

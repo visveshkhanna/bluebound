@@ -19,6 +19,7 @@ import { Forest } from './kelp/forest'
 import { Garden } from './reef/garden'
 import { Boulders } from './lake/boulders'
 import { Pines } from './lake/pines'
+import { Woods } from './river/woods'
 import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
@@ -166,7 +167,7 @@ export class Stage {
     this.bubbles = new Bubbles(light.water)
     const water = { ...TROPICAL, ...site.info.water }
     this.motes = new Motes(light.water, light.night, water.down)
-    this.ground = new Ground(site.terrain, site.info)
+    this.ground = new Ground(site.terrain, site.info, site.sea.river)
     if (site.town) this.ground.streets = new Streets(site.town)
     this.shore = new Shore(site.info.surf)
     const fallback = forceWebGL || !('gpu' in navigator)
@@ -191,6 +192,7 @@ export class Stage {
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     if (site.stones) this.add(new Boulders(site.stones, fallback))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
+    if (site.info.woods) this.add(new Woods(this.ground, site.info.woods, light.ambient, fallback), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
     if (site.skyline) this.add(new Skyline(site.skyline, this.medium))
     if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))

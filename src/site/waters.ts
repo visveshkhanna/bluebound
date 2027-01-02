@@ -1,5 +1,5 @@
 /** What kind of water a place has. */
-export type Body = 'sea' | 'lake' | 'pool'
+export type Body = 'sea' | 'lake' | 'pool' | 'river'
 
 /** What a swimmer feels of the water itself. */
 export interface Waters {
@@ -47,5 +47,6 @@ interface Words {
 export const WORDS: Readonly<Record<Body, Words>> = {
   sea: { water: 'sea', floor: 'sea floor', shore: 'beach', life: 'Life on the reef', plants: 'coral and weed grow', sounds: 'Surf, wind, rain, birds and the crackle of the reef.', full: 'The sea' },
   lake: { water: 'lake', floor: 'lake floor', shore: 'beach', life: 'Life in the lake', plants: 'plants grow', sounds: 'Ripples, wind, rain and birds.', full: 'The lake' },
+  river: { water: 'river', floor: 'river bed', shore: 'bank', life: 'Life in the river', plants: 'plants grow', sounds: 'Running water, wind, rain, birds and insects.', full: 'The river' },
   pool: { water: 'water', floor: 'pool', shore: 'deck', life: 'Life in the water', plants: 'plants grow', sounds: 'Water, wind, rain and birds.', full: 'The deep end' },
 }
