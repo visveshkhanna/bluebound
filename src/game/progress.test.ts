@@ -77,6 +77,7 @@ test.each(CRAFTS)('a race in the %s begins seated at the start buoy, facing the 
   expect(Math.hypot(swimmer.position.x - start.x, swimmer.position.z - start.z)).toBeLessThan(4)
   const first = course.marks[1]!
   expect(controls.yaw).toBeCloseTo(Math.atan2(start.x - first.x, start.z - first.z))
+  goals.stop()
 })
 
 test('travelling from Jump Rock cannot stand in for jumping into the bay', async () => {
