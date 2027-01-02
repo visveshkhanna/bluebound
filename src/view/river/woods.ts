@@ -156,6 +156,29 @@ function hardwood(rand: Rand, simple: boolean, mossy: boolean): Parts {
   return { wood: mergeGeometries(wood), leaves: mergeGeometries(leaves) }
 }
 
+/** The crown of a tree that stands too far off to tell its boughs apart. */
+function crownAfar(rand: Rand, conifer: boolean): BufferGeometry {
+  const heart = new Vector3(0, conifer ? 0.74 : 0.62, 0)
+  const count = 15
+  return mergeGeometries(Array.from({ length: count }, (_, n) => {
+    const t = (n + 0.5) / count
+    const yaw = n * 2.4 + rand() * 0.5
+    const wide = conifer ? 0.07 : 0.25 * s(PI * min(1, t * 0.85 + 0.2))
+    const at = new Vector3(c(yaw) * wide, conifer ? 0.44 + 0.46 * t : 0.4 + 0.42 * t, s(yaw) * wide)
+    const way = conifer ? new Vector3(c(yaw), 0.25 + 0.5 * t, s(yaw)) : at.clone().sub(heart).multiplyScalar(3).add(new Vector3(0, 0.5, 0))
+    const size = conifer ? 0.2 : 0.34
+    const flat = card(conifer ? SPRAY : BROAD, at, way, rand() * 6, size, size, heart, 0)
+    // One sheet needs no fold this far away.
+    return halved(flat)
+  }))
+}
+
+/** The same sheet in two triangles. */
+function halved(g: BufferGeometry): BufferGeometry {
+  g.setIndex([0, 4, 1, 4, 5, 1])
+  return g
+}
+
 /** Saw palmetto, a metre across. */
 function palmetto(rand: Rand): BufferGeometry {
   const heart = new Vector3(0, -0.1, 0)
@@ -211,7 +234,8 @@ export class Woods implements Layer {
   private readonly reach = uniform(FULL.high)
   private readonly trees: Tree[] = []
   private readonly near: [InstancedMesh, InstancedMesh][]
-  private readonly still = new Scatter(64, 1)
+  private readonly still = new Scatter(48, 1, true)
+  private readonly far = new Scatter(400, 1, true)
   private readonly seen = new Vector3(Infinity, 0, 0)
 
   constructor(private readonly ground: Ground, info: WoodsInfo, light: Node<'vec3'>, fallback = false) {
@@ -267,6 +291,7 @@ export class Woods implements Layer {
       const pair: [InstancedMesh, InstancedMesh] = [stand(g.wood, wood[Number(kind > 1)]!, ROOM, true), stand(g.leaves, leaf, ROOM, !fallback)]
       for (const mesh of pair) {
         mesh.frustumCulled = false
+        mesh.renderOrder = -1001
         this.object.add(mesh)
       }
       return pair
@@ -281,9 +306,9 @@ export class Woods implements Layer {
       const crown = stand(g.leaves, afar, list.length, true)
       for (const t of list) for (const mesh of [trunk, crown]) put(mesh, t.x, t.y, t.z, t.tall, t.tall, t.turn, mesh === crown ? t.shade : 1)
       this.still.add(this.object, trunk)
-      this.still.add(this.object, crown)
+      this.still.add(this.object, crown, crownAfar(randomAt(kind * 7 + 5, 919), kind < 2))
     }
-    this.beyond(make, afar, stand)
+    this.beyond(afar, stand)
   }
 
   private plant({ spacing, clear }: WoodsInfo, low: MeshLambertNodeMaterial, bark: MeshLambertNodeMaterial): void {
@@ -350,11 +375,11 @@ export class Woods implements Layer {
   }
 
   /** Forest out to where the hills hide it. */
-  private beyond(make: (kind: number, simple: boolean) => Parts, leaf: MeshLambertNodeMaterial, stand: (g: BufferGeometry, m: MeshLambertNodeMaterial, room: number, shadow: boolean) => InstancedMesh): void {
+  private beyond(leaf: MeshLambertNodeMaterial, stand: (g: BufferGeometry, m: MeshLambertNodeMaterial, room: number, shadow: boolean) => InstancedMesh): void {
     const site = this.ground.site
     const rand = randomAt(77, 401)
     const { grid } = site
-    const meshes = [1, 2, 5].map((kind) => stand(make(kind, true).leaves, leaf, 9000, false))
+    const meshes = [1, 2, 5].map((kind) => stand(crownAfar(randomAt(kind, 919), kind < 2), leaf, 9000, false))
     for (let gap = 12, z = -1100; z < 1100; z += gap) {
       for (let x = -1300; x < 1300; x += gap) {
         const X = x + rand() * gap, Z = z + rand() * gap
@@ -367,8 +392,7 @@ export class Woods implements Layer {
         put(mesh, X, y - 1, Z, tall * 1.25, tall, turn, 0.7 + rand() * 0.45)
       }
     }
-    const far = new Scatter(400, 1)
-    for (const mesh of meshes) far.add(this.object, mesh)
+    for (const mesh of meshes) this.far.add(this.object, mesh)
   }
 
   setQuality(_: Quality, distance: Quality): void {
@@ -379,6 +403,7 @@ export class Woods implements Layer {
   update({ time, camera: { position: eye } }: Frame): void {
     this.wind.value = time % 1000
     this.still.face(eye)
+    this.far.face(eye)
     if (eye.distanceToSquared(this.seen) < STEP * STEP) return
     this.seen.copy(eye)
     for (const pair of this.near) for (const mesh of pair) mesh.count = 0
