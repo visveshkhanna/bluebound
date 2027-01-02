@@ -159,3 +159,15 @@ test('every tour equips a first-time swimmer for the coldest water at every stop
     }
   }
 })
+
+test('both polar guides float with the swimmer through the initial cold shock', () => {
+  for (const scuba of [true, false]) {
+    const { game, mind, tick } = outing(scuba, 'neko-harbour')
+    tick(5)
+    expect(game.guidance?.name).toContain('Float')
+    expect(mind.anchor!.y).toBeGreaterThan(-1)
+    tick(2)
+    expect(game.guidance?.name).not.toContain('Float')
+    if (scuba) expect(game.guidance?.name).toContain('Descend')
+  }
+})

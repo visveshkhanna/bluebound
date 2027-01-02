@@ -21,7 +21,7 @@ export function tours(game: Game, buddy: () => Buddy) {
   const loan = () => !game.site.info.polar && needsSuit(waters, game.herd.season?.temperature ?? 0)
   let activity: 'snorkel' | 'scuba' | undefined
   let index = 0, until = 0, low = false, turnUntil = 0, nextHint = 0
-  let phase: 'dive' | 'swim' | 'look' | 'stop' | 'rise' = 'swim'
+  let phase: 'float' | 'dive' | 'swim' | 'look' | 'stop' | 'rise' = 'swim'
   let subject: Vec3 | undefined, focus: Vec3 | undefined, depth = 0, remaining = 0, variant = 0
   const seen = new Set<string>()
   const floor = (p: { x: number; z: number }) => game.site.terrain.heightAt(p.x, p.z)
@@ -76,14 +76,15 @@ export function tours(game: Game, buddy: () => Buddy) {
         mind.reserve = 1
         depth = id === 'scuba' ? level(a) : 0.15
         const yaw = game.controls.yaw
-        mind.anchor = { x: a.x - 2.7 * Math.sin(yaw), y: deep(depth), z: a.z - 2.7 * Math.cos(yaw) }
+        const polar = game.site.info.polar
+        mind.anchor = { x: a.x - 2.7 * Math.sin(yaw), y: deep(polar ? 0.15 : depth), z: a.z - 2.7 * Math.cos(yaw) }
         Object.assign(game.company!.buddy!.body.position, mind.anchor, { y: a.y })
         mind.order = 'wait'
-        phase = id === 'scuba' ? 'dive' : 'swim'
-        until = game.world.time + 4
+        phase = polar ? 'float' : id === 'scuba' ? 'dive' : 'swim'
+        until = game.world.time + (polar ? 6 : 4)
         nextHint = 0
         focus = subject = undefined
-        say(id === 'scuba' ? 'Going down together. Hold Dive and Equalise, then release to hover.' :
+        say(polar ? 'Float with me and settle your breathing before we set off.' : id === 'scuba' ? 'Going down together. Hold Dive and Equalise, then release to hover.' :
           'Stay on the surface with me. At stops you can duck dive for a closer look.')
       },
     })
@@ -133,6 +134,11 @@ export function tours(game: Game, buddy: () => Buddy) {
       game.guidance = { name: trail.name + ' · ' + name, progress: index / trail.stops.length, ...(steer ? { at: stop } : {}) }
     }
     const airCheck = () => 'Air check · ' + Math.round(air * 100) + '% left. Check your gauge and give me an OK.'
+    if (phase === 'float') {
+      if (time < until) return label('Float with your guide and settle your breathing')
+      phase = scuba ? 'dive' : 'swim'
+      mind.anchor!.y = deep(depth)
+    }
     if (phase === 'dive') {
       label('Descend to ' + depth.toFixed(1) + ' m · ' + nameOf(game.settings.keys.dive) + ' dive · ' + nameOf(game.settings.keys.care) + ' equalise')
       if (time >= nextHint) {
@@ -228,7 +234,7 @@ export function tours(game: Game, buddy: () => Buddy) {
       say('Trail complete. Thanks for swimming with me.')
     }
   }
-  const PHASES = ['dive', 'swim', 'look', 'stop', 'rise'] as const
+  const PHASES = ['float', 'dive', 'swim', 'look', 'stop', 'rise'] as const
   function keep() {
     return activity && { activity, phase, index, low, depth, remaining, variant, wait: Math.max(0, until - game.world.time), seen: [...seen] }
   }
