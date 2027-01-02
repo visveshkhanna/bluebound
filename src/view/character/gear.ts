@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Group, Matrix4, Mesh, MeshStandardNodeMaterial, TubeGeometry, Vector3 } from 'three/webgpu'
+import { CatmullRomCurve3, Group, MathUtils, Matrix4, Mesh, MeshStandardNodeMaterial, TubeGeometry, Vector3 } from 'three/webgpu'
 import type { Swimmer } from '../../sim/types'
 import { swell } from '../../people/builds'
 import type { Girth } from '../../people/table'
@@ -49,6 +49,10 @@ export class Equipment {
   private within = false
   private readonly ahead = { chest: 0, waist: 0 }
   private readonly mask
+  private readonly jacket: Mesh
+  /** The jacket as cut, and how far a heavy belly pushes its lower front out, in metres. */
+  private cut: Float32Array | undefined
+  private readonly belly: number
   private readonly tube = shapes.snorkel()
   private readonly mouth = shapes.regulator()
   private readonly hose
@@ -60,10 +64,12 @@ export class Equipment {
 
   constructor(woman: boolean) {
     this.mask = shapes.mask(woman)
+    this.jacket = shapes.jacket(woman)
     this.hose = hose(woman)
     this.head.add(this.mask, this.tube, this.mouth)
     if (woman) this.head.scale.set(0.95, 0.96, 0.86)
-    this.chest.add(shapes.jacket(woman), this.hose.mesh)
+    this.chest.add(this.jacket, this.hose.mesh)
+    this.belly = woman ? 0.05 : 0.082
     this.waist.add(shapes.belt(woman))
     this.wrist.add(this.computer.watch)
     this.feet.forEach((foot, i) => foot.add(this.short[i]!.sole, this.long[i]!.sole))
@@ -73,14 +79,23 @@ export class Equipment {
   }
 
   /** Lets straps out, or takes them in, as the body under them grows. */
-  fit({ upper, waist }: Girth): void {
-    for (const [part, g] of [[this.chest, upper], [this.waist, waist]] as const) {
-      const { across, deep } = swell(g)
-      part.scale.set(across, 1, deep)
+  fit({ upper, waist }: Girth, full = 0): void {
+    for (const [at, g, [wide, thick, on]] of [['chest', upper, [0.1, 0.1, 0.02]], ['waist', waist, [0.3, 0.42, 0.034]]] as const) {
+      const { across, deep, ahead } = swell(g)
+      this[at].scale.set(across * (1 + wide * full), 1, deep * (1 + thick * full))
+      this.ahead[at] = ahead - on * full
     }
-    this.ahead.chest = swell(upper).ahead
-    this.ahead.waist = swell(waist).ahead
     this.wrist.scale.set(upper, 1, upper)
+    const points = this.jacket.geometry.getAttribute('position')
+    this.cut ??= Float32Array.from(points.array)
+    const ease = (from: number, to: number, v: number) => MathUtils.smoothstep((v - from) / (to - from), 0, 1)
+    for (let i = 0; i < points.count; i++) {
+      const [x, y, z] = [this.cut[i * 3]!, this.cut[i * 3 + 1]!, this.cut[i * 3 + 2]!]
+      const low = ease(0.07, -0.16, y) * full
+      // The cylinder on the back stays where it is.
+      points.setXYZ(i, x * (1 + 0.16 * low * ease(0.06, 0, z)), y, z - this.belly * low * ease(0.04, -0.09, z))
+    }
+    points.needsUpdate = true
   }
 
   inside(on: boolean) {

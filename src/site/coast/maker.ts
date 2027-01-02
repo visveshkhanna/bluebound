@@ -1,4 +1,4 @@
-import { buildSite, HeightGrid, type Site, type SiteInfo } from '../site'
+import { buildSite, HeightGrid, loadIce, type Site, type SiteInfo } from '../site'
 import type { Built } from './build'
 import { Names, type NameFile } from './names'
 import { learn, sceneOf, type Scene } from './scenes'
@@ -81,7 +81,8 @@ export async function surveyScene(id: string, report?: (share: number, text: str
 export async function loadScene(id: string, report: (share: number, text: string) => void): Promise<Site> {
   const { info, heights, far, skyline, town } = await makeScene(id, report)
   rest()
-  return Object.assign(buildSite(info, heights, far, town), { skyline })
+  const ice = info.frost && await loadIce()
+  return Object.assign(buildSite(info, heights, far, town, undefined, undefined, ice), { skyline })
 }
 
 /** Lets go of the worker and of what it made. */

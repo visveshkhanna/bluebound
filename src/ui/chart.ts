@@ -4,6 +4,7 @@ import { surveyScene } from '../site/coast/maker'
 import type { Terrain } from '../sim/types'
 import { el } from './dom'
 import type { Units } from './units'
+import { icy } from '../site/sealife'
 
 const CONTOURS = [2, 5, 10, 20, 30]
 
@@ -71,7 +72,7 @@ export function drawChart({ info, terrain }: Survey, area: Area, across: number,
       const line = at !== band(right) || at !== band(below)
       const shore = line && (h > 0 || right > 0 || below > 0)
       const light = Math.max(-1, Math.min(1, ((h - right + h - below) * (h > 0 ? 0.24 : 0.07)) / step))
-      const base = h > 0 ? (info.polar ? SNOW : LAND) : WATERS[at]!
+      const base = h > 0 ? (icy(info) ? SNOW : LAND) : WATERS[at]!
       const o = (j * width + i) * 4
       for (let c = 0; c < 3; c++) image.data[o + c] = base[c]! * (1 - (h > 0 ? 0.3 : 0.16) * light) * (shore ? 0.35 : line ? 0.82 : 1)
       image.data[o + 3] = 255

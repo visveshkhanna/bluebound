@@ -1,4 +1,4 @@
-import { FIGURES, type Figure } from './builds'
+import { FIGURES, worn, type Figure } from './builds'
 import { Chance } from './chance'
 import type { Sex } from './manner'
 
@@ -73,13 +73,6 @@ const DYES: readonly (readonly [number, number, number])[] = [[0.045, 0.026, 0.0
 
 const COMMON: Record<string, number> = { usual: 3, slim: 3, strong: 2, soft: 3, full: 2 }
 const figure = (chance: Chance, id = chance.weigh(COMMON)): Figure => FIGURES.find((f) => f.id === id)!
-/** Part of the weight of a heavy build is in the shape that the crowd's bodies turn into. */
-function worn({ girth, full }: Figure, sex: Sex): Member['girth'] {
-  const share = full > 0.2 ? 0.45 : 1
-  const g = girth[sex]
-  return { upper: 1 + (g.upper - 1) * share, waist: 1 + (g.waist - 1) * share, legs: 1 + (g.legs - 1) * share, neck: 1 + (g.neck - 1) * share }
-}
-
 /** The same people for the same seed. */
 export function createCast(seed: number, count = 32): Member[] {
   const chance = new Chance(seed ^ 0x51ed27)

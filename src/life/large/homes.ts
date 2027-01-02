@@ -43,7 +43,7 @@ export interface RayRange {
   depth: number
 }
 
-export type SeaLion = Spot & { length: number; offset: number } & ({ pose: 'sit' | 'lie' } | { pose: 'swim'; radius: number })
+export type SeaLion = Spot & { length: number; offset: number; species?: 'Brown fur seal' } & ({ pose: 'sit' | 'lie' } | { pose: 'swim'; radius: number })
 
 export interface Gathering extends Spot {
   radius: number

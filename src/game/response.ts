@@ -24,7 +24,8 @@ export class Response {
     this.board.position.copy(this.foot)
     this.board.position.y += 0.21
     this.board.rotation.y = tower.yaw + Math.PI / 2
-    game.stage.scene.add(this.board)
+    const { board } = this
+    game.stage.join(board, () => this.board === board)
   }
 
   dispose() {
