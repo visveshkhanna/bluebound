@@ -261,6 +261,19 @@ export class Stage {
   async rehearse(camera: PerspectiveCamera): Promise<void> {
     await this.prepare(this.scene, camera)
     await new Promise<void>((done) => (this.rehearsed = done))
+    await this.caughtUp()
+  }
+
+  /** Waits until the graphics card has done all it was given. What is left over would hold up the first moments of play. */
+  private async caughtUp(): Promise<void> {
+    const { device } = this.renderer.backend as { device?: GPUDevice }
+    if (device) return void (await device.queue.onSubmittedWorkDone())
+    const gl = this.renderer.domElement.getContext('webgl2')
+    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!gl || !fence) return
+    gl.flush()
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((done) => setTimeout(done, 8))
+    gl.deleteSync(fence)
   }
 
   get backend(): string {
