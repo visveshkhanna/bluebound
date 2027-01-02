@@ -90,6 +90,19 @@ test('the same seed gives the same fish', () => {
   expect(live(at, 20, () => {}, create(4)).now).not.toEqual(first)
 })
 
+test('after a leap the water fills within a second to the same fish, a patch at a time', () => {
+  const me = { x: -222, z: -238 }
+  const whole = create(), slow = create()
+  whole.enter(0, [me])
+  const full = whole.census()
+  slow.enter(0, [me], true)
+  const count = () => Object.values(slow.census()).reduce((sum, n) => sum + n, 0)
+  const all = Object.values(full).reduce((sum, n) => sum + n, 0)
+  expect(count()).toBeLessThan(all / 2)
+  for (let tick = 1; tick < 60; tick++) (slow.remember(), slow.tick(tick * TICK, [me]))
+  expect(Math.abs(count() - all)).toBeLessThan(all * 0.05)
+})
+
 test('kinds turn up in the proportions of the survey', () => {
   const found: Partial<Record<KindId, number>> = {}
   const shoals = create(1, 1)

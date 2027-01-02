@@ -357,6 +357,45 @@ function arrivals(ground: Float32Array, width: number, height: number, CELL: num
   return { time, order: order.subarray(0, count) }
 }
 
+/** Samples that times are carried on under the land. */
+const INLAND = 6
+
+/**
+ * Carries times from the water's edge on under the land, where no wave arrives. Values are read
+ * between samples, and next to a time of its own for dry land a whole train of waves would fit in between.
+ */
+function carryOn(time: Float32Array, width: number, otherwise: number): void {
+  const cells = time.length
+  const queued = new Uint8Array(cells)
+  const sides = [-1, 1, -width, width]
+  const beside = (a: number, b: number, k: number) => b >= 0 && b < cells && (k > 1 || Math.floor(a / width) === Math.floor(b / width))
+  let edge: number[] = []
+  for (let a = 0; a < cells; a++) {
+    if (!Number.isFinite(time[a]!)) continue
+    for (let k = 0; k < 4; k++) {
+      const b = a + sides[k]!
+      if (beside(a, b, k) && !queued[b] && !Number.isFinite(time[b]!)) (queued[b] = 1, edge.push(b))
+    }
+  }
+  for (let n = 0; n < INLAND && edge.length; n++) {
+    const next: number[] = []
+    const means = edge.map((a) => {
+      let sum = 0
+      let near = 0
+      for (let k = 0; k < 4; k++) {
+        const b = a + sides[k]!
+        if (!beside(a, b, k)) continue
+        if (Number.isFinite(time[b]!)) (sum += time[b]!, near++)
+        else if (!queued[b]) (queued[b] = 1, next.push(b))
+      }
+      return sum / near
+    })
+    edge.forEach((a, k) => (time[a] = means[k]!))
+    edge = next
+  }
+  for (let a = 0; a < cells; a++) if (!Number.isFinite(time[a]!)) time[a] = otherwise
+}
+
 /** Builds the swell field for a place. Takes a fraction of a second. `size` scales the swell that arrives, and `tide` is how far the sea rises and falls. */
 export function buildSwell(grid: Grid, heightAt: (x: number, z: number) => number, sea: SeaInfo, size = 1, far?: Grid, tide = 0): SwellField {
   const around = ({ x, z, width, height, cell }: Grid, step: number): Lattice => ({
@@ -453,7 +492,7 @@ function solve(at: Lattice, heightAt: (x: number, z: number) => number, sea: Sea
   const late = [first, second].map(({ order }) => (times[0]![order[order.length - 1] ?? -1] ?? 0) + 1)
   for (let n = 0; n < 2; n++) {
     const t = times[n]!
-    for (let a = 0; a < cells; a++) if (!Number.isFinite(t[a]!)) t[a] = late[n]!
+    carryOn(t, width, late[n]!)
     for (let j = 0, a = 0; j < height; j++) {
       for (let i = 0; i < width; i++, a++) {
         if (!met[n]!(a)) continue
