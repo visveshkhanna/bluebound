@@ -52,8 +52,8 @@ export function cavern(game: Game): Feature {
   return {
     arrive() {
       state = new Caving(caves)
-      stage.within = false
-      stage.silt = 0
+      stage.within = game.led = false
+      stage.silt = stage.gloom = 0
       game.ahead?.()
     },
     intent(input) {
@@ -77,6 +77,8 @@ export function cavern(game: Game): Feature {
         s.vitals!.sharing = true
         if (state.led === 'line') game.ahead?.(state.aim)
       } else if (led) game.ahead?.()
+      game.led = !!state.led
+      stage.gloom = state.inside ? Math.min(1, state.out / 12) : 0
       puff -= 1 / 60
       if (state.inside && puff <= 0 && s.effort > 0.25 && y - stage.groundAt(x, z) < 0.75 && s.stroke !== 'breaststroke') {
         puff = PUFF

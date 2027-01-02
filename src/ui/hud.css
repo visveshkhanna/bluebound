@@ -1186,7 +1186,7 @@ button.quiet {
 
 .cave-note {
   position: absolute;
-  bottom: 23%;
+  top: 15.5%;
   left: 50%;
   transform: translateX(-50%);
   padding: 0.35em 1em;

@@ -1,6 +1,6 @@
 import { isCraft } from '../sim/craft'
 import { airAt, watersOf } from '../site/waters'
-import { logDive, newDive, type DiveData } from '../sim/scuba'
+import { logDive, newDive, paced, type DiveData } from '../sim/scuba'
 import type { Activity, Gear } from '../sim/types'
 import { Breath } from '../view/breath'
 import { nextBuoy } from './progress'
@@ -118,6 +118,7 @@ export const dive: CreateFeature = (game) => {
       const left = log.noStop
       const water = environment.sea.height(x, z, world.time, environment.terrain.heightAt(x, z))
       if (scuba || log.bottomTime || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits, settings.demand, air)
+      if (game.led) paced(log)
       if (trial.empty && scuba && s.mode === 'underwater' && settings.demand > 1 && trial.limits) {
         log.tank = 0
         trial.empty = false

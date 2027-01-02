@@ -3,7 +3,7 @@ import {
   Quaternion, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3, type Node,
 } from 'three/webgpu'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { cameraPosition, diffuseColor, length, materialColor, positionGeometry, positionLocal, positionWorld, sin, uniform, uv, vec3 } from 'three/tsl'
+import { cameraPosition, diffuseColor, length, luminance, materialColor, mix, positionGeometry, positionLocal, positionWorld, sin, uniform, uv, vec3 } from 'three/tsl'
 import type { Woods as WoodsInfo } from '../../site/site'
 import type { Ground } from '../ground'
 import { randomAt } from '../reef/reef'
@@ -241,7 +241,8 @@ export class Woods implements Layer {
       const rough = new MeshLambertNodeMaterial({ map: load('oak_bark', true) })
       // Floods leave a dark line round every foot.
       for (const m of [grey, rough]) {
-        m.colorNode = materialColor.mul(positionWorld.y.sub(0.75).smoothstep(-0.25, 0.25).mul(0.5).add(0.5))
+        const hue = mix(vec3(luminance(materialColor.rgb)), materialColor.rgb, 0.45)
+        m.colorNode = hue.mul(positionWorld.y.sub(0.75).smoothstep(-0.25, 0.25).mul(0.5).add(0.5))
         if (far) m.maskNode = length(positionWorld.xz.sub(cameraPosition.xz)).greaterThan(this.reach.sub(6)) as never
       }
       return [grey, rough]

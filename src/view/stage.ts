@@ -316,6 +316,8 @@ export class Stage {
   private woods?: Woods
   /** Set while the swimmer is down in a cave that lies under other ground, which then is what the ground and the roof are. */
   within = false
+  /** How far daylight is, 0 in the open and 1 deep in a cave. */
+  gloom = 0
 
   waterAt = (x: number, z: number): number => this.sea.height(x, z, this.time, this.ground.heightAt(x, z))
   groundAt = (x: number, z: number): number => this.within && this.ground.site.deep!.caves!.holdsColumn(x, z) ? this.ground.site.deep!.heightAt(x, z) : this.ground.heightAt(x, z)
@@ -371,7 +373,12 @@ export class Stage {
 
   diveLight(eye: Vector3, camera: PerspectiveCamera, on: boolean): void {
     const { torch } = this
-    torch.intensity = on ? 36 : 0
+    // Divers carry a strong, wide light into a cave.
+    const { gloom } = this
+    torch.intensity = on ? 36 + 114 * gloom : 0
+    torch.angle = 0.33 + 0.29 * gloom
+    torch.penumbra = 0.58 + 0.37 * gloom
+    torch.distance = 16 + 18 * gloom
     if (on) {
       camera.getWorldDirection(this.lens.aim.value)
       torch.target.position.copy(eye).addScaledVector(this.lens.aim.value, 6)

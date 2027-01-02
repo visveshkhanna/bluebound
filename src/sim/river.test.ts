@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { envOf, readSite } from '../site/fixture'
 import { Caving } from './cavern'
+import { logDive, newDive, paced } from './scuba'
 import { createSwimmer, createWorld, layer, step } from './step'
 import { TICK, type Intent } from './types'
 import { fresh } from './vitals'
@@ -122,6 +123,7 @@ describe('the caves', () => {
     const { s, p, input, tick } = enter(n, end * 0.8)
     const caving = new Caving(caves)
     const news: string[] = []
+    const log = newDive()
     input.forward = 0
     s.vitals!.tank = 0.9
     let n0 = 0
@@ -130,6 +132,9 @@ describe('the caves', () => {
       tick(caving.steer(s, input))
       const what = caving.step(s, true, 3, 0, 0)
       if (what) news.push(what)
+      logDive(log, s, 0, false, 5)
+      if (caving.led) paced(log)
+      expect(log.ill).toBe(false)
     }
     expect(news.filter((w) => w !== 'sign')).toEqual(['in', 'led', 'rising', 'out'])
     expect(s.mode).not.toBe('underwater')
