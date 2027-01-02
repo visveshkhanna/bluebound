@@ -1,5 +1,5 @@
 import { Baskers, trunks } from '../life/baskers'
-import { perch, WAYS, type Perch } from '../life/birds'
+import { mannerOf, perch, WAYS, type Perch } from '../life/birds'
 import { SMALL } from '../life/catalogue'
 import { Colony, type Crayfish } from '../life/crayfish'
 import { lieOf, STONE, topAt, type Lie } from '../site/stones'
@@ -35,12 +35,19 @@ function open(lies: readonly Lie[]) {
 export function smallLife(game: Game): Feature {
   const { site: { info, terrain, stones, sea }, sights, notebook, stage } = game
   const pages = new Set<string>()
+  const present = (name: string) => game.herd.season?.present(name, 0) ?? true
+  if (stage.birds) stage.birds.present = present
   for (const flight of info.birds ?? []) {
     const { name, size } = WAYS[flight.kind]
-    if (!name) continue
+    if (!name || (flight.ashore && pages.has(name))) continue
     pages.add(name)
     const at: Perch = { x: 0, y: 0, z: 0, yaw: 0, bank: 0 }
-    sights.push({ name, size, where: () => (stage.light.night.value < 0.5 ? perch(flight, 0, game.world.time, at) : NOWHERE) })
+    sights.push({ name, size, where() {
+      if (stage.light.night.value >= 0.5 || !present(name)) return NOWHERE
+      perch(flight, 0, game.world.time, at)
+      if (mannerOf(flight) === 'walk') at.y = stage.groundAt(at.x, at.z) + 0.2
+      return at
+    } })
   }
   let colony: Colony | undefined
   if (info.crayfish && stones) {

@@ -21,6 +21,8 @@ import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
 
+/** Height of the middle of a resting seal over what it lies on, as a share of its length. */
+const LIES = 0.054
 /** Ticks between the thoughts of one animal. */
 const THINK = 6
 
@@ -52,7 +54,7 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', Manatee: 'turtle', 'Suwannee cooter': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
-  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
+  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Antarctic minke whale': 'whale', 'Spinner dolphin': 'dolphin',
   'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
 }
@@ -268,14 +270,15 @@ export class Herd {
         continue
       }
       a.stance = 'lie'
-      const ground = h.on === 'floe' ? terrain.ice?.deckAt(h.x, h.z) : h.on === 'sheet' ? terrain.ice?.topAt(h.x, h.z) : undefined
-      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.068
-      a.home.depth = a.position.y
-      if (h.on === 'floe') {
-        const floe = this.place.info.polar!.floes.reduce((p, q) => (hypot(p.x - h.x, p.z - h.z) < hypot(q.x - h.x, q.z - h.z) ? p : q))
+      const { ice } = terrain
+      const floe = h.on === 'floe' ? ice?.floeAt(h.x, h.z) : undefined
+      const ground = floe ? ice!.deckAt(h.x, h.z) : h.on === 'sheet' ? ice?.sheet.top : undefined
+      a.home.depth = a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * LIES
+      if (floe) {
+        a.on = floe
         a.home.radius = floe.size
         a.home.run = 1
-      }
+      } else if (h.on === 'sheet') a.on = 'sheet'
       if (h.on === 'snow') {
         const r = h.length * 0.4
         a.pitch = atan2(terrain.heightAt(h.x + r * sin(h.heading), h.z + r * cos(h.heading)) - terrain.heightAt(h.x - r * sin(h.heading), h.z - r * cos(h.heading)), 2 * r)
@@ -284,9 +287,10 @@ export class Herd {
     }
     for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
     for (const h of whales) {
-      const a = this.add(world, 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
+      const a = this.add(world, h.species ?? 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
       a.role = 'traveller'
       a.tone = 0.9
+      if (h.species) a.clock = 290
       a.pose.lift = h.depth
       a.build.draft = h.length * 1.05
       a.speed = 1.2

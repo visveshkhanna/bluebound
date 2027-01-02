@@ -20,7 +20,7 @@ export const people: CreateFeature = (game) => {
     phase = alarm.phase
     const { x, z } = game.swimmer.position
     if (game.mode !== 'play' || Math.hypot(x - entry.x, z - entry.z) > EARSHOT) return
-    if (phase === 'alarm') game.hud.say(`Shark seen! ${game.drawn.mode === 'walk' ? 'Stay out of the water.' : 'Everyone out of the water.'}`, 5, true)
+    if (phase === 'alarm') game.hud.say(`${game.site.info.polar ? 'Leopard seal close by!' : 'Shark seen!'} ${game.drawn.mode === 'walk' ? 'Stay out of the water.' : 'Everyone out of the water.'}`, 5, true)
     if (phase === 'clear') game.hud.say('All clear. The water is safe again.', 4)
   }
 

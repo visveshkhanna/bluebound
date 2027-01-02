@@ -64,6 +64,7 @@ export class Beach {
       else fit[i] = Number(h > -4 && edgeDistance(x, z, bounds.water) > bounds.soften)
       if (terrain.walls?.keepOut({ x, z }, CELL / 2)) fit[i] = 0
       if (this.env.ice && this.env.ice.cover(x, z) > -3) fit[i] = 0
+      if (terrain.roofAt && terrain.roofAt(x, z) < Infinity && this.env.ice) fit[i] = 0
       if (quiet.some((q) => hypot(x - q.x, z - q.z) < q.r)) fit[i] = 0
     }
     // Only what can be reached from the entry counts.

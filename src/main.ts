@@ -289,8 +289,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     s.tube = undefined
     s.haul = undefined
     dropCraft(world, s)
-    const frozen = y > -0.8 && !!site.terrain.ice && site.terrain.ice.cover(x, z) > 0
-    const floor = frozen ? site.terrain.ice!.sheet.top : site.terrain.heightAt(x, z)
+    const top = y > level - 0.8 ? (site.terrain.ice?.topAt(x, z) ?? -Infinity) : -Infinity
+    const floor = Math.max(top, site.terrain.heightAt(x, z))
     // Deep enough to swim in, or to join an animal that is well under.
     const under = y < level - 0.8
     const swims = level - floor > s.height * (under ? LIE_DOWN : AFLOAT)
@@ -462,6 +462,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const { camera } = cameras
     const eye = camera.position
     const candidates: Candidate[] = individuals ? herd.drawn.map(a => ({ id: a.id, size: a.length, ...a.position })) : animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
+    // Any of a colony counts, and not only the one that the drone is sent to.
+    if (!individuals) for (const a of herd.drawn) if (a.kind === 'penguin' || a.kind === 'seal') candidates.push({ id: a.species, size: a.length, ...a.position })
     if (fish && !individuals) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
     return watch.look(candidates, seconds, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
       const away = spot.set(c.x, c.y, c.z).distanceTo(eye)
