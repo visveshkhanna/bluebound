@@ -164,7 +164,7 @@ export class ExploreScreen implements Screen {
     }
     const tide = tideOf(info)
     const table = new TideTable(actions.units)
-    const outlook = el('p', { className: 'small' })
+    const outlook = el('p', { className: 'small forecast' })
     const show = () => {
       table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
       outlook.hidden = skies[plan.sky] !== 'Changing'
