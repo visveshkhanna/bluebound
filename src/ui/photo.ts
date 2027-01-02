@@ -39,7 +39,7 @@ export class PhotoPanel {
 
   showKeys(mapping: Keys): void {
     const hints = [['Drag', 'look'], ['W A S D', 'move'], ['Space C', 'up / down'], ['Wheel', 'zoom'], ['Enter', 'take'], ['Esc', 'done']] as const
-    this.keys.replaceChildren(...hints.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
+    this.keys.replaceChildren(...hints.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key, 'photo')), ` ${does}`)))
   }
 
   /** `fov` is the height of the picture in degrees, shown as the lens a photographer would know. */

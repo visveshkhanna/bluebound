@@ -1,4 +1,5 @@
-import { physical, type Binding, type Keys } from '../input/keys'
+import { device } from '../input/device'
+import { menuCap, physical, type Binding, type Keys } from '../input/keys'
 import { el } from './dom'
 import { Tide } from './tide'
 
@@ -18,6 +19,8 @@ export interface Screen {
   escape?(): false | void
   /** Keys of its own. Return true if one was used. */
   key?(e: KeyboardEvent): boolean | void
+  /** The stick of a controller that moves nothing else. Without this it scrolls. */
+  tilt?(x: number, y: number): void
 }
 
 type Cue = 'focus' | 'confirm'
@@ -38,6 +41,8 @@ export class Screens {
   private readonly stack: Screen[] = []
   private readonly places = new WeakMap<Screen, HTMLElement>()
   private byMouse = false
+  /** Was chosen before the finger came down on it. */
+  private again = false
 
   constructor(private readonly settings: { keys: Keys }) {
     this.root.append(this.pictures, this.tide.root)
@@ -51,6 +56,22 @@ export class Screens {
     this.root.addEventListener('focusin', (e) => {
       if (this.front && e.target instanceof HTMLElement) this.places.set(this.front, e.target)
     })
+    // Fingers cannot point without pressing, and not every browser gives what they press the focus.
+    this.root.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !(e.target instanceof Element)) return
+      const item = e.target.closest<HTMLElement>(ITEMS)
+      this.again = item === document.activeElement
+      if (item && !this.again && !item.matches('input')) item.focus({ preventScroll: true })
+    }, true)
+    this.root.addEventListener('click', (e) => {
+      if (device.now !== 'touch' || this.again || !(e.target instanceof Element) || !e.target.closest('.goal-line')) return
+      // The first tap is for reading the page about it.
+      e.stopPropagation()
+      e.preventDefault()
+    }, true)
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof HTMLElement) this.relabel(node)
+    }).observe(this.root, { childList: true, subtree: true })
     this.root.addEventListener('click', (e) => {
       if (e.target instanceof Element && e.target.closest('button')) this.cue('confirm')
     })
@@ -58,6 +79,26 @@ export class Screens {
 
   get front(): Screen | undefined {
     return this.stack.at(-1)
+  }
+
+  /** Names the keys on a screen after what is in the player's hands. */
+  relabel(within: HTMLElement = this.root): void {
+    for (const cap of within.tagName === 'KBD' ? [within] : within.querySelectorAll<HTMLElement>('kbd')) {
+      // Those that name a button already.
+      if (cap.dataset.cap === '') continue
+      const text = menuCap((cap.dataset.cap ??= cap.textContent ?? ''))
+      if (cap.textContent !== text) cap.textContent = text
+    }
+  }
+
+  tilt(x: number, y: number): void {
+    const { front } = this
+    if (!front) return
+    if (front.tilt) return front.tilt(x, y)
+    const at = document.activeElement
+    const list = [...front.root.querySelectorAll<HTMLElement>('*')].filter((n) => n.scrollHeight > n.clientHeight + 4 && getComputedStyle(n).overflowY === 'auto')
+    // The page beside a list, rather than the list that is being gone through.
+    ;(list.find((n) => !n.contains(at)) ?? list[0])?.scrollBy({ top: y * 900 })
   }
 
   /** Lays a photograph between the game and its screens, or takes it away. */
@@ -118,6 +159,7 @@ export class Screens {
     this.byMouse = false
     screen.open?.()
     const last = this.places.get(screen)
+    this.relabel(root)
     const first = last?.isConnected && !last.matches(':disabled') ? last : this.root.querySelector<HTMLElement>('.screen:not([hidden]) [data-first]') ?? this.items()[0]
     first?.focus({ preventScroll: true })
   }

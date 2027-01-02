@@ -96,8 +96,12 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
     const depth = -terrain.heightAt(region.x, region.z)
     const dark = depth < 10
     const inside = Math.min(width - half - 10 * u, Math.max(half + 10 * u, x))
-    label(region.name, inside, y, dark ? INK : '#f2f8f4', dark ? 'rgb(214 238 232 / 0.85)' : 'rgb(8 44 66 / 0.85)')
-    for (let d = -half; d <= half; d += 24 * u) taken.push([inside + d, y, 30 * u])
+    // Names that would lie on one another move apart, or are left out on a small chart.
+    const clashes = (at: number) => taken.some(([a, b]) => Math.abs(a - inside) < half + 12 * u && Math.abs(b - at) < 22 * u)
+    const level = [y, y + 24 * u, y - 24 * u].find((at) => !clashes(at))
+    if (level === undefined) continue
+    label(region.name, inside, level, dark ? INK : '#f2f8f4', dark ? 'rgb(214 238 232 / 0.85)' : 'rgb(8 44 66 / 0.85)')
+    for (let d = -half; d <= half; d += 24 * u) taken.push([inside + d, level, 30 * u])
   }
   if (options.soundings) {
     const feet = options.soundings === 'imperial'

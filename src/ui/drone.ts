@@ -77,12 +77,15 @@ export class DronePanel {
       b.setAttribute('aria-selected', String(!i))
       return b
     }))
+    // Small screens have room for the tools or for the view.
+    const more = this.button('Tools', () => more.setAttribute('aria-expanded', String(this.root.classList.toggle('open'))), 'drone-more')
+    more.setAttribute('aria-expanded', 'false')
     this.seas = actions.seas
     this.daylight = actions.daylight[1]
     this.sea = actions.sea
     this.root.setAttribute('aria-label', 'Dev mode')
     this.root.append(
-      el('header', {}, el('h2', {}, 'Drone'), this.speed), bar, fly, this.bench,
+      el('header', {}, el('h2', {}, 'Drone'), this.speed, more), bar, fly, this.bench,
       el('div', { className: 'actions drone-foot' }, this.button('Swim from here', actions.land, 'primary'), this.button('Back to swimmer', actions.leave)),
     )
   }
@@ -141,7 +144,7 @@ export class DronePanel {
 
   showKeys(mapping: Keys, visible: boolean): void {
     this.keys.hidden = !visible
-    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
+    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key, 'drone')), ` ${does}`)))
   }
 
   setSpeed(speed: number): void {
