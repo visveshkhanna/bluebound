@@ -115,6 +115,7 @@ export class Hud {
   private readonly ring = document.createElementNS(SVG, 'svg')
   private readonly arcs: SVGPathElement[] = []
   private readonly waiting: Toast[] = []
+  private readonly showing = new Map<HTMLElement, Toast>()
   private readonly floor = new Floor()
   private shown = ''
   private prompted = ''
@@ -208,6 +209,10 @@ export class Hud {
     this.kitting.update(now)
     this.goaling.update(now)
     this.last = now
+    if (this.root.classList.contains('urgent') || this.root.classList.contains('alarmed') || this.root.querySelector('.study:not([hidden])')) {
+      this.deferCards()
+      return
+    }
     if (this.waiting.length && this.toasts.childElementCount < (window.innerHeight < 500 ? 1 : 2)) this.raise(this.waiting.shift()!)
   }
 
@@ -216,6 +221,8 @@ export class Hud {
     this.floor.clear()
     this.notice.classList.remove('on')
     this.notice.textContent = ''
+    this.root.classList.remove('urgent')
+    this.showing.clear()
     this.toasts.replaceChildren()
     this.captions.replaceChildren()
     this.waiting.length = 0
@@ -228,10 +235,15 @@ export class Hud {
   say(text: string, seconds = 1.8, pressing = false): void {
     if (!this.floor.take(performance.now() / 1000, seconds, pressing)) return
     speak(this.settings, text, pressing)
+    this.root.classList.toggle('urgent', pressing)
+    if (pressing) this.deferCards()
     this.notice.textContent = text
     this.notice.classList.add('on')
     clearTimeout(this.timer)
-    this.timer = window.setTimeout(() => this.notice.classList.remove('on'), seconds * 1000)
+    this.timer = window.setTimeout(() => {
+      this.notice.classList.remove('on')
+      this.root.classList.remove('urgent')
+    }, seconds * 1000)
   }
 
   /** Offers something to do with the surroundings, until called with nothing. The key is named as it is by default. */
@@ -244,12 +256,22 @@ export class Hud {
     this.waiting.push(toast)
   }
 
-  private raise({ title, text, picture }: Toast): void {
+  private deferCards() {
+    if (!this.showing.size) return
+    this.waiting.unshift(...this.showing.values())
+    this.showing.clear()
+    this.toasts.replaceChildren()
+  }
+
+  private raise(card: Toast): void {
+    const { title, text, picture } = card
     const src = picture && URL.createObjectURL(picture)
     const node = el('div', { className: 'toast' }, ...(src ? [el('img', { src, alt: '' })] : []), el('div', {}, el('strong', {}, title), el('span', {}, text)))
+    this.showing.set(node, card)
     this.toasts.append(node)
     setTimeout(() => node.classList.add('gone'), 5000)
     setTimeout(() => {
+      this.showing.delete(node)
       node.remove()
       if (src) URL.revokeObjectURL(src)
     }, 5600)

@@ -1201,3 +1201,17 @@ button.quiet {
   font-size: 0.95em;
   white-space: nowrap;
 }
+
+.hud.urgent :is(.study, .toasts, .guide, .hints, .captions, .kit),
+.hud:has(.study:not([hidden])) .toasts {
+  display: none;
+}
+
+.hud.urgent .notice.on {
+  max-width: min(38rem, 86vw);
+  padding: 0.35em 0.65em;
+  background: rgb(4 24 34 / 85%);
+  border-radius: 0.5rem;
+  font-size: min(1.7rem, 5.4vh);
+  transition: none;
+}

@@ -86,3 +86,32 @@ test('a craft race keeps steering and the way out, without offering anchor or di
     expect(Object.fromEntries(hintsFor(swimmer, 5))).toMatchObject({ G: 'get off', R: 'anchor' })
   }
 })
+
+test('urgent warnings interrupt discoveries and study holds the queue until closed', () => {
+  const { document } = parseHTML('<html></html>')
+  vi.stubGlobal('document', document)
+  vi.stubGlobal('window', { innerHeight: 360, setTimeout })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  try {
+    const hud = new Hud(createSettings(), true)
+    hud.root.hidden = false
+    const update = () => hud.update({ mode: 'surface', abilities: {} } as Swimmer, 5, 1)
+    for (const title of ['Turtle', 'Shark', 'Ray']) hud.toast({ title, text: 'Seen' })
+    update()
+    expect(hud.root.querySelectorAll('.toast')).toHaveLength(1)
+    hud.say('Equalise now', 4, true)
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    expect(hud.root.querySelector('.notice')?.textContent).toBe('Equalise now')
+    const panel = document.createElement('div')
+    panel.className = 'study'
+    hud.root.append(panel)
+    hud.root.classList.remove('urgent')
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    panel.hidden = true
+    update()
+    expect(hud.root.querySelector('.toast strong')?.textContent).toBe('Turtle')
+    hud.clear()
+  } finally { vi.unstubAllGlobals() }
+})

@@ -99,7 +99,7 @@ export function care(game: Game): Feature {
       }
       if (!taught && s.ride?.phase !== 'wipeout' && demand >= 3 && state.depth > 0.65 && settings.hints && !v.out) {
         taught = true
-        hud.say('Hold ' + nameOf(settings.keys.care) + ' as you descend to keep your ears clear.', 5)
+        hud.say('Hold ' + nameOf(settings.keys.care) + ' as you descend to keep your ears clear.', 5, true)
       }
       if (state.ears > 0.24 && time >= next) {
         cue('Pressure in your ears', 115, 0.68)
