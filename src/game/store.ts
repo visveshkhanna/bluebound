@@ -308,15 +308,15 @@ export async function lastProfile(): Promise<Profile | undefined> {
 
 export const lastVisit = async (): Promise<Visit | undefined> => (await lastProfile())?.visit
 
-/** Notes the name of a newcomer before the game itself has started. */
-export async function enrol(name: string): Promise<void> {
+/** Notes the name of a newcomer, and where they begin, before the game itself has started. */
+export async function enrol(name: string, to: string): Promise<void> {
   let db
   try {
     db = await open()
     const tx = db.transaction('profile', 'readwrite')
     const slot = tx.objectStore('profile')
     const saved = slot.get('player')
-    saved.onsuccess = () => slot.put({ ...readProfile(saved.result), name: clean(name) }, 'player')
+    saved.onsuccess = () => slot.put({ ...readProfile(saved.result), name: clean(name), visit: { site: to, entry: surveys[to]?.entries[0] ?? '', activity: 'swim' } satisfies Visit }, 'player')
     await done(tx)
   } catch {
     // They are asked again next time.

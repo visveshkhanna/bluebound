@@ -90,22 +90,22 @@ keepSettingsOnly(settings.keep === 'settings')
 const screens = new Screens(settings)
 /** Set when this page was opened to swim at once, by choosing the place on another. */
 const trip = takeTrip()
-const known = trip ? undefined : await lastProfile()
+const known = await lastProfile()
 const before = trip ?? known?.visit
 const left = trip ? undefined : lastMoment()
 const { place: asked, unknown } = placeIn(location.search)
 show(settings)
 app.append(screens.root)
 /** Someone who was never asked their name, and came for no place in particular. */
-const arrival = !trip && !location.search.includes('site=') && keeping() === 'all' && known?.name === undefined
+const newcomer = !trip && !location.search.includes('site=') && keeping() === 'all' && known?.name === undefined
   ? await new Promise<Arrival>((done) => screens.only(new Welcome((src, drifts) => screens.picture(src, drifts), { character: settings.character, place: PLACES.find((p) => p.id === (left ?? before)?.site) }, done)))
   : undefined
-if (arrival) {
-  settings.character = arrival.character
+if (newcomer) {
+  settings.character = newcomer.character
   saveSettings(settings)
-  await enrol(arrival.name)
+  await enrol(newcomer.name, newcomer.place.id)
 }
-const requested = arrival?.place ?? asked ?? placeBy((left ?? before)?.site ?? '') ?? PLACES[0]!
+const requested = newcomer?.place ?? asked ?? placeBy((left ?? before)?.site ?? '') ?? PLACES[0]!
 const place = await fallback(requested.id) ?? requested
 const loading = new Loading(place, (src, drifts) => screens.picture(src, drifts), settings.calmAnimals)
 screens.only(loading)
@@ -708,11 +708,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const unkept = guest ? 'Guest outing · Nothing is kept' : 'Only settings are kept'
   const marks = () => el('p', { className: 'unkept' }, unkept)
   const greeting = el('p', { className: 'greeting' })
-  const greet = (name = guest ? undefined : game.profile.name ?? arrival?.name ?? known?.name) => {
+  const greet = (name?: string) => {
     greeting.textContent = name ? `Welcome, ${name}` : ''
     greeting.hidden = !name
   }
-  greet()
+  greet(guest ? undefined : newcomer?.name ?? known?.name)
   const heading = el('header', {}, el('h1', {}, 'Bluebound'), greeting, marks(), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...rough(), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   heading.classList.toggle('brief', keeping() !== 'all')
   if (guest) app.append(el('p', { className: 'guest-mark' }, 'Guest outing'))

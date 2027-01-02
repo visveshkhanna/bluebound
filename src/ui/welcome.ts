@@ -30,7 +30,7 @@ export class Welcome implements Screen {
     this.count.setAttribute('role', 'status')
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Welcome to Bluebound')
-    this.root.append(el('div', { className: 'welcome-column' }, this.count, this.body), this.sight, foot([['↑ ↓', 'Choose'], ['Enter', 'Go on']], { label: 'Back', go: () => this.escape() }))
+    this.root.append(el('div', { className: 'welcome-column' }, this.count, this.body), this.sight, foot([['↑ ↓', 'Choose'], ['Enter', 'Continue']], { label: 'Back', go: () => this.escape() }))
     this.ask(0)
   }
 
@@ -71,7 +71,7 @@ export class Welcome implements Screen {
   private greet(): Node[] {
     const field = el('input', { type: 'text', id: 'welcome-name', maxLength: LONGEST, value: this.name, autocomplete: 'off', placeholder: 'Your name' })
     field.dataset.first = ''
-    const go = el('button', { type: 'submit', className: 'primary' }, 'Go on')
+    const go = el('button', { type: 'submit', className: 'primary' }, 'Continue')
     go.dataset.item = ''
     const form = el('form', {}, el('label', { htmlFor: 'welcome-name' }, 'What should we call you?'), field, el('p', { className: 'small' }, 'You can leave this empty. It is kept only on this device.'), go)
     form.onsubmit = (e) => {
