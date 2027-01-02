@@ -185,6 +185,9 @@ export function interestsOf(world: World, out: Interest[]): void {
   world.boats?.forEach((b, i) => {
     if (Math.abs(b.speed) > 1.2) out.push({ id: `boat ${i}`, kind: 'boat', x: b.x, y: 1.2, z: b.z })
   })
+  world.crafts?.forEach((c, i) => {
+    if (c.kind === 'sail' && c.rider && Math.hypot(c.vx, c.vz) > 0.8) out.push({ id: `craft ${i}`, kind: 'boat', x: c.x, y: 2, z: c.z })
+  })
   for (const id in world.creatures) {
     const c = world.creatures[id]!
     const kind = near(c) ? wonderOf(c.species, c.position.y) : undefined
