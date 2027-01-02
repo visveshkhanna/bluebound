@@ -1,8 +1,9 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshLambertNodeMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, type Node, type Texture } from 'three/webgpu'
-import { attribute, float, mix, normalize, normalWorld, positionWorld, sin, smoothstep, texture, transformNormalToView, vec2, vec3 } from 'three/tsl'
+import { attribute, float, mix, normalize, normalWorld, positionWorld, smoothstep, texture, transformNormalToView, vec2, vec3 } from 'three/tsl'
 import { arch, nearest, type Caves } from '../../site/caves'
 import type { Ground } from '../ground'
 import type { Layer } from '../stage'
+import { layers } from './cliff'
 
 /** Vertices across the arch, and across the floor. */
 const ARCH = 40
@@ -127,19 +128,19 @@ export class CaveRock implements Layer {
     const side = (uv: Node<'vec2'>) => texture(map, uv.add(warp).div(3.7)).rgb
     const rock = side(p.zy).mul(weight.x).add(side(p.xz).mul(weight.y)).add(side(p.xy).mul(weight.z)).toVar()
     const broad = texture(noise, vec2(p.x.add(p.z).div(23), p.y.div(11))).toVar()
-    const beds = sin(p.y.mul(9.4).add(broad.b.mul(7))).mul(0.13).add(sin(p.y.mul(3.1).add(p.x.mul(0.2)).add(broad.a.mul(5))).mul(0.13)).add(1)
+    const beds = layers(p, texture(noise, p.xz.div(77)) as unknown as Node<'vec4'>, noise, { beds: 1, shells: 0 })
     // Iron and algae stain the damp walls.
     const stain = mix(vec3(1), mix(vec3(1.15, 0.72, 0.62), vec3(0.7, 0.86, 0.66), smoothstep(0.42, 0.6, broad.a)), smoothstep(0.4, 0.7, broad.b).mul(0.5).mul(smoothstep(2, 14, hollow.x)))
     // Nothing grows on rock that the sun never reaches.
     const lit = ground.site.caves!.deep ? smoothstep(-3, -1, p.y) : float(1)
     const damp = smoothstep(1.3, 0.2, p.y.add(broad.b.mul(0.8))).mul(0.62).mul(lit).oneMinus()
     const weed = smoothstep(0.35, -0.25, p.y.add(broad.a.sub(0.5))).mul(0.6).mul(lit)
-    material.colorNode = mix(rock.mul(vec3(1.1, 1.48, 1.96)).mul(vec3(...stone)).mul(beds).mul(stain).mul(damp), rock.mul(vec3(0.42, 0.52, 0.3)), weed)
+    material.colorNode = mix(rock.mul(vec3(1.1, 1.48, 1.96)).mul(vec3(...stone)).mul(beds.shade).mul(stain).mul(damp), rock.mul(vec3(0.42, 0.52, 0.3)), weed)
     // By the mouth the floor is the sand of the bay, washed in, which does not lie on steep rock.
     const sand = vec3(1.18, 1.06, 0.84).mul(rock.g.mul(1.1).add(0.2))
     material.colorNode = mix(material.colorNode as Node<'vec3'>, sand, mark.mul(smoothstep(20, 8, hollow.x)).mul(smoothstep(0.72, 0.9, normalWorld.y.abs())))
     const rough = rock.g.sub(0.2).mul(1.4)
-    material.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(rough, rough.mul(0.6), rough.negate()).mul(0.6))))
+    material.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(rough, rough.mul(0.6), rough.negate()).mul(0.6).add(vec3(0, beds.ledge.mul(0.6), 0)))))
     this.object = new Mesh(skin(ground.site.caves!), material)
     this.object.receiveShadow = true
   }

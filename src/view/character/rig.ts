@@ -255,9 +255,21 @@ export class Rig {
     })
   }
 
-  /** Puts the feet of a solved posture back where they were held, whatever the hips have done since. */
-  release(out: Posture): void {
-    this.sides.forEach((side, i) => this.move(out, side, scratch.foot.copy(this.held[i]!.at), this.held[i]!.sole))
+  /**
+   * Puts the feet of a solved posture back where they were held, whatever the hips have done since.
+   * `free` is how far each leg rests, right then left, which sets its foot aside by `away`: out, ahead and turned outwards.
+   */
+  release(out: Posture, free: readonly [number, number] = [0, 0], away: readonly [number, number, number] = [0, 0, 0]): void {
+    this.sides.forEach((side, i) => {
+      const { at, sole } = this.held[i]!
+      const t = free[i]!
+      const foot = scratch.foot.copy(at)
+      foot.x += away[0] * t * side.sign
+      // Lifted on its way there, since bare feet do not slide over sand.
+      foot.y += 0.12 * t * (1 - t)
+      foot.z -= away[1] * t
+      this.move(out, side, foot, t > 0 ? sole.premultiply(this.a.setFromAxisAngle(Y, -away[2] * t * side.sign)) : sole)
+    })
   }
 
   private move(out: Posture, side: Side, foot: Vector3, sole: Quaternion): void {

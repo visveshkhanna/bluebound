@@ -1,3 +1,4 @@
+import { FIGURES, type Figure } from './builds'
 import { Chance } from './chance'
 import type { Sex } from './manner'
 
@@ -70,10 +71,20 @@ const DARK = new Set(['f014', 'm007', 'm006', 'm016', 'm300', 'm002', 'f013', 'f
 const GREY = new Set(['m012', 'm018', 'm016', 'm024', 'f018', 'f008', 'f002', 'f006'])
 const DYES: readonly (readonly [number, number, number])[] = [[0.045, 0.026, 0.016], [0.02, 0.013, 0.01], [0.12, 0.06, 0.03], [0.3, 0.19, 0.09], [0.2, 0.075, 0.03], [0.24, 0.23, 0.22]]
 
+const COMMON: Record<string, number> = { usual: 3, slim: 3, strong: 2, soft: 3, full: 2 }
+const figure = (chance: Chance, id = chance.weigh(COMMON)): Figure => FIGURES.find((f) => f.id === id)!
+/** Part of the weight of a heavy build is in the shape that the crowd's bodies turn into. */
+function worn({ girth, full }: Figure, sex: Sex): Member['girth'] {
+  const share = full > 0.2 ? 0.45 : 1
+  const g = girth[sex]
+  return { upper: 1 + (g.upper - 1) * share, waist: 1 + (g.waist - 1) * share, legs: 1 + (g.legs - 1) * share, neck: 1 + (g.neck - 1) * share }
+}
+
 /** The same people for the same seed. */
 export function createCast(seed: number, count = 32): Member[] {
   const chance = new Chance(seed ^ 0x51ed27)
   const looks = new Chance(seed ^ 0x2c9a41)
+  const bodies = new Chance(seed ^ 0x1b873d)
   const shuffled = <T>(list: readonly T[]) => {
     const out = [...list]
     for (let i = out.length - 1; i > 0; i--) {
@@ -98,12 +109,13 @@ export function createCast(seed: number, count = 32): Member[] {
     const twin = seen.has(head) || (!dressed && CLOTHED.some(([h]) => h === head))
     seen.add(head)
     const man = sex === 'man'
-    const heavy = chance.next() ** 1.7
+    chance.next()
     const top = cloth()
     const matching = chance.next() < 0.6
     const light = DARK.has(head)
     const age = dressed || guard ? 0.2 * looks.next() : GREY.has(head) ? looks.between(0.25, 1) : looks.next() * 0.35
-    const full = dressed || guard ? 0 : Math.min(1, -0.3 + 1.25 * heavy + 0.25 * age)
+    const build = figure(bodies, guard ? 'strong' : undefined)
+    const full = dressed || guard ? 0 : Math.min(1, Math.max(-0.3, build.full + bodies.between(-0.12, 0.12) + 0.15 * age))
     const grey = age > 0.5
     const patterns = { 0: 5, 1: 1, 2: 1, 3: 1, 4: 1 }
     const onePiece = !man && looks.next() < 0.5
@@ -112,20 +124,18 @@ export function createCast(seed: number, count = 32): Member[] {
       id: `p${i}`,
       head,
       sex,
-      height: (man ? chance.between(1.69, 1.88) : chance.between(1.57, 1.76)),
+      height: (man ? chance.between(1.66, 1.93) : chance.between(1.55, 1.81)),
       dressed,
       guard,
       chair: !guard && chance.next() < (dressed ? 0.5 : 0.1),
       snorkel: !dressed && chance.next() < 0.34,
       girth: dressed
         ? { upper: chance.between(0.97, 1.05), waist: chance.between(0.97, 1.08), legs: 1, neck: 1 }
-        : man
-          ? { upper: 0.94 + 0.05 * heavy, waist: 0.97 + 0.12 * heavy, legs: 0.95 + 0.07 * heavy, neck: 1 + 0.05 * Math.max(0, full) }
-          : { upper: 0.97 + 0.05 * heavy, waist: 0.98 + 0.08 * heavy, legs: 0.97 + 0.07 * heavy, neck: 1 + 0.03 * Math.max(0, full) },
+        : worn(build, sex),
       full,
       age,
       iris: light ? 0 : looks.next() ** 1.5,
-      softness: dressed ? 0 : Math.min(1, 0.25 + heavy * 0.9 + chance.between(0, 0.3)),
+      softness: dressed ? 0 : Math.min(1, 0.15 + build.soft * 0.8 + chance.between(0, 0.3)),
       hair: grey ? [0.27, 0.265, 0.26, 0.55 + 0.4 * age] : twin ? [...chance.pick(DYES), 0.85] : [...chance.pick(light ? DYES.slice(0, 2) : DYES), chance.next() < 0.3 ? 0.6 : 0],
       trunks: man ? chance.weigh({ loose: 6, long: 2, short: 1.5 }) : 'short',
       onePiece,

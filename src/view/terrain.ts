@@ -28,6 +28,7 @@ import {
   positionGeometry,
   positionWorld,
   property,
+  select,
   smoothstep,
   sqrt,
   sin,
@@ -41,6 +42,8 @@ import type { Area, SiteInfo } from '../site/site'
 import type { Ground } from './ground'
 import type { Streets } from './shore/streets'
 import { TextureLayers } from './layers'
+import { joints, kindOf, layers, shoreline } from './shore/cliff'
+import { weathered } from './lake/granite'
 import { lamplight } from './shore/town'
 import { snowfield } from './polar/snow'
 import { planOf } from '../site/sealife'
@@ -51,6 +54,8 @@ const LEAF = 4
 /** Nodes smaller than this level share the height range of the one they lie in. */
 const BOUNDED = 2
 const MAX_PATCHES = 1500
+/** As far as a cliff is pushed in or out of the survey, in metres. */
+const PUSHED = 1.6
 
 interface Level {
   min: Float32Array
@@ -180,8 +185,8 @@ export class TerrainView {
     const held = Math.max(0, BOUNDED - level)
     const { min, max } = this.levels[Math.max(0, level - BOUNDED)]!
     const a = (j >> held) * 2 ** (this.top - Math.max(level, BOUNDED)) + (i >> held)
-    this.box.min.set(x, min[a]! - 0.9, z)
-    this.box.max.set(x + size, max[a]! + 0.9, z + size)
+    this.box.min.set(x - PUSHED, min[a]! - 0.9, z - PUSHED)
+    this.box.max.set(x + size + PUSHED, max[a]! + 0.9, z + size + PUSHED)
     if (!this.frustum.intersectsBox(this.box)) return
     // The shader morphs by the same measure: distance to the point at sea level.
     const dx = Math.max(x - ex, 0, ex - x - size)
@@ -279,6 +284,8 @@ function createMaterial(
 ): MeshLambertNodeMaterial {
   const polar = surveyed ?? (frost && planOf(frost))
   const inland = !!waters?.body && waters.body !== 'sea'
+  const boulders = growth === 'granite' && !polar
+  const kind = kindOf({ land: look, reef: { growth } as SiteInfo['reef'], ...(waters && { waters }), ...(polar && { polar }) })
   const film = FILM[growth === 'none' ? 'granite' : growth ?? 'warm']
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
@@ -291,7 +298,8 @@ function createMaterial(
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
   const h = (caves && !pool ? ground.land(xz) : ground.height(xz)).toVar()
-  const broken = ground.sampleDetail(xz).b
+  const survey = ground.sampleDetail(xz).toVar()
+  const broken = survey.b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
   // Ground people can reach is drawn where they stand on it.
@@ -299,7 +307,14 @@ function createMaterial(
   const beds = sin(h.mul(5).add(xz.x.mul(0.36))).mul(0.095)
   const gully = texture(noise, xz.div(49)).b.sub(0.5).mul(0.76)
   const surfaceHeight = h.add(relief.mul(amplitude)).add(upland.mul(beds.add(gully)))
-  material.positionNode = vec3(xz.x, surfaceHeight, xz.y)
+  // Ledges and buttresses, where nobody can climb to find the rock elsewhere than it is.
+  const outward = survey.rg.mul(255).sub(128).div(127).toVar()
+  const sheer = smoothstep(0.5, 0.82, length(outward)).mul(upland)
+  const box = ground.site.caves?.box
+  const aside = box ? max(xz.x.sub(box.x + box.width * box.cell), float(box.x).sub(xz.x), xz.y.sub(box.z + box.height * box.cell), float(box.z).sub(xz.y)) : float(99)
+  const ledge = texture(noise, vec2(xz.x.add(xz.y).div(260), h.div(67))).b.add(texture(noise, xz.div(139)).b).sub(1)
+  const moved = xz.add(outward.mul(ledge.mul(4.4).clamp(-PUSHED, PUSHED)).mul(sheer).mul(smoothstep(1, 12, aside)))
+  material.positionNode = vec3(moved.x, surfaceHeight, moved.y)
 
   const p = positionWorld.xz
   const y = positionWorld.y
@@ -321,6 +336,13 @@ function createMaterial(
     const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
     const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
     const fine = texture(noise, p.div(5)).toVar()
+    // On a wall, looked up as if it leant, so that nothing is drawn out down it.
+    const wall = smoothstep(0.72, 0.5, up).toVar()
+    const facing = select(tilt.x.abs().greaterThan(tilt.y.abs()), vec2(tilt.x.sign(), 0), vec2(0, tilt.y.sign()))
+    const leant = p.sub(facing.mul(y)).toVar()
+    If(wall.greaterThan(0), () => {
+      fine.assign(mix(fine, texture(noise, leant.div(5)), wall))
+    })
     const broad = texture(noise, p.div(77)).toVar()
     const grain = fine.b.add(broad.a).sub(1).toVar()
     const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2)))).toVar()
@@ -387,12 +409,15 @@ function createMaterial(
     const land = vec3(0).toVar()
     const snowed = float(0).toVar()
     const landNormal = vec2(0).toVar()
+    const carved = float(0).toVar()
     lamps.assign(vec3(0))
     If(sea.lessThan(1), () => {
-      const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))), 0, 1).toVar()
+      // Round outcrops of granite are bare on top as well.
+      const dome = boulders ? smoothstep(0.54, 0.66, baked.a.add(grain.mul(0.16))) : float(0)
+      const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))).add(dome), 0, 1).toVar()
       // In a wet valley everything but sheer rock is overgrown.
       const bare = look.lush ? mix(steep, float(1).sub(smoothstep(0.3, 0.62, up.add(grain.mul(0.5)))), float(look.lush)) : steep
-      const grass = smoothstep(...look.grass, y.add(grain.mul(2))).mul(float(1).sub(bare)).toVar()
+      const grass = smoothstep(...look.grass, y.add(grain.mul(2))).mul(float(1).sub(bare)).mul(dome.oneMinus()).toVar()
       const { rain } = light
       If(max(rock, grass).lessThan(1), () => {
         const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
@@ -422,42 +447,53 @@ function createMaterial(
         )
       })
       If(rock.greaterThan(0).and(grass.lessThan(1)), () => {
-        const cliff = maps.surface('rock_face_03', uv.div(4.8), 128, !fallback)
-        const fractures = warp.mul(2.5).add(fine.ba.mul(0.085)).toVar()
-        const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a).toVar()
-        const bedsLight = sin(strata)
-          .mul(0.12)
-          .add(sin(strata.mul(0.39)).mul(0.09))
-          .mul(inland || polar ? 0 : 1)
-          .toVar()
+        const cliff = maps.surface('rock_face_03', uv.div(boulders ? 1.1 : 4.8), 128, !fallback)
+        const beds = layers(positionWorld, broad, noise, kind)
         const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
         const face = cliff.rgb.toVar()
+        const bump = cliff.xy.toVar()
+        const eastward = smoothstep(0.42, 0.58, tilt.x.abs().div(tilt.x.abs().add(tilt.y.abs()).add(0.001))).toVar()
+        /** Along the wall and up it. */
+        const wallAt = vec2(mix(p.x, p.y, eastward.round()), y).toVar()
         If(steep.greaterThan(0), () => {
-          const wall = mix(
-            maps.colours.at('rock_face_03', vec2(p.x, y).add(fractures).div(6.7)).rgb,
-            maps.colours.at('rock_face_03', vec2(p.y, y).add(fractures).div(8.1)).rgb,
-            smoothstep(0.2, 0.75, tilt.x.abs()),
+          const fractures = warp.mul(2.5).add(fine.ba.mul(0.085)).toVar()
+          const near = mix(
+            maps.colours.at('rock_face_03', vec2(p.x, y).add(fractures).div(boulders ? 1.1 : 6.7)).rgb,
+            maps.colours.at('rock_face_03', vec2(p.y, y).add(fractures).div(boulders ? 1.2 : 8.1)).rgb,
+            eastward,
           )
-          face.assign(mix(face, wall, steep))
+          // The same rock again, turned and five times as large, so that no patch of it is seen twice.
+          const large = maps.colours.at('rock_face_03', vec2(y.sub(wallAt.x.mul(0.31)), wallAt.x.add(y.mul(0.31))).div(37)).rgb
+          const split = joints(wallAt.x, y, broad, noise, away)
+          face.assign(mix(face, near.mul(large.dot(vec3(0.3, 0.59, 0.11)).mul(1.9).add(0.64)).mul(split.shade), steep))
+          const relief = fallback ? vec2(0) : maps.relief.at('rock_face_03_n', wallAt.add(fractures).div(boulders ? 1.1 : 7.4)).rg.sub(0.502).mul(1.5)
+          const sideways = relief.x.add(split.slope)
+          bump.assign(mix(bump, vec2(sideways.mul(eastward.oneMinus()), sideways.mul(eastward).negate()), steep))
+          carved.assign(relief.y.add(beds.ledge).mul(steep))
         })
-        const tuff = face
+        // The same stone as the loose boulders that lie on it.
+        const tuff = boulders ? weathered(mix(face, vec3(0.325, 0.28, 0.23), 0.34), up, broad.b) : face
           .mul(vec3(1.27, 1.63, 2.03))
-          .mul(bedsLight.add(1))
+          .mul(mix(vec3(1), beds.shade, steep.mul(0.75).add(0.25)))
           .mul(erosion.mul(0.48).add(0.78))
           .mul(tint(look.rock))
         const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
-        const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : inland ? vec3(0.78, 0.76, 0.72) : vec3(0.12, 0.15, 0.2), wet))
-        land.assign(mix(land, lava, rock))
-        landNormal.assign(mix(landNormal, cliff.xy.add(vec2(0, bedsLight)), rock))
+        const soaked = dark.mul(mix(vec3(1), look.lava ? vec3(0.5, 0.54, 0.6) : inland ? vec3(0.78, 0.76, 0.72) : vec3(0.5, 0.52, 0.55), wet))
+        const marked = shoreline(soaked, y, mix(p, wallAt, steep), fine, broad, noise, kind, away)
+        land.assign(mix(land, marked, rock))
+        landNormal.assign(mix(landNormal, bump, rock))
       })
       If(grass.greaterThan(0), () => {
-        const meadow = maps.surface('withered_grass', uv.div(3.3), 128, false)
+        const meadow = maps.colours.at('withered_grass', uv.div(3.3)).rgb.toVar()
+        If(wall.greaterThan(0), () => {
+          meadow.assign(mix(meadow, maps.colours.at('withered_grass', leant.add(warp).div(3.3)).rgb, wall))
+        })
         // Turned and stretched against `broad`, so that cover never repeats when seen from high above.
         const vast = texture(noise, vec2(p.x.mul(0.83).add(p.y.mul(0.56)), p.y.mul(0.83).sub(p.x.mul(0.56))).div(337)).toVar()
         const moss = look.lush * 0.85
         const pale = [0.96, 1.03, 0.83].map((v, i) => v + ([0.3, 0.55, 0.17][i]! - v) * moss) as [number, number, number]
         const low = look.litter ? vec3(...look.litter[0]) : vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush)
-        const scrub = meadow.rgb.mul(
+        const scrub = meadow.mul(
           mix(low, vec3(...(look.litter?.[1] ?? pale)), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
         )
         land.assign(mix(land, scrub, grass))
@@ -478,7 +514,7 @@ function createMaterial(
     })
 
     const bump = mix(landNormal, bedNormal, sea).toVar()
-    lie.assign(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y)))
+    lie.assign(vec3(tilt.x.add(bump.x), up.add(carved.mul(sea.oneMinus())), tilt.y.sub(bump.y)))
     // Snow throws light into its own hollows.
     const relief = baked.a.mul(0.76).add(0.59).mul(grain.mul(0.36).add(1))
     return mix(land, bottom, sea).mul(polar ? mix(relief, float(1), snowed.mul(0.93).mul(sea.oneMinus())) : relief)

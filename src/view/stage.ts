@@ -39,6 +39,7 @@ import { skiff } from './skiff'
 import { Medium, TROPICAL } from './medium'
 import { Motes } from './motes'
 import { noiseTexture } from './noise'
+import { kindOf } from './shore/cliff'
 import { Reef } from './reef/reef'
 import { Shore as Coast } from './shore/shore'
 import { CaveRock } from './shore/caves'
@@ -186,7 +187,7 @@ export class Stage {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     // The lens does its own tone mapping and encoding.
     this.renderer.outputColorSpace = LinearSRGBColorSpace
-    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, icy(site.info)))
+    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, this.noise, icy(site.info)))
     this.renderer.shadowMap.enabled = true
 
     this.light = new Daylight(site.info)
@@ -214,7 +215,7 @@ export class Stage {
     this.lens = new Lens(this.medium, this.ripples, 4)
     this.medium.torch = this.lens
     if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
-    this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
+    this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1], this.noise, kindOf(site.info))
     this.add(this.reef)
     if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
     if (site.info.birds) this.add(this.birds = new Birds(site.info.birds, this.waterAt, this.groundAt))

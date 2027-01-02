@@ -218,7 +218,7 @@ export function natureOf(shore: Shore, world: World): Nature {
     kelp: sea && KELP.some(box) && warm < 21.5,
     tide: sea ? tideAt(p) : 0,
     palms: sea && cold > 19.5 && rain > 350,
-    conifers: warm >= 5 && coolest < (body === 'lake' ? 14.5 : 11) && rain > 420 && away > 38,
+    conifers: warm >= 5 && coolest < (body === 'lake' ? 14.5 : realm === 'northPacific' ? 14 : 11) && rain > 420 && away > 38,
     ...(warm < 5 ? { snow: latitude < 0 ? 1.4 : 8 } : warm < 15 && away > 44 ? { snow: max(60, (warm + 3) * 95) } : body === 'lake' && away > 34 ? { snow: max(120, 1900 - altitude) } : {}),
     fish: fishOf(p, realm, body, coral, climate),
     ...(white ? { hunter: 'White shark' as const } : realm === 'caribbean' && cold > 21 ? { hunter: 'Caribbean reef shark' as const } : sea && cold > 21 && ['hawaii', 'pacific', 'indian'].includes(realm) && coral > 0.3 ? { hunter: 'Tiger shark' as const } : {}),

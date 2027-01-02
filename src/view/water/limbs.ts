@@ -82,6 +82,8 @@ interface Track {
   age: number
   owed: number
   seen: number
+  /** Seconds that waves have lapped at them. */
+  lap: number
   quiet: number
   /** In the air on the way from a boat, until the first limb meets the water. */
   falling: boolean
@@ -177,7 +179,7 @@ export class Limbs {
     const m = root.elements
     let t = this.tracks.get(s.id)
     if (!t) {
-      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, quiet: 0, falling: false, ride: undefined }
+      t = { joints: PARTS.map(joint), age: 0, owed: 0, seen: -9, lap: 0, quiet: 0, falling: false, ride: undefined }
       this.tracks.set(s.id, t)
     }
     const { joints } = t
@@ -206,6 +208,7 @@ export class Limbs {
     const sz = water.levelAt(hx, hz + 0.5) - level
     if (hy > level + 1.6) t.age = 0
     const fresh = t.age < 0.06
+    const near = away < 16
     // Steadies the speeds of very short frames.
     const keep = exp(-dt * 60)
 
@@ -240,7 +243,8 @@ export class Limbs {
       this.meet(t!, p, j, was, before, (j.depth - before) / dt, surface, dt, away)
     })
     if (fresh) return
-    PARTS.forEach((p, i) => this.cross(joints, p, i, dt))
+    t.lap += dt
+    PARTS.forEach((p, i) => this.cross(joints, p, i, dt, t!.lap, near))
     if (away < 1.5 && s.mode !== 'walk') for (const i of [5, 11, 8, 14]) if (joints[i]!.depth > 0) this.stirring.push(joints[i]!)
   }
 
@@ -336,9 +340,9 @@ export class Limbs {
     return t.joints[p.from]!
   }
 
-  /** Where a limb stands through the surface it parts the water and trails a wake of its own. */
-  private cross(joints: Joint[], p: Part, i: number, dt: number): void {
-    if (i < 2) return
+  /** Where a body stands through the surface it parts the water and trails a wake of its own. Waves lap at one that is still. */
+  private cross(joints: Joint[], p: Part, i: number, dt: number, lap: number, near: boolean): void {
+    if (i === HIPS) return
     const a = joints[i]!
     const b = joints[p.from]!
     if (a.depth > 0 === b.depth > 0) return
@@ -347,11 +351,15 @@ export class Limbs {
     const vx = at('vx')
     const vz = at('vz')
     const along = hypot(vx, vz)
-    if (along < 0.12) return
     const radius = max(0.06, p.radius) * 1.3
     const x = at('x')
     const z = at('z')
     const { water, random } = this
+    if (near && along < 0.5) {
+      const beat = sin(lap * 11 + i * 2.1) * (0.7 + 0.5 * sin(lap * 1.7 + i))
+      water.touch(x, z, radius * 1.1, 3.4 * beat * (1 - along / 0.5) * dt, 0)
+    }
+    if (along < 0.12) return
     // Piled up in front, drawn down behind.
     water.touch(x + (vx / along) * radius, z + (vz / along) * radius, radius, -1.9 * min(2, along) * dt, 0)
     water.touch(x - (vx / along) * radius * 0.8, z - (vz / along) * radius * 0.8, radius, 2.4 * min(2, along) * dt, max(0, along - 0.95) * 1.9 * dt)

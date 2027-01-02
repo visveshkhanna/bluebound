@@ -1,3 +1,4 @@
+import { clearance } from './builds'
 import { Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Sphere, Vector3, type Texture } from 'three/webgpu'
 import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
 import { highestOn } from '../sim/tide'
@@ -211,7 +212,7 @@ export class Company implements Layer {
       const face = head.heads[member.head]!
       dress(table, row, member, face, whole, head.bodies[member.sex])
       const animator = new Animator(member.sex, builds[member.sex], rigs[member.sex], motions, true)
-      animator.girth = Math.max(0, 0.06 * (member.girth.waist - 1) + 0.09 * (member.girth.legs - 1)) + Math.max(0, 0.02 * member.full) + (member.trunks === 'loose' || member.dressed ? 0.015 : 0)
+      animator.girth = clearance(member.girth, member.full, member.trunks === 'loose' || member.dressed)
       actors.push({
         member, animator, damp: new Damp(),
         skull: measure(await shape(face.mesh), face.hair ? await shape(face.hair) : undefined),
