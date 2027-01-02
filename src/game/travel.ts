@@ -24,7 +24,7 @@ export function requestBoat(game: Game) {
 
 export function danger({ world, environment, me }: Journey, at: Point) {
   const { sea, terrain } = environment
-  if (sea.rip && offshore(sea.rip, at.x, 0, at.z, world.time, terrain.heightAt(at.x, at.z)) > 0.24) return true
+  if (sea.rip && offshore(sea.rip, at.x, sea.level, at.z, world.time, terrain.heightAt(at.x, at.z), sea.level) > 0.24) return true
   for (const id in world.creatures) {
     const a = world.creatures[id]!
     // A seal scolding somebody else along the beach is no danger here.

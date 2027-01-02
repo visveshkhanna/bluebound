@@ -963,15 +963,14 @@ export class Sea {
   flow(x: number, y: number, z: number, time: number, ground: number, out: { x: number; z: number }): void {
     this.sample(x, z)
     out.x = out.z = 0
-    // From here on, heights are those over still water.
-    y -= this.level
-    ground -= this.level
     if (this.rip) {
-      // Less water over the bars at low tide leaves more of it to the channel.
-      const u = offshore(this.rip, x, y, z, time, ground) * min(1.4, max(0.7, 1 - 0.3 * this.level))
+      const u = offshore(this.rip, x, y, z, time, ground, this.level)
       out.x = this.rip.dx * u
       out.z = this.rip.dz * u
     }
+    // From here on, heights are those over still water.
+    y -= this.level
+    ground -= this.level
     this.river?.add(x, y, z, ground, out)
     const depth = max(0.4, -ground)
     for (const n of [0, 1] as const) {

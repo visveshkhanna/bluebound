@@ -83,7 +83,7 @@ export function hauling(s: Swimmer, intent: Intent | undefined, env: Environment
     Object.assign(v, { x: 0, y: 0, z: 0 })
     s.prone = 0
     s.grounded = true
-    delete s.haul
+    s.haul = undefined
   }
   return true
 }
