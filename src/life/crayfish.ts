@@ -1,7 +1,6 @@
 import { Chance } from '../people/chance'
-import { TICK } from '../sim/types'
+import { TICK, type Vec3 } from '../sim/types'
 import type { Lie } from '../site/stones'
-import type { Visitor } from './fish/shoals'
 
 const { hypot, atan2, sin, cos, PI, exp, min, max } = Math
 
@@ -64,7 +63,7 @@ export class Colony {
     }
   }
 
-  tick(watcher: { x: number; z: number }, night: number, people: readonly Visitor[]): void {
+  tick(watcher: { x: number; z: number }, night: number, people: readonly Vec3[]): void {
     if (this.ticks++ % 30 === 0) {
       this.near.length = 0
       for (const c of this.all) if (hypot(c.x - watcher.x, c.z - watcher.z) < NEAR) this.near.push(c)
@@ -72,7 +71,7 @@ export class Colony {
     for (const c of this.near) this.move(c, night, people)
   }
 
-  private move(c: Crayfish, night: number, people: readonly Visitor[]): void {
+  private move(c: Crayfish, night: number, people: readonly Vec3[]): void {
     let close = Infinity, px = 0, pz = 0
     for (const p of people) {
       const d = hypot(p.x - c.x, p.z - c.z, p.y - this.heightAt(c.x, c.z))
