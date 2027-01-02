@@ -1072,6 +1072,19 @@ button.quiet {
 
 .thumbs .buddy-signals {
   z-index: 3;
+  top: 58%;
+  left: 46%;
+  transform: translate(-50%, -50%);
+}
+
+.thumbs .buddy-signals > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 0.8em;
+}
+
+.thumbs .hud:has(.buddy-signals:not([hidden])) .hud-foot {
+  visibility: hidden;
 }
 
 .thumbs .buddy-signals button {

@@ -1,6 +1,6 @@
 import type { Game } from '../game/game'
 import { scene, specOf } from './actions'
-import { named, type Binding } from './keys'
+import { named, sustained, type Binding } from './keys'
 
 /** A button for a touch screen. Several things at once, such as diving off the boat, are done together. */
 export interface Offer {
@@ -48,7 +48,7 @@ export function offersFor(hints: readonly Hint[], here: Hint | undefined, usual:
     if (key.includes('+') ? ids.every((id) => ELSEWHERE.has(id) || id === 'fast') : ids.every((id) => ELSEWHERE.has(id))) {
       if (ids.includes('fast')) words.set('fast', does)
     } else if (ids.length === 1 && MAIN.includes(ids[0]!)) words.set(ids[0]!, does)
-    else add(ids, ids.length === 1 && does.length > 18 ? labelOf(ids[0]!, game) || capital(does) : capital(does), 'side')
+    else add(ids, ids.length === 1 && (does.length > 18 || sustained(ids[0]!)) ? labelOf(ids[0]!, game) || capital(does) : capital(does), 'side')
   }
   for (const id of MAIN) {
     const text = words.get(id)
