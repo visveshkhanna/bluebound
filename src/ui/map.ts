@@ -1,3 +1,4 @@
+import { frightening } from '../life/calm'
 import type { Game } from '../game/game'
 import { held, landing, requestBoat } from '../game/travel'
 import { nameOf } from '../input/keys'
@@ -121,7 +122,7 @@ export class MapScreen implements Screen {
     }
     const boats = source.boats()
     for (const b of boats) pin('boat', b.x, b.z)
-    const found = source.found()
+    const found = source.found().filter(f => !source.game().settings.calmAnimals || !frightening(f.name))
     const { position, yaw } = source.me()
     const groups: { x: number; z: number; names: string[] }[] = []
     for (const f of found) {

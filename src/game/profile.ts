@@ -14,6 +14,7 @@ export interface Look {
 }
 
 export interface Visit {
+  surface?: { x: number; z: number; yaw: number }
   site: string
   entry: string
   activity: Activity
@@ -36,6 +37,7 @@ export interface Profile {
   stowed?: { bag?: boolean; recorder?: boolean }
   finds?: Record<string, Find>
   version: 1
+  favourites?: string[]
   visit?: Visit
   tracked?: string
   dives?: Dive[]

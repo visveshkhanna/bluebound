@@ -248,11 +248,12 @@ export function cleanup(game: Game): Feature {
       rescue.frame()
       hud.use = undefined
       if (!play) {
-        manner.gesture = undefined
-        manner.gaze = undefined
+        if (human.manner === manner) human.manner = undefined
         return
       }
-      human.manner = manner
+      // The hands may be busy with a signal to the buddy otherwise.
+      if (recorder.out || rescue.gesture || pickup) human.manner = manner
+      else if (human.manner === manner) human.manner = undefined
       manner.gesture = recorder.out ? 'film' : rescue.gesture
       manner.gaze = rescue.target
       if (pickup) {

@@ -1,3 +1,4 @@
+import { quiet, speak, voices } from './speech'
 import { allowed, assign, bindings, nameOf, physical, type Binding } from '../input/keys'
 import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
@@ -54,7 +55,7 @@ interface OptionActions {
 export class Options implements Screen {
   readonly root = el('section', { className: 'options' })
   readonly reach = 0.58
-  private readonly parts: Tab[]
+  private parts: Tab[]
   private readonly tabs: Tabs
   private readonly list = el('div', { className: 'lines' })
   private readonly name = el('h3')
@@ -67,6 +68,10 @@ export class Options implements Screen {
 
   constructor(private readonly settings: Settings, private readonly actions: OptionActions) {
     this.parts = this.build()
+    globalThis.speechSynthesis?.addEventListener('voiceschanged', () => {
+      this.parts = this.build()
+      if (this.root.isConnected && this.parts[this.tabs.at]?.id === 'sound') this.turn(this.tabs.at, true)
+    })
     this.tabs = new Tabs(this.parts.map((p) => p.name), (to, byHand) => this.turn(to, byHand))
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Settings')
@@ -88,6 +93,7 @@ export class Options implements Screen {
   }
 
   close(): void {
+    quiet()
     clearInterval(this.timer)
     this.listen(undefined)
   }
@@ -131,6 +137,10 @@ export class Options implements Screen {
       read: () => settings[key],
       write: (value: Settings[K]) => {
         settings[key] = value
+        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) {
+          quiet()
+          speak(settings, 'Welcome to Bluebound.')
+        }
         actions.changed()
       },
     })
@@ -167,6 +177,7 @@ export class Options implements Screen {
     )
     const resets = (name: string, keys: readonly (keyof Settings)[]) =>
       act(`Reset ${name}`, 'Puts everything on this tab back to how it was when you first played.', () => {
+        quiet()
         const fresh = createSettings()
         for (const key of keys) Object.assign(settings, { [key]: fresh[key] })
         actions.changed()
@@ -196,11 +207,18 @@ export class Options implements Screen {
         pick({ name: 'Frame limit', help: 'Fewer frames keep a laptop cooler and quieter.', options: FRAME_LIMITS.map((value) => ({ value: value as number, label: value ? `${value} a second` : 'None', none: !value })), ...keep('frameLimit') }),
         flip({ name: 'Show frame rate', help: 'Keeps the number of frames a second in the corner while you swim.', ...keep('showFps') }),
       ]),
-      tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface'], [
+      tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
         slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
         slide({ name: 'Music', help: 'Quiet chords that come and go.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
         slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
+        flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
+        pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
+          { value: '', label: voices().length ? 'Automatic' : 'No voices' },
+          ...voices().map(v => ({ value: v.voiceURI, label: v.name, help: v.lang + (v.localService ? ' · On device' : ' · Online') })),
+        ], ...keep('voice') }),
+        slide({ name: 'Reading speed', help: 'How quickly the guide speaks.', from: 0.5, to: 2, step: 0.1, text: n => n.toFixed(1) + '×', parts: 15, ...keep('speechRate') }),
+        slide({ name: 'Guide volume', help: 'The loudness of the spoken guide.', from: 0, to: 1, step: 0.05, text: percent, ...keep('speechVolume') }),
         slide({ name: 'Menus and chimes', help: 'Sounds of these screens, and the chimes for animals and goals.', from: 0, to: 1, step: 0.05, text: percent, ...keep('interface') }),
       ]),
       tab('controls', 'Controls', ['keys', 'sensitivity', 'invert', 'sprint'], [
@@ -209,7 +227,9 @@ export class Options implements Screen {
         pick({ name: 'Sprint', help: 'Whether you hold the key to run and swim faster, or press it once.', options: [{ value: 'hold', label: 'Hold' }, { value: 'toggle', label: 'Press once' }], ...keep('sprint') }),
         ...bindings.map((k) => this.keyRow(k)),
       ]),
-      tab('comfort', 'Comfort', ['textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
+      tab('comfort', 'Comfort', ['calmAnimals', 'shallow', 'textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
+        flip({ name: 'Calm animals', help: 'Keeps threatening animals and large visitors away. Stories offer other ways to finish.', ...keep('calmAnimals') }),
+        flip({ name: 'Avoid deep water', help: 'While swimming, turn gently back towards shore as the bottom drops to six metres.', ...keep('shallow') }),
         slide({ name: 'Text size', help: 'For every screen and everything shown while you swim.', from: 0.8, to: 1.5, step: 0.05, text: percent, parts: 14, ...keep('textSize') }),
         flip({ name: 'Reduce motion', help: 'Steadies the camera and lets screens change without sliding.', ...keep('reducedMotion') }),
         flip({ name: 'Look round', help: 'In first person, the view turns a little by itself towards a large animal that comes near out of sight. Never with reduced motion.', ...keep('lookRound') }),

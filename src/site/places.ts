@@ -4,31 +4,34 @@ export interface Place {
   id: string
   name: string
   region: string
+  country?: string
+  difficulty?: string
+  activities?: string[]
   /** What makes it worth a visit. */
   line: string
 }
 
 export const PLACES: readonly Place[] = [
   {
-    id: 'hanauma-bay',
+    id: 'hanauma-bay', country: 'United States USA', difficulty: 'easy',
     name: 'Hanauma Bay',
     region: 'Oʻahu, Hawaiʻi',
     line: 'A calm bay in an old crater, with a shallow reef full of fish and turtles. The easiest place to start.',
   },
   {
-    id: 'waimea-bay',
+    id: 'waimea-bay', country: 'United States USA', difficulty: 'hard', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
     name: 'Waimea Bay',
     region: 'Oʻahu, Hawaiʻi',
     line: 'Big winter waves on the North Shore, a rock to jump from, and deep blue water to reach by boat.',
   },
   {
-    id: 'la-jolla',
+    id: 'la-jolla', country: 'United States USA', difficulty: 'intermediate', activities: ['swimming', 'freediving', 'scuba diving', 'snorkelling', 'surfing'],
     name: 'La Jolla Cove and Shores',
     region: 'San Diego, California',
     line: 'A cove under sandstone cliffs, a tall kelp forest to swim through, and a sand flat that ends at a dark canyon.',
   },
   {
-    id: 'trunk-bay',
+    id: 'trunk-bay', country: 'United States USA', difficulty: 'easy',
     name: 'Trunk Bay',
     region: 'St John, U.S. Virgin Islands',
     line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',

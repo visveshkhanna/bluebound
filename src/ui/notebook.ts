@@ -1,4 +1,6 @@
 import { counts, labels } from '../game/finds'
+import { frightening } from '../life/calm'
+import { quiet, speak } from './speech'
 import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
@@ -148,6 +150,7 @@ export class Notebook implements Screen {
   }
 
   close(): void {
+    quiet()
     this.clear()
   }
 
@@ -229,6 +232,7 @@ export class Notebook implements Screen {
       }
       if (this.selected !== site || !grid.isConnected) return
     }
+    if (this.game.settings.calmAnimals) pages = pages.filter(p => !frightening(p.name))
     const photos = this.store!.photos
     const met = (p: Page) => photos.get(portrait(site, p.id))
     const order = [...pages.filter(met), ...pages.filter((p) => !met(p))]
@@ -249,11 +253,12 @@ export class Notebook implements Screen {
     const { id, name, latin, note, where } = entry
     const { settings, profile } = this.game
     const seconds = profile.totals[`watched:${id}`] ?? 0
+    speak(settings, name + '. ' + (photo ? note : where ?? 'Not met yet.'))
     const animal = pageOf(id)
     const facts = factsOf(animal, animal.length ?? 1, settings.units)
     const open = (line: Fact) => !!photo && known(line, seconds)
     const sizes = animal.length === undefined ? ['size', 'weight'] : []
-    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && !sizes.includes(line))
+    const rows = (Object.keys(facts) as (keyof typeof facts)[]).filter((line) => facts[line] !== undefined && (!settings.calmAnimals || !frightening(facts[line]!)) && !sizes.includes(line))
     const follow = act(this.habitat.id === id ? 'Stop following' : 'Follow on compass', '', () => {
       if (this.habitat.id === id) this.habitat.stop()
       else if (!this.habitat.follow(entry)) {
@@ -270,14 +275,14 @@ export class Notebook implements Screen {
       ...(!photo && this.selected === this.site ? [follow.root] : []),
       ...(photo ? [
         el('dl', {}, ...rows.flatMap((line) => [el('dt', {}, labelOf(animal, line)), el('dd', { className: open(line) ? '' : 'unknown' }, open(line) ? facts[line]! : 'Not seen yet')])),
-        ...(known('facts', seconds) ? animal.facts.map((f) => el('p', { className: 'story' }, f)) : []),
+        ...(known('facts', seconds) ? animal.facts.filter(f => !settings.calmAnimals || !frightening(f)).map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )
   }
 
   private photographs(at?: string): void {
     this.clear()
-    const photos = [...this.store!.photos.values()].filter((p) => p.width === undefined).sort((a, b) => b.at - a.at)
+    const photos = [...this.store!.photos.values()].filter((p) => p.width === undefined && (!this.game.settings.calmAnimals || !p.species.some(frightening))).sort((a, b) => b.at - a.at)
     if (!photos.length) return this.write(el('p', { className: 'empty' }, `No photographs yet. Press ${nameOf(this.game.settings.keys.photo)} while you swim to hold the world still and take one.`))
     const grid = el('div', { className: 'prints' }, ...photos.map((p) => {
       const tile = el('button', { type: 'button', className: 'tile' }, this.image(p, ''), el('span', {}, p.caption || place(p.site)))

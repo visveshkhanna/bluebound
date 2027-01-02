@@ -75,6 +75,10 @@ export class Senses {
     }
   }
 
+  calm(on: boolean) {
+    if (this.school) this.school.visible = !on
+  }
+
   reset() {
     this.struck = -Infinity
     if (this.stain) this.stain.puffs.visible = false

@@ -1,4 +1,5 @@
 import { labels, type Find } from './finds'
+import { surveys } from '../site/index'
 import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
@@ -21,12 +22,6 @@ export interface Photo {
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const number = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 const id = (v: unknown): v is string => typeof v === 'string' && !!v && v.length <= 120 && !(v in Object.prototype)
-const entriesBySite: Record<string, string[]> = {
-  'hanauma-bay': ['north-beach', 'west-beach'],
-  'waimea-bay': ['river-mouth', 'beach', 'jump-rock', 'three-tables'],
-  'trunk-bay': ['trail', 'strand'],
-  'la-jolla': ['cove', 'shores'],
-}
 const site = (v: unknown): v is string => PLACES.some(p => p.id === v)
 const activity = (v: unknown): v is Activity => activities.some(a => a.id === v)
 const time = (v: unknown): v is number => number(v) && v < 8.64e15
@@ -47,12 +42,18 @@ export function readProfile(raw: unknown): Profile {
   const p = createProfile()
   if (!object(raw) || raw.version !== 1) return p
   const { skills, unlocked, look, gear, visit, dives, tracked } = raw
+  if (Array.isArray(raw.favourites)) p.favourites = [...new Set(raw.favourites.filter(site))] as string[]
   if (id(tracked)) p.tracked = tracked
-  if (object(visit) && site(visit.site) && id(visit.entry) && entriesBySite[visit.site]?.includes(visit.entry) && activity(visit.activity))
+  if (object(visit) && site(visit.site) && id(visit.entry) && surveys[visit.site]?.entries.includes(visit.entry) && activity(visit.activity))
     p.visit = {
       site: visit.site, entry: visit.entry, activity: visit.activity,
       ...(number(visit.sea) && { sea: Math.floor(visit.sea) }), ...(number(visit.hour) && visit.hour < 24 && { hour: visit.hour }), ...(number(visit.sky) && { sky: Math.floor(visit.sky) }),
     }
+  if (p.visit && object(visit) && object(visit.surface)) {
+    const { x, z, yaw } = visit.surface
+    const coordinate = (n: unknown): n is number => typeof n === 'number' && Math.abs(n) < 1e6
+    if (coordinate(x) && coordinate(z) && coordinate(yaw)) p.visit.surface = { x, z, yaw }
+  }
   if (Array.isArray(dives)) p.dives = dives.filter(dive).slice(0, 100)
   for (const k of Object.keys(p.skills) as Skill[]) {
     const value = object(skills) && skills[k]
@@ -130,6 +131,12 @@ export function combine(saved: Profile, before: Profile, now: Profile): Profile 
       if (next[k]) out[k] = next[k]
       else delete out[k]
     }
+  }
+  if (before.favourites || now.favourites) {
+    const favourites = new Set(saved.favourites)
+    for (const id of before.favourites ?? []) if (!now.favourites?.includes(id)) favourites.delete(id)
+    for (const id of now.favourites ?? []) if (!before.favourites?.includes(id)) favourites.add(id)
+    saved.favourites = [...favourites]
   }
   if (now.tracked !== before.tracked) saved.tracked = now.tracked
   if (JSON.stringify(now.visit) !== JSON.stringify(before.visit)) saved.visit = now.visit
@@ -269,6 +276,9 @@ export async function unpack(file: Blob): Promise<Save> {
   }
   const { skills, visit, dives, tracked } = data.profile
   if (!object(skills) || Object.entries(profile.skills).some(([k, value]) => value !== skills[k])) throw invalid
+  if (data.profile.favourites !== undefined && (!Array.isArray(data.profile.favourites) || profile.favourites?.length !== data.profile.favourites.length)) throw invalid
+  if (object(visit) && (['sea', 'sky', 'hour'] as const).some(key => visit[key] !== profile.visit?.[key])) throw invalid
+  if (object(visit) && visit.surface !== undefined && !profile.visit?.surface) throw invalid
   if (visit !== undefined && !profile.visit || tracked !== undefined && !profile.tracked) throw invalid
   if (dives !== undefined && (!Array.isArray(dives) || profile.dives?.length !== dives.length)) throw invalid
   if (!Array.isArray(data.profile.unlocked) || data.profile.unlocked.length !== profile.unlocked.length) throw invalid
@@ -299,6 +309,7 @@ export class Store {
   private writes = 0
   onReplace = () => {}
   onLook = () => {}
+  onHide = () => {}
 
   get persistent() { return !!this.db }
 
@@ -311,11 +322,15 @@ export class Store {
     } catch {
       this.fallback()
     }
+    const hide = () => {
+      this.onHide()
+      void this.flush()
+    }
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) void this.flush()
+      if (document.hidden) hide()
       else void this.refresh().catch(() => this.fallback())
     })
-    window.addEventListener('pagehide', () => { void this.flush() })
+    window.addEventListener('pagehide', hide)
   }
 
   private fallback() {
@@ -332,7 +347,7 @@ export class Store {
     Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
+    Object.assign(this.profile, { favourites: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     this.generation = generation

@@ -1,3 +1,6 @@
+import { safeSurface } from './game/return'
+import { quiet } from './ui/speech'
+import { fallback, offline, supported } from './ui/offline'
 import { shift } from './sim/day'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
@@ -67,8 +70,9 @@ const screens = new Screens(settings)
 const trip = takeTrip()
 const before = trip ?? await lastVisit()
 const { place: asked, unknown } = placeIn(location.search)
-const place = asked ?? PLACES.find((p) => p.id === before?.site) ?? PLACES[0]!
-const loading = new Loading(place)
+const requested = asked ?? PLACES.find((p) => p.id === before?.site) ?? PLACES[0]!
+const place = await fallback(requested.id) ?? requested
+const loading = new Loading(place, settings.calmAnimals)
 show(settings)
 app.append(screens.root)
 screens.picture(loading.picture)
@@ -140,6 +144,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.scene.add(human.object)
 
   const applySettings = () => {
+    if (herd.calm !== settings.calmAnimals) {
+      herd.calm = settings.calmAnimals
+      herd.enter(world)
+      notebook.habitat?.stop()
+      if (fish) {
+        fish.shoals.calm = settings.calmAnimals
+        fish.reset()
+      }
+      hud.clear()
+      quiet()
+    }
     show(settings)
     controls.keys = settings.keys
     stage.setGraphics(settings)
@@ -155,6 +170,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const setPlaying = (on: boolean) => {
     redraw()
+    quiet()
     sound.play(on)
     mode = on ? 'play' : 'pause'
     clock.reset()
@@ -267,6 +283,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   const animalSights = herdSights(site, herd)
   const atlas = new Atlas(canvas, site.info.regions, {
+    calm: () => settings.calmAnimals,
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
       return to.x === x && to.z === z
@@ -447,6 +464,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
   const explore = new ExploreScreen(site, {
     ...planning,
+    player: () => game,
     changed(what) {
       if (what === 'hour') world.day.hour = choices.hour
       else {
@@ -521,7 +539,14 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   const main = new Menu(0.37, 'Main menu', heading, [
-    { name: again ? 'Continue' : 'Walk in', note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
+    { name: again ? 'Continue' : 'Walk in', note: () => `${again?.surface && again.entry === choices.entry ? 'Last swim' : entryName()}, ${clockFace(world.day.hour)}`, go() {
+      const at = game.profile.visit?.surface
+      swim()
+      if (!again?.surface || !at || game.profile.visit?.site !== site.info.id || again.entry !== choices.entry) return
+      if (!safeSurface(game, at)) return hud.say('Conditions have changed. Starting from shore.', 5)
+      controls.yaw = game.swimmer.yaw = at.yaw
+      drop(at.x, at.z)
+    } },
     { name: 'Explore', note: () => 'Places, tides and times', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
@@ -829,6 +854,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const stock = async () => {
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
+    loaded.shoals.calm = settings.calmAnimals
     fish = loaded
     herd.bed = loaded.shoals.bed
     notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
@@ -961,6 +987,7 @@ async function boot(place: Place): Promise<void> {
     return
   }
   const site = await loadSite(place.id)
+  if (supported) void offline(place.id, 'download')
   loading.ready(28, 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()
