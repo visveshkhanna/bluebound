@@ -165,3 +165,14 @@ test('typing a choice in a drone dropdown does not trigger gameplay shortcuts', 
   expect(key('keydown', 'KeyN')).toBe(true)
   expect(controls.onAction).not.toHaveBeenCalled()
 })
+
+test('dragging to look dismisses the pointer hint without pointer lock', () => {
+  surface.requestPointerLock = async () => {}
+  controls.start()
+  expect(controls.captured).toBe(false)
+  const move = Object.assign(new Event('mousemove'), { movementX: 6, movementY: 0, buttons: 1 })
+  Object.defineProperty(move, 'target', { value: surface })
+  page.dispatchEvent(move)
+  expect(controls.yaw).not.toBe(0)
+  expect(controls.captured).toBe(true)
+})

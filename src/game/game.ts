@@ -30,6 +30,8 @@ export interface Outing {
 export interface Game {
   outings?: Outing[]
   guidance?: { name: string; progress: number; at?: { x: number; z: number } }
+  errand?: { name: string; at: Vec3 } | undefined
+  liftingNet?: boolean
   startRescue?(species?: string): boolean
   readonly site: Site
   readonly stage: Stage

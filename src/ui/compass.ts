@@ -24,7 +24,6 @@ export function aheadOf(points: readonly Point[], bearing: number): Point | unde
   let nearest = 0.2
   for (const p of points) {
     const angle = Math.abs(turn(p.bearing - bearing))
-    if (angle >= 0.2) continue
     if (p.kind === 'goal') return p
     if (angle < nearest) {
       nearest = angle
@@ -32,6 +31,16 @@ export function aheadOf(points: readonly Point[], bearing: number): Point | unde
     }
   }
   return best
+}
+
+export function bearingLabel(point: Point, ahead: number, units: Units) {
+  const distance = distanceIn(Math.max(0, point.away - (point.radius ?? 0)), units)
+  if (point.kind !== 'goal') return point.name + ', ' + distance
+  const degrees = Math.round(turn(point.bearing - ahead) * 180 / Math.PI)
+  const target = point.name ? point.name + ' · ' + distance : distance
+  if (point.away < 1 || Math.abs(degrees) < 4) return target + ' · Ahead'
+  const cue = Math.abs(degrees) > 150 ? 'Turn around' : Math.abs(degrees) + '°'
+  return degrees < 0 ? '← ' + cue + ' · ' + target : target + ' · ' + cue + ' →'
 }
 
 /** A strip of the compass ahead, with names where they lie. It rests while the view does. */
@@ -63,7 +72,7 @@ export class Compass {
     if (!this.fading.update(now)) return
     const ahead = -yaw
     const best = aheadOf(points, ahead)
-    const text = best ? `${best.name}, ${distanceIn(best.away - (best.radius ?? 0), units)}` : ''
+    const text = best ? bearingLabel(best, ahead, units) : ''
     if (this.label.textContent !== text) this.label.textContent = text
     this.draw(ahead, points, best)
   }
