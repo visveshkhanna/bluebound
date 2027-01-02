@@ -104,7 +104,8 @@ export function bodiesOf(world: World, me: string): Pick<Moment, 'swimmer' | 'bo
 }
 
 /** Puts the bodies and boats of a moment into a world made anew. */
-export function putBack(world: World, me: string, { swimmer, boats, crafts }: Moment, env: Environment): void {
+export function putBack(world: World, me: string, { swimmer, boats, crafts, day }: Moment, env: Environment): void {
+  world.day.speed = day.speed
   const s = world.swimmers[me]!
   const { height } = s
   // A place may begin aboard a boat.

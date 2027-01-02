@@ -162,3 +162,11 @@ test('a timed breath hold ends when carrying on at the surface', () => {
   putBack(back, 'me', onPaper(momentOf(world))!, env)
   expect(back.swimmers.me!.vitals!.holding).toBeFalsy()
 })
+
+test('the clock keeps its pace when carrying on', () => {
+  const world = anew()
+  world.day.speed = 60
+  const back = anew()
+  putBack(back, 'me', onPaper(momentOf(world))!, env)
+  expect(back.day.speed).toBe(60)
+})
