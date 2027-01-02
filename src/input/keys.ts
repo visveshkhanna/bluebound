@@ -3,7 +3,7 @@ export const defaults = {
   rise: 'Space', dive: 'KeyC', stroke: 'KeyQ', activity: 'KeyE', camera: 'KeyV',
   drone: 'KeyF', boat: 'KeyG', call: 'KeyR', skip: 'KeyK', earlier: 'KeyJ', later: 'KeyL', torch: 'KeyT',
   photo: 'KeyP', notebook: 'KeyN',
-  inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH',
+  inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH', care: 'KeyY', buddy: 'KeyU',
 }
 /** Held rather than pressed once. */
 const HELD = ['forward', 'left', 'back', 'right', 'fast', 'rise', 'dive', 'boat'] as const

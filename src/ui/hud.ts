@@ -31,6 +31,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
   }
   if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
+  const diving: Hint[] = ['snorkel', 'freedive', 'scuba'].includes(s.activity) ? [['U', 'buddy']] : []
   const frog = s.activity === 'scuba' ? 'frog kick' : 'breaststroke'
   const flutter = s.activity !== 'scuba' && s.mode === 'surface' ? 'freestyle' : 'flutter kick'
   const stroke = s.stroke === 'freestyle' ? frog : flutter
@@ -43,7 +44,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
         : [['W', 'wade deeper to swim'], ['V', 'view'], ...KEEP, PAUSE]
     case 'surface':
       return [
-        ['C', 'dive'],
+        ['C', 'dive'], ...diving,
         depth < REACH * s.height ? ['Space', 'stand up'] : ['Shift', 'faster'],
         ['Q', stroke],
         ['V', 'view'],
@@ -54,7 +55,7 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
       return [
         ['W', 'swim where you look'],
         ['Space', 'rise'],
-        ['C', 'deeper'],
+        ['C', 'deeper'], ['Y', 'equalise'], ...diving,
         ['T', 'torch'],
         ['Q', stroke],
         ...KEEP,

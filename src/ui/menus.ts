@@ -152,7 +152,7 @@ const ACTIVITY_NOTES: Record<Activity, string> = {
   swim: 'Strokes at the surface. The quickest way across the bay.',
   freedive: 'One breath, long glides and quiet company below.',
   snorkel: 'Float face down with a mask and watch the reef go by.',
-  scuba: 'Breathe under water and stay down. Come back up slowly.',
+  scuba: 'Watch air and no-stop time. Rise slowly and pause at 3–6 m. Game simulation only, never for dive planning.',
   surf: 'Paddle out past the break, turn and catch a wave.',
 }
 

@@ -12,12 +12,13 @@ export const KEY_NAMES: Record<Binding, string> = {
   photo: 'Take photos', notebook: 'Notebook',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
+  care: 'Equalise, clear or untangle', buddy: 'Signal dive buddy',
 }
 
 const DEMANDS: readonly { value: Demand; label: string; help: string }[] = [
   { value: 1, label: '1  Drift', help: 'Your breath never runs out, you never tire, and nothing attacks.' },
-  { value: 2, label: '2  Easy', help: 'Breath and strength have gentle limits. Animals may warn you off, but never bite.' },
-  { value: 3, label: '3  Real', help: 'Limits are those of a healthy beginner. Dangerous animals attack only rarely, when provoked or hunting.' },
+  { value: 2, label: '2  Easy', help: 'Gentle limits. Ears and masks clear automatically. Animals may warn you off, but never bite.' },
+  { value: 3, label: '3  Real', help: 'Beginner limits. Equalise on descent and clear water from your mask or snorkel. Dangerous animals rarely attack.' },
   { value: 4, label: '4  Hard', help: 'Breath and strength run down faster, and animals lose patience sooner.' },
   { value: 5, label: '5  The sea', help: 'Real human limits, cold and bold predators. Watch your depth and know your way out.' },
 ]

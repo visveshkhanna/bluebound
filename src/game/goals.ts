@@ -53,6 +53,14 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
+  { id: 'partners', name: 'Dive together',
+    story: 'Choose snorkelling, freediving or scuba. Open Buddy to exchange hand signals. Equalise as you descend. In the easy modes your ears clear automatically.',
+    steps: [
+      step('Signal OK to your buddy', o => !!o.profile.totals.buddyOK),
+      step('Dive with your buddy', o => under(o) && ['scuba', 'freedive', 'snorkel'].includes(o.swimmer.activity) && !!o.profile.totals.pairedDives),
+      step('Return to the surface and clear your snorkel if needed', o => surface(o) && !o.swimmer.vitals?.flooded),
+    ],
+  },
   { id: 'gaps', site: hanauma, name: 'Two doors in the reef',
     story: 'The breakers draw a white line across the bay. A sandy channel leads through it to the open water where the ray feeds.',
     steps: [
