@@ -41,13 +41,20 @@ export function danger(game: Journey, at: Point) {
 export function held(game: Journey) {
   const { swimmer: s, world } = game
   if (nextBuoy()) return 'Finish the race to travel.'
+  if (s.ride?.phase === 'wipeout') {
+    const left = Math.ceil((s.ride as import('../sim/surf').Surfing).hold + 0.9 - (world.time - s.ride.since))
+    return 'Wipeout. Resume ' + (left > 0 ? 'for at least ' + left + ' s ' : '') + 'until you’re back on the board.'
+  }
+  if (s.ride?.phase === 'popup' || s.ride?.phase === 'stand') return 'Finish the wave before travelling.'
   if (s.passage || s.ride || s.crew) return 'Leave the boat or board to travel.'
   if (s.mode === 'underwater') return 'Surface to travel.'
   const v = s.vitals
   if (v?.out) return 'Resume and wait for rescue before travelling.'
   const risk = hazard(game, s.position)
   if (risk) return risk
-  if (v?.unsafe) return 'Resume and move clear of the reef, stingers or breaking waves.'
+  if (v?.unsafe === 'reef') return 'Sharp reef. Resume and move onto sand or put on fins.'
+  if (v?.unsafe === 'jellyfish') return 'Jellyfish nearby. Resume and move at least 4 m away.'
+  if (v?.unsafe) return 'Heavy shore break. Resume and move out of the breaking waves.'
   if (v?.hurt && world.time - v.hurt.at < 12) {
     const cause = v.hurt.by === 'cold' ? 'Warm up ashore or try a wetsuit.' : 'Recovering from injury.'
     return cause + ' Resume for ' + Math.ceil(12 - (world.time - v.hurt.at)) + ' s. Time pauses in menus.'

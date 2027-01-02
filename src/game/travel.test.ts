@@ -19,7 +19,7 @@ test('travel waits for a safe surface and for a pursuing animal to break off', (
   game.swimmer.mode = 'underwater'
   expect(held(game)).toContain('Surface')
   game.swimmer.mode = 'surface'
-  game.swimmer.vitals!.unsafe = true
+  game.swimmer.vitals!.unsafe = 'reef'
   expect(held(game)).toContain('reef')
   game.swimmer.vitals!.unsafe = false
   game.world.creatures = { hunter: { mood: 'stalk', target: 'me' } } as unknown as typeof game.world.creatures

@@ -77,7 +77,7 @@ export interface Vitals {
   tank?: number
   /** 0 to 1: how warm the body still is. Only where the water is near freezing. */
   heat?: number
-  unsafe?: boolean
+  unsafe?: 'jellyfish' | 'shore break' | 'reef' | false
   ears?: number
   flooded?: 'mask' | 'tube'
   sharing?: boolean

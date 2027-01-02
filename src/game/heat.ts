@@ -41,7 +41,7 @@ export function surfHeat(game: Game, tow: () => void) {
     game.guidance = undefined
   }
   ;(game.outings ??= []).push({
-    id, name: 'Surf heat', state: () => end ? 'Leave heat' : record() + ' / 20',
+    id, name: 'Surf heat', state: () => end ? 'Leave heat' : reason() ? 'Blocked' : record() + ' / 20',
     story: () => end ? 'Leave this heat without a score and keep surfing.' : reason() ||
       'Three minutes. Your best two waves count. Pick a big wave, build speed, carve turns and stay near the breaking lip. Ride out cleanly. Cut back toward the curl and turn out again. Stay under the lip for 0.4 s for a tube ride. Each trick adds 0.5 once per wave, up to ten points total.',
     go() {
