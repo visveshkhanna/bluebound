@@ -119,10 +119,11 @@ export class Finder {
     const wanted = query.trim().toLowerCase()
     const made = Object.values(profile.scenes ?? {}).map(s => asPlace(sceneOf(s.id) ?? s)).reverse()
       .filter(p => (!this.only || fav(p)) && (!wanted || (p.name + ' ' + p.region).toLowerCase().includes(wanted))).slice(0, wanted || this.only ? 20 : 5)
-    const results = this.only && !surveyed.length ? made : [...surveyed, ...made]
+    const exact = !!wanted && made.some(p => p.name.toLowerCase() === wanted)
+    const results = exact ? [...made, ...surveyed] : this.only && !surveyed.length ? made : [...surveyed, ...made]
     this.offer(query)
     this.favourites.setAttribute('aria-pressed', String(this.only))
-    this.message.textContent = results.length ? label : 'Star a place to keep it here.'
+    this.message.textContent = exact ? '' : results.length ? label : 'Star a place to keep it here.'
     this.list.replaceChildren()
     this.world.set(results, spot)
     if (!keep && (query || this.only) && results[0] && !results[0].approximate) this.choose(results[0])
@@ -186,6 +187,11 @@ export class Finder {
     const found = (at ? [this.names.at(at)] : this.names.find(query)).filter(s => !known[s.id])
     if (!found.length) return
     this.offers.hidden = false
+    // A coast of just this name comes before places that only mention it.
+    if (found[0]!.name.toLowerCase() === query.trim().toLowerCase()) {
+      this.list.before(this.offers)
+      this.message.textContent = ''
+    } else this.list.after(this.offers)
     this.offers.append(el('h3', {}, 'Make an approximate scene'), ...found.map(s => this.offerOf(s)),
       el('p', { className: 'small' }, 'Built on your device from open maps of land and sea floor in Amazon’s public data store. Only the numbers of map tiles are sent, nothing about you.'))
   }

@@ -124,3 +124,16 @@ test('a failed replacement leaves the saved swim intact', async () => {
     put.mockRestore()
   }
 })
+
+test('scenes of distant coasts are kept, and broken ones are left out', async () => {
+  const a = await tab()
+  const goa = { id: 'near_15.494_73.768', name: 'Goa', region: 'India', latitude: 15.494, longitude: 73.768 }
+  a.profile.scenes = { [goa.id]: goa }
+  a.profile.favourites = [goa.id]
+  await a.flush()
+  const b = await tab()
+  expect(b.profile).toMatchObject({ scenes: { [goa.id]: goa }, favourites: [goa.id] })
+  ;(b.profile.scenes as Record<string, unknown>)['near_9.000_9.000'] = { id: 'near_9.000_9.000', name: 7 }
+  await b.flush()
+  expect(Object.keys((await tab()).profile.scenes!)).toEqual([goa.id])
+})

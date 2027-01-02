@@ -187,8 +187,8 @@ export class ExploreScreen implements Screen {
     const dim = noon > 8 ? '' : `The sun ${noon > 0 ? 'stays low all day' : 'does not rise'} here in ${months[month]}. Other months have more light.`
     const note = [season(1, info.seasons).note, dim].filter(Boolean).join(' ')
     this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)),
-      ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []),
-      el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])))
+      el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])),
+      ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []))
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''
   }
 

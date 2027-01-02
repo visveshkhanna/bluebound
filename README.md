@@ -33,10 +33,17 @@ Chrome, Edge and Safari draw with WebGPU. Browsers without it fall back to WebGL
 | `src/view` | Drawing |
 | `src/sound`, `src/input`, `src/ui` | Sound, controls and screens |
 | `public/sites` | One folder of data for each place |
+| `public/world` | Names, coarse shorelines and climate of the whole world |
 | `public/ice` | Shapes of icebergs, above and below the water |
 | `scripts` | Turns survey data and models into the files in `public` |
 
 Sources and licences are listed beside the files they cover, and under Credits in the game.
+
+## Approximate scenes
+
+Search Explore for any coast or lake, or choose a point on the world map, to make a scene of it. The browser fetches about two dozen [open elevation tiles](https://registry.opendata.aws/terrain-tiles) and builds the rest from the coordinates, so the same point always gives the same place. Only tile numbers are sent.
+
+The shoreline is real to about 30 metres, and so are the hills and the climate. Depths in those tiles are measured about every two kilometres, so the sea floor near the shore is invented. Never use a scene to plan a swim. The code is in `src/site/coast`. `scripts/world/build.py` makes the lists of names, shores and climates in `public/world`.
 
 ## Playing offline
 
@@ -48,7 +55,7 @@ The development server skips registration. `pnpm build` generates the icons and 
 
 ## Publish to Cloudflare Workers
 
-The game is served as static files, described in `wrangler.jsonc`. Cache rules are in `public/_headers`.
+The game is served as static files, described in `wrangler.jsonc`. Cache rules, and the one outside address the game may fetch from, are in `public/_headers`.
 
 From your own computer: `pnpm exec wrangler login`, then `pnpm build && pnpm deploy:worker`.
 

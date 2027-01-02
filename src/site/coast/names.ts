@@ -22,9 +22,9 @@ export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036fʻ
 /** Other names that people use, by what the list has. */
 const ALSO: Readonly<Record<string, string>> = {
   usa: 'united states', us: 'united states', america: 'united states', uk: 'united kingdom', britain: 'united kingdom', england: 'united kingdom',
-  scotland: 'united kingdom', uae: 'united arab emirates', holland: 'netherlands', 'the netherlands': 'netherlands', burma: 'myanmar', 'south korea': 'south korea',
-  bombay: 'mumbai', madras: 'chennai', calcutta: 'kolkata', constantinople: 'istanbul', 'lac leman': 'lake geneva', 'lac léman': 'lake geneva', saigon: 'ho chi minh city',
-  'czech republic': 'czechia', turkiye: 'turkey', 'the gambia': 'gambia', 'the bahamas': 'bahamas', 'ivory coast': 'ivory coast', 'east timor': 'timor leste',
+  scotland: 'united kingdom', uae: 'united arab emirates', holland: 'netherlands', 'the netherlands': 'netherlands', burma: 'myanmar',
+  bombay: 'mumbai', madras: 'chennai', calcutta: 'kolkata', constantinople: 'istanbul', 'lac leman': 'lake geneva', saigon: 'ho chi minh city',
+  'czech republic': 'czechia', turkiye: 'turkey', 'the gambia': 'gambia', 'the bahamas': 'bahamas', 'cote divoire': 'ivory coast', 'cabo verde': 'cape verde', espana: 'spain', italia: 'italy', brasil: 'brazil', norge: 'norway', 'east timor': 'timor leste',
 }
 
 /** Names of coasts all over the world. No search service is asked. */
@@ -83,7 +83,7 @@ export class Names {
   /** A point on the map, called after the town beside it if there is one. */
   at(point: Point, name?: string): Scene {
     const near = this.near(point)
-    return this.scene(point, name ?? (near && near.away < 12 ? 'Near ' + near.name : coordinates(point)), near?.country || (near ? 'Near ' + near.name : 'Far from any town'))
+    return this.scene(point, name ?? (near && near.away < 12 ? 'Near ' + near.name : coordinates(point)), (near && near.away < 300 && near.country) || 'Far from any town')
   }
 
   near({ latitude, longitude }: Point): { name: string; country: string; size: number; away: number } | undefined {
