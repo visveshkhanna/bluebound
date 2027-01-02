@@ -34,6 +34,7 @@ export class CameraRig {
   gathering?: { target: Vector3; weight: number }
   private wildlife?: Readonly<{ x: number; y: number; z: number }>
   private watching = 0
+  private closeUp = Infinity
   private attention = 0
   private glance = 0
   private readonly target = new Vector3()
@@ -52,7 +53,8 @@ export class CameraRig {
   /** 1 while swimming along, when the view rises off the line of the legs. */
   private trail = 0
 
-  watch(at: { x: number; y: number; z: number }, seconds: number) {
+  watch(at: { x: number; y: number; z: number }, seconds: number, closeUp = Infinity) {
+    this.closeUp = closeUp
     this.wildlife = at
     this.watching = seconds
   }
@@ -190,6 +192,8 @@ export class CameraRig {
       eye.z -= sin(yaw) * side
       const water = around.waterAt(eye.x, eye.z)
       if (s.mode === 'surface' && at.y < water) eye.y += (water - 1 - eye.y) * focus
+      const gap = eye.distanceTo(at)
+      if (gap > this.closeUp) eye.lerp(at, focus * (1 - this.closeUp / gap))
       eye.y = max(around.groundAt(eye.x, eye.z) + CLEARANCE, min(eye.y, roofAt(eye.x, eye.z) - CLEARANCE))
       const dx = eye.x - at.x, dz = eye.z - at.z
       const turn = Math.atan2(dx, dz) - way
