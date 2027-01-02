@@ -25,6 +25,8 @@ export interface Outing {
   state(): string
   story(): string
   go(): void
+  /** Listed under Freediving. */
+  dives?: true
 }
 
 export interface Game {

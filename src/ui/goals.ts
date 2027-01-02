@@ -64,7 +64,7 @@ export class GoalsScreen implements Screen {
   readonly binding = 'goals'
   private readonly list = el('div', { className: 'lines' })
   private readonly page = el('article', { className: 'page' })
-  private readonly tabs = new Tabs(['Stories', 'Skills', 'Races', 'Outings'], (to, byHand) => this.fill(to, byHand))
+  private readonly tabs = new Tabs(['Stories', 'Skills', 'Races', 'Freediving', 'Outings'], (to, byHand) => this.fill(to, byHand))
   private readonly charts = new Map<string, HTMLCanvasElement>()
 
   constructor(private readonly source: GoalSource) {
@@ -88,7 +88,7 @@ export class GoalsScreen implements Screen {
 
   private fill(tab: number, focus: boolean): void {
     const { profile, site } = this.source
-    const lines = tab === 3 ? (this.source.outings?.() ?? []).map(o => this.line(o.id, o.name, 0, 1, o.state(), () => {
+    const lines = tab >= 3 ? (this.source.outings?.() ?? []).filter((o) => !!o.dives === (tab === 3)).map(o => this.line(o.id, o.name, 0, 1, o.state(), () => {
       this.page.replaceChildren(el('h3', {}, o.name), el('p', { className: 'story' }, o.story()))
     }, o.go)) : tab === 2
       ? this.source.courses.map((course) => this.race(course))
@@ -98,6 +98,7 @@ export class GoalsScreen implements Screen {
     }, () => this.source.switchGhost?.()))
     const at = tab === 2 ? Math.max(0, this.source.courses.findIndex((c) => c.craft === this.source.aboard())) : Math.max(0, goals.filter((g) => lines.some((l) => l.dataset.id === g.id)).findIndex((g) => g.id === (profile.tracked ?? 'first')))
     for (const line of lines) delete line.dataset.first
+    if (!lines.length) return this.list.replaceChildren(el('p', {}, 'The water here is not deep enough.'))
     lines[at]!.dataset.first = ''
     this.list.replaceChildren(...lines)
     if (focus) lines[at]!.focus({ preventScroll: true })

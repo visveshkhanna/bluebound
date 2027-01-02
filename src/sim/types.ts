@@ -84,6 +84,8 @@ export interface Vitals {
   hurt?: { at: number; by: string }
   /** World time of the last injury that broke the skin. */
   bled?: number
+  /** Face down at the surface without breathing. */
+  holding?: boolean | undefined
   /** World time at which the swimmer lost consciousness. */
   out?: { at: number; by: string }
 }

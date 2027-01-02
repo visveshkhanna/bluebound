@@ -21,7 +21,7 @@ export class RaceDisplay {
     const say = (node: HTMLElement, text: string) => node.textContent !== text && (node.textContent = text)
     say(this.count, race.countdown ? String(race.countdown) : '')
     say(this.clock, stopwatch(race.seconds))
-    say(this.next, `${race.next}, ${distanceIn(race.away, units)}`)
+    say(this.next, race.away === undefined ? race.next : `${race.next}, ${distanceIn(race.away, units)}`)
     const { lead } = race
     say(this.lead, lead === undefined ? '' : `${Math.abs(lead).toFixed(1)} s ${lead < 0 ? 'behind' : 'ahead'}`)
     this.lead.classList.toggle('bad', (lead ?? 0) < 0)

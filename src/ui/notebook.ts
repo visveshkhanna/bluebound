@@ -408,7 +408,7 @@ export class Notebook implements Screen {
     const long = (key: string) => lengthIn(best(key), units, 1)
     const stats: [string, string][] = [
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
-      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
+      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))], ['Deepest on a line', long('line')], ['Longest breath held at the surface', duration(best('static'))],
       ['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet'],
       ['Distance paddled', distanceIn(totals.paddled ?? 0, units)], ['Distance sailed', distanceIn(totals.sailed ?? 0, units)],
       ['Fastest under sail', best('sailSpeed') ? speedIn(best('sailSpeed'), units) : 'None yet'], ['Longest stand on a paddleboard', duration(best('stand'))],

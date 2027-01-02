@@ -200,7 +200,7 @@ export class Animator {
     const swim = between(0, 1, s.prone)
     // Only way along the body counts: someone resting who floats upwards is not gliding.
     const along = max(0, ahead * cos(s.pitch) + s.velocity.y * sin(s.pitch))
-    const act = manner?.act ?? 'stand'
+    const act = s.vitals?.holding ? 'snorkel' : manner?.act ?? 'stand'
     const seed = manner?.seed ?? 0
     const time = around.time + seed * 50
     this.feel.hard = e.hard
