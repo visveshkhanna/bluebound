@@ -1,7 +1,7 @@
 import { device } from '../input/device'
 import type { Settings } from './settings'
 
-export const voices = () => globalThis.speechSynthesis?.getVoices() ?? []
+export const voices = () => globalThis.speechSynthesis?.getVoices().filter(v => v.localService === true) ?? []
 let current: SpeechSynthesisUtterance | undefined
 let urgent = false
 

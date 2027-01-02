@@ -133,16 +133,21 @@ export class Fleet {
 export class Flotilla {
   readonly now: Craft[] = []
   private readonly before: Craft[] = []
+  private readonly sources: Craft[] = []
 
   constructor(private readonly crafts: () => readonly Craft[]) {}
 
   remember() {
     const { before, now } = this
     const crafts = this.crafts()
-    before.length = now.length = crafts.length
+    this.sources.length = before.length = now.length = crafts.length
     crafts.forEach((c, i) => {
-      before[i] = Object.assign(before[i] ?? {}, c)
-      now[i] ??= { ...c }
+      if (this.sources[i] === c) Object.assign(before[i]!, c)
+      else {
+        this.sources[i] = c
+        before[i] = { ...c }
+        now[i] = { ...c }
+      }
     })
   }
 

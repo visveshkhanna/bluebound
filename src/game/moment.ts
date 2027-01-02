@@ -25,6 +25,12 @@ export interface Moment {
 }
 
 const KEY = 'bluebound.moment'
+const GENERATION = 'bluebound.generation'
+export let profileGeneration = ''
+export function useGeneration(stamp: string) {
+  if (stamp !== profileGeneration) held = undefined
+  profileGeneration = stamp
+}
 /** The last one written by this page, for when storage is blocked or full. */
 let held: string | undefined
 
@@ -62,16 +68,28 @@ export function readMoment(raw: unknown): Moment | undefined {
 
 export function lastMoment(): Moment | undefined {
   try {
-    return readMoment(JSON.parse(held ?? localStorage.getItem(KEY) ?? 'null'))
+    let serialized = held
+    let marker: string | null = null
+    try {
+      marker = localStorage.getItem(GENERATION)
+      serialized ??= localStorage.getItem(KEY) ?? undefined
+    } catch {}
+    if (marker !== null && marker !== profileGeneration) return
+    const saved = JSON.parse(serialized ?? 'null')
+    if (saved?.generation !== undefined && saved.generation !== profileGeneration) return
+    return readMoment(saved)
   } catch {
     return undefined
   }
 }
 
 /** Written at once, so that it is done even while the page is being closed. */
-export function keepMoment(moment: Moment): void {
-  held = JSON.stringify(moment)
+export function keepMoment(moment: Moment, generation = profileGeneration): void {
+  if (generation !== profileGeneration) return
+  held = JSON.stringify({ ...moment, generation })
   try {
+    const marker = localStorage.getItem(GENERATION)
+    if (marker !== null && marker !== generation) return
     localStorage.setItem(KEY, held)
   } catch {
     // It then lasts for as long as the page does.
@@ -82,6 +100,7 @@ export function forgetMoment(): void {
   held = undefined
   try {
     localStorage.removeItem(KEY)
+    localStorage.setItem(GENERATION, profileGeneration)
   } catch {
     // Nothing was kept there either.
   }
