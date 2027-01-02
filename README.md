@@ -43,7 +43,7 @@ Sources and licences are listed beside the files they cover, and under Credits i
 
 Search Explore for any coast or lake, or choose a point on the world map, to make a scene of it. The browser fetches about two dozen [open elevation tiles](https://registry.opendata.aws/terrain-tiles) and builds the rest from the coordinates, so the same point always gives the same place. Only tile numbers are sent.
 
-The shoreline is real to about 30 metres, and so are the hills and the climate. Depths in those tiles are measured about every two kilometres, so the sea floor near the shore is invented. Never use a scene to plan a swim. The code is in `src/site/coast`. `scripts/world/build.py` makes the lists of names, shores and climates in `public/world`.
+The shoreline is real to about 30 metres, and so are the hills and the climate. Depths in those tiles are measured about every two kilometres, so the sea floor near the shore is invented. Never use a scene to plan a swim. Animals are chosen by sea and latitude in `src/site/coast/ranges.ts`. The ice of polar coasts, and the towers that stand where a city of more than half a million lies, are invented. The code is in `src/site/coast`. `scripts/world/build.py` makes the lists of names, shores and climates in `public/world`.
 
 ## Playing offline
 
