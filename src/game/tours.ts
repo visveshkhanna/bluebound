@@ -188,8 +188,10 @@ export function tours(game: Game, buddy: () => Buddy) {
     mind.signal(p, 'ok', time, a)
     const cue = ['Look here', 'Over this way', 'See it?', 'Watch closely'][(index + variant) % 4]
     say(sight.name ? cue + ' · ' + sight.name + '. ' + sight.note : sight.note)
-    until = time + 16
-    nextHint = sight.name || scuba && index === Math.floor(trail.stops.length / 2) ? time + 8 : Infinity
+    // Divers spend longer on each leg in the heavier kit.
+    const check = scuba && index === Math.floor(trail.stops.length / 2)
+    until = time + (scuba ? check ? 14 : 10 : game.site.info.pool ? 19 : 16)
+    nextHint = check || (!scuba && sight.name) ? time + 7 : Infinity
     label('Stop ' + (index + 1) + ' of ' + trail.stops.length + ' · Rest here')
 
     function finish() {
