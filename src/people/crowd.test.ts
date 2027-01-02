@@ -36,6 +36,18 @@ test('the same seed gives the same afternoon', () => {
   expect(places(live(6, 0, 1, () => {}))).not.toEqual(first)
 })
 
+test('the same walk through Trunk Bay gives the same steering and spacing', () => {
+  const day = DAYS.find(d => d.info.id === 'trunk-bay')!
+  const walk = () => {
+    const steps: number[][] = []
+    live(7, 0, 0.1, crowd => {
+      steps.push(crowd.people.flatMap(({ intent, body }) => [intent.yaw, intent.forward, body.position.x, body.position.z]))
+    }, day)
+    return steps
+  }
+  expect(walk()).toEqual(walk())
+})
+
 const visits = DAYS.flatMap((day) => day.info.entries.map((entry, home) => ({ label: day.label, name: entry.name, day, seed: 11 + home, home })).filter(({ home }) => !day.info.entries[home]!.aboard))
 
 describe.each(visits)('a few minutes at $name, $label', ({ day, seed, home }) => {

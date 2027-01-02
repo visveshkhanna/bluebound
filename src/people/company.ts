@@ -20,7 +20,7 @@ import { DRY } from './beach'
 import { flying } from './ball'
 import { Crowd, type Person } from './crowd'
 import { Damp } from './damp'
-import { loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } from './figures'
+import { layer, loadLayers, loadShape, Patchwork, Troop, type MeshInfo, type Shape } from './figures'
 import type { Sex } from './manner'
 import { personMaterial } from './materials'
 import { openPack, type Slice } from './pack'
@@ -165,11 +165,24 @@ export class Company implements Layer {
     this.object.add(this.kit.object, heads.mesh, hair.mesh, ...(cast.some((m) => m.dressed) ? [dressed.mesh] : []), this.shades.mesh, this.lamps.mesh, ...KINDS.map((k) => this.things[k].mesh))
   }
 
+  static async unpack(url: string) {
+    const pack = await openPack<CrowdPack>(url)
+    const { layers, size } = pack.head
+    const textures = await loadLayers({
+      headColour: layer(pack, layers.head.map(l => l.colour), size.head, true),
+      cards: layer(pack, layers.cards.map(l => l.colour), size.cards, true),
+      bodyColour: layer(pack, layers.body.map(l => l.colour), size.body, true),
+      headDetail: layer(pack, layers.head.map(l => l.detail), size.headDetail, false),
+      bodyDetail: layer(pack, layers.worn.map(l => l.detail), size.body, false),
+      mask: layer(pack, layers.worn.map(l => l.mask), size.body, false),
+    })
+    return { pack, textures }
+  }
+
   static async load(
-    url: string, seed: number, motions: Motions, noise: Texture, env: Environment,
+    { pack, textures }: Awaited<ReturnType<typeof Company.unpack>>, seed: number, motions: Motions, noise: Texture, env: Environment,
     around: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number },
   ): Promise<Company> {
-    const pack = await openPack<CrowdPack>(url)
     const { head } = pack
     const cast = env.ice ? wrapUp(createCast(seed), seed) : createCast(seed)
     const diver = cast.find(m => !m.dressed && m.sex === 'man' && !m.guard)!
@@ -180,14 +193,8 @@ export class Company implements Layer {
       if (!shapes.has(info)) shapes.set(info, loadShape(pack, info))
       return shapes.get(info)!
     }
-    const { layers, size, reach } = head
-    // One after another, so that decoding never crowds out the game.
-    const headColour = await loadLayers(pack, layers.head.map((l) => l.colour), size.head, true)
-    const cards = await loadLayers(pack, layers.cards.map((l) => l.colour), size.cards, true)
-    const bodyColour = await loadLayers(pack, layers.body.map((l) => l.colour), size.body, true)
-    const headDetail = await loadLayers(pack, layers.head.map((l) => l.detail), size.headDetail, false)
-    const bodyDetail = await loadLayers(pack, layers.worn.map((l) => l.detail), size.body, false)
-    const mask = await loadLayers(pack, layers.worn.map((l) => l.mask), size.body, false)
+    const { reach } = head
+    const { headColour, cards, bodyColour, headDetail, bodyDetail, mask } = textures
     const table = new Table(cast.length)
     const pics = { head: headColour, headDetail, body: bodyColour, bodyDetail, mask, noise }
 

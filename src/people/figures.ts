@@ -3,7 +3,7 @@ import {
   BufferAttribute, BufferGeometry, DataArrayTexture, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
   NoColorSpace, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, type Material,
 } from 'three/webgpu'
-import { picture, pixels, unzip, type Pack, type Slice } from './pack'
+import { decodeLayers, picture, unzip, type Layer, type Pack, type Slice } from './pack'
 
 export interface MeshInfo {
   vertices: number
@@ -194,20 +194,39 @@ export async function loadPicture<T>(pack: Pack<T>, at: Slice, colour: boolean):
   return texture
 }
 
-const pause = () => new Promise((done) => setTimeout(done))
+export function layer<T>(pack: Pack<T>, slices: readonly (Slice | null | undefined)[], full: number, colour: boolean) {
+  return { size: phone ? full / 2 : full, colour, pictures: slices.map(at => at ? pack.bytes(at) : undefined) }
+}
 
-/** Pictures of one size stacked into one texture, decoded a few at a time so that no frame stalls. */
-export async function loadLayers<T>(pack: Pack<T>, slices: readonly (Slice | null | undefined)[], full: number, colour: boolean): Promise<DataArrayTexture> {
-  // A quarter of the memory, on screens too small to show the difference.
-  const size = phone ? full / 2 : full
-  const data = new Uint8Array(size * size * 4 * slices.length)
-  for (let i = 0; i < slices.length; i++) {
-    const at = slices[i]
-    if (!at) continue
-    data.set(await pixels(pack.bytes(at), size), i * size * size * 4)
-    await pause()
+export async function loadLayers<K extends string>(layers: Record<K, Layer & { colour: boolean }>) {
+  const names = Object.keys(layers) as K[]
+  const data = await decode(names.map(name => layers[name]))
+  const textures = {} as Record<K, DataArrayTexture>
+  names.forEach((name, i) => textures[name] = textureOf(data[i]!, layers[name]))
+  return textures
+}
+
+async function decode(layers: Layer[]) {
+  try {
+    const worker = new Worker(new URL('./layers.worker.ts', import.meta.url), { type: 'module' })
+    try {
+      const result = await new Promise<Uint8Array<ArrayBuffer>[] | undefined>(resolve => {
+        worker.onmessage = e => resolve(e.data)
+        worker.onerror = () => resolve(undefined)
+        worker.postMessage(layers)
+      })
+      if (result) return result
+    } finally {
+      worker.terminate()
+    }
+  } catch {
+    // Some browsers only support canvas decoding on the main thread.
   }
-  const texture = new DataArrayTexture(data, size, size, slices.length)
+  return decodeLayers(layers)
+}
+
+function textureOf(data: Uint8Array<ArrayBuffer>, { size, colour }: Layer & { colour: boolean }): DataArrayTexture {
+  const texture = new DataArrayTexture(data, size, size, data.length / (size * size * 4))
   texture.format = RGBAFormat
   texture.type = UnsignedByteType
   texture.colorSpace = colour ? SRGBColorSpace : NoColorSpace

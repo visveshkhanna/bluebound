@@ -31,3 +31,21 @@ export async function pixels(bytes: Uint8Array<ArrayBuffer>, size: number): Prom
   bitmap.close()
   return context.getImageData(0, 0, size, size).data
 }
+
+export interface Layer {
+  size: number
+  pictures: (Uint8Array<ArrayBuffer> | undefined)[]
+}
+
+export async function decodeLayers(layers: Layer[]): Promise<Uint8Array<ArrayBuffer>[]> {
+  const result = []
+  for (const { size, pictures } of layers) {
+    const stride = size * size * 4
+    const data = new Uint8Array(stride * pictures.length)
+    for (const [i, bytes] of pictures.entries()) {
+      if (bytes) data.set(await pixels(bytes, size), i * stride)
+    }
+    result.push(data)
+  }
+  return result
+}

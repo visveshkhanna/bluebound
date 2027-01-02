@@ -5,6 +5,7 @@ import type { RipInfo } from '../sim/currents'
 import type { Species } from '../life/traits'
 import type { KelpInfo } from '../life/kelp'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
+import { season } from './seasons'
 import { Caves, type CaveInfo } from './caves'
 import { lay } from './stones'
 import type { PoolPlan } from './pool'
@@ -388,7 +389,7 @@ async function get(url: string): Promise<Response> {
 }
 
 /** The land and the sea of a place, from its unpacked files. Heights may come as metres already. */
-export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, far?: ArrayBuffer | Float32Array, town?: Town, stones?: Float32Array, flow?: ArrayBuffer, ice?: IceShapes): Site {
+export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, far?: ArrayBuffer | Float32Array, town?: Town, stones?: Float32Array, flow?: ArrayBuffer, ice?: IceShapes, swellSize = 1): Site {
   const read = (from: ArrayBuffer | Float32Array, grid: Grid) => (from instanceof Float32Array ? from : decodeHeights(from, grid))
   const around = info.far && far && new HeightGrid(info.far, read(far, info.far))
   const ground = read(heights, info.grid)
@@ -412,7 +413,7 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, f
     for (const [outline, top] of refuge.solids()) terrain.walls.raise(outline, top)
     terrain.refuge = refuge
   }
-  const sea = new Sea(swellOf(info, terrain))
+  const sea = new Sea(swellOf(info, terrain, info.sea, swellSize))
   if (info.polar) sea.falls = info.polar.falls
   if (terrain.ice) terrain.ice.sea = sea
   if (info.river && flow) sea.river = new River(info.river, flow, terrain.caves)
@@ -447,7 +448,7 @@ export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info
   return buildSwell(info.grid, caves && !caves.deep ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }
 
-export async function loadSite(id: string): Promise<Site> {
+export async function loadSite(id: string, month?: number): Promise<Site> {
   const root = `${import.meta.env.BASE_URL}sites/${id}`
   const heights = async (name: string) => unpack(await (await get(`${root}/${name}`)).arrayBuffer())
   const coming = heights('height.dat')
@@ -458,7 +459,8 @@ export async function loadSite(id: string): Promise<Site> {
     coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'), info.river && heights('flow.dat'),
     info.polar && get(`${import.meta.env.BASE_URL}ice/bergs.bin`).then(async (r) => readIce(await unpack(await r.arrayBuffer()))),
   ])
-  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), flow, ice)
+  const size = month ? season(month, info.seasons).swell : 1
+  const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), flow, ice, size)
   if (skyline) site.skyline = new Int16Array(skyline)
   return site
 }

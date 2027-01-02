@@ -1,11 +1,21 @@
 import { describe, expect, test } from 'vitest'
 import { DAYS, envOf } from '../site/fixture'
+import { buildSwell } from './waves'
 import { createSwimmer, createWorld, step, within } from './step'
 import { TICK, type Intent } from './types'
 
 const { info, env, site } = DAYS[0]!
 const { terrain, sea } = env
 const ground = (x: number, z: number) => terrain.heightAt(x, z)
+
+test('the same seabed and tide give identical waves after a change of swell', () => {
+  const grid = { ...info.grid, width: 128, height: 128 }
+  const bed = (x: number, z: number) => (x - grid.x) * 0.3 - (z - grid.z) * 0.5
+  const build = (size: number) => buildSwell(grid, bed, info.sea, size, undefined, 0.6)
+  const first = build(1)
+  expect(build(1.4).waves).not.toEqual(first.waves)
+  expect(build(1)).toEqual(first)
+})
 
 function range(x: number, z: number, seconds = 80): { low: number; high: number } {
   let low = Infinity

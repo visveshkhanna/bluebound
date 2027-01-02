@@ -16,9 +16,12 @@ async function matches(path, response) {
 
 const fetching = new Map()
 async function read(path) {
-  const response = await fetch(path, { cache: 'no-store' })
-  if (!response.ok || !await matches(path, response)) throw Error('Missing or changed file: ' + path)
-  return response
+  // The page may already have fetched it. Only the build's exact bytes can go offline.
+  const response = await fetch(path, { cache: 'force-cache' })
+  if (response.ok && await matches(path, response)) return response
+  const fresh = await fetch(path, { cache: 'reload' })
+  if (!fresh.ok || !await matches(path, fresh)) throw Error('Missing or changed file: ' + path)
+  return fresh
 }
 
 async function verified(path) {
