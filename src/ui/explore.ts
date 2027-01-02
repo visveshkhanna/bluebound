@@ -61,7 +61,7 @@ export class ExploreScreen implements Screen {
     this.root.setAttribute('aria-label', others ? 'Explore' : 'Change entry')
     this.root.append(
       el('header', {}, el('h2', {}, others ? 'Explore' : 'Change entry'), this.heading),
-      el('div', { className: 'explore-body' }, el('div', { className: 'explore-plan' }, ...(this.finder ? [this.finder.root] : []), this.day, this.go.root), this.chart, ...(this.finder ? [this.finder.map] : [])),
+      el('div', { className: 'explore-body' }, el('div', { className: 'explore-plan' }, ...(this.finder ? [this.finder.root] : [this.day]), this.go.root), this.chart, ...(this.finder ? [this.finder.map] : [])),
       foot([['↑ ↓ ← →', 'Move'], ['Enter', 'Choose']], { label: 'Back', go: actions.back }),
     )
   }
@@ -158,9 +158,10 @@ export class ExploreScreen implements Screen {
     ]
     const calendar = actions.calendar
     if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: (month) => { calendar.change(month); show() } }))
-    this.heading.textContent += ' ' + season(info.id, 1, info.seasons).note
     this.day.replaceChildren(...rows.map((r) => r.root))
-    this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)), table.root)
+    const { note } = season(info.id, 1, info.seasons)
+    this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)),
+      el('div', { className: 'explore-when' }, el('div', {}, table.root, ...(note ? [el('p', { className: 'small' }, note)] : [])), ...(this.finder ? [this.day] : [])))
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''
   }
 

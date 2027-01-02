@@ -32,10 +32,10 @@ export async function upgrade(browser, check) {
     const row = page.locator('.destination').filter({ hasText: 'Waimea Bay' })
     await page.goto(origin)
     await explore.click()
-    await page.getByText(/On device/).first().waitFor()
+    await page.getByLabel(/On device/).first().waitFor()
     broken = '/sites/waimea-bay/height.dat'
-    await row.getByText(/Download ·/).click()
-    await row.getByText(/Retry/).waitFor({ timeout: 12000 })
+    await row.getByLabel(/Download ·/).click()
+    await row.getByLabel(/Retry/).waitFor({ timeout: 12000 })
     const count = () => page.evaluate(async () => {
       const cache = await caches.open('bluebound-offline-content')
       return (await cache.keys()).filter(r => r.url.includes('/sites/waimea-bay/')).length
@@ -44,12 +44,12 @@ export async function upgrade(browser, check) {
     broken = ''
     const devtools = await context.newCDPSession(page)
     await devtools.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: 1 })
-    await row.getByText(/Retry/).click()
-    await row.getByText(/Retry/).waitFor({ timeout: 12000 })
+    await row.getByLabel(/Retry/).click()
+    await row.getByLabel(/Retry/).waitFor({ timeout: 12000 })
     check(await count() === 0, 'full storage does not mark a place as saved')
     await devtools.send('Storage.overrideQuotaForOrigin', { origin })
-    await row.getByText(/Retry/).click()
-    await row.getByText(/On device/).waitFor()
+    await row.getByLabel(/Retry/).click()
+    await row.getByLabel(/On device/).waitFor()
     await page.reload()
     await page.getByText('Walk in', { exact: true }).click()
     await page.locator('.hud').waitFor()
@@ -114,7 +114,7 @@ export async function upgrade(browser, check) {
       await page.locator('html').getAttribute('data-code') === 'second' && await page.locator('.where strong').first().innerText() === 'Updated bay',
     'ordinary reload applies the waiting build once, including the changed place')
     await explore.click()
-    await row.getByText(/On device/).waitFor()
+    await row.getByLabel(/On device/).waitFor()
     check(requests.includes('/sites/hanauma-bay/site.json') && !requests.some(path => path.endsWith('height.dat')), 'only changed survey data is fetched')
 
     const second = await context.newPage()
