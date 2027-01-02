@@ -181,7 +181,7 @@ export class Stage {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     // The lens does its own tone mapping and encoding.
     this.renderer.outputColorSpace = LinearSRGBColorSpace
-    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, !!site.info.polar))
+    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, this.noise, !!site.info.polar))
     this.renderer.shadowMap.enabled = true
 
     this.light = new Daylight(site.info)
