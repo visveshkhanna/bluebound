@@ -60,6 +60,8 @@ function edits(a: string, b: string) {
   return row[b.length]!
 }
 
+export const CLOSEST = 'No exact match · Closest spelling'
+
 export function search(places: readonly Place[], query: string, calm = false) {
   const q = normal(query)
   const point = typedPoint(query)
@@ -76,5 +78,5 @@ export function search(places: readonly Place[], query: string, calm = false) {
     const tokens = terms(p, calm).split(/\s+/)
     return words.reduce((n, w) => n + Math.min(...tokens.map(t => edits(w, t))), 0)
   }
-  return { results: [...places].sort((a, b) => score(a) - score(b)).slice(0, 1), label: 'No exact match · Closest spelling' }
+  return { results: [...places].sort((a, b) => score(a) - score(b)).slice(0, 1), label: CLOSEST }
 }

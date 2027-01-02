@@ -8,7 +8,7 @@ import type { Names } from '../site/coast/names'
 import { asPlace, learn, sceneOf, type Scene } from '../site/coast/scenes'
 import type { Point } from '../site/coast/world'
 import { PLACES, type Place } from '../site/places'
-import { search, typedPoint } from '../site/search'
+import { CLOSEST, search, typedPoint } from '../site/search'
 import { el } from './dom'
 import { offline, supported } from './offline'
 
@@ -120,10 +120,11 @@ export class Finder {
     const made = Object.values(profile.scenes ?? {}).map(s => asPlace(sceneOf(s.id) ?? s)).reverse()
       .filter(p => (!this.only || fav(p)) && (!wanted || (p.name + ' ' + p.region).toLowerCase().includes(wanted))).slice(0, wanted || this.only ? 20 : 5)
     const exact = !!wanted && made.some(p => p.name.toLowerCase() === wanted)
-    const results = exact ? [...made, ...surveyed] : this.only && !surveyed.length ? made : [...surveyed, ...made]
-    this.offer(query)
+    const guess = label === CLOSEST
+    const results = exact && !guess ? [...made, ...surveyed] : made.length && (guess || this.only && !surveyed.length) ? made : [...surveyed, ...made]
     this.favourites.setAttribute('aria-pressed', String(this.only))
-    this.message.textContent = exact ? '' : results.length ? label : 'Star a place to keep it here.'
+    this.message.textContent = exact || guess && made.length ? '' : results.length ? label : 'Star a place to keep it here.'
+    this.offer(query, guess)
     this.list.replaceChildren()
     this.world.set(results, spot)
     if (!keep && (query || this.only) && results[0] && !results[0].approximate) this.choose(results[0])
@@ -171,14 +172,14 @@ export class Finder {
   }
 
   /** Coasts of the world that answer to what was typed, to be made on request. */
-  private offer(query: string) {
+  private offer(query: string, guess: boolean) {
     this.offers.replaceChildren()
     this.offers.hidden = true
     if (this.only || query.trim().length < 2) return
     if (!this.names) {
       void worldNames().then(names => {
         this.names = names
-        if (this.query.value === query) this.offer(query)
+        if (this.query.value === query) this.offer(query, guess)
       }, () => {})
       return
     }
@@ -187,8 +188,8 @@ export class Finder {
     const found = (at ? [this.names.at(at)] : this.names.find(query)).filter(s => !known[s.id])
     if (!found.length) return
     this.offers.hidden = false
-    // A coast of just this name comes before places that only mention it.
-    if (found[0]!.name.toLowerCase() === query.trim().toLowerCase()) {
+    // A coast of just this name comes before places that only mention it or are spelt a little like it.
+    if (guess || found[0]!.name.toLowerCase() === query.trim().toLowerCase()) {
       this.list.before(this.offers)
       this.message.textContent = ''
     } else this.list.after(this.offers)
