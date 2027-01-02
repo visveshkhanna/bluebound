@@ -46,6 +46,10 @@ export type Fall = 'late' | 'nose' | 'lip' | 'foam' | 'balance'
 
 /** One ride, from standing up to the end of it. */
 export interface Tally {
+  cutback?: boolean
+  turnStage?: number
+  tubeRide?: boolean
+  underLip?: number
   carved?: number
   critical?: number
   began: number
@@ -572,6 +576,9 @@ function stand(s: Swimmer, r: Surfing, input: Intent | undefined, env: Environme
     }
     if (upset > 2 && tall > 1.2) r.fall = 'lip'
   }
+  const clean = !popping && !r.leaving && sea.on && moved > 2 && r.balance > 0.45 && sea.foam < 0.5
+  const alongFace = peel ? openSide(peel.spot, nx, nz) * (sin(s.yaw) * nz - cos(s.yaw) * nx) : 0
+  tricks(tally, clean, alongFace, r.tube)
   if (r.tube) {
     tally.tube += dt
     // Only someone folded up small has room in there.
@@ -798,3 +805,14 @@ export function surferIntent(s: Readonly<Swimmer>, world: Readonly<World>, env: 
   return mine
 }
 const next = createComing()
+
+/** Travel out on the shoulder, turn back toward the curl and regain the open face. */
+export function tricks(t: Tally, clean: boolean, along: number, tube: boolean) {
+  t.underLip = clean && tube ? (t.underLip ?? 0) + dt : 0
+  if (t.underLip >= 0.4) t.tubeRide = true
+  if (!clean) t.turnStage = 0
+  else if (along > 0.35) {
+    if (t.turnStage === 2) t.cutback = true
+    t.turnStage = 1
+  } else if (along < -0.25 && t.turnStage === 1) t.turnStage = 2
+}
