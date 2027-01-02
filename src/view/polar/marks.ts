@@ -228,6 +228,7 @@ export class Marks implements Layer {
   /** Lays a mark on whatever is there, if that takes one. */
   private lay(sheaf: Sheaf, m: Mark, anywhere = false): void {
     const { ground, ice } = this
+    if (ground.site.refuge && ground.site.refuge.deckAt(m.x, m.z) > -Infinity) return
     const onIce = ice.cover(m.x, m.z) > 0.15
     if (onIce) return sheaf.put(m, ice.sheet.top, 0, 0, true)
     const y = ground.heightAt(m.x, m.z), d = Math.max(0.15, m.long * 0.7)

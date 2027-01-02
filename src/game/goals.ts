@@ -300,7 +300,7 @@ export const goals: Goal[] = [
     story: 'Cold creeps in at the fingers and slows every stroke. Turn back while swimming still feels easy.',
     steps: [
       step('Swim until you feel the cold', o => afloat(o) && (o.swimmer.vitals?.heat ?? 1) < 0.7),
-      among('Warm up at the orange refuge, or in the boat', 'warmed'),
+      { ...among('Go in by the stove of the orange refuge, or sit in the boat, until you are warm', 'warmed'), target: [51.5, 45.5, 3] },
     ],
   },
   { id: 'length', site: pool, name: 'From wall to wall',

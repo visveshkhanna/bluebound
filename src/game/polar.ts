@@ -14,8 +14,6 @@ import { trial } from './trial'
 /** Metres that visitors keep from penguins, and from seals on the ice. */
 export const PENGUIN_ROOM = 5
 export const SEAL_ROOM = 15
-/** Metres from the door of the refuge within which it warms. */
-const INDOORS = 5
 
 const { hypot, sin, cos, max, min } = Math
 
@@ -26,8 +24,6 @@ export function polar(game: Game): Feature {
   const plan = info.polar
   if (!plan) return {}
   const waters = watersOf(info)
-  const { hut } = plan
-  const door = { x: hut.x - 2.6 * sin(hut.yaw) - 1.3 * cos(hut.yaw), z: hut.z - 2.6 * cos(hut.yaw) + 1.3 * sin(hut.yaw) }
   let told = 0, harm = 0, dry = 99, quietly = 0, seals = 0, gave = 0, met = 0, hint = -99, chilled = false, heard = -1, waved = -1, breath = 0
   const sent = new Set<string>()
   const send = (what: 'watched' | 'gaveWay' | 'visited' | 'sealwatch' | 'calved' | 'warmed') => {
@@ -47,7 +43,7 @@ export function polar(game: Game): Feature {
     const s = game.swimmer, v = s.vitals
     if (!v || v.out) return
     const before = (v.heat ??= 1)
-    const inHut = hypot(s.position.x - door.x, s.position.z - door.z) < INDOORS && s.mode === 'walk'
+    const inHut = s.mode === 'walk' && !!site.terrain.refuge?.inside(s.position.x, s.position.z)
     const shelter = inHut || !!s.passage
     const depth = max(0, site.sea.level - s.position.y)
     chill(v, s, { water: warmthAt(waters, depth) + (game.herd.season?.temperature ?? 0), kit: gearEffects(s.gear).warmth, shelter })
@@ -74,12 +70,12 @@ export function polar(game: Game): Feature {
     } else if (heat > 0.8) told = 0
     if (shelter && chilled && heat > 0.95) {
       chilled = false
-      hud.say(inHut ? 'Warm again. The stove hums behind the door and somebody has left tea.' : 'Warm again, with a blanket and something hot from the flask.', 5)
+      hud.say(inHut ? 'Warm again. The stove hums, the kettle sings, and somebody has left tea.' : 'Warm again, with a blanket and something hot from the flask.', 5)
       send('warmed')
     } else if (shelter && before < 0.7 && (told || hint < game.world.time - 40)) {
       told = 0
       hint = game.world.time
-      hud.say(inHut ? 'You shelter at the refuge. Warmth comes back slowly into your hands.' : 'Out of the wind, with a blanket round you. Warmth comes back slowly.', 5)
+      hud.say(inHut ? 'You shelter by the stove. Warmth comes back slowly into your hands.' : 'Out of the wind, with a blanket round you. Warmth comes back slowly.', 5)
     }
     harm += TICK
     if (heat < FROZEN && game.settings.demand > 1 && harm > 9) {
@@ -160,9 +156,17 @@ export function polar(game: Game): Feature {
     }
   }
 
-  /** Everybody leaves prints in the snow. */
+  /** Everybody leaves prints in the snow, and doors can be heard. */
   function tracks() {
-    const { marks } = stage.polar ?? {}
+    const { marks, door } = stage.polar ?? {}
+    if (door) door.onMove ??= (opens) => {
+      const m = game.sound.active
+      if (!m || hypot(door.object.position.x - game.swimmer.position.x, door.object.position.z - game.swimmer.position.z) > 8) return
+      const to = m.stereo(m.close, m.pan(door.object.position.x, door.object.position.z))
+      if (opens) m.rush(to, 1400, 0.05, 0.25, 0, 0.02, 5)
+      m.rush(to, 130, 0.5, 0.22, opens ? 0.05 : 0.7, 0.004, 1)
+      m.caption(opens ? 'Door opening' : 'Door closing')
+    }
     if (marks) marks.walkers ??= { people: () => game.company?.afoot() ?? [game.swimmer], animals: () => game.herd.drawn as readonly Animal[] }
   }
 
@@ -175,7 +179,7 @@ export function polar(game: Game): Feature {
     const eye = game.cameras.camera.position
     for (const id in game.world.swimmers) {
       const s = game.world.swimmers[id]!
-      if (s.mode === 'underwater' || hypot(s.position.x - eye.x, s.position.z - eye.z) > 24) continue
+      if (s.mode === 'underwater' || site.terrain.refuge?.inside(s.position.x, s.position.z) || hypot(s.position.x - eye.x, s.position.z - eye.z) > 24) continue
       const every = 3.6 - 1.4 * min(1, s.effort), late = (id.length * 1.7 + (id.charCodeAt(id.length - 1) % 13) * 0.43) % every
       const was = (breath - dt + late) % every, is = (breath + late) % every
       if (is >= was && !(is < 0.5 && Math.floor(is / 0.12) !== Math.floor(was / 0.12))) continue
