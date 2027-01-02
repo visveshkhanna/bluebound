@@ -139,6 +139,7 @@ export class Stage {
   boats: Boat[] = []
   crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
+  birds?: Birds
   /** What only a place among the ice has. */
   polar?: ReturnType<typeof polar>
   private rain?: Rain | Snowfall
@@ -216,7 +217,7 @@ export class Stage {
     this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
     this.add(this.reef)
     if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
-    if (site.info.birds) this.add(new Birds(site.info.birds, this.waterAt))
+    if (site.info.birds) this.add(this.birds = new Birds(site.info.birds, this.waterAt, this.groundAt))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
@@ -228,7 +229,7 @@ export class Stage {
     if (site.info.city) this.add(new CityView(site.info.city, this.medium))
     if (site.ice && site.info.frost) {
       const plan = planOf(site.info.frost)
-      this.add(new Bergs(plan, site.ice, this.noise, light, fallback))
+      this.add(new Bergs(plan, site.ice, site.terrain.ice!, this.noise, light, this.medium.swell.level, fallback))
       this.add(new Brash(plan, site.ice, this.ground, site.terrain.ice!, this.medium, this.noise, light))
       if (plan.colony.nests.length) this.add(new Nests(plan, this.ground, this.noise))
     }

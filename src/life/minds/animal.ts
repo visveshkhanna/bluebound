@@ -1,7 +1,7 @@
 import type { Creature, Mood, Terrain, Vec3, World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 import type { Ice } from '../../sim/ice'
-import type { PolarPlan } from '../../site/polar'
+import type { IcePiece, PolarPlan } from '../../site/polar'
 
 export const { sin, cos, atan2, asin, hypot, sqrt, min, max, abs, floor, exp, PI } = Math
 export const TURN = 2 * PI
@@ -89,6 +89,8 @@ export interface Animal extends Creature {
   build: Build
   /** Where it belongs, and how far it strays. */
   home: { x: number; z: number; radius: number; heading: number; depth: number; run?: number }
+  /** What floating ice it lies on, `home.depth` over the water. */
+  on?: 'sheet' | IcePiece
   /** Its number within its group, and the id of the one it keeps to. */
   rank: number
   leader?: string

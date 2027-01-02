@@ -17,6 +17,8 @@ export interface Observation {
   /** At the edge of a tide pool, or in it, while the sea is out. */
   pool?: boolean
   seen?: string
+  /** Whether an animal is in plain view at the moment, from a polite distance. */
+  watching?(species: string): boolean
   photo?: string[]
   jumped?: boolean
   ride?: boolean
@@ -51,7 +53,7 @@ const under = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode ==
 const surface = ({ swimmer }: Observation) => swimming(swimmer) && swimmer.mode === 'surface'
 const inWater = ({ swimmer }: Observation) => swimmer.mode !== 'walk' && !swimmer.passage && !swimmer.ride && !swimmer.crew && !swimmer.vitals?.out
 const afloat = ({ swimmer }: Observation) => swimming(swimmer)
-const see = (text: string, species: string) => step(text, o => o.seen === species)
+const see = (text: string, species: string) => step(text, o => o.seen === species || !!o.watching?.(species))
 const photo = (text: string, species: string) => step(text, o => !!o.photo?.includes(species))
 const craft = (text: string, what: Happenings['craft']['what'], ...kinds: Happenings['craft']['kind'][]) =>
   step(text, o => o.craft?.what === what && kinds.includes(o.craft.kind))
@@ -314,11 +316,11 @@ export const goals: Goal[] = [
     ],
   },
   { id: 'line', site: neko, name: 'A line and a hole',
-    story: 'A rope runs just beneath the sea ice, from open water to a hole that seals keep open. Rest at the edge until your breath is full, or take a tank. Keep the line in sight the whole way.',
+    story: 'A rope runs just beneath the sea ice, from open water to a hole that seals keep open. Half-way along, a second hole has been cut for a breath. Rest at the edge until you are calm, and keep the line in sight the whole way.',
     steps: [
       mark('Swim to the edge of the ice where the line begins', 99, -60, 8),
       { ...region('Follow the line in under the ice', 'Under the ice', under), test: o => under(o) && !!o.under },
-      { text: 'Come up in the hole and breathe', target: [121, -55, 3], test: o => surface(o) || o.swimmer.grounded },
+      { text: 'Breathe at the half-way hole if you like, then come up in the one at the end', target: [121, -55, 3], test: o => surface(o) || o.swimmer.grounded },
       mark('Return to open water', 92, -62, 10),
     ],
   },
@@ -350,7 +352,7 @@ export const goals: Goal[] = [
     story: 'Cold creeps in at the fingers and slows every stroke. Turn back while swimming still feels easy.',
     steps: [
       step('Swim until you feel the cold', o => afloat(o) && (o.swimmer.vitals?.heat ?? 1) < 0.7),
-      among('Warm up at the orange refuge, or in the boat', 'warmed'),
+      { ...among('Go in by the stove of the orange refuge, or sit in the boat, until you are warm', 'warmed'), target: [51.5, 45.5, 3] },
     ],
   },
   { id: 'length', site: pool, name: 'From wall to wall',

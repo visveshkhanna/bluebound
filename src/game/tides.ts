@@ -26,7 +26,7 @@ export function tides(game: Game): Feature {
       if (!tide || world.tick % 30 || game.mode !== 'play' || game.flying || !settings.hints || s.passage) return
       const { x, z } = s.position
       const roof = terrain.roofAt(x, z)
-      if (roof < Infinity) {
+      if (roof < Infinity && !terrain.ice) {
         const floor = terrain.heightAt(x, z)
         if (sea.level > floor && roof - sea.level < LOW_ROOF) {
           if (trend(tide, world.day) > 0) say('cave', 'The tide is filling this cave. Swim out.', true, 40)

@@ -1,1 +1,1 @@
-{"density": 0, "species": []}
+{"density": 0.045, "species": [{"id": "emeraldRockcod", "count": 46, "length": 0.24, "depth": [2, 40], "ground": "any", "group": [1, 2], "range": 8}, {"id": "icefish", "count": 14, "length": 0.46, "depth": [6, 70], "ground": "any", "group": [1, 1], "range": 12}, {"id": "baldRockcod", "count": 70, "length": 0.2, "depth": [1.5, 40], "ground": "ice", "group": [3, 8], "range": 10}, {"id": "silverfish", "count": 60, "length": 0.15, "depth": [8, 90], "ground": "any", "group": [14, 34], "range": 22}]}

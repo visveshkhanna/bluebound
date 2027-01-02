@@ -128,6 +128,11 @@ export const TRAITS = {
     senses: { sight: 20, hearing: 400, smell: 0 }, space: 20, danger: 2, bite: 0, fears: 'Killer whales, and boats that come close to a calf', status: 'Least concern',
     facts: ['All the males of one ocean sing the same song, which changes a little every year.', 'Mothers fast for months while the calf drinks some 200 litres of milk a day.', 'The flippers are a third as long as the body, the longest arms of any animal.'],
   },
+  'Antarctic minke whale': {
+    temperament: 'curious', diet: 'Krill', length: [7.5, 10], mass: [5000, 9500], lifespan: 50, cruise: 1.9, burst: 7.5,
+    senses: { sight: 20, hearing: 300, smell: 0 }, space: 14, danger: 2, bite: 0, fears: 'Killer whales', status: 'Near threatened',
+    facts: ['It pokes its snout through gaps in the ice to breathe.', 'For decades people heard a quacking sound in these seas. It was the song of this whale.', 'It gulps up to a hundred times an hour when it feeds under the ice.'],
+  },
   'Spinner dolphin': {
     temperament: 'curious', diet: 'Small fish, squid and shrimps from the deep, at night', length: [1.7, 2.1], mass: [45, 80], lifespan: 25, cruise: 2.6, burst: 11,
     senses: { sight: 26, hearing: 250, smell: 0 }, space: 2.5, danger: 0, bite: 0, fears: 'Tiger sharks', status: 'Least concern',

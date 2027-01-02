@@ -65,6 +65,10 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
   rainbowTrout: { name: 'Rainbow trout', latin: 'Oncorhynchus mykiss', note: 'Brought here in the 1800s. Spots cover it right to the tip of its tail.' },
   brownTrout: { name: 'Brown trout', latin: 'Salmo trutta', note: 'A wary trout from Europe that lies in the shade of a boulder and hunts at dusk.' },
   lakeTrout: { name: 'Lake trout', latin: 'Salvelinus namaycush', note: 'The largest hunter of the lake, called mackinaw here. It keeps to deep water, which is cold all year.' },
+  emeraldRockcod: { name: 'Emerald rockcod', latin: 'Trematomus bernacchii', note: 'It props itself on its fins on the bottom and waits. Proteins in its blood keep ice from growing in it.' },
+  icefish: { name: 'Blackfin icefish', latin: 'Chaenocephalus aceratus', note: 'Its blood is clear. Water this cold holds so much oxygen that it lives without red cells.' },
+  baldRockcod: { name: 'Bald rockcod', latin: 'Pagothenia borchgrevinki', note: 'While its relatives lie on the bottom, this one lives just under the sea ice and hides among the crystals.' },
+  silverfish: { name: 'Antarctic silverfish', latin: 'Pleuragramma antarctica', note: 'A small fish of open water that feeds penguins, seals and whales. Its eggs hatch under sea ice.' },
   kokanee: { name: 'Kokanee salmon', latin: 'Oncorhynchus nerka', note: 'A sockeye salmon that never goes to sea. Silver in the open lake, it turns red in autumn and swims up a creek to spawn.' },
   redbreast: { name: 'Redbreast sunfish', latin: 'Lepomis auritus', note: 'Has the longest dark ear flap of the sunfish here. It likes moving water, and will come and look at your mask.' },
   bluegill: { name: 'Bluegill', latin: 'Lepomis macrochirus', note: 'Fans a round nest in the sand, and the male guards it. In the springs it drifts over the vents as if in air.' },
@@ -95,6 +99,11 @@ export const SMALL: Readonly<Record<string, Entry>> = {
   'Dahlia anemone': { name: 'Dahlia anemone', latin: 'Urticina felina', note: 'Looks like a flower and eats crabs. Touched, it folds up into a lump covered with gravel.', where: 'In cracks between rocks.' },
   'Plumose anemone': { name: 'Plumose anemone', latin: 'Metridium senile', note: 'A tall white or orange column with a crown as fine as feathers. It likes places with a current.', where: 'On rock, from five metres down.' },
   'Snakelocks anemone': { name: 'Snakelocks anemone', latin: 'Anemonia viridis', note: 'Green with violet tips. Algae in its tentacles feed it, so it stays where there is sun.', where: 'On rock in the shallows.' },
+  'Brown skua': { name: 'Brown skua', latin: 'Stercorarius antarcticus', note: 'A heavy brown seabird with white flashes in its wings. It patrols the colony for eggs and scraps, and defends its own nest by diving at heads.', where: 'Over the penguin rocks, and standing among the nests.' },
+  'Snowy sheathbill': { name: 'Snowy sheathbill', latin: 'Chionis albus', note: 'White and plump as a pigeon, and the only bird here without webbed feet. It lives on what penguins and seals leave behind.', where: 'On foot around the nests and the landing beach.' },
+  'Southern giant petrel': { name: 'Southern giant petrel', latin: 'Macronectes giganteus', note: 'Two metres across the wings, with a tube on its bill through which it sneezes out salt.', where: 'Gliding low over the bay.' },
+  'Snow petrel': { name: 'Snow petrel', latin: 'Pagodroma nivea', note: 'Pure white with a black bill and eyes. It hardly ever leaves the ice, and nests farther south than almost any other bird.', where: 'Around the icebergs.' },
+  'Antarctic tern': { name: 'Antarctic tern', latin: 'Sterna vittata', note: 'Black cap, red bill and a forked tail. It hovers over the water, then drops on krill and small fish.', where: 'Over the water off the landing beach.' },
   'Common merganser': { name: 'Common merganser', latin: 'Mergus merganser', note: 'A diving duck with a saw-edged bill. A mother may lead more than a dozen young.', where: 'Paddling near the boulders.' },
 }
 
@@ -120,17 +129,18 @@ export const LARGE: Readonly<Record<string, Entry>> = {
   'Leopard shark': { name: 'Leopard shark', latin: 'Triakis semifasciata', note: 'Harmless to people. Many gather in the warm shallows here in summer.', where: 'Over the shallow sand off Shores.' },
   'Gray whale': { name: 'Gray whale', latin: 'Eschrichtius robustus', note: 'Migrates along California between northern feeding grounds and lagoons in Mexico.', where: 'Blue water west of the kelp, December to March.' },
   'Humpback whale': { name: 'Humpback whale', latin: 'Megaptera novaeangliae', note: 'Spends the winter in Hawaiʻi to breed. Only males sing.', where: 'Far out in deep water. Take the boat.' },
+  'Antarctic minke whale': { name: 'Antarctic minke whale', latin: 'Balaenoptera bonaerensis', note: 'Small, slender and sharp-nosed, with a hooked fin far back. It feeds on krill right among the ice, and may turn aside to look at a quiet boat.', where: 'Between the icebergs, north-west of the landing.' },
   'Spinner dolphin': { name: 'Spinner dolphin', latin: 'Stenella longirostris', note: 'Leaps and spins on its long axis. It rests by day, so it is best watched from a distance.', where: 'Out in deep water.' },
   'Tiger shark': { name: 'Tiger shark', latin: 'Galeocerdo cuvier', note: 'A large, unhurried hunter with faded stripes. Face it, stay together and leave the water calmly.', where: 'Rarely seen. Most likely off the reef at dawn and dusk.' },
   'White shark': { name: 'White shark', latin: 'Carcharodon carcharias', note: 'Hunts seals and sea lions. It seldom troubles people, but keep it in sight and get out.', where: 'Rarely seen. Passes through deeper water off the kelp.' },
   'Caribbean reef shark': { name: 'Caribbean reef shark', latin: 'Carcharhinus perezi', note: 'Patrols the reef edge and is curious about swimmers. Dropped side fins mean it wants room.', where: 'Rarely seen. Along the deeper edge of the reef.' },
 }
 
-const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef meets sand', any: 'Almost anywhere' } as const
+const GROUND = { reef: 'Around the reef', sand: 'Over sand', edge: 'Where reef meets sand', any: 'Almost anywhere', ice: 'Just under the sea ice' } as const
 
-const LAKE_GROUND = { reef: 'Among the boulders', sand: 'Over sand', edge: 'Where boulders meet sand', any: 'Almost anywhere' } as const
+const LAKE_GROUND = { reef: 'Among the boulders', sand: 'Over sand', edge: 'Where boulders meet sand', any: 'Almost anywhere', ice: 'Just under the ice' } as const
 
-const RIVER_GROUND = { reef: 'By the ledges', sand: 'Over sand', edge: 'Along the ledges', any: 'Almost anywhere' } as const
+const RIVER_GROUND = { reef: 'By the ledges', sand: 'Over sand', edge: 'Along the ledges', any: 'Almost anywhere', ice: 'Just under the ice' } as const
 
 export const placeOf = ({ depth: [from, to], ground }: Pick<Resident, 'depth' | 'ground'>, body: Body = 'sea') =>
-  `${(body === 'lake' ? LAKE_GROUND : body === 'river' ? RIVER_GROUND : GROUND)[ground]}, ${from} to ${to} m down.`
+  ground === 'ice' ? `${GROUND.ice}.` : `${(body === 'lake' ? LAKE_GROUND : body === 'river' ? RIVER_GROUND : GROUND)[ground]}, ${from} to ${to} m down.`

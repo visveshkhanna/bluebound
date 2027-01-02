@@ -5,7 +5,7 @@ import { edge } from '../../sim/step'
 import type { Tide } from '../../sim/tide'
 import type { SeaInfo } from '../../sim/waves'
 import type { Mark } from '../../game/races'
-import type { Area, Entry, Region, SiteInfo, WaterLook } from '../site'
+import type { Area, Entry, Flight, Region, SiteInfo, WaterLook } from '../site'
 import type { Town } from '../town'
 import { clamp, dice, mix, seedOf, smooth } from './field'
 import { cityOf } from './city'
@@ -440,10 +440,12 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   const usual = seas(nature, line)
   const mean = (nature.cold + nature.warm) / 2
   const season = (nature.warm - nature.cold) / 2
-  const birds = nature.birds.flatMap((kind, n) => {
-    const [count, height, radius] = { pelican: [6, 3.4, 150], gull: [9, 14, 65], osprey: [1, 30, 120], merganser: [6, 0, 14] }[kind] as [number, number, number]
-    const s = kind === 'merganser' ? 55 : kind === 'gull' ? 10 : 130
+  const birds = nature.birds.flatMap((kind, n): Flight[] => {
+    const [count, height, radius] = FLOCKS[kind]
+    const s = { merganser: 55, gull: 10, skua: -20, tern: 45 }[kind as 'gull'] ?? 130
     const shift = (n - 1) * 130
+    const nests = settled?.frost?.colony?.nests[0]
+    if (kind === 'sheathbill') return nests ? [{ kind, count, x: nests.x, z: nests.z, radius, height }, { kind: 'skua', count: 2, x: nests.x, z: nests.z, radius: 12, height: 0, ashore: true }] : []
     return [{ kind, count, x: round(beach.x + beach.dx * s - beach.dz * shift), z: round(beach.z + beach.dz * s + beach.dx * shift), radius, height }]
   })
   const corner = (v: number, room: number, half: number) => clamp(v, -half + room, half - room)
@@ -497,6 +499,11 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   if (settled) info.seasons!.visitors.push(...settled.visitors)
   if (season < 0.4) info.seasons!.warmth = 0.4 * Math.sign(nature.seasons.warmth || 1)
   return { info, ...(town && { town }) }
+}
+
+/** How many of each bird, how high and how wide it flies. */
+const FLOCKS: Record<Flight['kind'], [count: number, height: number, radius: number]> = {
+  pelican: [6, 3.4, 150], gull: [9, 14, 65], osprey: [1, 30, 120], merganser: [6, 0, 14], skua: [3, 15, 48], sheathbill: [6, 0, 20], giantPetrel: [3, 9, 120], snowPetrel: [7, 9, 45], tern: [6, 7, 30],
 }
 
 /** Spots all along the ways that races take. */

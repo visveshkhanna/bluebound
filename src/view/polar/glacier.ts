@@ -4,6 +4,7 @@ import type { IceShapes, PolarPlan } from '../../site/polar'
 import type { Ground } from '../ground'
 import type { Frame, Layer } from '../stage'
 import type { Daylight } from '../water/sun'
+import type { SwellNodes } from '../water/swell'
 import { iceMaterial, pieces } from './bergs'
 import type { Puffs } from './puffs'
 
@@ -22,9 +23,9 @@ export class Calving implements Layer {
   private last = -1
   private plume = 0
 
-  constructor(private readonly plan: PolarPlan, shapes: IceShapes, private readonly ground: Ground, noise: Texture, light: Daylight, private readonly puffs: Puffs) {
+  constructor(private readonly plan: PolarPlan, shapes: IceShapes, private readonly ground: Ground, noise: Texture, light: Daylight, private readonly swell: SwellNodes, private readonly puffs: Puffs) {
     const bit = pieces(shapes)[shapes.shapes.findIndex((s) => s.kind === 'bit')]![1]!
-    this.blocks = new InstancedMesh(bit, iceMaterial(noise, light, true), BLOCKS)
+    this.blocks = new InstancedMesh(bit, iceMaterial(noise, light, swell.level, true), BLOCKS)
     this.blocks.frustumCulled = false
     this.blocks.visible = false
     this.object.add(this.blocks)
@@ -67,8 +68,8 @@ export class Calving implements Layer {
       const aside = (u - 0.5) * wide, out = 1.5 + since * (1.5 + 2.5 * w)
       const size = (0.7 + 4.2 * w * w) * (0.55 + 0.6 * f.size)
       // It goes under, then bobs up among the brash.
-      const landed = Math.sqrt(from / 4.9), wet = since - landed
-      const lies = wet > 0 ? -size * 2.2 * Math.exp(-wet * 0.9) * cos(wet * 2.2) : y
+      const landed = Math.sqrt((from - this.swell.level.value) / 4.9), wet = since - landed
+      const lies = wet > 0 ? this.swell.level.value - size * 2.2 * Math.exp(-wet * 0.9) * cos(wet * 2.2) : y
       this.at.position.set(b.x + b.nx * out - b.nz * aside, lies, b.z + b.nz * out + b.nx * aside)
       this.at.rotation.set(since * (w - 0.5) * 2.4 + u * 6, v * 6, since * (u - 0.5) * 2)
       this.at.scale.setScalar(since > 0 || age > 0.05 ? size * min(1, (9 - age) / 2) : 0.001)

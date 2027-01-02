@@ -4,7 +4,6 @@ import { TICK, type Bounds, type Terrain, type Vec3, type World } from '../../si
 import type { Sea } from '../../sim/waves'
 import type { Ice } from '../../sim/ice'
 import { planOf, type PodHome, type SealHome } from '../../site/sealife'
-import type { PolarPlan } from '../../site/polar'
 import type { SiteInfo } from '../../site/site'
 import { traitsOf, type Species } from '../traits'
 import {
@@ -24,6 +23,8 @@ import { liveSeal, thinkSeal } from './seal'
 import { liveTurtle, thinkTurtle } from './turtle'
 import { liveWhale, thinkWhale } from './whale'
 
+/** Height of the middle of a resting seal over what it lies on, as a share of its length. */
+const LIES = 0.054
 /** Ticks between the thoughts of one animal. */
 const THINK = 6
 
@@ -57,7 +58,7 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', Manatee: 'turtle', 'Suwannee cooter': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
-  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
+  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Antarctic minke whale': 'whale', 'Spinner dolphin': 'dolphin',
   'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal', 'Harbour seal': 'seal', 'Ringed seal': 'seal', 'Brown fur seal': 'lion',
   'Harbour porpoise': 'pod', 'Killer whale': 'pod', Beluga: 'pod',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
@@ -221,7 +222,7 @@ export class Herd {
     if (info.offshore) this.offshore(world, info.offshore)
     if (info.polar) this.frozen(world, info.polar)
     if (info.frost?.colony) this.frozen(world, this.scene.polar!)
-    if (info.seals) this.haul(world, info.seals, info.frost?.floes)
+    if (info.seals) this.haul(world, info.seals)
     for (const h of info.pods ?? []) this.pod(world, h)
     if (this.season) {
       const [near, far] = info.water?.clear ?? [7, 20]
@@ -239,7 +240,7 @@ export class Herd {
   }
 
   /** Everyone among the ice: penguins first those that come and go, then those at the nests. */
-  private frozen(world: World, { colony, seals, floes, whales = [] }: NonNullable<SiteInfo['polar']>): void {
+  private frozen(world: World, { colony, seals, whales = [] }: NonNullable<SiteInfo['polar']>): void {
     const { terrain } = this.place
     const { way, sea, swimming } = colony
     const penguin = (x: number, z: number, rank: number, length?: number) => this.add(world, 'Gentoo penguin', { x, z, rank, yaw: rank * 2.4, y: -0.3, ...(length && { length }) })
@@ -270,12 +271,13 @@ export class Herd {
       c.age = 0.1
       plan(c, 'potter', world, among(c, 1, 9))
     }
-    this.haul(world, seals, floes)
+    this.haul(world, seals)
     for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
     for (const h of whales) {
-      const a = this.add(world, 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
+      const a = this.add(world, h.species ?? 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
       a.role = 'traveller'
       a.tone = 0.9
+      if (h.species) a.clock = 290
       a.pose.lift = h.depth
       a.build.draft = h.length * 1.05
       a.speed = 1.2
@@ -306,7 +308,7 @@ export class Herd {
     }
   }
 
-  private haul(world: World, seals: readonly SealHome[], floes: PolarPlan['floes'] = []): void {
+  private haul(world: World, seals: readonly SealHome[]): void {
     const { terrain } = this.place
     for (const [rank, h] of seals.entries()) {
       const { radius = 20, depth = 4 } = h
@@ -318,14 +320,15 @@ export class Herd {
         continue
       }
       a.stance = 'lie'
-      const ground = h.on === 'floe' ? terrain.ice?.deckAt(h.x, h.z) : h.on === 'sheet' ? terrain.ice?.topAt(h.x, h.z) : undefined
-      a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * 0.068
-      a.home.depth = a.position.y
-      if (h.on === 'floe') {
-        const floe = floes.reduce((p, q) => (hypot(p.x - h.x, p.z - h.z) < hypot(q.x - h.x, q.z - h.z) ? p : q))
+      const { ice } = terrain
+      const floe = h.on === 'floe' ? ice?.floeAt(h.x, h.z) : undefined
+      const ground = floe ? ice!.deckAt(h.x, h.z) : h.on === 'sheet' ? ice?.sheet.top : undefined
+      a.home.depth = a.position.y = (ground ?? terrain.heightAt(h.x, h.z)) + h.length * LIES
+      if (floe) {
+        a.on = floe
         a.home.radius = floe.size
         a.home.run = 1
-      }
+      } else if (h.on === 'sheet') a.on = 'sheet'
       if (h.on === 'shore' && h.door) {
         a.door = h.door
         a.home.depth = depth

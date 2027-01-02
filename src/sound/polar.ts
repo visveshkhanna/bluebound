@@ -1,5 +1,6 @@
 import type { Vec3 } from '../sim/types'
 import type { PolarPlan } from '../site/polar'
+import type { Flight, SiteInfo } from '../site/site'
 import { between, limit, type Mixer } from './mixer'
 
 /** What is heard among the ice: wind, old air popping out of melting ice, and the far groan of a glacier. */
@@ -42,6 +43,30 @@ export class PolarAir {
       m.caption(roofed ? 'Sea ice groaning' : 'Glacier creaking')
     }
   }
+}
+
+/** A skua, tern or petrel of the nearest flock. Returns false if none is in earshot. */
+export function seafowl(m: Mixer, ear: Vec3, site: SiteInfo): boolean {
+  const near = (site.birds ?? []).filter((b) => b.kind in CALLS && !b.ashore && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 60)
+  const one = near[Math.floor(Math.random() * near.length)]
+  if (!one) return false
+  const [caption, low, high, long, count] = CALLS[one.kind]!
+  const to = m.stereo(m.field.Birds, m.pan(one.x, one.z))
+  m.heard?.('Birds')
+  m.caption(caption)
+  const throat = m.filter(to, 'bandpass', high * 2, 1.4)
+  const f = between(0.93, 1.08)
+  for (let i = 0; i < count; i++) {
+    const t = i * (long + 0.09)
+    m.tone(throat, high * f, low * f, 0.05, long, t, 0.18, 'sawtooth')
+    m.rush(throat, high * 2, 0.03, long, t, 0.1, 2)
+  }
+  return true
+}
+
+/** What to call it, how deep and how high it goes, how long each cry is, and how many come together. */
+const CALLS: Partial<Record<Flight['kind'], readonly [string, number, number, number, number]>> = {
+  skua: ['Skua calling', 430, 620, 0.3, 4], tern: ['Terns calling', 2100, 3300, 0.11, 5], snowPetrel: ['Snow petrels chattering', 900, 1350, 0.07, 8],
 }
 
 /** A gentoo throws back its head and brays, in and out. */

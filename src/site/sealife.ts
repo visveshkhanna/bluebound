@@ -67,7 +67,7 @@ const nowhere = { x: 0, z: 1e6 }
 export function planOf({ bergs, floes, brash, colony }: Frost): PolarPlan {
   return {
     // So far north that none of it lies within the place.
-    glacier: [[0, -1e5]], falls: [], sheet: { edge: [], top: 0, under: 0, hole: { ...nowhere, r: 0 }, line: [] }, bergs, floes, brash,
+    glacier: [[0, -1e5]], falls: [], sheet: { edge: [], top: 0, under: 0, hole: { ...nowhere, r: 0 }, halfway: { ...nowhere, r: 0 }, line: [] }, bergs, floes, brash,
     colony: colony ?? { nests: [], way: [], landing: nowhere, sea: { ...nowhere, r: 1 }, swimming: 0 },
     seals: [], hut: { ...nowhere, yaw: 0 }, ship: { ...nowhere, yaw: 0 }, flags: [],
   }

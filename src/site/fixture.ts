@@ -32,6 +32,7 @@ export function readSite(id: string, root = 'public/sites') {
 export function envOf({ info, terrain, sea: { river } }: ReturnType<typeof readSite>, day = info.sea, size = 1): Environment & { terrain: HeightGrid } {
   const sea = new Sea(swellOf(info, terrain, day, size))
   if (river) sea.river = river
+  if (info.polar) sea.falls = info.polar.falls
   const env = { terrain, sea, bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info), ...(info.pool && { lido: lidoOf(info.pool) }), ...(terrain.ice && { ice: terrain.ice }) }
   under(env, terrain)
   return env

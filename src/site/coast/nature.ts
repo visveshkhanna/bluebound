@@ -1,6 +1,7 @@
 import type { Species } from '../../life/traits'
 import type { KindId } from '../../life/fish/species'
 import type { Cycle } from '../seasons'
+import type { Flight } from '../site'
 import { clamp, mix, smooth } from './field'
 import { coldFish, coldLife, within, type ColdLife } from './ranges'
 import type { Shore } from './shore'
@@ -88,7 +89,7 @@ export interface Nature extends Climate {
   life: { turtles: number; hawksbill: boolean; eagleRay: boolean; stingrays: boolean; spinners: boolean; humpbacks?: [first: number, last: number]; grayWhale: boolean; leopardSharks: boolean; seaLions: boolean }
   /** Animals of cold and temperate seas. */
   coldLife?: ColdLife
-  birds: ('pelican' | 'gull' | 'osprey' | 'merganser')[]
+  birds: Flight['kind'][]
   seasons: Cycle
 }
 
@@ -228,7 +229,7 @@ export function natureOf(shore: Shore, world: World): Nature {
       leopardSharks: realm === 'california', seaLions: realm === 'california' || within(p, 37, 50, -130, -121),
     },
     ...(sea && { coldLife: coldLife(p, realm, climate) }),
-    birds: body === 'lake' ? [...(away > 30 ? ['gull' as const] : []), ...(latitude > 42 ? ['merganser' as const] : []), 'osprey']
+    birds: realm === 'polar' && latitude < 0 ? ['gull', 'skua', 'giantPetrel', 'snowPetrel', 'tern', 'sheathbill'] : body === 'lake' ? [...(away > 30 ? ['gull' as const] : []), ...(latitude > 42 ? ['merganser' as const] : []), 'osprey']
       : [...(atlanticSide || realm === 'california' ? ['pelican' as const] : []), ...(cold < 24 || (realm === 'indian' && latitude > 8) ? ['gull' as const] : []), ...(realm === 'polar' ? [] : ['osprey' as const])],
     seasons: { warmth, winterSwell: (latitude < 0 ? -1 : 1) * 0.2 * smooth(12, 40, away) * (sea ? 1 : 0.3), visitors },
   }

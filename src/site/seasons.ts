@@ -14,7 +14,7 @@ export function season(month: number, cycle?: Cycle) {
   return {
     tilt: 23.44 * Math.cos((month - 6.2) * Math.PI / 6) * Math.PI / 180,
     temperature: warm * (cycle?.warmth ?? 0), swell: 1 + wave, clarity: 1 - wave * 0.55,
-    note: cycle?.visitors.map(v => v.note).join(' ') ?? '',
+    note: cycle?.visitors.flatMap(v => v.note || []).join(' ') ?? '',
     present(species: string, rank: number) {
       const v = cycle?.visitors.find(a => a.species === species)
       return !v || rank < v.residents || (v.first <= v.last ? month >= v.first && month <= v.last : month >= v.first || month <= v.last)
