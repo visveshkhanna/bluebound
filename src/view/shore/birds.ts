@@ -106,6 +106,10 @@ function duck({ bill, back, tips, belly, head, beak }: Plumage): BufferGeometry 
   return mergeGeometries(parts)
 }
 
+export function gullGeometry() {
+  return bird(PLUMAGE.gull).scale(0.66, 0.66, 0.66)
+}
+
 interface Flock {
   flight: Flight
   mesh: InstancedMesh

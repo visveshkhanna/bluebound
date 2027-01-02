@@ -1,4 +1,6 @@
-import { assign, bindings, defaults, type Keys } from '../input/keys'
+import { PAD_BUTTONS, PAD_LAYOUT, type PadLayout } from '../input/actions'
+import { handheld, phone, type Hands } from '../input/device'
+import { assign, bindings, defaults, type Keys, type PadNames } from '../input/keys'
 import type { Sex } from '../people/manner'
 import type { Stance } from '../sim/surf'
 import type { Quality } from '../view/stage'
@@ -31,6 +33,22 @@ export interface Settings extends Graphics {
   sensitivity: number
   invert: boolean
   sprint: 'hold' | 'toggle'
+  /** Whether rising and diving go on after one press. */
+  holds: 'hold' | 'toggle'
+  hands: Hands
+  pad: PadLayout
+  padLook: number
+  /** Share of the way a stick goes before it counts. */
+  deadZone: number
+  padSticks: 'usual' | 'swapped'
+  padNames: 'auto' | PadNames
+  rumble: boolean
+  touchLook: number
+  touchSize: number
+  /** Where the stick on a touch screen is. */
+  stickSide: 'left' | 'right'
+  /** Whether play on a touch screen fills it. */
+  fullScreen: boolean
   /** The preset last chosen. */
   quality: Quality
   /** Parts of the picture were changed since. */
@@ -45,6 +63,12 @@ export interface Settings extends Graphics {
   lookRound: boolean
   highContrast: boolean
   safeColours: boolean
+  calmAnimals: boolean
+  shallow: boolean
+  spoken: boolean
+  voice: string
+  speechRate: number
+  speechVolume: number
   captions: boolean
   hudOpacity: number
   /** The body last played as. */
@@ -68,17 +92,24 @@ export function presetOf(quality: Quality, full = Math.max(1, globalThis.deviceP
   return { resolution, shadows: quality, density: quality, distance: quality, water: quality }
 }
 
+/** Small processors run hot, and have little memory. */
+const USUAL: Quality = phone ? 'low' : handheld ? 'medium' : 'high'
+
 export function createSettings(): Settings {
   return {
     keys: { ...defaults },
     volume: 0.8, nature: 1, music: 0.45, voices: 1, interface: 1,
     textSize: 1, hints: true, guided: false, units: 'metric',
     sensitivity: 1, invert: false, sprint: 'hold',
-    quality: 'high', custom: false, ...presetOf('high'),
+    holds: 'hold', hands: 'both',
+    pad: { ...PAD_LAYOUT }, padLook: 1, deadZone: 0.15, padSticks: 'usual', padNames: 'auto', rumble: true,
+    touchLook: 1, touchSize: 1, stickSide: 'left', fullScreen: true,
+    quality: USUAL, custom: false, ...presetOf(USUAL),
     fov: 58, frameLimit: 0, showFps: false,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     lookRound: true,
     highContrast: false, safeColours: false, captions: false, hudOpacity: 1,
+    calmAnimals: false, shallow: false, spoken: false, voice: '', speechRate: 1, speechVolume: 1,
     character: 'man',
     stance: 'regular',
     demand: 3,
@@ -86,14 +117,15 @@ export function createSettings(): Settings {
 }
 
 const RANGES = {
+  speechRate: [0.5, 2], speechVolume: [0, 1],
   volume: [0, 1], nature: [0, 1], music: [0, 1], voices: [0, 1], interface: [0, 1],
-  textSize: [0.8, 1.5], sensitivity: [0.2, 3], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
+  textSize: [0.8, 1.5], sensitivity: [0.2, 3], padLook: [0.2, 3], touchLook: [0.2, 3], deadZone: [0.05, 0.5], touchSize: [0.8, 1.4], resolution: [0.35, 1], fov: [45, 85], hudOpacity: [0.4, 1],
 } as const satisfies Partial<Record<keyof Settings, readonly [number, number]>>
 
-const FLAGS = ['hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions'] as const
+const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'rumble', 'fullScreen'] as const
 
 const CHOICES = {
-  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
+  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
   shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
   frameLimit: FRAME_LIMITS,
 } as const satisfies Partial<Record<keyof Settings, readonly (string | number)[]>>
@@ -117,9 +149,18 @@ export function loadSettings(): Settings {
       const choice = options.find((o) => o === saved[key])
       if (choice !== undefined) Object.assign(settings, { [key]: choice })
     }
+    if (typeof saved.voice === 'string' && saved.voice.length <= 512) settings.voice = saved.voice
     const keys = saved.keys as Keys | undefined
     if (keys) {
+      // E changed the activity before there was anything to pick up.
+      if (keys.use === undefined && keys.activity === 'KeyE') keys.activity = 'KeyZ'
       for (const k of bindings) if (typeof keys[k] === 'string') assign(settings.keys, k, keys[k])
+    }
+    const pad = saved.pad as Partial<PadLayout> | undefined
+    for (const b of PAD_BUTTONS) {
+      const use = pad?.[b]
+      // Without a way to pause there would be no way back to these settings.
+      if (b !== 'menu' && use && (Object.hasOwn(defaults, use) || ['act', 'pause', 'none'].includes(use))) settings.pad[b] = use
     }
     if (Number.isInteger(saved.demand)) settings.demand = Math.min(5, Math.max(1, saved.demand as number)) as Demand
   } catch {

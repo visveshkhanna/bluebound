@@ -36,6 +36,7 @@ const SLOTS: readonly { slot: keyof Gear; name: string; help: string }[] = [
   { slot: 'fins', name: 'Fins', help: 'Worn in the water.' },
   { slot: 'suit', name: 'Suit', help: 'Keeps you warm where the water is cold.' },
   { slot: 'belt', name: 'Weights', help: 'Help you sink.' },
+  { slot: 'knife', name: 'Dive knife', help: 'Cut free of line or kelp.' },
   { slot: 'tank', name: 'Cylinder', help: 'For scuba diving.' },
   { slot: 'wrist', name: 'Wrist', help: 'Something to read under water.' },
   { slot: 'scooter', name: 'Scooter', help: 'For long swims. The motor can scare animals away.' },
@@ -87,6 +88,10 @@ export class SwimmerScreen implements Screen {
     this.actions.frame(false)
   }
 
+  tilt(x: number): void {
+    this.actions.turn(x * 3)
+  }
+
   private fill(): void {
     const { actions } = this
     const profile = actions.profile()
@@ -135,6 +140,16 @@ export class SwimmerScreen implements Screen {
         row.root.addEventListener('focus', () => actions.equip(profile.gear, slot === 'board'))
         return row
       }),
+      ...(['bag', 'recorder'] as const).map(tool => pick({
+        name: tool === 'bag' ? 'Mesh bag' : 'Hydrophone',
+        help: tool === 'bag' ? 'Use near litter. Empty at a blue bin, lifeguard or boat.' : 'Take out the recorder. Aim and hold Use. Listen again in Notebook › Finds.',
+        options: [{ value: false, label: 'Packed' }, { value: true, label: 'Leave behind' }],
+        read: () => !!profile.stowed?.[tool],
+        write: value => {
+          ;(profile.stowed ??= {})[tool] = value
+          actions.save()
+        },
+      })),
     ]
     rows[GEAR]!.root.classList.add('apart')
     const at = this.gearFirst ? GEAR : [...this.list.children].indexOf(document.activeElement as Element)

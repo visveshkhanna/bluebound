@@ -108,7 +108,7 @@ export class Meters {
       this.set(strength, vitals.stamina)
       this.set(health, vitals.health)
       // From a cylinder there is always another breath.
-      const holding = under && !vitals.tank
+      const holding = under && !vitals.tank && !vitals.sharing
       if (!unlimited && (holding || air < 0.97)) breath.shown.show(now, 1.5)
       if (vitals.stamina < 0.85) strength.shown.show(now, 2)
       if (vitals.health < 0.98) health.shown.show(now, 3)
@@ -169,9 +169,11 @@ export class DepthGauge {
     const rows: [string, string, boolean?][] = [
       ['Dive', clock(dive.bottomTime)],
       ['Cylinder', `${Math.round(dive.tank * 100)}%`, dive.tank < 0.25],
-      dive.safetyStop > 0 ? ['Safety stop', clock(dive.safetyStop), true] : ['Time here', dive.noStop > 5940 ? 'No limit' : clock(Math.max(0, dive.noStop)), dive.noStop < 180],
+      ['No-stop', Number.isFinite(dive.noStop) ? clock(Math.max(0, dive.noStop)) : '—', dive.noStop < 180],
       ['Rising', dive.tooFast ? 'Too fast' : `${lengthIn(Math.max(0, dive.ascentRate), units, 0)}/min`, dive.tooFast],
     ]
+    if (dive.safetyStop > 0) rows.push(['Safety stop', clock(Math.ceil(dive.safetyStop)), true])
+    if (dive.narcosis) rows.push(['Narcosis', Math.round(dive.narcosis * 100) + '%', true])
     const text = rows.join()
     if (text === this.computerText) return
     this.computerText = text

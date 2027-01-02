@@ -81,7 +81,7 @@ export class Body {
     if (now < this.nextBreath) return
     const effort = Math.max(s.effort, 1 - (s.vitals?.stamina ?? 1), limit((this.recovery - now) / 6))
     this.nextBreath = now + between(3.9, 4.8) - 2.1 * effort
-    if (s.activity === 'scuba' && s.vitals?.tank !== 0 && (s.mode === 'surface' || below)) return
+    if (s.activity === 'scuba' && (s.vitals?.tank !== 0 || s.vitals.sharing) && (s.mode === 'surface' || below)) return
     const snorkel = (s.activity === 'snorkel' || s.gear?.mask === 'snorkel') && s.mode === 'surface'
     if (!snorkel && (below || s.mode === 'underwater')) {
       if (s.activity !== 'freedive' || air > 0) m.bubbles(m.close, 0.4 + 0.36 * effort, 0.52)

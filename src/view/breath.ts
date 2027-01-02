@@ -1,6 +1,7 @@
 import { Group, Quaternion, Vector3 } from 'three/webgpu'
 import type { Events, Happenings } from '../game/events'
 import type { Swimmer } from '../sim/types'
+import { Spare } from './spare'
 import { BONE } from './character/skeleton'
 import type { Frame, Layer, Stage } from './stage'
 import type { Bather, Figure } from './water/limbs'
@@ -28,6 +29,7 @@ interface Air {
 /** Air from the animated face and clothes. Limb entry is handled by the splash simulation. */
 export class Breath implements Layer {
   readonly object = new Group()
+  private readonly spare = new Spare()
   private readonly people = new Map<string, Air>()
   private readonly eyes = new Vector3()
   private readonly angle = new Quaternion()
@@ -36,7 +38,9 @@ export class Breath implements Layer {
   private seed = 187
   private frame = 0
 
-  constructor(private readonly stage: Water, private readonly events: Events) {}
+  constructor(private readonly stage: Water, private readonly events: Events) {
+    this.object.add(this.spare.hose)
+  }
 
   private random(): number {
     this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0
@@ -51,6 +55,7 @@ export class Breath implements Layer {
     const { stage } = this
     stage.bubbles.focus.copy(focus)
     if (dt <= 0) return
+    this.spare.hose.visible = false
     this.frame++
     for (const s of stage.bathers) {
       if (s.mode === 'walk' || (s.passage && s.passage.phase !== 'glide' && s.passage.phase !== 'flight')) continue
@@ -58,6 +63,10 @@ export class Breath implements Layer {
       if (d > 22 * 22) continue
       const figure = stage.figure(s.id)
       if (!figure?.posture.turn) continue
+      if ((s as Person).vitals?.sharing) {
+        const buddy = stage.figure('buddy')
+        if (buddy) this.spare.connect(buddy, figure)
+      }
       this.follow(s, figure, dt, d < 90 ? 1 : 0.35)
     }
     for (const [id, a] of this.people) if (a.seen < this.frame - 12) this.people.delete(id)
@@ -95,7 +104,7 @@ export class Breath implements Layer {
       }
     }
     const tube = s.activity === 'snorkel' || s.gear?.mask === 'snorkel'
-    const scuba = s.activity === 'scuba' && s.vitals?.tank !== 0
+    const scuba = s.activity === 'scuba' && (s.vitals?.tank !== 0 || !!s.vitals.sharing)
     if (a.scuba !== scuba) {
       a.scuba = scuba
       a.inhale = false
@@ -103,7 +112,7 @@ export class Breath implements Layer {
     }
     // On a steep ascent the mouth clears the water before the torso.
     if (tube && s.mode === 'underwater') a.deep = true
-    if (tube && s.mode !== 'underwater' && a.deep && depth < 0.28) {
+    if (tube && s.mode !== 'underwater' && a.deep && !s.vitals?.flooded && depth < 0.28) {
       point.set(-0.103, 0.16, 0.33).applyQuaternion(angle).add(eyes).applyMatrix4(root)
       this.sound(s, 'clear')
       for (let i = 0; i < 32; i++) {

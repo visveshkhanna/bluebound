@@ -1,3 +1,4 @@
+import { phone } from '../input/device'
 import {
   Box3,
   DoubleSide,
@@ -509,8 +510,8 @@ class Surfaces {
 
   constructor(fallback: boolean, files: Readonly<Record<string, string>> = {}) {
     const reliefs = Object.fromEntries(Object.entries(files).map(([a, b]) => [`${a}_n`, `${b}_n`]))
-    this.colours = new TextureLayers(COLOURS, fallback ? 1024 : 2048, true, fallback ? 1 : 2, files)
-    this.relief = new TextureLayers(RELIEF, 1024, false, 1, reliefs)
+    this.colours = new TextureLayers(COLOURS, phone || fallback ? 1024 : 2048, true, fallback ? 1 : 2, files)
+    this.relief = new TextureLayers(RELIEF, phone ? 512 : 1024, false, 1, reliefs)
   }
 
   surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {

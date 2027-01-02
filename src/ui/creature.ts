@@ -1,3 +1,5 @@
+import { frightening } from '../life/calm'
+import { speak } from './speech'
 import type { Creature } from '../sim/types'
 import { el } from './dom'
 import type { Settings } from './settings'
@@ -94,6 +96,7 @@ export class CreaturePanel {
       this.picture.getContext('2d')!.clearRect(0, 0, 480, 300)
       this.picture.classList.remove('taken')
       this.facts.textContent = page.facts[0] ?? entry?.note ?? ''
+      speak(this.settings, this.name.textContent + '. ' + this.facts.textContent)
     }
     this.root.hidden = false
     const say = (node: HTMLElement, text: string) => node.textContent !== text && (node.textContent = text)
@@ -106,7 +109,7 @@ export class CreaturePanel {
     for (const line of LINES) {
       const value = this.values.get(line)!
       say(this.names.get(line)!, labelOf(page, line))
-      const open = known(line, seconds), text = texts[line]
+      const open = known(line, seconds), text = this.settings.calmAnimals && frightening(texts[line] ?? '') ? undefined : texts[line]
       this.names.get(line)!.hidden = value.hidden = text === undefined
       if (text === undefined) continue
       value.classList.toggle('unknown', !open)

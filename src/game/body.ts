@@ -27,13 +27,14 @@ interface Dive {
   activity: Activity
   calm: number
   held: number
-  ears: boolean
+  warned: boolean
 }
 
 export function body(game: Game): Feature {
   const { site, environment, events, settings, hud, controls } = game
   const { sea, terrain } = environment
   const visitors = jellies(site.info.id, Date.now() / 86400000)
+  const none: typeof visitors = []
   const senses = new Senses(game.stage, sea, visitors)
   const waters = watersOf(site.info)
   const air = airAt(waters)
@@ -41,6 +42,7 @@ export function body(game: Game): Feature {
   let dive: Dive | undefined
   let waking = -Infinity
   let urged = false
+  let rest = 0
   const work = { fast: false, treading: false, against: 0, depth: 0 }
   const flow = { x: 0, z: 0 }
   const water = { site: site.info.id, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
@@ -64,18 +66,18 @@ export function body(game: Game): Feature {
     const s = game.swimmer
     if (s.mode === 'underwater' && !s.passage) {
       if (!dive) {
-        dive = { since: time, activity: s.activity, depth: 0, calm: 0, held: 0, ears: false }
+        dive = { since: time, activity: s.activity, depth: 0, calm: 0, held: 0, warned: false }
         events.send('submerged', {})
       }
       if (s.activity === 'scuba') dive.activity = 'scuba'
       dive.depth = Math.max(dive.depth, work.depth)
-      if (s.activity !== 'scuba' || !v.tank) {
+      if (s.activity !== 'scuba' || (!v.tank && !v.sharing)) {
         dive.held += TICK
         dive.calm += TICK * (1 - s.effort)
       }
-      if (!dive.ears && work.depth > s.abilities.maxDepth * 0.9) {
-        dive.ears = true
-        hud.say('Pressure in your ears. Ease back up.', 3, true)
+      if (!dive.warned && s.activity !== 'scuba' && work.depth > s.abilities.maxDepth * 0.9) {
+        dive.warned = true
+        hud.say('At your depth limit. Ease back up.', 3, true)
       }
       if (!urged && v.air < v.airFull * 0.38) {
         urged = true
@@ -95,21 +97,29 @@ export function body(game: Game): Feature {
     if (v.air > v.airFull * 0.55) urged = false
   }
 
-  function rescue(v: Vitals, time: number) {
+  function rescue(v: Vitals, time: number, ill = false) {
     const s = game.swimmer
     const { x, z } = s.position
     const beach = ashore(site.info.entries, { x, z }, game.company?.crowd?.entry.id)
+    const friend = game.company?.buddy?.away === false
     revive(v)
+    delete v.flooded
+    v.sharing = false
+    v.resting = true
+    rest = ill ? 12 : 5
+    if (game.human) game.human.manner = { act: 'supine', seed: 0 }
     danger = exposure()
     waking = time
     urged = false
     s.ride = undefined
     s.pitch = s.effort = s.immersion = 0
-    controls.pitch = -0.08
+    controls.pitch = -0.55
     controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
     game.drop(beach.x, beach.z)
-    events.send('rescued', { by: 'lifeguard' })
-    hud.say('You’re safe on the ' + WORDS[waters.body].shore + '. Take a moment to breathe.', 5, true)
+    events.send('rescued', { by: friend ? 'friend' : 'lifeguard' })
+    const shore = WORDS[waters.body].shore
+    hud.say(ill ? 'You feel ill after that ascent. Rest on shore with help.' :
+      friend ? 'Your buddy helped bring you ashore. Take a moment to breathe.' : `You’re safe on the ${shore}. Take a moment to breathe.`, rest, true)
   }
 
   return {
@@ -126,7 +136,7 @@ export function body(game: Game): Feature {
       senses.reset()
     },
     intent(input) {
-      if (game.swimmer.vitals?.out || game.world.time < waking + 0.8 || game.world.time < danger.tumble) {
+      if (game.swimmer.vitals?.out || game.world.time < waking + rest || game.world.time < danger.tumble) {
         return { ...input, forward: 0, strafe: 0, vertical: 0, fast: false, board: false, dive: false }
       }
       work.fast = input.fast
@@ -135,7 +145,8 @@ export function body(game: Game): Feature {
     },
     tick() {
       const { time } = game.world
-      drift(visitors, environment, time)
+      water.jellies = settings.calmAnimals ? none : visitors
+      drift(water.jellies, environment, time)
       if (game.mode !== 'play' || game.flying) {
         dive = undefined
         urged = false
@@ -144,6 +155,22 @@ export function body(game: Game): Feature {
       const s = game.swimmer
       const v = s.vitals!
       const { demand } = settings
+      if (v.resting) {
+        if (waking === -Infinity) {
+          if (dive) logDive(v, time)
+          rescue(v, time, true)
+          return
+        }
+        const elapsed = time - waking
+        if (game.human && elapsed >= 2 && game.human.manner) {
+          if (elapsed < rest - 2) game.human.manner.act = 'back'
+          else game.human.manner = undefined
+        }
+        if (elapsed >= rest) {
+          v.resting = false
+          waking = -Infinity
+        }
+      }
       if (v.out && demand > 1 && !trial.god) {
         if (time - v.out.at >= 1.8) rescue(v, time)
         return
@@ -185,6 +212,7 @@ export function body(game: Game): Feature {
       if (s.ride?.phase === 'stand') train('surfing', TICK)
     },
     frame(dt, time) {
+      senses.calm(settings.calmAnimals)
       senses.frame(game.swimmer, dt, time, waking, settings.reducedMotion, game.mode === 'play' && !game.flying)
     },
   }

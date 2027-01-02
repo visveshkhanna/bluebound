@@ -1,5 +1,7 @@
+import { speak } from './speech'
 import type { Mode } from '../sim/types'
-import { describe } from '../input/keys'
+import { device } from '../input/device'
+import { describe, onward } from '../input/keys'
 import { el } from './dom'
 import { saveSettings, type Settings } from './settings'
 
@@ -33,6 +35,7 @@ export class Guide {
     this.settings.hints = true
     saveSettings(this.settings)
     this.step = 'look'
+    this.prompt.textContent = ''
     this.droneAt = Infinity
   }
 
@@ -63,12 +66,14 @@ export class Guide {
     }
     this.step = advance(this.step, mode)
     const key = (s: string) => describe(this.settings.keys, s)
-    const walk = `Hold ${key('W')} to walk towards the water.`
-    const swim = chestDeep ? `Press ${key('C')} to lean in and swim, or wade on with ${key('W')} until you float.` : `Keep wading with ${key('W')} until the water reaches your chest.`
+    const on = onward(this.settings.keys)
+    const walk = `Hold ${on} to walk towards the water.`
+    const swim = chestDeep ? `Press ${key('C')} to lean in and swim, or wade on with ${on} until you float.` : `Keep wading with ${on} until the water reaches your chest.`
     const prompts = {
-      look: 'Move the mouse to look around. Drag if you see the pointer.',
+      look: device.now === 'pad' ? `Move the ${key('Mouse').toLowerCase()} to look around.` :
+        device.now === 'touch' || this.settings.hands === 'mouse' ? 'Drag across the picture to look around.' : 'Move the mouse to look around. Drag if you see the pointer.',
       walk, swim,
-      dive: mode === 'walk' ? walk : mode === 'wade' ? swim : depth < 1 ? `Swim into deeper water with ${key('W')}.` : `Hold ${key('C')} to dive below the waves.`,
+      dive: mode === 'walk' ? walk : mode === 'wade' ? swim : depth < 1 ? `Swim into deeper water with ${on}.` : `Hold ${key('C')} to dive below the waves.`,
       rise: `Hold ${key('Space')} to come back up.`,
       view: `Press ${key('V')} to change your view.`,
       done: mode === 'underwater' || time < this.droneAt ? '' :
@@ -77,9 +82,12 @@ export class Guide {
     }
     const text = prompts[this.step]
     this.root.hidden = !text
-    if (this.prompt.textContent !== text) this.prompt.textContent = text
+    if (this.prompt.textContent !== text) {
+      this.prompt.textContent = text
+      speak(this.settings, text)
+    }
     this.skipButton.hidden = this.step === 'done'
-    const skip = `Skip the guide (${key('K')})`
+    const skip = device.now === 'touch' ? 'Skip the guide' : `Skip the guide (${key('K')})`
     if (this.skipButton.textContent !== skip) this.skipButton.textContent = skip
   }
 }

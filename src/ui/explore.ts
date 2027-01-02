@@ -1,3 +1,5 @@
+import type { Game } from '../game/game'
+import { Finder } from './finder'
 import { pictureOf, PLACES, type Place } from '../site/places'
 import { WORDS } from '../site/waters'
 import { skies, type Weather } from '../view/weather'
@@ -9,6 +11,7 @@ import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
 
 interface ExploreActions {
+  player?: () => Game
   choices: Choices
   weather: Weather
   /** The world behind the screen follows what is chosen for the place it shows. */
@@ -31,7 +34,7 @@ export class ExploreScreen implements Screen {
   private readonly chart = el('div', { className: 'explore-chart' })
   private readonly day = el('div', { className: 'lines' })
   private readonly go: Row
-  private readonly places = new Map<string, HTMLButtonElement>()
+  private readonly finder?: Finder
   private readonly heading: HTMLElement
   private plan: Plan
   private place: Place
@@ -43,19 +46,12 @@ export class ExploreScreen implements Screen {
     this.plan = this.current()
     this.heading = el('p', { className: 'explore-line' })
     this.go = act('', '', () => this.leave(), 'primary')
-    const list = el('div', { className: 'places' })
-    for (const place of PLACES) {
-      const button = el('button', { type: 'button', className: 'place' }, el('strong', {}, place.name), el('span', {}, place.region))
-      button.dataset.item = ''
-      button.onclick = () => this.turn(place)
-      this.places.set(place.id, button)
-      list.append(button)
-    }
+    if (others && actions.player) this.finder = new Finder(actions.player, p => void this.turn(p), this.chart)
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', others ? 'Explore' : 'Change entry')
     this.root.append(
       el('header', {}, el('h2', {}, others ? 'Explore' : 'Change entry'), this.heading),
-      el('div', { className: 'explore-body' }, el('div', { className: 'explore-plan' }, ...(others ? [list] : []), this.day, this.go.root), this.chart),
+      el('div', { className: 'explore-body' }, el('div', { className: 'explore-plan' }, ...(this.finder ? [this.finder.root] : []), this.day, this.go.root), this.chart, ...(this.finder ? [this.finder.map] : [])),
       foot([['↑ ↓ ← →', 'Move'], ['Enter', 'Choose']], { label: 'Back', go: actions.back }),
     )
   }
@@ -72,10 +68,7 @@ export class ExploreScreen implements Screen {
   open(): void {
     this.place = PLACES.find((p) => p.id === this.home.info.id)!
     this.plan = this.current()
-    if (this.others) for (const [id, b] of this.places) {
-      if (id === this.place.id) b.dataset.first = ''
-      else delete b.dataset.first
-    }
+    this.finder?.open()
     void this.show(this.home)
   }
 
@@ -109,7 +102,7 @@ export class ExploreScreen implements Screen {
   }
 
   private mark(): void {
-    for (const [id, b] of this.places) b.setAttribute('aria-pressed', String(id === this.place.id))
+    this.finder?.mark(this.place.id)
     const place = this.others ? this.place.line : `${this.place.name}. You start again from the ${WORDS[this.place.body ?? 'sea'].shore}.`
     this.heading.textContent = place
   }

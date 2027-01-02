@@ -29,6 +29,15 @@ export class Mixer {
   readonly nature = this.bus(this.air, 0)
   readonly close = this.bus(this.water, 0)
   readonly reef = this.bus(this.water, 0)
+  readonly field = {
+    Surf: this.bus(this.nature),
+    Birds: this.bus(this.nature),
+    'Whale song': this.bus(this.reef),
+    'Snapping shrimp': this.bus(this.reef),
+    Parrotfish: this.bus(this.reef),
+  }
+  listening?: keyof Mixer['field']
+  heard?: (source: keyof Mixer['field'], at?: Vec3) => void
   private readonly waves: AudioBuffer[] = []
   private readonly samples = new Map<Sample, AudioBuffer | undefined>()
   private readonly noise = this.context.createBuffer(1, this.context.sampleRate * 4, this.context.sampleRate)

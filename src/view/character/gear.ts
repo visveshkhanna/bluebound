@@ -85,6 +85,7 @@ export class Equipment {
     this.mask.visible = !!gear.mask
     this.tube.visible = gear.mask === 'snorkel'
     this.chest.visible = this.mouth.visible = gear.tank === 'tank'
+    this.hose.mesh.visible = !s.vitals?.sharing
     if (this.chest.visible) {
       this.chest.position.fromArray(at, BONE.chest * 3)
       this.chest.quaternion.fromArray(turn, BONE.chest * 4)

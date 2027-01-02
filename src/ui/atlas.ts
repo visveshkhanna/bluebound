@@ -1,3 +1,4 @@
+import { frightening } from '../life/calm'
 import { Vector3, type PerspectiveCamera } from 'three/webgpu'
 import type { Region } from '../site/site'
 import { el } from './dom'
@@ -22,6 +23,7 @@ export interface Sight {
 }
 
 interface AtlasActions {
+  calm?(): boolean
   groundAt(x: number, z: number): number
   /** Whether a spot on the water is part of the place. */
   inside(x: number, z: number): boolean
@@ -176,9 +178,10 @@ export class Atlas {
       if (Math.hypot(x - region.x, z - region.z) < region.radius) counts.set(sight.name, (counts.get(sight.name) ?? 0) + 1)
     }
     const here = [...counts].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name))
-    this.fill(region.name, region.about, [
+    const calm = this.actions.calm?.()
+    this.fill(region.name, calm && frightening(region.about) ? '' : region.about, [
       ['Depth', this.depth(region)],
-      ['Lives here', region.life.join(', ')],
+      ['Lives here', region.life.filter(a => !calm || !frightening(a)).join(', ')],
       ...(here.length ? ([['Here now', here.join(', ')]] as [string, string][]) : []),
     ], { x: region.x, y: 0, z: region.z }, region.radius)
   }

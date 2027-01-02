@@ -1,3 +1,4 @@
+import { frightening } from '../calm'
 import type { Visitor } from '../fish/shoals'
 import { TICK, type Bounds, type Terrain, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
@@ -82,6 +83,7 @@ interface Trail {
 
 /** Every large animal of a place: who they are, what they think, and where that takes them. */
 export class Herd {
+  calm = false
   animals: Animal[] = []
   /** The same animals at the moment being drawn. */
   drawn: Animal[] = []
@@ -178,6 +180,9 @@ export class Herd {
       }
     }
     if (info.offshore) this.offshore(world, info.offshore)
+    if (this.calm) {
+      for (const a of [...this.animals]) if (frightening(a.species)) this.remove(world, a)
+    }
     this.look(world, { demand: 3 }, true)
     // Everyone takes up the right height and posture before anybody looks.
     for (const a of this.animals) MINDS[a.kind].live(a, this.scene)
@@ -340,6 +345,10 @@ export class Herd {
       if (i % THINK === turn) mind.think(a, scene)
       const { x, y, z } = a.position
       mind.live(a, scene)
+      if (a.snagged) {
+        a.position.x = mix(x, a.position.x, 0.12)
+        a.position.z = mix(z, a.position.z, 0.12)
+      }
       a.velocity.x = (a.position.x - x) / TICK
       a.velocity.y = (a.position.y - y) / TICK
       a.velocity.z = (a.position.z - z) / TICK
@@ -354,7 +363,7 @@ export class Herd {
         this.passing = undefined
       }
     }
-    this.call(world, moment)
+    if (!this.calm) this.call(world, moment)
     this.part(world)
     for (const n of this.news) if (n.kind === 'struck' && n.harm! > 0.05) this.wounds.set(n.swimmer!, world.time)
   }
@@ -496,6 +505,7 @@ export class Herd {
 
   /** Puts an animal of any kind near a swimmer, wherever there is water for it. For trying things out. */
   summon(world: World, species: string, near: { x: number; z: number; yaw: number }): Animal | undefined {
+    if (this.calm && frightening(species)) return
     const kind = KINDS[species]
     if (!kind) return undefined
     if (kind === 'hunter') {

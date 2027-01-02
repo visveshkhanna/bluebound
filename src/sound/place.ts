@@ -46,7 +46,7 @@ export class Place {
   private readonly surf
 
   constructor(private m: Mixer, private ground: Ground, private sea: Sea) {
-    this.surf = m.stereo(m.nature, 0)
+    this.surf = m.stereo(m.field.Surf, 0)
     this.bird = m.context.currentTime + 4
   }
 
@@ -71,7 +71,7 @@ export class Place {
     if (below || now < this.wave) return
     this.wave = now + between(0.5, 1.4)
     const near = 1 / (1 + Math.max(0, Math.abs(floor) - 0.6) * 0.5 + Math.max(0, ear.y - 2) * 0.3)
-    const to = m.stereo(m.nature, between(-0.6, 0.6))
+    const to = m.stereo(m.field.Surf, between(-0.6, 0.6))
     m.rush(to, between(480, 900), 0.12 * near, between(0.5, 0.9), 0, 0.3, 1.1)
     if (Math.random() < 0.6) m.tone(to, between(330, 460), between(520, 760), 0.018 * near, 0.09, between(0.05, 0.3), 0.3)
   }
@@ -102,7 +102,8 @@ export class Place {
     // Snapping shrimps crackle on a reef, and only in the sea.
     const rough = body === 'sea' ? this.ground.brokenAt(ear.x, ear.z) : 0
     if (rough > 0.25 && ear.y - floor < 9) {
-      const to = m.stereo(m.reef, between(-0.8, 0.8))
+      m.heard?.('Snapping shrimp')
+      const to = m.stereo(m.field['Snapping shrimp'], between(-0.8, 0.8))
       const level = 0.18 * rough / (1 + Math.max(0, ear.y - floor) / 3)
       for (let i = 0; i < 6; i++) m.rush(to, between(2600, 8200), level, between(0.009, 0.032), between(0, 0.55), 0.05)
     }
@@ -119,9 +120,10 @@ export class Place {
   /** A jay scolding from a pine, or the thin whistles of an osprey. */
   private forest(site: SiteInfo, ear: Vec3) {
     const m = this.m
+    m.heard?.('Birds')
     const osprey = site.birds?.find((b) => b.kind === 'osprey' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 90)
     if (osprey && Math.random() < 0.45) {
-      const to = m.stereo(m.nature, m.pan(osprey.x, osprey.z))
+      const to = m.stereo(m.field.Birds, m.pan(osprey.x, osprey.z))
       m.caption('Osprey calling')
       for (let i = 0; i < 6; i++) {
         const f = between(2250, 2450) + 130 * Math.sin(i)
@@ -130,7 +132,7 @@ export class Place {
       }
       return
     }
-    const to = m.stereo(m.nature, between(-0.8, 0.8))
+    const to = m.stereo(m.field.Birds, between(-0.8, 0.8))
     m.caption('A jay calling')
     for (let i = 0; i < 4; i++) {
       const rasp = m.filter(to, 'bandpass', between(2500, 2900), 3)
@@ -169,12 +171,14 @@ export class Place {
       const level = 0.005 * night / (1 + Math.abs(ear.y - floor) / 7)
       for (let i = 0; i < 5; i++) m.tone(m.nature, pitch, pitch * 1.045, level, 0.045, i * 0.074)
     }
+    if (m.listening === 'Birds' && this.bird > now + 4) this.bird = now
     if (night > 0.45 || now < this.bird || floor < -4) return
-    this.bird = now + between(13, 35)
+    this.bird = now + (m.listening === 'Birds' ? 3 : between(13, 35))
     if (site?.waters?.body === 'lake') return this.forest(site, ear)
     if (site?.waters?.body === 'pool') return this.garden()
     const gull = site?.birds?.find(b => b.kind === 'gull' && Math.hypot(ear.x - b.x, ear.z - b.z) < b.radius + 120)
-    const to = m.stereo(m.nature, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))
+    m.heard?.('Birds')
+    const to = m.stereo(m.field.Birds, gull ? m.pan(gull.x, gull.z) : between(-0.79, 0.79))
     m.caption(gull ? 'Gulls calling' : 'Shorebirds calling')
     if (gull && m.sample(to, 'gull', 0.11, between(0.88, 1.09), between(1.9, 3.9))) return
     const f = gull ? between(690, 920) : between(1700, 2600)

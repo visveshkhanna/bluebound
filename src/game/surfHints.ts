@@ -5,7 +5,7 @@ export function surfHints(r: Readonly<Surfing>): [key: string, does: string][] {
   const view: [string, string] = ['V', 'view']
   switch (r.phase) {
     case 'carry':
-      return [['W', 'walk into the water'], ['G', 'to the waves'], ['E', 'put the board away'], view, ['Esc', 'pause']]
+      return [['W', 'walk into the water'], ['G', 'to the waves'], ['Z', 'put the board away'], view, ['Esc', 'pause']]
     case 'paddle':
       return [['W', 'paddle'], ['Shift', 'sprint'], ['Space', 'stand up on a wave'], ['C', 'under white water'], view, ['Esc', 'pause']]
     case 'popup':
