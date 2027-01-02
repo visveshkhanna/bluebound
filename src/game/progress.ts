@@ -1,3 +1,4 @@
+import { homecoming } from './homecoming'
 import { bare } from '../sim/pools'
 import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
 import { refusal } from '../sim/launch'
@@ -111,7 +112,10 @@ export const progress: CreateFeature = async game => {
     }
   }
 
+  const story = homecoming(game)
   const track = () => {
+    const next = story.track(!!race || !!game.guidance)
+    if (next) return next
     if (game.guidance && !race) return game.guidance
     const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
@@ -243,7 +247,8 @@ export const progress: CreateFeature = async game => {
   })
   const screen = new GoalsScreen({
     site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
-    outings: () => game.outings ?? [],
+    story,
+    outings: () => (game.outings ?? []).filter(o => o.id !== 'passage' || story.chapter() === 4),
     ghost: () => game.settings.ghost ?? 'Best',
     switchGhost() {
       game.settings.ghost = game.settings.ghost === 'Friend' ? 'Off' : game.settings.ghost === 'Off' ? 'Best' : 'Friend'

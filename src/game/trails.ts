@@ -14,6 +14,15 @@ function route(name: string, points: [number, number, string][]): Trail {
   return { name, stops: points.map(([x, z, story]) => ({ x, z, story })) }
 }
 
+export const passage = route('Turtle Passage', [
+  [-166, -216, 'Here is the shell we came back for. Let the turtle choose how close to swim.'],
+  [-181, -191, 'Watch for grazed patches where the rock looks almost bare.'],
+  [-204, -163, 'Look back. The blue gap marks the channel between the gardens.'],
+  [-223, -142, 'Leave a clear path overhead. Turtles come up for air even while resting.'],
+  [-248, -116, 'This is the second feeding ground. See how the ledge shelters the water?'],
+  [-220, -101, 'From here you can see both sides of the channel. Next time, lead the way.'],
+])
+
 const trails: Record<string, Trail> = {
   'sand-harbor': route('Boulder garden', [
     [-408, 302, 'These granite boulders were rounded where they lie by frost, rain and waves. Look for the gaps beneath them.'],
