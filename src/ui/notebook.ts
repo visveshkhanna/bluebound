@@ -1,3 +1,5 @@
+import { markings } from '../life/marks'
+import type { Creature } from '../sim/types'
 import { counts, labels } from '../game/finds'
 import { frightening } from '../life/calm'
 import { quiet, speak } from './speech'
@@ -69,7 +71,7 @@ export class Notebook implements Screen {
   private readonly pages = new Map<string, Page[]>()
   private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
-  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save'], (to, byHand) => this.turn(to, byHand))
+  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save', 'Known'], (to, byHand) => this.turn(to, byHand))
   private selected: string
   /** The photograph that is open. */
   private opened: Photo | undefined
@@ -173,6 +175,7 @@ export class Notebook implements Screen {
     else if (to === 1) this.photographs()
     else if (to === 2) this.dives()
     else if (to === 3) this.finds()
+    else if (to === 5) this.knownAnimals()
     else this.saves()
     if (focus) this.first()
   }
@@ -278,6 +281,57 @@ export class Notebook implements Screen {
         ...(known('facts', seconds) ? animal.facts.filter(f => !settings.calmAnimals || !frightening(f)).map((f) => el('p', { className: 'story' }, f)) : []),
       ] : []),
     )
+  }
+
+  recognise(a: Creature, away: number, canvas: HTMLCanvasElement) {
+    if (!this.store || away > 4 + a.length * 0.9) return
+    const { profile, hud, swimmer } = this.game
+    const key = this.site + ':' + a.id
+    const book = profile.familiar ??= {}
+    const at = Date.now(), old = book[key]
+    if (old && at - old.last < 60000) return
+    const note = book[key] = { site: this.site, species: a.species, first: old?.first ?? at, last: at,
+      name: old?.name ?? a.species + ' ' + (Object.keys(book).length + 1), times: (old?.times ?? 0) + 1 }
+    hud.say((old ? 'Seen again · ' : 'Notebook → Known · ') + note.name + ' · ' + markings(a.id).description, 5)
+    this.game.save()
+    if (old && this.store.photos.has(portrait(this.site, key))) return
+    const photo = document.createElement('canvas')
+    photo.width = 480
+    photo.height = Math.round(canvas.height * 480 / canvas.width)
+    photo.getContext('2d')!.drawImage(canvas, 0, 0, photo.width, photo.height)
+    const activity = swimmer.activity
+    photo.toBlob(blob => {
+      if (blob && profile.familiar?.[key]) this.store!.put({ id: portrait(this.site, key), site: this.site, species: [key], width: 1,
+        at, blob, depth: Math.max(0, -a.position.y), activity, caption: '' })
+    }, 'image/jpeg', 0.9)
+  }
+
+  private knownAnimals() {
+    const list = el('div', { className: 'lines' }), page = el('article', { className: 'page' })
+    for (const [key, note] of Object.entries(this.game.profile.familiar ?? {})) {
+      if (this.game.settings.calmAnimals && frightening(note.species)) continue
+      const photo = this.store!.photos.get(portrait(note.site, key))
+      const show = () => {
+        const name = el('input', { type: 'text', value: note.name, maxLength: 32, ariaLabel: 'Animal name' })
+        name.dataset.item = ''
+        name.onchange = () => {
+          note.name = name.value.trim() || note.name
+          name.value = note.name
+          row.querySelector('.line-name')!.textContent = note.name
+          this.game.save()
+        }
+        page.replaceChildren(...(photo ? [this.image(photo, note.species)] : []), name,
+          el('p', {}, note.species + ' · ' + markings(key.slice(note.site.length + 1)).description),
+          el('p', {}, place(note.site) + ' · First met ' + date(note.first)),
+          el('p', {}, 'Seen ' + note.times + ' times · Last ' + date(note.last)))
+      }
+      const row = act(note.name, '', () => { show(); page.querySelector('input')!.focus() }).root
+      row.onfocus = show
+      list.append(row)
+      if (!page.childElementCount) show()
+    }
+    if (!list.childElementCount) return this.write(el('p', { className: 'empty' }, 'Study a large animal or take its photograph close enough to see its spots. Give it a name here and look for it again.'))
+    this.write(el('div', { className: 'book' }, el('div', { className: 'shelf' }, list), page))
   }
 
   private photographs(at?: string): void {

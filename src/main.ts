@@ -366,6 +366,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const develop = () => {
     shutter = false
     const { x, y, z } = cameras.camera.position
+    const animals = scan(new Attention(murk), LINGER, true)
+    for (const g of animals) {
+      const a = herd.seen(g.id)
+      if (a) notebook.recognise(a, g.away, canvas)
+    }
     const shot = { species: scan(new Attention(murk), LINGER).map(g => g.id), at: Date.now(), activity: game.swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) }
     canvas.toBlob((blob) => {
       if (!blob) return photo.say('That photo could not be saved. Please try again.')
@@ -412,11 +417,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }
     return true
   }
-  const scan = (watch: Attention, seconds: number) => {
+  const scan = (watch: Attention, seconds: number, individuals = false) => {
     const { camera } = cameras
     const eye = camera.position
-    const candidates: Candidate[] = animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
-    if (fish) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
+    const candidates: Candidate[] = individuals ? herd.drawn.map(a => ({ id: a.id, size: a.length, ...a.position })) : animalSights.map((s) => ({ id: s.species ?? s.name, size: s.size ?? 1.2, ...s.where() }))
+    if (fish && !individuals) candidates.push(...fish.shoals.around(eye.x, eye.y, eye.z, 9))
     return watch.look(candidates, seconds, eye.y - stage.waterAt(eye.x, eye.z), (c) => {
       const away = spot.set(c.x, c.y, c.z).distanceTo(eye)
       if (spot.applyMatrix4(camera.matrixWorldInverse).z > -0.2) return

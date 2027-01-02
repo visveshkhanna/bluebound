@@ -148,6 +148,7 @@ export class Interface implements Feature {
     const left = Math.min(canvas.width - wide, Math.max(0, this.at.x * sharp - wide / 2))
     const top = Math.min(canvas.height - tall, Math.max(0, this.at.y * sharp - tall / 2))
     panel.picture.getContext('2d')!.drawImage(canvas, left, top, wide, tall, 0, 0, panel.picture.width, panel.picture.height)
+    if (watched.creature) game.notebook.recognise(watched.creature, this.spot.distanceTo(game.cameras.camera.position), panel.picture)
     panel.picture.classList.add('taken')
   }
 

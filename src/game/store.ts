@@ -64,6 +64,10 @@ export function readProfile(raw: unknown): Profile {
     if (object(look) && id(look[k])) p.look[k] = look[k]
   }
   if (object(raw.stowed)) p.stowed = { bag: raw.stowed.bag === true, recorder: raw.stowed.recorder === true }
+  for (const [key, v] of entries(raw.familiar)) {
+    if (object(v) && site(v.site) && id(v.species) && id(v.name) && time(v.first) && time(v.last) && number(v.times))
+      (p.familiar ??= {})[key] = { site: v.site, species: v.species, name: v.name, first: v.first, last: v.last, times: v.times }
+  }
   for (const [k, v] of entries(raw.finds)) {
     if (!object(v) || !site(v.site) || !time(v.at) || !id(v.name) || !id(v.kind) || !Object.hasOwn(labels, v.kind)) continue
     const note: Find = { name: v.name, site: v.site, at: v.at, kind: v.kind as Find['kind'] }
@@ -94,6 +98,15 @@ export function readProfile(raw: unknown): Profile {
 
 // Inside the write transaction, add only this tab's new distance, dives and sightings.
 export function combine(saved: Profile, before: Profile, now: Profile): Profile {
+  for (const [key, note] of Object.entries(now.familiar ?? {})) {
+    const old = before.familiar?.[key], current = saved.familiar?.[key]
+    if (!current) (saved.familiar ??= {})[key] = note
+    else {
+      current.times += note.times - (old?.times ?? 0)
+      current.last = Math.max(note.last, current.last)
+      if (note.name !== old?.name) current.name = note.name
+    }
+  }
   if (JSON.stringify(before.stowed) !== JSON.stringify(now.stowed)) saved.stowed = now.stowed
   for (const [key, note] of Object.entries(now.finds ?? {})) {
     if (before.finds?.[key]?.at !== note.at && (saved.finds?.[key]?.at ?? -1) <= note.at) (saved.finds ??= {})[key] = note
@@ -347,7 +360,7 @@ export class Store {
     Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { favourites: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
+    Object.assign(this.profile, { familiar: undefined, favourites: undefined, finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     this.generation = generation

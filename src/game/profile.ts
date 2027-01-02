@@ -34,6 +34,7 @@ export interface Dive {
 
 /** Everything that is kept between visits. Plain data. */
 export interface Profile {
+  familiar?: Record<string, { site: string; species: string; name: string; first: number; last: number; times: number }>
   stowed?: { bag?: boolean; recorder?: boolean }
   finds?: Record<string, Find>
   version: 1

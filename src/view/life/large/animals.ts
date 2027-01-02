@@ -1,3 +1,4 @@
+import { markSkin } from './marks'
 import { Group } from 'three/webgpu'
 import { VISITORS } from '../../../life/traits'
 import type { Herd } from '../../../life/minds/herd'
@@ -39,6 +40,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     const loaded = kin.get(species)
     if (!a || !loaded || loaded === 'coming') return
     const body = loaded.body(a)
+    markSkin(body.object, id)
     bodies.set(id, body)
     return body
   }
