@@ -32,6 +32,7 @@ export class Rescue {
   private readonly loose = new Vector3()
   private readonly liftedFrom = new Vector3()
   private alongside = 0
+  private flank: number | undefined
   private animal?: Animal
   private next = 0
   private engaged = false
@@ -84,6 +85,7 @@ export class Rescue {
     }
     this.helper = this.backup = undefined
     this.alongside = 0
+    this.flank = undefined
   }
 
   private sendHelp(at: Vector3 | Animal['position']) {
@@ -199,7 +201,7 @@ export class Rescue {
   private look(at: { x: number; y: number; z: number }) {
     const { controls, swimmer, settings } = this.game
     if (settings.reducedMotion || this.game.guidance) return
-    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5, this.bird?.visible ? Infinity : 3.8)
+    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5, this.bird?.visible ? Infinity : 3.8, this.flank)
     const p = swimmer.position
     controls.yaw += aside(p, controls.yaw, at) * 5 * TICK
     const pitch = Math.atan2(at.y - p.y - (this.bird?.visible ? 1.5 : 0), Math.hypot(at.x - p.x, at.z - p.z))
@@ -287,6 +289,12 @@ export class Rescue {
       }
       this.hint = (gap > 2.5 ? 'Offshore team' : 'Rescue team') + ' working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
       if (nearest && gap <= 2.5) {
+        if (this.flank === undefined) {
+          const { x, z } = nearest.body.position
+          const angle = Math.atan2(x - a.position.x, z - a.position.z)
+          const side = (swimmer.position.x - x) * Math.cos(angle) - (swimmer.position.z - z) * Math.sin(angle)
+          this.flank = angle + (side < 0 ? Math.PI : 0)
+        }
         this.grasp.copy(a.position)
         this.grasp.y += 0.08 + 0.05 * Math.sin(world.time * 8) + Math.max(0, this.alongside - 3.5) * 0.45
         gatherLine(nearest, this.grasp, world.time, this.alongside)

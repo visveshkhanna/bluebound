@@ -9,6 +9,7 @@ vi.mock('../view/boards', () => ({ rescueBoard: () => new Group() }))
 test('the rescue board lies flat on the water, waits through the dive and comes back with the guard', () => {
   const scene = new Group()
   const game = {
+    swimmer: { position: { x: 14, z: 0 } },
     stage: { scene, waterAt: () => 0, groundAt: () => -4 },
     site: { info: {} }, company: { crowd: { props: [{ kind: 'tower', x: 0, z: -2.1, yaw: 0 }] } },
   } as unknown as Game
@@ -26,8 +27,8 @@ test('the rescue board lies flat on the water, waits through the dive and comes 
   advance(120)
   expect(board.rotation.z).toBeCloseTo(0)
   expect(board.position.x).toBeGreaterThan(7)
-  advance(360)
-  expect(board.position.x).toBeCloseTo(17, 0)
+  advance(450)
+  expect(board.position.x).toBeCloseTo(11, 0)
   expect(person.body.position.y).toBeCloseTo(-3)
   team.recall()
   advance(600)

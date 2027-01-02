@@ -73,7 +73,8 @@ export class Response {
     }
     const ground = stage.groundAt(v.x, v.z), water = stage.waterAt(v.x, v.z)
     const wet = water - ground > 0.8
-    if (!back && wet && distance < 3) this.parked = true
+    const swimmer = this.game.swimmer.position
+    if (!back && wet && (distance < 3 || distance < 14 && Math.hypot(swimmer.x - v.x, swimmer.z - v.z) < 3)) this.parked = true
     const speed = this.parked ? 1.8 : wet ? 4.3 : 3.1
     const step = Math.min(speed * TICK, Math.max(0, distance - (back ? 0 : 0.95)))
     const yaw = Math.atan2(-dx, -dz)
