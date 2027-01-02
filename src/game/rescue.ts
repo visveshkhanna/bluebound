@@ -168,10 +168,11 @@ export class Rescue {
   private look(at: { x: number; y: number; z: number }) {
     const { controls, swimmer, settings } = this.game
     if (settings.reducedMotion || this.game.guidance) return
+    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5)
     const p = swimmer.position
     controls.yaw += aside(p, controls.yaw, at) * 5 * TICK
     const pitch = Math.atan2(at.y - p.y - (this.bird?.visible ? 1.5 : 0), Math.hypot(at.x - p.x, at.z - p.z))
-    controls.pitch += (pitch - controls.pitch) * 5 * TICK
+    controls.pitch += (Math.max(-0.55, pitch) - controls.pitch) * 5 * TICK
   }
 
   private openNet(free: boolean) {

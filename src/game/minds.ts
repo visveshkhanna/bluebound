@@ -57,8 +57,9 @@ export function minds(game: Game): Feature {
         const { controls, settings, swimmer } = game
         const p = swimmer.position, at = rush.position
         if (settings.lookRound && !settings.reducedMotion) {
+          game.cameras.watch(at, 1.2)
           controls.yaw += aside(p, controls.yaw, at) * 0.09
-          controls.pitch += (Math.atan2(at.y - p.y, Math.hypot(at.x - p.x, at.z - p.z)) - controls.pitch) * 0.09
+          controls.pitch += (Math.max(-0.55, Math.atan2(at.y - p.y, Math.hypot(at.x - p.x, at.z - p.z))) - controls.pitch) * 0.09
         }
         const near = herd.inReach(gaze()) === rush
         if (near && !ready) {
