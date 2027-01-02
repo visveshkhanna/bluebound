@@ -57,3 +57,19 @@ test('a place cannot send the previous plan while its chart loads or after failu
   click('.primary')
   expect(actions.travel).toHaveBeenCalledWith('hanauma-bay', expect.objectContaining({ entry: 'north-beach' }))
 })
+
+test('search changes chart and travel action, Escape clears before leaving', async () => {
+  const { screen, click, actions } = explore(true)
+  vi.mocked(survey).mockResolvedValueOnce({
+    info: { id: 'hanauma-bay', entries: [{ id: 'north-beach', name: 'North' }], sea: {} },
+  } as Survey)
+  const input = screen.root.querySelector('input')!
+  input.value = 'Hanauma'
+  input.dispatchEvent(new document.defaultView!.Event('input'))
+  await vi.waitFor(() => expect(screen.root.querySelector('.primary')?.textContent).toContain('North'))
+  click('.primary')
+  expect(actions.travel).toHaveBeenCalledWith('hanauma-bay', expect.anything())
+  expect(screen.escape()).toBeUndefined()
+  expect(input.value).toBe('')
+  expect(screen.escape()).toBe(false)
+})

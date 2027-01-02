@@ -1,9 +1,9 @@
 import type { Game } from '../game/game'
-import { surveys } from '../site/index'
+import { WorldMap } from './worldMap'
 import { PLACES, type Place } from '../site/places'
 import { search } from '../site/search'
 import { el } from './dom'
-import { offline, supported, updateReady } from './offline'
+import { offline, supported } from './offline'
 
 function button(name: string, click: () => void) {
   const b = el('button', { type: 'button' }, name)
@@ -14,13 +14,11 @@ function button(name: string, click: () => void) {
 
 export class Finder {
   readonly root = el('div', { className: 'finder' })
-  readonly map = el('div', { className: 'world', hidden: true })
+  private world = new WorldMap(p => this.choose(p))
+  readonly map = this.world.root
   private query = el('input', { type: 'search', placeholder: 'Place, animal, activity, level or lat, lon', maxLength: 80 })
-  private update = el('p', { role: 'status' })
   private message = el('p', { role: 'status' })
   private list = el('div', { className: 'places' })
-  private pins = el('div', { className: 'pins' })
-  private caption = el('p')
   private only = false
   private favourites = button('Favourites', () => {
     this.only = !this.only
@@ -35,15 +33,26 @@ export class Finder {
     this.query.setAttribute('aria-label', 'Search places by name, region, country, animal, activity, difficulty or coordinates')
     this.query.oninput = () => this.filter()
     this.query.onkeydown = e => {
-      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
-        const first = this.list.querySelector<HTMLButtonElement>('.place')
-        first?.focus()
+        const buttons = this.list.querySelectorAll<HTMLButtonElement>('.place')
+        const first = buttons[0]
+        const last = buttons[buttons.length - 1]
+        const target = (e.key === 'ArrowUp' ? last : first) ?? this.favourites
+        target.focus()
         if (e.key === 'Enter') first?.click()
       }
     }
-    this.root.append(this.query, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.update, this.list)
-    this.map.append(this.pins, this.caption)
+    this.root.append(this.query, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list)
+  }
+
+  clear() {
+    if (!this.query.value && !this.only) return false
+    this.query.value = ''
+    this.only = false
+    this.filter()
+    this.query.focus()
+    return true
   }
 
   private showMap(show: boolean) {
@@ -51,13 +60,10 @@ export class Finder {
     this.map.hidden = !show
     this.toggle.textContent = show ? 'Entry chart' : 'World map'
     this.toggle.setAttribute('aria-pressed', String(show))
-    if (show) this.pins.querySelector('button')?.focus()
+    if (show) this.world.focus()
   }
 
   open() {
-    if (supported) void updateReady().then(ready => {
-      this.update.textContent = ready ? 'Update ready. Close all Bluebound tabs to switch versions.' : ''
-    })
     this.statuses.clear()
     this.query.value = ''
     this.only = false
@@ -67,7 +73,8 @@ export class Finder {
 
   mark(id: string) {
     this.selected = id
-    for (const b of [...this.list.querySelectorAll('.place'), ...this.pins.querySelectorAll('button')]) {
+    this.world.mark(id)
+    for (const b of this.list.querySelectorAll('.place')) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-site') === id))
     }
   }
@@ -79,9 +86,9 @@ export class Finder {
     this.favourites.setAttribute('aria-pressed', String(this.only))
     this.message.textContent = results.length ? label : 'Star a place to keep it here.'
     this.list.replaceChildren()
-    this.pins.replaceChildren()
-    this.caption.textContent = 'Choose a pin to see the entry chart.'
-    const used: number[][] = []
+    this.world.set(results)
+    if ((this.query.value || this.only) && results[0]) this.choose(results[0])
+    this.chart.parentElement?.classList.toggle('empty-results', !results.length)
     for (const p of results) {
       const { id, name } = p
       const select = () => {
@@ -118,26 +125,6 @@ export class Finder {
         row.append(state)
       }
       this.list.append(row)
-      const { latitude, longitude } = surveys[id]!
-      const pin = button('', select)
-      pin.dataset.site = id
-      pin.title = name
-      pin.setAttribute('aria-label', name)
-      const x = (longitude + 180) / 3.6
-      const origin = (90 - latitude) / 1.8
-      let y = origin
-      const direction = origin > 50 ? -1 : 1
-      while (used.some(([a, b]) => Math.abs(x - a!) < 5 && Math.abs(y - b!) < 9)) y += direction * 10
-      if (origin !== y) {
-        const leader = el('i')
-        leader.style.cssText = `left:${x}%;top:${Math.min(y, origin)}%;height:${Math.abs(y - origin)}%`
-        this.pins.append(leader)
-      }
-      used.push([x, y])
-      pin.style.left = x + '%'
-      pin.style.top = y + '%'
-      pin.onfocus = pin.onmouseenter = () => { this.caption.textContent = name + ' · ' + latitude + ', ' + longitude }
-      this.pins.append(pin)
     }
     this.mark(this.selected)
   }

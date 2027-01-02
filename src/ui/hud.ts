@@ -1,4 +1,4 @@
-import { speak } from './speech'
+import { cueOf, instruction, speak } from './speech'
 import { lengthIn } from './units'
 import { describe } from '../input/keys'
 import { Guide } from './guide'
@@ -155,8 +155,9 @@ export class Hud {
     const prompt = this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra)
     const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
     if (text !== this.prompted) {
+      const changed = cueOf(text) !== cueOf(this.prompted)
       this.prompted = text
-      if (prompt && captured && this.settings.hints && this.guide.root.hidden) speak(this.settings, describe(this.settings.keys, prompt[0]) + ' ' + prompt[1])
+      if (changed && prompt && (captured || this.use) && this.settings.hints && this.guide.root.hidden) speak(this.settings, instruction(describe(this.settings.keys, prompt[0]), prompt[1]))
       this.action.hidden = !prompt
       if (prompt) this.action.replaceChildren(el('kbd', {}, describe(this.settings.keys, prompt[0])), prompt[1])
     }
@@ -173,7 +174,7 @@ export class Hud {
     const mode = `${s.mode}${s.activity}${s.passage?.phase ?? ''}${!!s.ladder}${!!s.nearBoat}${!!s.gear?.scooter}${this.boatCall}`
     if (mode !== this.mode) {
       this.hinting.show(now, HINTS)
-      if (this.settings.hints && this.guide.root.hidden) speak(this.settings, named.map(([k, action]) => k + ', ' + action).join('. '))
+      if (!this.use && this.settings.hints && this.guide.root.hidden) speak(this.settings, named.slice(0, 3).map(([k, action]) => instruction(k, action)).join('. '))
     }
     this.mode = mode
     if (!hints.length || !this.settings.hints || !this.guide.root.hidden) this.hinting.hide()
