@@ -71,7 +71,7 @@ function incident(gull = false) {
     stage: { scene: { add() {} }, groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
-    swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
+    swimmer: { position, velocity: { x: 0, z: 0 } }, settings: { units: 'metric' }, controls: { yaw: 0, pitch: 0, holding: () => true },
     hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
   } as unknown as Game
   const rescue = new Rescue(game)
@@ -126,4 +126,17 @@ test('the lost ring keeps a steady highlight with reduced motion', () => {
   expect(ringGlint(2, true)).toBe(1)
   expect(ringGlint(0, false)).toBe(1)
   expect(ringGlint(2, false)).toBe(0)
+})
+
+test('a stalled responder and a swimmer drifting close cannot strand a rescue', () => {
+  const { run, animal, game, rescue } = incident()
+  Object.assign(game, { company: { crowd: { people: [{ member: {}, body: { position: { x: 200, z: 0 } } }], cry() {} } } })
+  run(5)
+  nearest(game)!.use()
+  run(140)
+  expect(rescue.hint).toMatch(/200 m away · ~55 s/)
+  game.swimmer.position.z = -9
+  run(3600)
+  expect(animal.snagged).toBe(false)
+  expect(rescue.hint).toBe('')
 })

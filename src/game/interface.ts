@@ -209,13 +209,18 @@ export class Interface implements Feature {
     threats.sort((a, b) => b.press - a.press)
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
-    const search = !this.coming && !buoy && game.notebook.habitat.area()
+    const search = !game.guidance && !this.coming && !buoy && game.notebook.habitat.area()
     if (buoy) add(hud.raceTarget, 'goal', buoy)
-    else if (search) {
+    else if (game.guidance) {
+      if (game.guidance.at) add('', 'goal', game.guidance.at)
+      else points.length = 0
+    } else if (search) {
       if (!search.inside) {
         points.push({ name: '', kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
           away: away(search), radius: search.radius })
       }
+    } else if (!this.coming && game.errand && (!goal?.at || ['release', 'ring', 'tidy'].includes(profile.tracked ?? ''))) {
+      add(game.settings.hints ? '' : game.errand.name, 'goal', game.errand.at)
     } else if (!this.coming && goal?.at) add('', 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
     else hud.follow(this.coming ? undefined : goal, !!game.guidance || !!goal?.at)
