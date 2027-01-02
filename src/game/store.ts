@@ -4,6 +4,7 @@ import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
 import { gearList, owns } from './gear'
+import { forgetMoment } from './moment'
 import { createProfile, type Dive, type Profile, type Skill, type Visit } from './profile'
 
 export interface Photo {
@@ -476,6 +477,7 @@ export class Store {
 
   async replace(save: Save = { profile: createProfile(), photos: [] }): Promise<void> {
     const generation = crypto.randomUUID()
+    forgetMoment()
     this.writes++
     if (this.db) {
       const tx = this.db.transaction(['profile', 'photos', 'pending'], 'readwrite')

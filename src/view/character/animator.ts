@@ -5,6 +5,7 @@ import { Mate, type Held } from './crew'
 import { Surfer } from './surf'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
 import type { Swimmer, Vec3 } from '../../sim/types'
+import { idle, styleOf, type Strokes } from '../../sim/strokes'
 import { ON_SAND, type Act, type Gesture, type Ground, type Manner, type Sex } from '../../people/manner'
 import type { Surroundings } from './character'
 import * as clips from './clips'
@@ -49,7 +50,7 @@ export class Animator {
   readonly ease = {
     speed: 0, moving: 0, ahead: 0, breast: 0, under: 0, upright: 1, yawRate: 0, effort: 0, hard: 0, coast: 0, lag: 0, duck: 0,
     step: 0, heading: 0, sand: 0, chair: 0, look: 0, lookYaw: 0, lookPitch: 0, calm: 0, launch: 0, tuck: 0, trail: 0, wade: 0, load: 0,
-    right: 0, left: 0, bow: 0,
+    right: 0, left: 0, bow: 0, reach: 0,
   }
   private readonly written: Posture
   private readonly paced = new Float32Array(BONE_COUNT * 4)
@@ -200,7 +201,7 @@ export class Animator {
     const swim = between(0, 1, s.prone)
     // Only way along the body counts: someone resting who floats upwards is not gliding.
     const along = max(0, ahead * cos(s.pitch) + s.velocity.y * sin(s.pitch))
-    const act = manner?.act ?? 'stand'
+    const act = s.vitals?.holding ? 'snorkel' : manner?.act ?? 'stand'
     const seed = manner?.seed ?? 0
     const time = around.time + seed * 50
     this.feel.hard = e.hard
@@ -219,7 +220,7 @@ export class Animator {
     towards('chair', act === CHAIR ? 1 : 0, 2.6)
     const low = between(0, 1, e.sand)
 
-    const stroking = between(0.06, 0.4, s.effort) * between(-0.3, 0.15, e.ahead + e.under)
+    const stroking = (s.own ? 1 - between(1.8, 3, idle(s.own)) : between(0.06, 0.4, s.effort)) * between(-0.3, 0.15, e.ahead + e.under)
     towards('moving', stroking, stroking > e.moving ? 3.5 : 2.2)
     towards('calm', act === 'float' ? 1 : 0, 1.5)
 
@@ -228,6 +229,7 @@ export class Animator {
     // Way carried from the last stroke is ridden out flat before the legs sink.
     towards('coast', (1 - e.moving) * between(0.35, 1, e.ahead) * (1 - e.under), 3)
     const restful = (1 - e.moving) * (1 - between(0.3, 0.9, along) * e.under) * (1 - e.coast)
+    towards('reach', s.own && s.own.pull.since < 2.4 ? 1 : 0, s.own && s.own.pull.since < 1 ? 9 : 2)
     const fins = !!s.gear?.scooter || s.activity === 'scuba' || s.activity === 'snorkel'
     const lazy = act === 'snorkel' || act === 'float'
     towards('upright', lazy || fins ? 0 : restful * room * (1 - 0.45 * e.under), 2.4)
@@ -250,7 +252,7 @@ export class Animator {
     const ducking = between(0.25, 0.7, fold)
     e.duck = ducking > e.duck ? e.duck + (ducking - e.duck) * settle(9) : max(ducking, e.duck - dt / 0.9)
     if (swim > 0) {
-      if (fins) finKick(this.water, s, e.effort, time)
+      if (fins && !s.own) finKick(this.water, s, e.effort, time)
       else this.swimPose(s, time, along)
       if (lazy) this.lazyPose(act, time, e.moving)
       if (s.gear?.scooter) gripScooter(this.water)
@@ -694,6 +696,36 @@ export class Animator {
     }
   }
 
+  /** The stroke of somebody who times their own: the arms and the legs each where they were asked to be. */
+  private ownPose(s: Readonly<Swimmer>, own: Strokes, pose: Pose, legs: Pose): void {
+    const { feel, ease } = this
+    const style = styleOf(s)
+    const at = s.legs ?? 0
+    if (style === 'crawl') {
+      clips.freestyle(pose, s.phase, 1, feel)
+      clips.kickOnce(pose, at, 0.1)
+    } else if (style === 'breast') {
+      clips.breaststroke(pose, s.phase, feel)
+      clips.breaststroke(legs, at, feel)
+      clips.legsOf(pose, legs)
+    } else {
+      clips.underwaterBreaststroke(pose, s.phase, feel)
+      if (style === 'frog') {
+        clips.underwaterBreaststroke(legs, at, feel)
+        clips.legsOf(pose, legs)
+      } else {
+        // Arms that are not asked for lie back along the body.
+        if (ease.reach < 0.998) {
+          clips.glide(legs)
+          clips.trail(legs, 1)
+          legs.trunk.nod = pose.trunk.nod
+          mixPose(pose, legs, 1 - between(0, 1, ease.reach))
+        }
+        clips.kickOnce(pose, at, own.kick.since < own.kick.lasts ? 0.14 : 0.05)
+      }
+    }
+  }
+
   private swimPose(s: Readonly<Swimmer>, time: number, speed: number): void {
     const e = this.ease
     const { water, stroke, other, feel } = this
@@ -725,6 +757,7 @@ export class Animator {
       // The eye does not rise with the chest, which would come up into view.
       if (this.inside) Object.assign(other.trunk, { flex: -0.03, lean: 0, rise: 0 })
       mixPose(stroke, other, e.breast)
+      if (s.own) this.ownPose(s, s.own, stroke, other)
       mixPose(water, stroke, e.moving * (1 - e.under) * (1 - between(0.05, 0.6, e.launch)))
     }
     if (e.under > 0) {
@@ -739,6 +772,7 @@ export class Animator {
       if (e.trail > 0 && !this.inside) clips.trail(other, between(0, 1, e.trail))
       clips.underwaterBreaststroke(stroke, s.phase, feel)
       mixPose(other, stroke, e.breast)
+      if (s.own) this.ownPose(s, s.own, other, stroke)
       mixPose(water, other, e.under * e.moving)
       // On the way up to breathe the face looks for the light and the hands come down.
       const up = e.under * between(0.2, 0.7, s.pitch)

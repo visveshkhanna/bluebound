@@ -1840,3 +1840,41 @@ input::placeholder {
 }
 .spell button:nth-last-child(3) { font-size: .62rem; }
 .spell button:nth-last-child(-n+2) { grid-column: span 4; }
+
+.rhythm {
+  position: absolute;
+  bottom: 2.6rem;
+  left: 50%;
+  display: flex;
+  justify-content: space-between;
+  width: min(34rem, 64vw);
+  transform: translateX(-50%);
+  font-size: 0.72rem;
+  pointer-events: none;
+}
+.rhythm span {
+  position: relative;
+  width: 4.5rem;
+  padding-top: 0.4rem;
+  text-align: center;
+}
+.rhythm i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0.22rem;
+  border-radius: 1rem;
+  background: currentColor;
+  opacity: 0.55;
+}
+.rhythm i.ready {
+  opacity: 1;
+}
+.rhythm i.poor {
+  background: #ffb55c;
+}
+.thumbs .rhythm {
+  bottom: 4.4rem;
+  width: 15rem;
+}

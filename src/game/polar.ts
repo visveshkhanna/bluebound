@@ -9,6 +9,7 @@ import { warmthAt, watersOf } from '../site/waters'
 import type { Animal } from '../life/minds/animal'
 import type { Feature, Game } from './game'
 import { gearEffects } from './gear'
+import { adopt } from './moment'
 import { trial } from './trial'
 
 /** Metres that visitors keep from penguins, and from seals on the ice. */
@@ -180,6 +181,11 @@ export function polar(game: Game): Feature {
   }
 
   return {
+    name: 'polar',
+    keep: () => ({ dry, told, chilled }),
+    resume(kept) {
+      ({ dry, told, chilled } = adopt({ dry, told, chilled }, kept))
+    },
     arrive() {
       told = harm = quietly = seals = gave = met = 0
       dry = 99

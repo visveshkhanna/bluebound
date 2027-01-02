@@ -8,7 +8,7 @@ export const defaults = {
   use: 'KeyE', recorder: 'KeyO',
   photo: 'KeyP', notebook: 'KeyN',
   inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH', care: 'KeyY', buddy: 'KeyU',
-  auto: 'Digit1', more: 'Digit2',
+  auto: 'Digit1', more: 'Digit2', level: 'Digit3',
   lookLeft: 'Digit7', lookRight: 'Digit8', lookUp: 'Digit9', lookDown: 'Digit0',
 }
 /** Held rather than pressed once. */
@@ -78,7 +78,7 @@ const MOVES: readonly (Binding | undefined)[] = ['forward', 'left', 'back', 'rig
 /** The key, controller button or touch button for something, as the player would name it. */
 export function buttonName(id: Binding, keys: Keys = names.keys): string {
   const onScreen = device.now === 'touch' || (device.now === 'keys' && scene.hands === 'mouse')
-  if (onScreen) return MOVES.includes(id) ? 'Stick' : `“${names.label(id)}”`
+  if (onScreen) return MOVES.includes(id) && !scene.open.includes(id) ? 'Stick' : `“${names.label(id)}”`
   if (device.now === 'keys') return capOf(keys[id])
   if (MOVES.includes(id)) return sticks()[0]
   // Anything without a button of its own is in the quick menu.

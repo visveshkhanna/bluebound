@@ -55,6 +55,6 @@ export function offersFor(hints: readonly Hint[], here: Hint | undefined, usual:
     if (text === undefined && !scene.open.includes(id)) continue
     add([id], text && text.length <= SHORT ? capital(text) : labelOf(id, game), 'main')
   }
-  for (const id of scene.open) if (!MAIN.includes(id) && id !== 'skip') add([id], labelOf(id, game), 'side')
+  for (const id of scene.open) if (!MAIN.includes(id) && id !== 'skip') add([id], labelOf(id, game), id === 'forward' ? 'main' : 'side')
   return offers
 }

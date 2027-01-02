@@ -9,7 +9,7 @@ import { offersFor } from './offers'
 const swimmer = (s: object) => ({ height: 1.8, gear: {}, prone: 1, mode: 'surface', stroke: 'freestyle', activity: 'swim', ...s }) as unknown as Swimmer
 function at(s: object, depth = 5, extra?: readonly [string, string]) {
   const me = swimmer(s)
-  const game = { swimmer: me, me: 'me', world: { creatures: {} }, hud: { guide: { root: { hidden: true } } } } as unknown as Game
+  const game = { swimmer: me, me: 'me', settings: {}, world: { creatures: {} }, hud: { guide: { root: { hidden: true } } } } as unknown as Game
   const here = promptFor(me) ?? extra
   look(game)
   scene.offer = here && named(here[0])[0]

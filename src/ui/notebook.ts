@@ -120,6 +120,11 @@ export class Notebook implements Screen {
     this.pages.get(this.site)!.push(...pages)
   }
 
+  follow(id: string): void {
+    const page = this.pages.get(this.site)!.find((p) => p.id === id)
+    if (page) this.habitat.follow(page)
+  }
+
   private readonly arrived = Date.now()
   private visible = new Set<string>()
   observe(glimpses: Glimpse[]) {
@@ -403,7 +408,7 @@ export class Notebook implements Screen {
     const long = (key: string) => lengthIn(best(key), units, 1)
     const stats: [string, string][] = [
       ['Time in the water', duration(totals.water ?? 0)], ['Distance swum', distanceIn(totals.metres ?? 0, units)], ['Longest swim without a stop', distanceIn(best('swim'), units)],
-      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))],
+      ['Dives', String(totals.dives ?? 0)], ['Deepest dive', long('depth')], ['Deepest freedive', long('freedive')], ['Longest dive', duration(best('duration'))], ['Longest on one breath', duration(best('breath'))], ['Deepest on a line', long('line')], ['Longest breath held at the surface', duration(best('static'))],
       ...(!totals.rides && !rideable(this.game.site.info) ? [] : [['Waves ridden', String(totals.rides ?? 0)], ['Longest ride', best('ride') ? `${best('ride').toFixed(1)} s, ${distanceIn(best('rideMetres'), units)}` : 'None yet']] as [string, string][]),
       ...(totals.tubed ? [['Floated in a tube', distanceIn(totals.tubed, units)]] as [string, string][] : []),
       ['Distance paddled', distanceIn(totals.paddled ?? 0, units)], ['Distance sailed', distanceIn(totals.sailed ?? 0, units)],

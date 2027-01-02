@@ -18,7 +18,7 @@ export const KEY_NAMES: Record<Binding, string> = {
   use: 'Use nearest / hold to record', recorder: 'Take out recorder',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
   care: 'Equalise, clear or untangle', buddy: 'Buddy OK / hold for signals',
-  auto: 'Keep moving forward', more: 'Quick menu',
+  auto: 'Keep moving forward', level: 'Level the view', more: 'Quick menu',
   lookLeft: 'Look left', lookRight: 'Look right', lookUp: 'Look up', lookDown: 'Look down',
 }
 
@@ -26,7 +26,7 @@ const PAD_USES: readonly { value: PadUse; label: string }[] = [
   { value: 'act', label: 'What is offered' }, ...bindings.filter((b) => !['forward', 'left', 'back', 'right'].includes(b)).map((value) => ({ value, label: KEY_NAMES[value] })),
   { value: 'pause', label: 'Pause' }, { value: 'none', label: 'Nothing' },
 ]
-const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen'] as const
+const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen', 'tilt', 'tiltLook'] as const
 
 const demands = (words: (typeof WORDS)[Body]): { value: Demand; label: string; help: string }[] => [
   { value: 1, label: '1  Drift', help: 'Your breath never runs out, you never tire, and nothing attacks.' },
@@ -59,6 +59,8 @@ interface OptionActions {
   changed(): void
   /** Shows the guide again. Only while there is a swim to go back to. */
   replay?: (() => void) | undefined
+  /** Starts looking by tilt and returns what became of it, for the player to read. */
+  tilt?(): Promise<string>
   /** Pixels that the picture is drawn with, and frames shown in the last second. */
   measure(): { width: number; height: number; fps: number }
   back(): void
@@ -209,11 +211,12 @@ export class Options implements Screen {
     const heading = (text: string): Row => ({ root: el('h3', { className: 'lines-heading' }, text), refresh() {} })
 
     return [
-      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
+      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'strokes', 'byHand'], [
         pick({ name: 'Demand', help: `How much the ${words.water} asks of you.`, options: demands(words), ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
+        pick({ name: 'Swimming strokes', help: 'Manual lets you time every pull and kick when swimming, snorkelling or freediving. Good rhythm glides far and saves breath.', options: [{ value: 'assisted', label: 'Assisted' }, { value: 'manual', label: 'Manual' }], ...keep('strokes') }),
         flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false
@@ -283,6 +286,20 @@ export class Options implements Screen {
           pick({ name: 'Stick side', help: 'Where the stick is. The buttons are on the other side.', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }], ...keep('stickSide') }),
           flip({ name: 'Full screen', help: 'Fills the whole screen while you play, where the browser allows it.', ...keep('fullScreen') }),
         ].map((row) => only(row, touched)),
+        ...[
+          flip({
+            name: 'Tilt to look', help: 'Turn or tip the phone or tablet to look round, from however you hold it. “Centre” levels the view again. Dragging works as before. Your browser may ask for permission.', read: () => settings.tilt,
+            write: (on) => {
+              settings.tilt = on
+              actions.changed()
+              if (on) void actions.tilt?.().then((text) => {
+                this.refresh()
+                this.tell({ name: 'Tilt to look', text })
+              })
+            },
+          }),
+          slide({ name: 'Tilt sensitivity', help: 'How far the view turns as you tilt. At 1.0 it turns as far as the device does.', from: 0.5, to: 3, step: 0.1, text: (n) => n.toFixed(1), parts: 10, ...keep('tiltLook') }),
+        ].map((row) => only(row, () => touched() && 'DeviceOrientationEvent' in window)),
         heading('Keys'),
         ...bindings.map((k) => this.keyRow(k)),
       ]),
