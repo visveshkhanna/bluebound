@@ -54,3 +54,27 @@ test('a deep drop turns a swimmer back gradually and prevents a deep or obstruct
   terrain.roofAt = () => 2
   expect(safeSurface(game, position)).toBe(false)
 })
+
+test('a craft is brought back from deep water, and the boat is not boarded', async () => {
+  const position = { x: 0, z: 0 }
+  const craft = { x: 0, z: 0, vx: 0, vz: 0 }
+  const say = vi.fn()
+  const world = Object.assign(createWorld(), { crafts: [craft], boats: [{ x: 3, z: 0 }] })
+  const swimmer: { position: typeof position; mode: string; crew?: object } = { position, mode: 'surface', crew: { craft: 0, phase: 'ride' } }
+  const game = {
+    settings: { shallow: true }, world, swimmer, hud: { say }, site: { info: { entries: [{ id: 'a', x: 0, z: 0 }] } }, choices: { entry: 'a' },
+    environment: { terrain: { heightAt: () => position.z - 3 }, sea: { level: 0 } },
+  } as unknown as Game
+  const guard = await shallows(game)
+  const input = { yaw: 0, forward: 1, strafe: 0, vertical: 0, board: true } as Intent
+  guard.intent!(input)
+  position.z = -4
+  for (let i = 0; i < 60; i++) {
+    craft.vz -= 0.03
+    guard.intent!(input)
+  }
+  expect(craft.vz).toBeGreaterThan(0.5)
+  delete swimmer.crew
+  position.z = 0
+  expect(guard.intent!(input).board).toBe(false)
+})

@@ -199,11 +199,15 @@ export class ExploreScreen implements Screen {
     const label = this.go.root.querySelector('.line-name')!
     const why = el('p', { className: 'explore-why', role: 'status' })
     const shallow = !!actions.shallow?.()
-    const refused = new Map(DOINGS.map(({ id }) => [id, unfit(found, id)]))
+    const known = new Map<Doing, string>()
+    const refused = (what: Doing) => {
+      if (!known.has(what)) known.set(what, unfit(found, what))
+      return known.get(what)!
+    }
     const ways = () => starts(info, plan.doing, plan.sea, shallow)
     const name = () => {
       const entry = info.entries.find((e) => e.id === plan.entry) ?? info.entries[0]!
-      const no = refused.get(plan.doing) || ways().find((s) => s.id === plan.start)?.why || ''
+      const no = refused(plan.doing) || ways().find((s) => s.id === plan.start)?.why || ''
       why.textContent = no
       ;(this.go.root as HTMLButtonElement).disabled = !!no
       label.textContent = no ? 'Not possible here' : this.here
@@ -250,7 +254,7 @@ export class ExploreScreen implements Screen {
         if (!ways().find((s) => s.id === 'boat')?.why) begin('boat')
       } else if (isDoing(wish)) {
         doing(wish)
-        if (wish === 'surf' && !refused.get(wish) && !ways()[1]!.why) begin('afloat')
+        if (wish === 'surf' && !refused(wish) && !ways()[1]!.why) begin('afloat')
       }
     }
     this.day.replaceChildren(...rows.map((r) => r.root))
@@ -268,7 +272,7 @@ export class ExploreScreen implements Screen {
       ...(info.approximate && this.finder ? [el('div', { className: 'explore-truth' }, ...info.credits.slice(1, 3).map((line) => el('p', { className: 'small' }, line)))] : []))
     renew()
     this.grant()
-    const no = refused.get(plan.doing)
+    const no = refused(plan.doing)
     if (no && !this.wish) {
       doing('swim')
       why.textContent = `${no} Swimming instead.`
