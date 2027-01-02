@@ -1,9 +1,10 @@
+import { createCraft } from '../sim/craft'
 import { hauling } from '../sim/ledge'
 import { expect, test } from 'vitest'
 import type { Entry } from '../site/site'
 import { createSwimmer, createWorld } from '../sim/step'
 import { TICK, type Environment } from '../sim/types'
-import { FixedClock, Interpolated, mixAngle } from './loop'
+import { FixedClock, Flotilla, Interpolated, mixAngle } from './loop'
 
 const env = { terrain: { heightAt: () => 1 } } as unknown as Environment
 const entry: Entry = { id: 'e', name: 'E', x: 0, z: 0, facing: [0, -1] }
@@ -52,4 +53,16 @@ test('the drawn swimmer leaves the climbing pose at the top of a ledge', () => {
   expect(s.haul).toBeUndefined()
   drawn.blend(1)
   expect(drawn.now.haul).toBeUndefined()
+})
+
+test('a replacement craft does not inherit an anchor or rider from the previous swim', () => {
+  const crafts = [createCraft('kayak', 0, 0, 0)]
+  const fleet = new Flotilla(() => crafts)
+  Object.assign(crafts[0]!, { anchor: { x: 1, z: 2 }, rider: 'me', gybed: 12 })
+  fleet.remember()
+  fleet.blend(1)
+  crafts[0] = createCraft('kayak', 5, 0, 0)
+  fleet.remember()
+  fleet.blend(1)
+  expect(fleet.now).toEqual(crafts)
 })

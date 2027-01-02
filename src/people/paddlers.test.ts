@@ -109,3 +109,16 @@ test('they stay with their own craft when the beach is laid out anew', () => {
   run(2)
   for (const p of out) expect(world.crafts[p.body.crew!.craft]).toBe(p.outing!.craft)
 })
+
+test('changing month replaces the visiting boats and keeps the player’s craft', () => {
+  const { world, env, run } = visit()
+  run(1)
+  const own = world.crafts!.slice(0, CRAFTS.length)
+  for (let month = 0; month < 4; month++) {
+    const crowd = new Crowd(5, env, busy[0]!.entry, createCast(5))
+    crowd.think(world)
+    expect(world.crafts).toHaveLength(own.length + 3)
+    own.forEach((craft, i) => expect(world.crafts![i]).toBe(craft))
+    for (const p of crowd.people) if (p.outing) expect(world.crafts).toContain(p.outing.craft)
+  }
+})
