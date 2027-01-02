@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, SphereGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
+  BufferAttribute, BufferGeometry, CatmullRomCurve3, Color, CustomBlending, CylinderGeometry, OneFactor, SphereGeometry, ZeroFactor, DoubleSide, Float32BufferAttribute, Group, Mesh,
   MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, TubeGeometry, Vector3, type Node, type Texture,
 } from 'three/webgpu'
 import { abs, attribute, clamp, float, Fn, fract, max, mix, normalize, normalWorldGeometry, positionWorld, sin, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vec4, floor, dot } from 'three/tsl'
@@ -186,11 +186,14 @@ export class Sheet implements Layer {
     for (const s of [-0.22, 0.22]) parts.push([new CylinderGeometry(0.018, 0.018, 2.6, 8).translate(X + s, -0.45, Z), 0xb8c0c4])
     for (let y = -1.6; y < 0.7; y += 0.3) parts.push([new CylinderGeometry(0.014, 0.014, 0.44, 8).rotateZ(Math.PI / 2).translate(X, y, Z), 0xb8c0c4])
 
-    const shaft = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending, fog: false })
+    const shaft = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor })
     const v = uv().y
     const streak = sin(uv().x.mul(75.4).add(medium.time.mul(0.35))).mul(sin(uv().x.mul(31.4).sub(medium.time.mul(0.23)))).mul(0.5).add(0.5)
-    const glow = clamp(v, 0, 1).pow(1.6).mul(streak.mul(0.6).add(0.4)).mul(0.2)
-    shaft.outputNode = vec4(vec3(0.2, 0.75, 0.85).mul(light.water).mul(glow).mul(medium.lensHeight(normalize(positionWorld.sub(medium.eye)) as never).lessThan(0).select(float(1), float(0))), 0)
+    const towards = normalize(positionWorld.sub(medium.eye))
+    // Thinnest where it is seen edge on.
+    const thick = smoothstep(0.02, 0.75, abs(dot(normalWorldGeometry, towards as never)))
+    const glow = thick.mul(0.3).mul(clamp(v, 0, 1).pow(1.6).mul(streak.mul(0.6).add(0.4)))
+    shaft.outputNode = vec4(vec3(0.2, 0.75, 0.85).mul(light.water).mul(glow).mul(medium.lensHeight(towards as never).lessThan(0).select(float(1), float(0))), 0)
     this.beam = new Mesh(new CylinderGeometry(hole.r * 0.95, hole.r * 1.9, 1, 48, 1, true).translate(0, -0.5, 0), shaft)
     this.beam.position.set(hole.x, -0.7, hole.z)
     this.beam.renderOrder = 3
