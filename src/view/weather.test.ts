@@ -56,3 +56,38 @@ test('cloud blocks direct light at every hour and clearing restores the same lig
     expect(light.ambient.value).toEqual(ambient)
   }
 })
+
+test('a front follows game time across Continue, with the same conditions for each race', () => {
+  const here = { id: 'hanauma-bay', latitude: 21.27, longitude: -157.69 }
+  const make = (month = 12) => {
+    const w = new Weather()
+    w.climate(here, month)
+    w.choice = 'Changing'
+    return w
+  }
+  const sky = make()
+  sky.advance(3)
+  const resumed = make()
+  resumed.resume(sky.keep())
+  expect(resumed.cloud).toBe(sky.cloud)
+  sky.advance(57)
+  for (let n = 0; n < 57 * 60; n++) resumed.advance(1 / 60)
+  expect(resumed.cloud).toBeCloseTo(sky.cloud, 9)
+  expect(resumed.rain).toBeCloseTo(sky.rain, 9)
+  expect(sky.rain).toBeGreaterThan(0.5)
+  const other = make(1)
+  other.advance(60)
+  expect(other.cloud).toBeLessThan(0.1)
+  resumed.advance(100, false)
+  expect(resumed.seconds).toBeCloseTo(60)
+  resumed.startRace()
+  sky.advance(400)
+  sky.startRace()
+  for (let n = 0; n < 300; n++) {
+    const last = sky.rain
+    resumed.advance(1)
+    sky.advance(1)
+    expect(sky.rain).toBe(resumed.rain)
+    expect(Math.abs(sky.rain - last)).toBeLessThan(0.08)
+  }
+})

@@ -7,6 +7,8 @@ export interface Chill {
   kit: number
   /** In a warm place, out of the wind. */
   shelter: boolean
+  /** Wearing a battery-heated vest and gloves. */
+  heated?: boolean
 }
 
 /** Seconds that a warm swimmer in a dry suit lasts at the freezing point before the hands stop obeying. */
@@ -18,14 +20,14 @@ export const FROZEN = 0.12
 const { max, min } = Math
 
 /** One fixed step of losing warmth to icy water, and of finding it again. */
-export function chill(v: Vitals, s: Swimmer, { water, kit, shelter }: Chill): void {
+export function chill(v: Vitals, s: Swimmer, { water, kit, shelter, heated }: Chill): void {
   const heat = v.heat ?? 1
   let rate: number
   if (shelter) rate = 1 / 28
   else if (s.mode !== 'walk' && !s.crew && !s.passage && s.immersion > 0.3) {
     // Even the best suit leaks warmth at the face and hands. Gentle swimming makes some, hard swimming pumps it away.
     const leak = (1 + max(0, 0.96 - kit) * 9) * max(0, 14 - water) / 14
-    rate = (-leak / LASTS) * (1.12 - 0.5 * s.effort + 0.45 * s.effort ** 2) * (s.mode === 'underwater' ? 1.12 : 1)
+    rate = (-leak / LASTS) * (1.12 - 0.5 * s.effort + 0.45 * s.effort ** 2) * (s.mode === 'underwater' ? 1.12 : 1) * (heated ? 0.25 : 1)
   } else if (s.crew) rate = -1 / 2400
   else rate = (s.effort > 0.15 ? 1.5 : 1) / 210
   v.heat = min(1, max(0, heat + rate * TICK))

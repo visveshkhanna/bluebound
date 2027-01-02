@@ -14,6 +14,7 @@ import {
   type Node,
 } from 'three/webgpu'
 import { clamp, cos, dot, exp, float, floor, fract, If, ivec2, length, mix, round, select, sin, smoothstep, sqrt, texture, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl'
+import { WAVES } from '../../sim/calving'
 import { FACE, LOBES, LUMPS, PAST, PEAK, SET, SET_DEPTH, STEEP, type Sea, type Swell as Train, type SwellField } from '../../sim/waves'
 
 const TAU = 2 * Math.PI
@@ -77,6 +78,8 @@ export class SwellNodes {
   private readonly other = uniform(new Vector2())
   /** What the packed amplitudes are multiplied by. */
   private readonly most = uniform(1)
+  /** Where ice last fell, how long ago, and how high its waves were there. */
+  private readonly fall = uniform(new Vector4(0, 0, -1, 0))
   /** For each ripple, how its phase grows along x and z, its height in metres and its radians per metre. */
   private readonly ripples = Array.from({ length: 4 }, () => uniform(new Vector4()))
 
@@ -179,6 +182,9 @@ export class SwellNodes {
     this.stage.value.set(1 - share, stage ? 0 : share, stage ? share : 0)
     this.other.value.set((stage + 1) / 3, share)
     this.spot.value.y = hollow
+    const fall = this.sea.fallAt(time)
+    if (fall) this.fall.value.set(fall.x, fall.z, time - fall.at, fall.size * WAVES.high)
+    else this.fall.value.z = -1
     const [a, b] = this.sea.field.swells
     const wrap = (s: Train) => ((TAU / s.period) * time + s.phase) % (TAU * SET)
     this.trains.value.set(wrap(a), wrap(b), 0, 0)
@@ -334,6 +340,22 @@ export class SwellNodes {
     return t.mul(float(2).sub(t))
   }
 
+  /** The same as `surge` in sim/calving.ts: how high those waves lift a place, and their slope away from the fall. */
+  private fallen(xz: Node<'vec2'>): { rise: Node<'float'>; slope: Node<'vec2'> } {
+    const { x, y, z, w } = this.fall
+    const out = xz.sub(vec2(x, y)).toVar()
+    const away = length(out).max(1).toVar()
+    const u = z.sub(WAVES.after).sub(away.div(WAVES.speed)).max(0).toVar()
+    const high = w.div(away.div(WAVES.full).max(1)).mul(smoothstep(0, WAVES.rises, u)).mul(exp(u.div(-WAVES.fades))).toVar()
+    const turn = u.mul(u.mul(WAVES.quickens).add(WAVES.rate)).toVar()
+    return { rise: high.mul(sin(turn)), slope: out.div(away).mul(high.mul(cos(turn)).mul(u.mul(2 * WAVES.quickens).add(WAVES.rate)).div(-WAVES.speed)) }
+  }
+
+  /** How high the sea lifts ice that lies on it: the tide, and the long waves from falling ice. */
+  lift(xz: Node<'vec2'>): Node<'float'> {
+    return this.sea.falls ? this.level.add(this.fallen(xz).rise) : this.level
+  }
+
   /** Same as Sea.height. Pass what is known already about the place, and it is not worked out again. */
   height(xz: Node<'vec2'>, ground: Node<'float'>, sample?: Node<'vec4'>, peel = this.peel(xz), surfed?: Surfed): Node<'float'> {
     const s = sample ?? this.sample(xz).toVar()
@@ -354,7 +376,7 @@ export class SwellNodes {
       lobes = lobes.add(sin(dot(xz, vec2(l.x, l.z)).add(this.lobe[AXES[i]!])).mul(l.height))
     })
     y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground.sub(this.level))).mul(this.wash))
-    return y.add(this.level)
+    return y.add(this.lift(xz))
   }
 
   /** Slope of the surface along x and z. Waves too short for the distance are left out. `peel` is what that method gives here. */
@@ -378,6 +400,7 @@ export class SwellNodes {
       const steep = cos(dot(xz, w.xy).add(this.chop[AXES[i]!])).mul(exp(distance.mul(w.w).div(-260)))
       chop = chop.add(w.xy.mul(steep.mul(w.z)))
     })
+    if (this.sea.falls) total.addAssign(this.fallen(xz).slope)
     return total.add(chop.mul(this.chopScale(ground)))
   }
 

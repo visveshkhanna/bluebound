@@ -3,7 +3,9 @@ import type { Environment, Terrain, Vec3, World } from './types'
 
 /**
  * The tide as tide tables work it out: a sum of waves, each raised by one rhythm of the moon or the sun. Their heights
- * and delays at a place are measured. The ones here are NOAA's harmonic constants, which are in the public domain.
+ * and delays at a place are measured. The ones here are NOAA's harmonic constants, which are in the public domain,
+ * except those of Vernadsky, which are our own fit to ten years of its hourly readings, as the University of Hawaii Sea
+ * Level Center publishes them.
  */
 
 const { PI, sin, cos, min, max, floor } = Math
@@ -71,6 +73,14 @@ const tides: Record<string, Tide> = {
     parts: [
       ['M2', 0.121, 16], ['K1', 0.076, 211.8], ['SA', 0.06, 191.6], ['O1', 0.058, 211.5], ['N2', 0.029, 0.5], ['P1', 0.025, 211.8],
       ['S2', 0.022, 46.3], ['MF', 0.015, 358.6], ['SSA', 0.014, 53.2], ['Q1', 0.011, 211.3],
+    ],
+  },
+  // No gauge has stood in Andvord Bay for long. This one is 95 km down the same coast.
+  'neko-harbour': {
+    gauge: 'Vernadsky', zone: -3,
+    parts: [
+      ['K1', 0.314, 81.9], ['O1', 0.286, 69.4], ['M2', 0.179, 287.6], ['S2', 0.173, 33.2], ['P1', 0.103, 79.9], ['Q1', 0.065, 59.7],
+      ['K2', 0.048, 35.6], ['SSA', 0.035, 146.2], ['N2', 0.026, 159.6], ['MF', 0.02, 200.5], ['SA', 0.019, 25.3],
     ],
   },
 }

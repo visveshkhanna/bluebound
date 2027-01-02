@@ -1,5 +1,6 @@
 import { caribbean } from './caribbean'
 import { lake } from './lake'
+import { polar } from './polar'
 import { river } from './river'
 
 /** How a fish pushes itself along: with its tail, its side fins, or mostly its side fins with a stiff body. */
@@ -21,6 +22,10 @@ export interface Kind {
   stroke: Stroke
   habit: Habit
   shelter?: boolean
+  /** Props itself up on the ground between its moves. */
+  perches?: boolean
+  /** Keeps this far beneath a roof of ice rather than near the ground. */
+  hangs?: number
   territorial?: boolean
   /** Speed of a journey, and of the short hops between bites. */
   travel: number
@@ -55,6 +60,7 @@ const wrasse = { stroke: 'oar', habit: 'roam', spacing: 4, tilt: 0.6, supple: 0.
 export const KINDS = {
   ...caribbean,
   ...lake,
+  ...polar,
   ...river,
   convict: { ...surgeon, looks: { convict: 1 }, travel: 0.34, hop: 0.2, high: [0.25, 0.9], low: 0.05, stride: [0.1, 0.5], bites: [3, 9], stay: [16, 45], deep: 0.25 },
   brown: { ...surgeon, looks: { brown: 1 }, travel: 0.3, hop: 0.22, spacing: 3, high: [0.12, 0.45], low: 0.06, stride: [0.2, 1.1], bites: [2, 7], stay: [20, 60], deep: 0.2 },
@@ -89,7 +95,7 @@ export interface Resident {
   /** Usual length, snout to tail tip. */
   length: number
   depth: readonly [number, number]
-  ground: 'reef' | 'edge' | 'sand' | 'any'
+  ground: 'reef' | 'edge' | 'sand' | 'any' | 'ice'
   /** Fewest and most in a group, and how far it strays from home. */
   group: readonly [number, number]
   range: number

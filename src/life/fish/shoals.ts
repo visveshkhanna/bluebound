@@ -116,7 +116,7 @@ const covers = (kind: Kind, length: number) => kind.deep * length * 2 + 0.17
 /** How well a place suits a kind of fish, 0 to 1. */
 export function suits({ depth, ground }: Resident, down: number, reef: number): number {
   const level = smooth(depth[0] * 0.75, depth[0] * 1.25, down) * (1 - smooth(depth[1] * 0.85, depth[1] * 1.9, down))
-  if (ground === 'reef') return level * smooth(0.05, 0.4, reef)
+  if (ground === 'reef' || ground === 'ice') return level * smooth(0.05, 0.4, reef)
   if (ground === 'sand') return level * (1 - smooth(0.25, 0.7, reef))
   if (ground === 'edge') return level * (0.25 + 3 * reef * (1 - reef))
   return level * (0.35 + 0.65 * reef)
@@ -186,6 +186,8 @@ export class Shoals {
     readonly bed: Bed,
     private readonly terrain: Pick<Terrain, 'heightAt'>,
     private readonly sea: Pick<Sea, 'height' | 'flow' | 'level'>,
+    /** Underside of whatever covers the water, or Infinity. */
+    private readonly roofAt: (x: number, z: number) => number = () => Infinity,
   ) {
     this.total = info.species.reduce((sum, s) => sum + s.count, 0)
   }
@@ -328,6 +330,14 @@ export class Shoals {
     for (const [key, cell] of this.cells) if (!cell.groups && this.near((cell.i + 0.5) * CELL, (cell.j + 0.5) * CELL, watchers) > 9) this.cells.delete(key)
   }
 
+  private iced(x: number, z: number) {
+    return Number(this.roofAt(x, z) < Infinity)
+  }
+
+  private groundFor(home: Resident, x: number, z: number) {
+    return home.ground === 'ice' ? this.iced(x, z) : this.reefAt(x, z)
+  }
+
   private reefAt(x: number, z: number) {
     let reef = this.bed.reefAt(x, z)
     if (!this.info.reefs) return reef
@@ -411,7 +421,7 @@ export class Shoals {
         if (floor(x / CELL) === i && floor(z / CELL) === j) visit(home, who, x, z, chance)
         return
       }
-      const fit = spots.map((s) => suits(home, s.down, s.reef))
+      const fit = spots.map((s) => suits(home, s.down, home.ground === 'ice' ? this.iced(s.x, s.z) : s.reef))
       const sum = fit.reduce((a, b) => a + b, 0)
       const [few, many] = home.group
       const fish = ((this.info.density * home.count) / this.total) * CELL * CELL * (sum / spots.length)
@@ -504,6 +514,7 @@ export class Shoals {
       const body = kind.deep * this.length[i]! + 0.01
       const floor = this.bed.topAt(this.now[o + X]!, this.now[o + Z]!) + body
       this.now[o + Y] = max(floor, min(floor + (g.moving ? g.high : kind.low), this.sea.level - body - 0.25))
+      if (kind.hangs !== undefined) this.now[o + Y] = max(floor, min(this.sea.level, this.roofAt(this.now[o + X]!, this.now[o + Z]!)) - body - 0.1 - kind.hangs)
       this.now[o + TAIL] = this.now[o + SIDE] = quirk * 20
       this.before.set(this.now.subarray(o, o + ROW), o)
       this.mode[i] = g.moving || kind.habit === 'hover' ? FOLLOW : GO
@@ -536,7 +547,7 @@ export class Shoals {
       const x = g.homeX + cos(a) * r
       const z = g.homeZ + sin(a) * r
       if (this.depthAt(x, z) < needs(kind, home.length) && n < 6) continue
-      const score = suits(home, -this.terrain.heightAt(x, z), this.reefAt(x, z)) * (0.4 + chance.next()) * min(1, hypot(x - g.x, z - g.z) / (home.range * 0.5))
+      const score = suits(home, -this.terrain.heightAt(x, z), this.groundFor(home, x, z)) * (0.4 + chance.next()) * min(1, hypot(x - g.x, z - g.z) / (home.range * 0.5))
       if (score <= best) continue
       best = score
       g.goalX = x
@@ -641,7 +652,7 @@ export class Shoals {
       const a = x - sin(yaw) * d
       const b = z - cos(yaw) * d
       const down = -this.terrain.heightAt(a, b)
-      const score = suits(g.home, down, this.reefAt(a, b)) + chance.next() * 0.3 - (this.depthAt(a, b) < needs(kind, L) ? 9 : 0)
+      const score = suits(g.home, down, this.groundFor(g.home, a, b)) + chance.next() * 0.3 - (this.depthAt(a, b) < needs(kind, L) ? 9 : 0)
       if (score <= best) continue
       best = score
       this.goal[i * 2] = a
@@ -669,7 +680,7 @@ export class Shoals {
     const carry = this.mode[i] === FOLLOW ? 0.8 : 0.5
     this.surge[i * 2] = clamp(this.flow.x * carry, -0.45, 0.45)
     this.surge[i * 2 + 1] = clamp(this.flow.z * carry, -0.45, 0.45)
-    this.lid[i] = this.sea.height(x, z, time, ground) - body - 0.07 - L * 0.1
+    this.lid[i] = min(this.sea.height(x, z, time, ground), this.roofAt(x, z)) - body - 0.07 - L * 0.1
     this.crowding(i)
 
     if (kind.shelter && this.night > 0.34 + 0.34 * quirk) {
@@ -733,7 +744,7 @@ export class Shoals {
         pitch = d < L * 2 && this.bites[i]! > 0 ? -kind.tilt * smooth(L * 2, stop, d) * 0.7 : 0
         if (abs(d - stop) < 0.035 && facing > 0.8) {
           this.mode[i] = this.bites[i]! > 0 ? BITE : LOOK
-          this.wait[i] = this.bites[i]! > 0 ? 0.3 : chance.between(0.2, 1.4)
+          this.wait[i] = this.bites[i]! > 0 ? 0.3 : kind.perches ? chance.between(6, 30) : chance.between(0.2, 1.4)
         } else if (this.wait[i]! < 0) this.browse(i, g)
       } else if (mode === BITE) {
         want = clamp((d - stop) * 1.5, -0.05, kind.hop)
@@ -748,8 +759,8 @@ export class Shoals {
           }
         }
       } else {
-        high = kind.low + 0.05 + quirk * 0.06
-        pitch = 0.05
+        high = kind.perches ? 0 : kind.low + 0.05 + quirk * 0.06
+        pitch = kind.perches ? 0 : 0.05
         if (this.wait[i]! < 0) {
           this.mode[i] = GO
           this.browse(i, g)
@@ -777,7 +788,7 @@ export class Shoals {
       pitch = 0
       if (mode === BITE) this.mode[i] = GO
     }
-    let level = g.passingDepth ? max(floor + body + kind.low, this.sea.level - g.passingDepth + 0.45 * this.slot[i * 3 + 1]!) : floor + body + high
+    let level = g.passingDepth ? max(floor + body + kind.low, this.sea.level - g.passingDepth + 0.45 * this.slot[i * 3 + 1]!) : kind.hangs !== undefined ? this.lid[i]! - kind.hangs - 0.12 * quirk : floor + body + high
     if (this.close.length || this.fear[i]!) {
       const { act } = this
       act.speed = want

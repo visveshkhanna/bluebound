@@ -135,6 +135,7 @@ export class Stage {
   boats: Boat[] = []
   crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
+  birds?: Birds
   /** What only a place among the ice has. */
   polar?: ReturnType<typeof polar>
   private rain?: Rain | Snowfall
@@ -212,7 +213,7 @@ export class Stage {
     this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1], this.noise, kindOf(site.info))
     this.add(this.reef)
     if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
-    if (site.info.birds) this.add(new Birds(site.info.birds, this.waterAt))
+    if (site.info.birds) this.add(this.birds = new Birds(site.info.birds, this.waterAt, this.groundAt))
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)

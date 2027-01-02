@@ -39,7 +39,7 @@ export class Brash implements Layer {
     }
     const forms = pieces(shapes).filter((_, k) => shapes.shapes[k]!.kind === 'bit')
     this.sheets = [1, 2].map((level, far) => {
-      const material = iceMaterial(noise, light, true)
+      const material = iceMaterial(noise, light, medium.swell.level, true)
       const row = attribute('piece', 'vec4') as unknown as Node<'vec4'>
       material.positionNode = Fn(() => {
         const at = row.xy.toVar()
@@ -47,7 +47,9 @@ export class Brash implements Layer {
         const gap = length(away).toVar()
         const room = row.z.add(0.42)
         at.addAssign(away.div(max(gap, 0.05)).mul(smoothstep(room.add(0.5), room.mul(0.4), gap).mul(room).mul(smoothstep(-1.4, -0.5, this.swimmer.y))))
-        const level_ = medium.swell.height(at, float(-20))
+        // The ebb leaves some of it lying on the shore.
+        const bed = ground.height(at).toVar()
+        const level_ = max(medium.swell.height(at, bed), bed.add(row.z.mul(0.3)))
         const sway = sin(medium.time.mul(float(1.3).div(row.z.add(0.5))).add(row.w.mul(7))).mul(0.09)
         const spin = (v: Node<'vec3'>) => {
           const tipped = vec3(v.x.sub(v.y.mul(sway)), v.y.add(v.x.mul(sway)), v.z)

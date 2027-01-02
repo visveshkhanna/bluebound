@@ -1,3 +1,4 @@
+import { homecoming } from './homecoming'
 import { bare } from '../sim/pools'
 import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
 import { refusal } from '../sim/launch'
@@ -90,10 +91,12 @@ export const progress: CreateFeature = async game => {
     void navigator.storage?.persist?.().catch(() => {})
   }
 
+  const roomOf = (species: string) => (species === 'trigger' ? 0 : species === 'California sea lion' ? 6 : /seal$/.test(species) ? 8 : 3)
+  const watching = (species: string) => (game.notebook.visible.get(species) ?? -1) >= roomOf(species)
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
+    const observation = { profile, info, swimmer, watching, under: !!terrain.ice && swimmer.mode === 'underwater' && terrain.ice.cover(x, z) > 0.5, cave: !!terrain.caves && Number.isFinite(layer(game.environment, swimmer.position).terrain.roofAt!(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -114,7 +117,10 @@ export const progress: CreateFeature = async game => {
     }
   }
 
+  const story = homecoming(game)
   const track = () => {
+    const next = story.track(!!race || !!game.guidance)
+    if (next) return next
     if (game.guidance && !race) return game.guidance
     const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
@@ -128,7 +134,7 @@ export const progress: CreateFeature = async game => {
 
   events.on('seen', ({ species, away }) => {
     if (species !== 'trigger') {
-      const room = species === 'California sea lion' ? 6 : /seal$/.test(species) ? 8 : 3
+      const room = roomOf(species)
       if (away !== undefined && away < room) return
       const { x, y, z } = game.swimmer.position
       for (const sight of game.sights) {
@@ -207,6 +213,7 @@ export const progress: CreateFeature = async game => {
   const under = (course: Course, to: { x: number; z: number }) => {
     swim.reset()
     const friend = game.settings.ghost === 'Friend' && profile.guests?.[course.id]
+    if (game.stage.weather.choice === 'Changing') game.stage.weather.startRace()
     race = new Race(course, friend ? friend.seconds : profile.records[course.id]?.value)
     run = { activity: game.swimmer.activity, step: 0.2, path: [], seconds: 0 }
     buoys.show(course, 1)
@@ -246,7 +253,8 @@ export const progress: CreateFeature = async game => {
   })
   const screen = new GoalsScreen({
     site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
-    outings: () => game.outings ?? [],
+    story,
+    outings: () => (game.outings ?? []).filter(o => o.id !== 'passage' || story.chapter() === 4),
     ghost: () => game.settings.ghost ?? 'Best',
     switchGhost() {
       game.settings.ghost = game.settings.ghost === 'Friend' ? 'Off' : game.settings.ghost === 'Off' ? 'Best' : 'Friend'

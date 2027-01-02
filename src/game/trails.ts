@@ -14,6 +14,15 @@ function route(name: string, points: [number, number, string][]): Trail {
   return { name, stops: points.map(([x, z, story]) => ({ x, z, story })) }
 }
 
+export const passage = route('Turtle Passage', [
+  [-166, -216, 'Here is the shell we came back for. Let the turtle choose how close to swim.'],
+  [-181, -191, 'Watch for grazed patches where the rock looks almost bare.'],
+  [-204, -163, 'Look back. The blue gap marks the channel between the gardens.'],
+  [-223, -142, 'Leave a clear path overhead. Turtles come up for air even while resting.'],
+  [-248, -116, 'This is the second feeding ground. See how the ledge shelters the water?'],
+  [-220, -101, 'From here you can see both sides of the channel. Next time, lead the way.'],
+])
+
 const trails: Record<string, Trail> = {
   'sand-harbor': route('Boulder garden', [
     [-408, 302, 'These granite boulders were rounded where they lie by frost, rain and waves. Look for the gaps beneath them.'],
@@ -36,14 +45,12 @@ const trails: Record<string, Trail> = {
     [102, -74, 'The fallen trees by the left bank belong to the turtles. Keep low and quiet and they will stay.'],
   ]),
   'neko-harbour': route('Along the ice', [
-    [-46, -36, 'Breathe out slowly and let the cold settle. Your suit is full of air, so you float high.'],
-    [-4, -58, 'Look down. The stones were carried here inside the glacier and dropped as it melted.'],
-    [28, -72, 'Listen. The small ice around us hisses as old air escapes. Push it aside with an open hand.'],
-    [56, -62, 'Brown weeds lie along the bottom here. Look between them for red sea stars.'],
-    [84, -52, 'The edge of the sea ice. Never swim beneath it without a line. Ours leads to a hole.'],
-    [96, -84, 'Look along the underside. Small algae grow there, and krill come to graze on them.'],
-    [62, -104, 'Hang still and look out into the blue. Penguins pass here as fast as birds.'],
-    [26, -118, 'Look back at the glacier. Stay well away from its front, as ice falls without warning.'],
+    [94, -44, 'The edge of the sea ice. Never swim beneath it without a line. Ours leads to a hole.'],
+    [79, -33, 'Look down. The stones were carried here inside the glacier and dropped as it melted.'],
+    [60, -32, 'Brown weeds lie along the bottom here. Look between them for red sea stars.'],
+    [41, -31, 'Listen. The small ice around us hisses as old air escapes. Push it aside with an open hand.'],
+    [22, -31, 'Hang still and look out into the blue. Penguins pass here as fast as birds.'],
+    [4, -29, 'Look back at the glacier. Stay well away from its front, as ice falls without warning. The landing beach is just behind us.'],
   ]),
   'fifty-metre-pool': route('First breaths', [
     [1.25, 14, 'Stop and float here. Breathe slowly and keep your shoulders loose.'],

@@ -9,6 +9,7 @@ import { gearEffects } from './gear'
 import { season } from '../site/seasons'
 import { warmthAt, watersOf } from '../site/waters'
 import { exposure, hazards } from '../sim/hazards'
+import { chill } from '../sim/cold'
 import { createSwimmer } from '../sim/step'
 import { fresh } from '../sim/vitals'
 import { createProfile } from './profile'
@@ -18,6 +19,7 @@ test('the charted tours stay in open swimming water between stops', () => {
   for (const { site } of DAYS) {
     const route = trailAt(site)
     if (!route) continue
+    const icy = !!site.info.polar
     expect(route.stops.length).toBeGreaterThanOrEqual(6)
     expect(route.stops.length).toBeLessThanOrEqual(8)
     let metres = 0
@@ -30,8 +32,8 @@ test('the charted tours stay in open swimming water between stops', () => {
         expect(site.terrain.roofAt(x, z)).toBe(Infinity)
       }
     }
-    expect(metres).toBeGreaterThan(250)
-    expect(metres).toBeLessThan(335)
+    expect(metres).toBeGreaterThan(icy ? 80 : 250)
+    expect(metres).toBeLessThan(icy ? 120 : 335)
   }
 })
 
@@ -169,5 +171,20 @@ test('both polar guides float with the swimmer through the initial cold shock', 
     tick(2)
     expect(game.guidance?.name).not.toContain('Float')
     if (scuba) expect(game.guidance?.name).toContain('Descend')
+  }
+})
+
+test('a slow beginner stays warm through both polar tours', () => {
+  const { site } = DAYS.find(d => d.info.id === 'neko-harbour')!
+  const { stops } = trailAt(site)!
+  const metres = stops.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - stops[i]!.x, p.z - stops[i]!.z), 0)
+  for (const scuba of [true, false]) {
+    const s = createSwimmer('test', site.info.entries[0]!, DAYS.find(d => d.site === site)!.env)
+    Object.assign(s, { mode: scuba ? 'underwater' : 'surface', immersion: 1, effort: 0.6 })
+    const v = fresh()
+    // Half a metre a second, half a minute down, three minutes at the safety stop and one to come up.
+    const seconds = metres / 0.5 + stops.length * 16 + (scuba ? 270 : 10)
+    for (let i = 0; i < seconds * 60; i++) chill(v, s, { water: -1.1, kit: gearEffects({ suit: 'dry' }).warmth, shelter: false, heated: true })
+    expect(v.heat).toBeGreaterThan(0.7)
   }
 })
