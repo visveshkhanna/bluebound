@@ -1,6 +1,7 @@
 import { markings } from '../life/marks'
 import { surveys } from '../site/index'
 import { addressOf, PLACES } from '../site/places'
+import { guest } from './keeping'
 import { leaveFor } from '../ui/visit'
 import { nameOf } from '../input/keys'
 import type { Game } from './game'
@@ -47,13 +48,14 @@ export function homecoming(game: Game) {
     if (here() && !game.company?.buddy) return 'Wait for the guide to arrive.'
     return held(game)
   }
-  function go() {
+  async function go() {
     if (blocked()) return
     const n = chapter()
     profile.tracked = HOME
     game.notebook.habitat.stop()
     game.save()
     if (!here()) {
+      if (guest) await game.keepNow?.()
       const to = place()
       leaveFor({ site: to.id, entry: surveys[to.id]!.entries[0]!, activity: 'snorkel', hour: 12 })
       location.assign(addressOf(to, location.search))

@@ -14,6 +14,8 @@ export const kitted = ({ swimmer: s }: Pick<Game, 'swimmer'>): string =>
   s.activity === 'scuba' && s.mode === 'underwater' ? 'Come up to the surface first. Your air is in the cylinder.' : ''
 const unkitted = (game: Game) => canChange(game) && !kitted(game)
 
+export const DEEP_SURF = 'The surf break is in deep water. Avoid deep water is on.'
+
 /** Whether any day here brings waves to surf. */
 export const rideable = ({ sea, otherSeas = [] }: SiteInfo) => [sea, ...otherSeas].some((day) => day.break)
 
@@ -37,8 +39,8 @@ export const activities: readonly { id: Activity; name: string; allowed(game: Ga
   { id: 'scuba', name: 'Scuba diving', allowed: canChange },
   {
     id: 'surf', name: 'Surfing',
-    allowed: game => canChange(game) && rideable(game.site.info) && !game.swimmer.passage && game.swimmer.mode !== 'underwater',
-    why: game => !canChange(game) || game.swimmer.passage || rideable(game.site.info) ? 'Not where you are now. Come up first.' : 'There are no waves to ride here. Choose a place with surf in Explore.',
+    allowed: game => !game.settings?.shallow && canChange(game) && rideable(game.site.info) && !game.swimmer.passage && game.swimmer.mode !== 'underwater',
+    why: game => game.settings?.shallow ? DEEP_SURF : !canChange(game) || game.swimmer.passage || rideable(game.site.info) ? 'Not where you are now. Come up first.' : 'There are no waves to ride here. Choose a place with surf in Explore.',
   },
   craft('kayak', 'Kayaking'),
   craft('paddleboard', 'Paddleboarding'),

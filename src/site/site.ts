@@ -29,6 +29,8 @@ export interface Entry {
   z: number
   /** Point the swimmer looks at on arrival. */
   facing: [number, number]
+  /** Length in metres of the sand channel along the entry heading. */
+  sandChannel?: number
   labelLeft?: boolean
   /** Begins at the wheel of the boat moored there. */
   aboard?: true

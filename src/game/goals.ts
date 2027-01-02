@@ -32,6 +32,7 @@ interface Step {
   text: string
   region?: string
   target?: [number, number, number]
+  hint?: [number, number, number]
   test: (o: Observation) => boolean
 }
 
@@ -352,7 +353,7 @@ export const goals: Goal[] = [
     story: 'Cold creeps in at the fingers and slows every stroke. Turn back while swimming still feels easy.',
     steps: [
       step('Swim until you feel the cold', o => afloat(o) && (o.swimmer.vitals?.heat ?? 1) < 0.7),
-      { ...among('Go in by the stove of the orange refuge, or sit in the boat, until you are warm', 'warmed'), target: [51.5, 45.5, 3] },
+      { ...among('Go in by the stove of the orange refuge, or sit in the boat, until you are warm', 'warmed'), hint: [51.5, 45.5, 3] },
     ],
   },
   { id: 'length', site: pool, name: 'From wall to wall',
@@ -405,7 +406,8 @@ export const swimwearColours = [
 export const rewards = [...gearList, ...swimwearColours].filter(item => !!item.unlock)
 
 export function destination(s: Step, info: SiteInfo) {
-  if (s.target) return { x: s.target[0], z: s.target[1], radius: s.target[2] }
+  const point = s.target ?? s.hint
+  if (point) return { x: point[0], z: point[1], radius: point[2] }
   if (s.region) return info.regions.find(r => r.name === s.region)
 }
 
@@ -420,7 +422,7 @@ export function advance(goal: Goal, progress: number, o: Observation): number {
   const at = destination(next, o.info)
   const { x, z } = o.swimmer.position
   if (next.region && !at) return progress
-  if (at && Math.hypot(x - at.x, z - at.z) > at.radius) return progress
+  if (at && !next.hint && Math.hypot(x - at.x, z - at.z) > at.radius) return progress
   return next.test(o) ? (goal.steps.indexOf(next) + 1) / goal.steps.length : progress
 }
 

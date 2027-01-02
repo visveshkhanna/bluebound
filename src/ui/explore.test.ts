@@ -67,7 +67,11 @@ test('search changes chart and travel action, Escape clears before leaving', asy
   input.value = 'Hanauma'
   input.dispatchEvent(new document.defaultView!.Event('input'))
   await vi.waitFor(() => expect(screen.root.querySelector('.primary')?.textContent).toContain('North'))
+  const button = screen.root.querySelector<HTMLButtonElement>('.primary')!
+  button.dispatchEvent(new document.defaultView!.Event('blur'))
+  expect(button.textContent).toContain('North')
   click('.primary')
+  expect(button.textContent).toContain('North')
   expect(actions.travel).toHaveBeenCalledWith('hanauma-bay', expect.anything())
   expect(screen.escape()).toBeUndefined()
   expect(input.value).toBe('')

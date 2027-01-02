@@ -108,6 +108,22 @@ test('a tracked call waits for a visible swimmer before freeing the turtle', () 
   expect(nearest(game)).toBeUndefined()
 })
 
+test('a distant gull waits until the swimmer is free ashore or near the net', () => {
+  for (const ashore of [true, false]) {
+    const { game, run } = incident(true)
+    const say = vi.spyOn(game.hud, 'say')
+    game.swimmer.mode = 'surface'
+    game.swimmer.position.z = -260
+    run(60)
+    expect(say).not.toHaveBeenCalled()
+    if (ashore) game.swimmer.mode = 'walk'
+    else game.swimmer.position.z = -20
+    run(60)
+    expect(say).toHaveBeenCalledOnce()
+    expect(say.mock.calls[0]![0]).toContain('gull')
+  }
+})
+
 test('lifting the loose end lets the gull leave without touching it', () => {
   const { run, profile, game, rescue } = incident(true)
   run(3)
@@ -185,9 +201,11 @@ test('both responders keep their jobs until someone reaches the line and draws i
   run(3900)
   expect(animal.snagged).toBe(true)
   expect(rescue.hint).toContain('Backup on the way')
+  const watch = vi.spyOn(game.cameras, 'watch')
   second.body.position.x = 1
   run(245)
   expect(second.gesture).toBe('gather')
+  expect(Math.cos(watch.mock.calls[0]![3]!)).toBeGreaterThan(0.4)
   expect(first.duty).toMatchObject({ wildlife: { x: 4.8 } })
   expect(animal.snagged).toBe(true)
   run(65)

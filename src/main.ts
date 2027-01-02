@@ -414,6 +414,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     canvas.toBlob((blob) => {
       if (!blob) return photo.say('That photo could not be saved. Please try again.')
       game.events.send('photo', { ...shot, blob })
+      if (guest) return photo.say('Saved to your notebook until this guest outing ends.')
       const link = document.createElement('a')
       link.href = URL.createObjectURL(blob)
       link.download = `Bluebound ${site.info.name} ${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.jpg`
@@ -577,7 +578,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     swimmer.gearFirst = true
     open(swimmer)
   }
-  const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = (to, plan) => {
+  const travel: ConstructorParameters<typeof ExploreScreen>[1]['travel'] = async (to, plan) => {
+    if (guest) await game.keepNow?.()
     const { doing, start, ...visit } = plan
     leaveFor({ site: to, activity: activityOf(doing), ...visit, begin: { doing, start } })
     location.assign(addressOf(placeBy(to)!, location.search))
