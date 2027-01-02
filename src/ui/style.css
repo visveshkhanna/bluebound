@@ -1720,6 +1720,7 @@ input::placeholder {
   color: var(--foam);
   font-size: .8rem;
   max-width: 38%;
+  min-height: 13%;
   line-height: 1.1;
 }
 .pins button[aria-pressed=true], .pins button:focus { background: var(--land); color: var(--ink); z-index: 2; }
@@ -1737,3 +1738,17 @@ input::placeholder {
 .line[aria-label='Guide voice'] .pips { display: none; }
 .line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
 .line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }
+
+.spell:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: .18rem;
+  margin-block: .5rem;
+}
+.spell button {
+  padding: .3rem 0;
+  min-width: 0;
+  font-size: .89rem;
+}
+.spell button:nth-last-child(3) { font-size: .62rem; }
+.spell button:nth-last-child(-n+2) { grid-column: span 4; }

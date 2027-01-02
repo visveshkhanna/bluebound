@@ -29,6 +29,8 @@ test('a warning interrupts a hint and has priority until it finishes', () => {
 test('guide describes the controls in spoken sentences', () => {
   const read = (action: string) => narration(instruction('E', action))
   expect(read('Pick up bottle')).toBe('Use the E key to pick up bottle')
+  expect(read('Surf    Recording 2 s')).toBe('Surf. Recording 2 seconds')
+  expect(narration('Buddy · How are you? · U OK · hold for signals')).toBe('Buddy. How are you? Press the U key to say OK, or hold it for signals')
   expect(read('Hold to record · Surf')).toBe('Hold the E key to record. Surf')
   expect(read('Tangled green turtle · Hold to report location · 2 s')).toBe('Tangled green turtle. Hold the E key to report location. 2 seconds')
   expect(read('Tangled green turtle · 1 m ahead')).toBe('Tangled green turtle. 1 metre ahead')
@@ -39,4 +41,16 @@ test('guide describes the controls in spoken sentences', () => {
   expect(narration('Hold Space to come up.')).toBe('Hold space bar to come up.')
   expect(cueOf('Surf · Recording 1 s')).toBe(cueOf('Surf · Recording 3 s'))
   expect(cueOf('Loose net · 3 ft left')).not.toBe(cueOf('Loose net · 3 ft right'))
+})
+
+test('pad buttons and sticks have spoken names', async () => {
+  const { device } = await import('../input/device')
+  device.use('pad')
+  try {
+    expect(narration('Hold RT to rise.')).toBe('Hold right trigger to rise.')
+    expect(narration('Press ✕ to dive.')).toBe('Press cross to dive.')
+    expect(narration(instruction('X', 'Pick up mask'))).toBe('Use the X button to pick up mask')
+  } finally {
+    device.use('keys')
+  }
 })

@@ -62,7 +62,7 @@ export class WorldMap {
     this.pins.style.backgroundSize = `${scale * 100}% ${scale * 100}%`
     this.pins.style.backgroundPosition = scale === 1 ? '0 0' : `${left / (1 - scale)}% ${top / (1 - scale)}%`
     const labels: { x: number; y: number }[] = []
-    for (const place of places) {
+    for (const place of [...places].sort((a, b) => surveys[b.id]!.latitude - surveys[a.id]!.latitude)) {
       const { id, name } = place
       const { latitude, longitude } = surveys[id]!
       const x = 50 + ((longitude - lon + 540) % 360 - 180) * scale / 3.6
@@ -77,12 +77,8 @@ export class WorldMap {
       const show = () => { this.caption.textContent = name + ' · ' + latitude + ', ' + longitude }
       pin.onfocus = pin.onmouseenter = show
       if (id === selected.id) show()
-      const target = Math.max(6, Math.min(94, y))
-      let label = target
-      for (let i = 1; i < 18 && labels.some(p => Math.abs(p.x - x) < 33 && Math.abs(p.y - label) < 11); i++) {
-        const next = target + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 12
-        if (next > 4 && next < 96) label = next
-      }
+      const rows = [11, 30, 49, 68, 87].sort((a, b) => Math.abs(a - y) - Math.abs(b - y))
+      const label = rows.find(row => !labels.some(p => Math.abs(p.x - x) < 40 && p.y === row)) ?? y
       labels.push({ x, y: label })
       const line = el('i')
       line.style.cssText = `left:${x}%;top:${Math.min(label, y)}%;height:${Math.abs(label - y)}%`

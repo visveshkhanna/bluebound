@@ -75,9 +75,10 @@ export async function upgrade(browser, check) {
       check(await preview.locator('.place:focus').getAttribute('data-site') === 'waimea-bay', 'search selects the matching place and moves focus')
       await preview.keyboard.press('Escape')
       check(await field.inputValue() === '' && await field.isVisible(), 'Escape clears the field first')
-      await preview.getByRole('button', { name: 'World map' }).click()
+      await field.press('Tab')
       await preview.keyboard.press('Enter')
-      check(await preview.locator('.pins button:focus').getAttribute('data-site') === 'waimea-bay', 'zoom keeps the selected pin in focus')
+      await preview.keyboard.press('Enter')
+      check(await preview.locator('.pins button:focus').getAttribute('data-site', { timeout: 2500 }).catch(() => null) === 'waimea-bay', 'zoom keeps the selected pin in focus')
       await preview.keyboard.press('Escape')
       await preview.getByText('Explore', { exact: true }).waitFor()
     } finally {
@@ -128,7 +129,7 @@ export async function upgrade(browser, check) {
     check(await page.locator('html').getAttribute('data-release') === 'second', 'other open tabs prevent switching')
     await second.close()
     await apply.click()
-    await page.locator('html:not([data-release])').waitFor()
+    await page.locator('html:not([data-release])').waitFor({ state: 'attached', timeout: 12000 })
     await explore.waitFor()
     check(true, 'the menu applies an update after the other tab closes')
   } finally {

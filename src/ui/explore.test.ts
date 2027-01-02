@@ -73,3 +73,26 @@ test('search changes chart and travel action, Escape clears before leaving', asy
   expect(input.value).toBe('')
   expect(screen.escape()).toBe(false)
 })
+
+test('a controller can spell a query and back out without leaving Explore', async () => {
+  const { device } = await import('../input/device')
+  device.use('pad')
+  try {
+    const { screen } = explore(true)
+    const input = screen.root.querySelector('input')!
+    const press = new document.defaultView!.Event('keydown')
+    input.dispatchEvent(Object.assign(press, { key: 'Enter' }))
+    const grid = screen.root.querySelector<HTMLElement>('.spell')!
+    expect(grid.hidden).toBe(false)
+    const choose = (name: string) => [...grid.querySelectorAll('button')].find(b => b.textContent === name)!.click()
+    for (const key of ['W', 'A', 'X', 'Delete', 'I', 'M']) choose(key)
+    expect(input.value).toBe('WAIM')
+    expect(screen.root.querySelector('.place[aria-pressed=true]')?.textContent).toContain('Waimea')
+    screen.escape()
+    expect(grid.hidden).toBe(true)
+    screen.escape()
+    expect(input.value).toBe('')
+  } finally {
+    device.use('keys')
+  }
+})

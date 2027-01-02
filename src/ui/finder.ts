@@ -1,3 +1,5 @@
+import { device } from '../input/device'
+import { menuCap } from '../input/keys'
 import type { Game } from '../game/game'
 import { WorldMap } from './worldMap'
 import { PLACES, type Place } from '../site/places'
@@ -16,7 +18,8 @@ export class Finder {
   readonly root = el('div', { className: 'finder' })
   private world = new WorldMap(p => this.choose(p))
   readonly map = this.world.root
-  private query = el('input', { type: 'search', placeholder: 'Place, animal, activity, level or lat, lon', maxLength: 80 })
+  private query = el('input', { type: 'search', maxLength: 80 })
+  private letters = el('div', { className: 'spell', hidden: true })
   private message = el('p', { role: 'status' })
   private list = el('div', { className: 'places' })
   private only = false
@@ -33,6 +36,11 @@ export class Finder {
     this.query.setAttribute('aria-label', 'Search places by name, region, country, animal, activity, difficulty or coordinates')
     this.query.oninput = () => this.filter()
     this.query.onkeydown = e => {
+      if (e.key === 'Enter' && device.now === 'pad') {
+        e.preventDefault()
+        this.spell()
+        return
+      }
       if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault()
         const buttons = this.list.querySelectorAll<HTMLButtonElement>('.place')
@@ -43,10 +51,38 @@ export class Finder {
         if (e.key === 'Enter') first?.click()
       }
     }
-    this.root.append(this.query, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list)
+    this.root.append(this.query, this.letters, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list)
+  }
+
+  private spell() {
+    const grid = this.letters
+    if (!grid.childElementCount) {
+      for (const cap of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,- ', 'Delete', 'Results']) {
+        grid.append(button(cap === ' ' ? 'Space' : cap, () => {
+          if (cap === 'Results') {
+            grid.hidden = true
+            const first = this.list.querySelector<HTMLButtonElement>('.place')
+            return (first ?? this.query).focus()
+          }
+          const q = this.query
+          q.value = cap === 'Delete' ? q.value.slice(0, -1) : (q.value + cap).slice(0, q.maxLength)
+          this.filter()
+        }))
+      }
+      grid.addEventListener('focusout', e => {
+        if (!grid.contains(e.relatedTarget as Node | null)) grid.hidden = true
+      })
+    }
+    grid.hidden = false
+    grid.querySelector('button')!.focus()
   }
 
   clear() {
+    if (!this.letters.hidden) {
+      this.letters.hidden = true
+      this.query.focus()
+      return true
+    }
     if (!this.query.value && !this.only) return false
     this.query.value = ''
     this.only = false
@@ -65,6 +101,8 @@ export class Finder {
 
   open() {
     this.statuses.clear()
+    this.letters.hidden = true
+    this.query.placeholder = device.now === 'pad' ? 'Search places · ' + menuCap('Enter') + ' to type' : 'Place, animal, activity, level or lat, lon'
     this.query.value = ''
     this.only = false
     this.showMap(false)
