@@ -63,7 +63,7 @@ export class TideTable {
     if (this.drawn !== key) this.curve(tide, date, units)
     this.drawn = key
     const says = tideNow(tide, { hour, date }, units)
-    this.words.replaceChildren(el('strong', {}, 'Tide'), ` ${says.now}. ${says.next}.`)
+    this.words.replaceChildren(el('strong', {}, tide.approximate ? 'Approximate tide' : 'Tide'), ` ${says.now}. ${says.next}.`)
     const x = (hour / 24) * WIDE
     this.mark.setAttribute('transform', `translate(${x.toFixed(1)} 0)`)
     this.mark.lastElementChild!.setAttribute('cy', this.y(levelAt(tide, { hour, date })).toFixed(1))

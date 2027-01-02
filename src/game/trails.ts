@@ -86,7 +86,7 @@ const trails: Record<string, Trail> = {
 }
 
 export function trailAt({ info, terrain }: Site): Trail | undefined {
-  if (trails[info.id]) return trails[info.id]
+  if (trails[info.id] ?? info.trail) return trails[info.id] ?? info.trail
   const signs = info.reef.trail
   if (signs?.length && info.id === 'trunk-bay') {
     const stops = signs.filter((_, i) => i % 2 === 0 && i !== 2).map(({ x, z, title, lines }) => ({ x, z, story: title + '. ' + lines[0] }))

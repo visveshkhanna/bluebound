@@ -91,7 +91,7 @@ export class Fish implements Layer {
   static async load(url: string, seed: number, site: Site, stage: Stage): Promise<Fish> {
     const [pack, info] = await Promise.all([
       openPack<FishPack>(url),
-      fetch(`${import.meta.env.BASE_URL}sites/${site.info.id}/fish.json`).then((r) => {
+      site.info.fish ?? fetch(`${import.meta.env.BASE_URL}sites/${site.info.id}/fish.json`).then((r) => {
         if (!r.ok) throw new Error(`Could not load the fish of this site (${r.status})`)
         return r.json() as Promise<FishInfo>
       }),

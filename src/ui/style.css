@@ -1878,3 +1878,26 @@ input::placeholder {
   bottom: 4.4rem;
   width: 15rem;
 }
+
+/* Places that are made on request from open maps. */
+.rough {
+  width: fit-content;
+  padding: 0.05rem 0.5rem;
+  border: 1px dashed var(--land);
+  color: var(--land);
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+.offers { margin-top: 0.9rem; }
+.offers h3 {
+  margin: 0 0.6rem 0.2rem;
+  color: var(--dim);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+.offers .small, .finder .offers .small { margin: 0.5rem 0.6rem 1rem; color: var(--dim); }
+.explore-making { display: grid; gap: 0.7rem; width: min(100%, 26rem); margin-top: 20vh; }
+.explore-truth { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; width: min(100%, 50rem); margin-top: 0.8rem; }
+.explore-truth p { margin: 0; }
+.pins { cursor: crosshair; }
+.pins .asked { z-index: 3; border: 2px solid var(--foam); background: var(--ink); }

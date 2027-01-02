@@ -13,9 +13,10 @@ import { Buoys } from '../view/buoys'
 import { activities } from './activities'
 import type { CreateFeature } from './game'
 import { advance, gentle, current, destination, goalsAt, rewards, type Observation } from './goals'
-import { distance, Race, races, stopwatch, type Course } from './races'
+import { distance, Race, racesAt, stopwatch, type Course } from './races'
 import { best, logDive, logRide, logTrip, Swim, swimming } from './records'
 import { layer } from '../sim/step'
+import { sceneOf } from '../site/coast/scenes'
 import { Store } from './store'
 import { held } from './travel'
 
@@ -57,13 +58,17 @@ export const progress: CreateFeature = async game => {
     if ((game.mode === 'play' || game.mode === 'pause') && !game.flying) remember()
   }
   await store.load()
+  if (info.approximate) {
+    const scene = sceneOf(site)
+    if (scene) (profile.scenes ??= {})[site] = scene
+  }
   store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
   const local = goalsAt(info)
   const quiet = local.map(gentle)
   const stories = () => game.settings.calmAnimals ? quiet : local
-  const courses = races[site]!.filter(c => !c.craft || !refusal(game.environment, c.craft))
+  const courses = racesAt(info).filter(c => !c.craft || !refusal(game.environment, c.craft))
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
   game.stage.add(buoys)

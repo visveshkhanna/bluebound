@@ -1,5 +1,6 @@
 import type { CraftKind } from '../sim/craft'
 import { TICK, type Swimmer } from '../sim/types'
+import type { SiteInfo } from '../site/site'
 import { swimming } from './records'
 
 export interface Mark { x: number; z: number }
@@ -62,6 +63,11 @@ export const races: Record<string, Course[]> = {
   'neko-harbour': courses('neko-harbour', 'Landing beach', { x: -10, z: -22 }, { x: -110, z: -22 },
     'The dome', { x: -96, z: -150 }, [{ x: -120, z: -30 }, { x: -70, z: -100 }, { x: 40, z: -70 }]),
   'fifty-metre-pool': lengths('fifty-metre-pool', 'Shallow end', -1.25, 24.3),
+}
+
+/** The races of a place, if it has any. */
+export function racesAt({ id, course }: Pick<SiteInfo, 'id' | 'course'>): Course[] {
+  return races[id] ?? (course ? courses(id, course.from, course.start, course.turn, course.point, course.far, course.rough) : [])
 }
 
 /** How a race stands, for the display. */

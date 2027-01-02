@@ -1,4 +1,4 @@
-import { PLACES } from '../site/places'
+import { placeBy } from '../site/coast/scenes'
 
 const ANYWHERE: readonly string[] = [
   'Water takes away red light first. Below about ten metres, a cut on your hand looks green.',
@@ -65,7 +65,7 @@ const HERE: Readonly<Record<string, readonly string[]>> = {
 /** True things to read while waiting for a place. Those about it come up as often as all the rest. */
 export function tipsFor(site: string): readonly string[] {
   const here = HERE[site] ?? []
-  const inland = PLACES.find((p) => p.id === site)?.body
+  const inland = placeBy(site)?.body
   const wide = inland ? ANYWHERE : [...ANYWHERE, ...SEA]
   const often = Math.max(1, Math.round(wide.length / Math.max(1, here.length)))
   return [...wide, ...Array.from({ length: often }, () => here).flat()]

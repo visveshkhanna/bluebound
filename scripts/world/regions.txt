@@ -1,0 +1,175 @@
+# Stretches of coast, islands and waters that people ask for by name: name, country, latitude, longitude of a fine piece of shore.
+Goa|IN|15.494|73.768
+Kerala|IN|8.395|76.975
+Andaman Islands|IN|11.987|92.951
+Lakshadweep|IN|10.563|72.637
+Konkan|IN|16.015|73.462
+Maldives|MV|4.246|73.500
+Male Atoll|MV|4.246|73.500
+Ari Atoll|MV|3.861|72.835
+Great Barrier Reef|AU|-14.668|145.461
+Lizard Island|AU|-14.668|145.461
+Whitsundays|AU|-20.283|149.042
+Bondi Beach|AU|-33.892|151.277
+Gold Coast|AU|-28.003|153.432
+Great Ocean Road|AU|-38.543|143.978
+Ningaloo Reef|AU|-22.690|113.672
+Tasmania|AU|-42.160|148.305
+Rottnest Island|AU|-32.001|115.507
+Cape Byron|AU|-28.640|153.626
+Algarve|PT|37.087|-8.669
+Azores|PT|37.717|-25.443
+Madeira|PT|32.638|-16.935
+Costa Brava|ES|41.819|3.066
+Costa del Sol|ES|36.512|-4.637
+Ibiza|ES|38.871|1.373
+Mallorca|ES|39.361|3.229
+Menorca|ES|39.934|3.958
+Canary Islands|ES|28.055|-16.733
+Tenerife|ES|28.055|-16.733
+Lanzarote|ES|28.845|-13.787
+Galicia|ES|42.225|-8.903
+French Riviera|FR|43.675|7.225
+Brittany|FR|48.830|-3.510
+Normandy|FR|49.708|0.198
+Corsica|FR|41.593|9.297
+Calanques|FR|43.210|5.450
+Amalfi Coast|IT|40.628|14.485
+Cinque Terre|IT|44.145|9.650
+Sardinia|IT|40.998|9.630
+Sicily|IT|38.033|12.895
+Capri|IT|40.550|14.232
+Santorini|GR|36.362|25.480
+Crete|GR|35.271|23.541
+Corfu|GR|39.670|19.702
+Zakynthos|GR|37.859|20.625
+Dalmatia|HR|43.260|16.640
+Bodrum Peninsula|TR|37.020|27.240
+Turkish Riviera|TR|36.270|29.410
+Cornwall|GB|50.217|-5.480
+Devon|GB|50.220|-3.775
+Isle of Skye|GB|57.290|-6.180
+Outer Hebrides|GB|57.960|-7.090
+Pembrokeshire|GB|51.777|-5.107
+Connemara|IE|53.410|-10.145
+Ring of Kerry|IE|51.775|-10.145
+Norwegian fjord|NO|62.101|7.095
+Geirangerfjord|NO|62.101|7.095
+Sognefjord|NO|61.180|6.840
+Hardangerfjord|NO|60.380|6.330
+Lofoten|NO|68.226|14.560
+Svalbard|SJ|78.229|15.600
+Iceland|IS|63.403|-19.045
+Faroe Islands|FO|62.022|-6.770
+Stockholm Archipelago|SE|59.285|18.920
+Gotland|SE|57.870|19.040
+Baltic Sea|PL|54.450|18.580
+Crimea|UA|44.410|34.020
+Red Sea|EG|27.260|33.835
+Sinai|EG|27.855|34.315
+Dahab|EG|28.500|34.521
+Aqaba|JO|29.440|34.975
+Zanzibar|TZ|-5.725|39.300
+Seychelles|SC|-4.361|55.827
+Mauritius|MU|-20.455|57.315
+Reunion|RE|-21.085|55.222
+Madagascar|MG|-13.395|48.205
+Cape Town|ZA|-33.951|18.377
+Cape of Good Hope|ZA|-34.350|18.475
+Garden Route|ZA|-34.055|23.380
+Skeleton Coast|NA|-21.780|13.955
+Cape Verde|CV|16.595|-22.905
+Bali|ID|-8.692|115.262
+Lombok|ID|-8.895|116.280
+Komodo|ID|-8.540|119.495
+Raja Ampat|ID|-0.560|130.650
+Gili Islands|ID|-8.350|116.040
+Phuket|TH|7.898|98.294
+Phi Phi Islands|TH|7.738|98.772
+Koh Samui|TH|9.530|100.063
+Koh Tao|TH|10.100|99.828
+Ha Long Bay|VN|20.905|107.080
+Palawan|PH|11.180|119.390
+Boracay|PH|11.965|121.920
+Cebu|PH|9.520|123.370
+Tioman|MY|2.820|104.160
+Langkawi|MY|6.290|99.728
+Borneo|MY|4.240|118.630
+Sri Lanka|LK|5.942|80.455
+Tokyo Bay|JP|35.632|139.880
+Okinawa|JP|26.505|127.855
+Shonan|JP|35.305|139.480
+Izu Peninsula|JP|34.650|138.955
+Hokkaido|JP|43.335|140.345
+Jeju|KR|33.394|126.240
+Hainan|CN|18.225|109.515
+Kamchatka|RU|52.870|158.690
+Bay of Islands|NZ|-35.225|174.215
+Abel Tasman|NZ|-40.930|173.060
+Milford Sound|NZ|-44.640|167.900
+Coromandel|NZ|-36.830|175.790
+Fiji|FJ|-17.770|177.190
+Tahiti|PF|-17.620|-149.620
+Bora Bora|PF|-16.540|-151.737
+Moorea|PF|-17.490|-149.850
+Cook Islands|CK|-21.270|-159.735
+Samoa|WS|-14.040|-171.730
+Tonga|TO|-18.660|-174.030
+Vanuatu|VU|-17.700|168.190
+New Caledonia|NC|-22.305|166.445
+Palau|PW|7.160|134.380
+Galapagos|EC|-0.745|-90.305
+Easter Island|CL|-27.074|-109.323
+Patagonia|AR|-42.600|-64.280
+Chilean fjords|CL|-45.470|-72.690
+Cape Horn|CL|-54.935|-67.610
+Rio de Janeiro|BR|-22.986|-43.200
+Copacabana|BR|-22.972|-43.182
+Fernando de Noronha|BR|-3.847|-32.440
+Bahia|BR|-12.570|-38.000
+Yucatan|MX|20.210|-87.425
+Cancun|MX|21.085|-86.770
+Cozumel|MX|20.370|-87.025
+Baja California|MX|22.880|-109.900
+Los Cabos|MX|22.880|-109.900
+Belize Barrier Reef|BZ|16.750|-88.080
+Bay Islands|HN|16.290|-86.600
+Costa Rica|CR|9.380|-84.145
+Cuba|CU|23.175|-81.190
+Jamaica|JM|18.335|-78.335
+Barbados|BB|13.170|-59.637
+Bahamas|BS|25.080|-77.440
+Exuma|BS|24.140|-76.420
+Turks and Caicos|TC|21.795|-72.180
+Cayman Islands|KY|19.340|-81.385
+Aruba|AW|12.560|-70.055
+Curacao|CW|12.375|-69.155
+Bonaire|BQ|12.160|-68.285
+Saint Lucia|LC|13.850|-61.065
+Martinique|MQ|14.455|-60.880
+Puerto Rico|PR|18.335|-65.255
+Bermuda|BM|32.250|-64.820
+Florida Keys|US|24.660|-81.270
+Miami Beach|US|25.785|-80.129
+Outer Banks|US|35.560|-75.465
+Cape Cod|US|41.875|-69.950
+Maine|US|44.330|-68.185
+Big Sur|US|36.240|-121.810
+Malibu|US|34.005|-118.800
+Monterey Bay|US|36.620|-121.920
+Oregon Coast|US|45.890|-123.965
+Puget Sound|US|47.580|-122.410
+Alaska|US|57.040|-135.370
+Maui|US|20.690|-156.445
+Kauai|US|22.220|-159.520
+Big Island|US|19.620|-155.985
+Vancouver Island|CA|49.050|-125.740
+Nova Scotia|CA|44.500|-63.920
+Newfoundland|CA|47.700|-52.715
+Greenland|GL|69.215|-51.110
+Antarctic Peninsula|AQ|-64.840|-62.530
+South Georgia|GS|-54.285|-36.495
+Falkland Islands|FK|-51.690|-57.780
+Oman|OM|23.560|58.650
+Dubai|AE|25.200|55.235
+Bosphorus|TR|41.205|29.110

@@ -62,8 +62,8 @@ interface Passage extends Range {
 }
 
 export interface Offshore {
-  nursery: Range
-  singer: Range
-  traveller: Passage
-  spinners: Passage
+  nursery?: Range
+  singer?: Range
+  traveller?: Passage
+  spinners?: Passage
 }
