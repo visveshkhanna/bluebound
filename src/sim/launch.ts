@@ -51,7 +51,7 @@ export function launches(env: Environment, entry: Pick<Entry, 'x' | 'z'>, count:
       const z = entry.z - sin(sea) * along - cos(sea) * down
       const ground = terrain.heightAt(x, z)
       const dry = 0.35 + Math.min(1, 1.1 * env.sea.reach(x, z))
-      if (ground > dry + 0.5 || ground < dry) continue
+      if (ground > dry + 0.28 || ground < dry) continue
       if (found.some((f) => hypot(f.x - x, f.z - z) < gap)) continue
       if (terrain.walls?.keepOut({ x, z }, 2.2)) continue
       const yaw = seaward(env, x, z)

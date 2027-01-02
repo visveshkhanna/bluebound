@@ -349,6 +349,20 @@ describe('launching', () => {
     }
   })
 
+  test.each(IDS)('at %s it takes little over twenty seconds at most to be under way', (id) => {
+    const { env, site } = places[id]
+    for (const entry of site.info.entries) CRAFTS.forEach((kind, i) => {
+      const spot = launchAt(env, site.info.entries, entry, 3)!.spots[i]!
+      const a = afloat(kind, { seated: false, id })
+      beach(a.c, a.env, spot.x, spot.z, spot.yaw)
+      Object.assign(a.s.position, { ...onHull(a.c, 1, 0), y: a.c.y })
+      takeCraft(a.world, a.s, 0, a.env)
+      let seconds = 0
+      while (a.s.crew?.phase !== 'ride' && seconds < 60) { a.run(0.5); seconds += 0.5 }
+      expect(seconds, kind + ' at ' + entry.name).toBeLessThanOrEqual(22)
+    })
+  }, 60_000)
+
   test('is refused with a reason where the water is too small', () => {
     const pool = { water: [[0, 0], [25, 0], [25, 12], [0, 12]] as [number, number][], soften: 1, maxLandHeight: 2 }
     for (const kind of CRAFTS) expect(refusal({ bounds: pool }, kind)).toMatch(/too little room/)

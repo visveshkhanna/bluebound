@@ -740,7 +740,9 @@ function haul(s: Swimmer, c: Craft, crew: Crew, env: Environment, world: World):
   // The bow is turned to the water first, whichever way it goes.
   c.yaw = wrap(c.yaw + clamp(wrap(goal - c.yaw), -0.9 * dt, 0.9 * dt))
   const faces = ramp(0.9, 0.35, abs(wrap(goal - c.yaw)))
-  const pace = h.haul * ramp(0, 0.6, crew.elapsed) * faces * (crew.out ? 1 : 0.9)
+  // Water that carries the hull makes it easier to pull.
+  const light = 1 + 0.35 * ramp(h.draft, h.draft + 0.15, -ground)
+  const pace = h.haul * light * ramp(0, 0.6, crew.elapsed) * faces * (crew.out ? 1 : 0.9)
   const x = c.x - sin(way) * pace * dt, z = c.z - cos(way) * pace * dt
   const next = terrain.heightAt(x, z)
   const steep = (next - ground) / max(1e-4, pace * dt) > 0.62
@@ -768,7 +770,9 @@ function haul(s: Swimmer, c: Craft, crew: Crew, env: Environment, world: World):
   s.effort = mix(s.effort, 0.55, 4 * dt)
   s.pitch = 0
   const dry = 0.3 + 1.1 * env.sea.reach(c.x, c.z) * ramp(4, 0, -ground)
-  const there = crew.out ? -terrain.heightAt(c.x, c.z) > FLOATS + h.draft : ground > min(1.3, dry) || steep || blocked
+  // On a long shelf less water has to do, or it would be a walk of half a minute.
+  const enough = h.draft + FLOATS - 0.28 * ramp(6, 10, crew.elapsed)
+  const there = crew.out ? -terrain.heightAt(c.x, c.z) > enough : ground > min(1.3, dry) || steep || blocked
   if (there || crew.elapsed > 45) {
     if (crew.out) {
       c.ashore = false
