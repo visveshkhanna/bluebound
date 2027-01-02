@@ -18,6 +18,7 @@ import type { FishInfo } from '../life/fish/species'
 import { nameOf } from '../input/keys'
 import { everywhere, placeBy } from '../site/coast/scenes'
 import { survey } from './chart'
+import { pagesOf } from '../site/sealife'
 import type { SiteInfo } from '../site/site'
 import { el } from './dom'
 import { act, explain, pick, type Row } from './rows'
@@ -46,13 +47,15 @@ async function residents(site: string): Promise<Page[]> {
   for (const { species } of info.grazers ?? []) large.add(species)
   if (info.eagleRay) large.add('Eagle ray')
   if (info.stingrays?.length) large.add('Southern stingray')
-  if (info.seaLions?.length) large.add('California sea lion')
+  for (const { species } of info.seaLions ?? []) large.add(species ?? 'California sea lion')
+  for (const { species } of [...(info.seals ?? []), ...(info.pods ?? [])]) large.add(species)
+  if (info.frost?.colony) large.add('Gentoo penguin')
   if (info.leopardSharks?.length) large.add('Leopard shark')
   if (info.grayWhale) large.add('Gray whale')
   if (info.offshore?.spinners) large.add('Spinner dolphin')
   if (info.offshore?.singer || info.offshore?.traveller) large.add('Humpback whale')
   if (info.polar) for (const a of ['Gentoo penguin', ...info.polar.seals.map(s => s.species), ...(info.polar.whales ? ['Humpback whale'] : [])]) large.add(a)
-  const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...(info.crayfish ? ['Signal crayfish'] : [])]
+  const small = [...(info.polar ? ['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'] : []), ...(info.birds ?? []).flatMap(b => WAYS[b.kind].name ?? []), ...pagesOf(info.small), ...(info.crayfish ? ['Signal crayfish'] : [])]
   return [...Array.from(large, id => ({ id, ...LARGE[id]! })), ...small.map(id => ({ id, ...SMALL[id]! })), ...fish.species.map(r => ({ id: r.id, ...FISH[r.id], where: placeOf(r, info.waters?.body) }))].map(page => ({ ...page, ...info.notes?.[page.id] }))
 }
 

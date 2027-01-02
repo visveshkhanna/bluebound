@@ -9,7 +9,8 @@ import { seaLions } from './cove'
 import { looms, release, type Body, type Kin, type LoadKin } from './kin'
 import { gentoos } from './penguins'
 import { eagleRays } from './ray'
-import { crabeaters, leopards, weddells } from './seals'
+import { belugas, orcas, porpoises } from './pods'
+import { crabeaters, harbours, leopards, ringed, weddells } from './seals'
 import { sharks } from './sharks'
 import { stingrays } from './stingrays'
 import { cooters } from './cooters'
@@ -31,6 +32,12 @@ const KIN: Readonly<Record<string, LoadKin>> = {
   'Weddell seal': weddells,
   'Crabeater seal': crabeaters,
   'Leopard seal': leopards,
+  'Harbour seal': harbours,
+  'Ringed seal': ringed,
+  'Brown fur seal': seaLions,
+  'Harbour porpoise': porpoises,
+  'Killer whale': orcas,
+  Beluga: belugas,
 }
 
 /** Draws whoever is in the herd. Species that were not here at the start are fetched when the first one comes. */

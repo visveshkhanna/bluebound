@@ -27,7 +27,12 @@ import { Woods } from './river/woods'
 import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
+import { Bergs } from './polar/bergs'
+import { Brash } from './polar/brash'
+import { Nests } from './polar/nests'
 import { polar } from './polar/polar'
+import { CityView } from './shore/city'
+import { icy, planOf } from '../site/sealife'
 import type { Boat } from '../sim/boat'
 import type { Craft } from '../sim/craft'
 import { skiff } from './skiff'
@@ -129,7 +134,7 @@ export class Stage {
   set clarity(value: number) { this.medium.clarity.value = value }
   /** Silt in the water round the eye, 0 to 1. */
   set silt(value: number) { this.medium.silt.value = value }
-  private readonly medium: Medium
+  readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []
   crafts: readonly Craft[] = []
@@ -180,7 +185,7 @@ export class Stage {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     // The lens does its own tone mapping and encoding.
     this.renderer.outputColorSpace = LinearSRGBColorSpace
-    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, !!site.info.polar))
+    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, icy(site.info)))
     this.renderer.shadowMap.enabled = true
 
     this.light = new Daylight(site.info)
@@ -215,11 +220,18 @@ export class Stage {
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
-    if (site.stones) this.add(new Boulders(site.stones, fallback, !!site.info.polar))
+    if (site.stones) this.add(new Boulders(site.stones, fallback, icy(site.info)))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
     if (site.info.woods) this.add((this.woods = new Woods(this.ground, site.info.woods, light.ambient, fallback)), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
-    if (site.skyline) this.add(new Skyline(site.skyline, this.medium, !!site.info.polar))
+    if (site.skyline) this.add(new Skyline(site.skyline, this.medium, icy(site.info)))
+    if (site.info.city) this.add(new CityView(site.info.city, this.medium))
+    if (site.ice && site.info.frost) {
+      const plan = planOf(site.info.frost)
+      this.add(new Bergs(plan, site.ice, this.noise, light, fallback))
+      this.add(new Brash(plan, site.ice, this.ground, site.terrain.ice!, this.medium, this.noise, light))
+      if (plan.colony.nests.length) this.add(new Nests(plan, this.ground, this.noise))
+    }
     if (site.ice && site.info.polar) {
       this.polar = polar(site, this.ground, this.medium, this.noise, light, fallback)
       for (const { layer, still } of this.polar.layers) this.add(layer, still)

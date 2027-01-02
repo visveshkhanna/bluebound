@@ -8,6 +8,7 @@ import { activities, kitted } from './activities'
 import { adopt } from './moment'
 import { trial } from './trial'
 import type { CreateFeature } from './game'
+import { icy } from '../site/sealife'
 
 const log = newDive()
 export const diveData: Readonly<DiveData> = log
@@ -65,7 +66,7 @@ export const dive: CreateFeature = (game) => {
     borrowed = loan
     swimmer.gear = equipped(gear, activity, loan)
     // Nobody is let near this water in less, and what they own stays as it was.
-    if (game.site.info.polar) swimmer.gear.suit = 'dry'
+    if (icy(game.site.info)) swimmer.gear.suit = 'dry'
     racing = !!nextBuoy()
     if (racing) delete swimmer.gear.scooter
   }

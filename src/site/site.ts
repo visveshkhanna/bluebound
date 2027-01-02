@@ -10,6 +10,9 @@ import { lay } from './stones'
 import type { PoolPlan } from './pool'
 import { River, type RiverInfo } from './river'
 import { readIce, type IceShapes, type PolarPlan } from './polar'
+import type { Frost, PodHome, SealHome, SmallLife } from './sealife'
+import { planOf } from './sealife'
+import type { City } from './city'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
 import { carve, type Basin } from '../sim/pools'
@@ -258,6 +261,15 @@ export interface SiteInfo {
   pool?: PoolPlan
   /** Present if the site pack has the current of a river, in flow.dat. */
   river?: RiverInfo
+  /** True seals, and whales and porpoises that pass in small groups. */
+  seals?: SealHome[]
+  pods?: PodHome[]
+  /** Jellyfish, crabs, starfish and sea birds. */
+  small?: SmallLife
+  /** Ice adrift, where there is neither a glacier nor a station. */
+  frost?: Frost
+  /** Towers of a great city across the water, made up from how many people live there. */
+  city?: City
   /** Glacier, icebergs and sea ice, and what lives on them. */
   polar?: PolarPlan
   /** Present if the site pack lists single boulders, in stones.dat. */
@@ -405,6 +417,7 @@ export function buildSite(info: SiteInfo, heights: ArrayBuffer | Float32Array, f
     // The steps to the door.
     block(-2.15, -3.9, -0.45, -1.8, 1.2)
   }
+  if (ice && info.frost) terrain.ice = new Ice(planOf(info.frost), ice, terrain)
   const sea = new Sea(swellOf(info, terrain))
   if (info.river && flow) sea.river = new River(info.river, flow, terrain.caves)
   sea.pools = pools
@@ -427,7 +440,12 @@ export function quietOf(info: SiteInfo): Environment['quiet'] {
       { ...polar.hut, r: 4 },
     ]
   }
-  return info.seaLions?.filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 }))
+  const ashore = [
+    ...(info.seaLions ?? []).filter((a) => a.pose !== 'swim').map(({ x, z }) => ({ x, z, r: 6 })),
+    ...(info.seals ?? []).filter((a) => a.on === 'shore' || a.on === 'snow').map(({ x, z }) => ({ x, z, r: 15 })),
+    ...(info.frost?.colony?.nests ?? []).map(({ x, z, r }) => ({ x, z, r: r + 5 })),
+  ]
+  return ashore.length ? ashore : undefined
 }
 
 /** The swell of a place on one of its days. `size` scales the waves that arrive. */
@@ -438,6 +456,8 @@ export function swellOf(info: SiteInfo, terrain: HeightGrid, day: SeaInfo = info
   return buildSwell(info.grid, caves && !caves.deep ? (x, z) => caves.openFloor(x, z, bed(x, z)) : bed, day, size, info.far, tide ? reachOf(tide) : 0)
 }
 
+export const loadIce = async (): Promise<IceShapes> => readIce(await unpack(await (await get(`${import.meta.env.BASE_URL}ice/bergs.bin`)).arrayBuffer()))
+
 export async function loadSite(id: string): Promise<Site> {
   const root = `${import.meta.env.BASE_URL}sites/${id}`
   const heights = async (name: string) => unpack(await (await get(`${root}/${name}`)).arrayBuffer())
@@ -447,7 +467,7 @@ export async function loadSite(id: string): Promise<Site> {
   const info = (await (await get(`${root}/site.json`)).json()) as SiteInfo
   const [near, far, town, stones, skyline, flow, ice] = await Promise.all([
     coming, info.far && heights('far.dat'), info.town && heights('town.dat'), info.stones && heights('stones.dat'), info.skyline && heights('skyline.dat'), info.river && heights('flow.dat'),
-    info.polar && get(`${import.meta.env.BASE_URL}ice/bergs.bin`).then(async (r) => readIce(await unpack(await r.arrayBuffer()))),
+    info.polar && loadIce(),
   ])
   const site = buildSite(info, near, far, town && readTown(town), stones && new Float32Array(stones), flow, ice)
   if (skyline) site.skyline = new Int16Array(skyline)

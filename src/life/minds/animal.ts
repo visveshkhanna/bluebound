@@ -17,7 +17,7 @@ export const turnTo = (from: number, to: number) => {
   return d > PI ? d - TURN : d < -PI ? d + TURN : d
 }
 
-export type Kind = 'turtle' | 'eagle' | 'stingray' | 'lion' | 'dolphin' | 'whale' | 'leopard' | 'hunter' | 'penguin' | 'seal'
+export type Kind = 'turtle' | 'eagle' | 'stingray' | 'lion' | 'dolphin' | 'whale' | 'leopard' | 'hunter' | 'penguin' | 'seal' | 'pod'
 
 /** What the drawn body does beyond its place and heading. Each kind uses a few of these. */
 export interface Pose {
@@ -117,6 +117,8 @@ export interface Animal extends Creature {
   /** Penguins that stay by the nests. */
   nest?: 'parent' | 'chick'
   stance?: 'sit' | 'lie'
+  /** Where one that rests on the shore goes in and out of the water. */
+  door?: { x: number; z: number }
   /** Seconds into a whale's or a dolphin's round of breathing. */
   clock: number
   /** Where it last blew, and where it last fell back into the water. */

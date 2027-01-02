@@ -10,6 +10,7 @@ import { highlight, trailAt } from './trails'
 import { nameOf } from '../input/keys'
 import { adopt } from './moment'
 import { TICK, type Intent, type Vec3 } from '../sim/types'
+import { icy } from '../site/sealife'
 
 export function needsSuit({ warmth }: Waters, season: number) {
   return Math.min(warmth.top, warmth.deep) + Math.min(0, season) < CHILLY
@@ -18,7 +19,7 @@ export function needsSuit({ warmth }: Waters, season: number) {
 export function tours(game: Game, buddy: () => Buddy) {
   const trail = trailAt(game.site)
   const waters = watersOf(game.site.info)
-  const loan = () => !game.site.info.polar && needsSuit(waters, game.herd.season?.temperature ?? 0)
+  const loan = () => !icy(game.site.info) && needsSuit(waters, game.herd.season?.temperature ?? 0)
   let activity: 'snorkel' | 'scuba' | undefined
   let index = 0, until = 0, low = false, turnUntil = 0, nextHint = 0
   let phase: 'float' | 'dive' | 'swim' | 'look' | 'stop' | 'rise' = 'swim'

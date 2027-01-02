@@ -2,6 +2,7 @@ import type { Species } from '../../life/traits'
 import type { KindId } from '../../life/fish/species'
 import type { Cycle } from '../seasons'
 import { clamp, mix, smooth } from './field'
+import { coldFish, coldLife, within, type ColdLife } from './ranges'
 import type { Shore } from './shore'
 import type { Climate, Point, World } from './world'
 
@@ -11,9 +12,6 @@ const { abs, cos, max, min, PI, round } = Math
 export type Realm =
   | 'hawaii' | 'indian' | 'pacific' | 'redSea' | 'caribbean' | 'brazil' | 'california' | 'northPacific' | 'northAtlantic'
   | 'mediterranean' | 'westAfrica' | 'temperate' | 'southern' | 'polar'
-
-const within = ({ latitude: a, longitude: o }: Point, south: number, north: number, west: number, east: number) =>
-  a >= south && a <= north && (west <= east ? o >= west && o <= east : o >= west || o <= east)
 
 /** The isthmus and the two Americas lie between the oceans along this line. */
 const atlantic = ({ latitude: a, longitude: o }: Point) => o > (a > 18 ? -98 : a > 15 ? -94 : a > 10.5 ? -85.5 : a > 9 ? -83 : a > 7 ? -77.3 : -70)
@@ -88,6 +86,8 @@ export interface Nature extends Climate {
   fish: { pack: string | null; kinds: Partial<Record<KindId, number>> }
   hunter?: Species
   life: { turtles: number; hawksbill: boolean; eagleRay: boolean; stingrays: boolean; spinners: boolean; humpbacks?: [first: number, last: number]; grayWhale: boolean; leopardSharks: boolean; seaLions: boolean }
+  /** Animals of cold and temperate seas. */
+  coldLife?: ColdLife
   birds: ('pelican' | 'gull' | 'osprey' | 'merganser')[]
   seasons: Cycle
 }
@@ -116,11 +116,10 @@ function fishOf(p: Point, realm: Realm, body: Shore['body'], coral: number, clim
   if (realm === 'brazil') return { pack: 'caribbean.bin', kinds: { atlanticSergeant: 90, blueTang: 50, yellowtailSnapper: 40, barracuda: 2 } }
   if (realm === 'westAfrica') return { pack: 'caribbean.bin', kinds: { atlanticSergeant: 90, barracuda: 3 } }
   if (realm === 'california') return { pack: 'california.bin', kinds: { blacksmith: a < 36 ? 45 : 14, senorita: 24, garibaldi: a < 34.8 ? 12 : 2, 'kelp-bass': 8, opaleye: 7, sheephead: 3 } }
-  // Trout that grow up in the sea, which is what the rivers of these coasts are known for.
-  if (realm === 'northAtlantic') return { pack: 'lake.bin', kinds: { brownTrout: 9 } }
-  if (realm === 'northPacific') return { pack: 'lake.bin', kinds: { rainbowTrout: 8 } }
+  const cold = coldFish(p, realm, climate)
+  if (cold) return cold
   if (realm === 'southern' && within(p, -56, -40, -76, -60)) return { pack: 'lake.bin', kinds: { brownTrout: 7 } }
-  if (realm === 'polar' || realm === 'southern') return { pack: null, kinds: {} }
+  if (realm === 'southern') return { pack: null, kinds: {} }
   return { pack: 'river.bin', kinds: { mullet: 52 } }
 }
 
@@ -219,7 +218,7 @@ export function natureOf(shore: Shore, world: World): Nature {
     tide: sea ? tideAt(p) : 0,
     palms: sea && cold > 19.5 && rain > 350,
     conifers: warm >= 5 && coolest < (body === 'lake' ? 14.5 : 11) && rain > 420 && away > 38,
-    ...(warm < 5 ? { snow: 1.4 } : warm < 15 && away > 44 ? { snow: max(60, (warm + 3) * 95) } : body === 'lake' && away > 34 ? { snow: max(120, 1900 - altitude) } : {}),
+    ...(warm < 5 ? { snow: latitude < 0 ? 1.4 : 8 } : warm < 15 && away > 44 ? { snow: max(60, (warm + 3) * 95) } : body === 'lake' && away > 34 ? { snow: max(120, 1900 - altitude) } : {}),
     fish: fishOf(p, realm, body, coral, climate),
     ...(white ? { hunter: 'White shark' as const } : realm === 'caribbean' && cold > 21 ? { hunter: 'Caribbean reef shark' as const } : sea && cold > 21 && ['hawaii', 'pacific', 'indian'].includes(realm) && coral > 0.3 ? { hunter: 'Tiger shark' as const } : {}),
     life: {
@@ -228,6 +227,7 @@ export function natureOf(shore: Shore, world: World): Nature {
       spinners: sea && cold > 22 && coral > 0.3, ...(humpbacks && { humpbacks }), grayWhale,
       leopardSharks: realm === 'california', seaLions: realm === 'california' || within(p, 37, 50, -130, -121),
     },
+    ...(sea && { coldLife: coldLife(p, realm, climate) }),
     birds: body === 'lake' ? [...(away > 30 ? ['gull' as const] : []), ...(latitude > 42 ? ['merganser' as const] : []), 'osprey']
       : [...(atlanticSide || realm === 'california' ? ['pelican' as const] : []), ...(cold < 24 || (realm === 'indian' && latitude > 8) ? ['gull' as const] : []), ...(realm === 'polar' ? [] : ['osprey' as const])],
     seasons: { warmth, winterSwell: (latitude < 0 ? -1 : 1) * 0.2 * smooth(12, 40, away) * (sea ? 1 : 0.3), visitors },

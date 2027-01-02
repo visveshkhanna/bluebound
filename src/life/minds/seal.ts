@@ -2,7 +2,7 @@ import { TICK } from '../../sim/types'
 import { traitsOf } from '../traits'
 import { abs, among, atan2, clamp, cos, feel, hypot, luck, max, min, PI, plan, sin, smooth, TURN, turnTo, type Animal, type Person, type Scene } from './animal'
 import { clearWay, cruiseAt, ease, head, level, swim } from './move'
-import { gapTo, notice } from './senses'
+import { gapTo, notice, watched } from './senses'
 
 /** Metres that a seal is owed on ice or snow, and at which it gives up its rest. */
 export const ROOM = 15
@@ -26,10 +26,12 @@ function near(a: Animal, s: Scene, far: number, wet?: boolean): { who: Person | 
 }
 
 export function thinkSeal(a: Animal, s: Scene): void {
+  if (a.plan === 'crawl') return
   if (a.stance) return rest(a, s)
   if (a.plan === 'haul' || a.plan === 'slip') return
   if (a.species === 'Leopard seal') return prowl(a, s)
   if (a.build.ice) return below(a, s)
+  if (a.door || (!a.home.run && a.species !== 'Crabeater seal')) return coast(a, s)
   // A crabeater off its floe keeps near until everybody has gone.
   feel(a, 'flee', s.time)
   const { gap } = near(a, s, 45)
@@ -62,6 +64,13 @@ function rest(a: Animal, s: Scene): void {
   a.pose.look += ((who && gap < 24 ? clamp(turnTo(a.yaw, atan2(who.x - p.x, who.z - p.z)), -1.1, 1.1) : 0) - a.pose.look) * 0.12
   // Too close for too long, and one that lies by the water takes to it.
   a.nerve = clamp(a.nerve + (who && gap < LEAVES + 1.5 * who.noise ? 0.1 / 4 : -0.1 / 20))
+  if (a.nerve >= 1 && a.door) {
+    a.nerve = 0
+    a.goal.x = a.door.x
+    a.goal.z = a.door.z
+    plan(a, 'crawl', s, 90)
+    return
+  }
   if (a.nerve >= 1 && a.home.run) {
     a.stance = undefined
     a.nerve = 0
@@ -77,6 +86,123 @@ function rest(a: Animal, s: Scene): void {
   else if (next < 0.4) plan(a, 'scratch', s, among(a, 3, 6))
   else if (next < 0.65) plan(a, 'yawn', s, 2.6)
   else plan(a, 'peer', s, among(a, 3, 7))
+}
+
+/** A small seal of open coasts. It looks for food on the bottom, and watches people from a distance that suits it. */
+function coast(a: Animal, s: Scene): void {
+  const p = a.position
+  const self = traitsOf(a.species)!
+  const bold = self.temperament === 'curious'
+  const { person, gap, press } = notice(a, self, s)
+  if (press > 1.5 && a.plan !== 'flee') {
+    plan(a, 'flee', s, among(a, 5, 9))
+    a.calm = a.until + among(a, 30, 60)
+  }
+  if (a.plan === 'flee' && s.time < a.until) {
+    feel(a, 'flee', s.time, person?.id)
+    if (person) a.aim.yaw = atan2(p.x - person.x, p.z - person.z) + a.side * 0.4
+    a.aim.speed = 3.6
+    a.aim.y = cruiseAt(a, s, 3, 0.8)
+    a.aim.yaw = clearWay(a, s, a.aim.yaw, 3 + a.speed * 0.6)
+    return
+  }
+  if (a.air < 9 && a.plan !== 'spy') {
+    plan(a, 'spy', s, among(a, 7, 15))
+    a.began = s.time
+  }
+  if (a.plan === 'spy') {
+    // Hangs upright at the surface like a bottle, and has a look round.
+    const { who, gap: off } = near(a, s, 45)
+    feel(a, who && bold ? 'curious' : 'cruise', s.time, who?.id)
+    a.aim.y = 0.3
+    a.aim.speed = p.y > level(s, p.x, p.z) - a.length * 0.5 ? 0.02 : 0.9
+    a.aim.yaw = who ? atan2(who.x - p.x, who.z - p.z) : a.yaw + 0.25
+    if (s.time > a.until && a.air > 20) {
+      if (who && bold && who.wet && off < 26 && s.time > a.calm) {
+        plan(a, 'shadow', s, among(a, 20, 40))
+        a.calm = a.until + among(a, 40, 90)
+        s.news.push({ kind: 'noticed', animal: a, mood: 'curious', swimmer: who.id })
+      } else plan(a, 'roam', s, 0)
+    }
+    return
+  }
+  if (a.plan === 'shadow' && person && s.time < a.until) {
+    feel(a, 'curious', s.time, person.id)
+    // Keeps behind the fins, and slides off as soon as somebody turns round.
+    const behind = atan2(-person.lookX, -person.lookZ) + 0.35 * sin(s.time * 0.3 + a.rank)
+    const seen = watched(a, s, person)
+    const far = seen ? 6.5 : 3.1
+    const gone = head(a, person.x + sin(behind) * far, person.z + cos(behind) * far)
+    a.aim.speed = gone > 5 ? 2 : gone > 1 ? 1.1 : 0.2
+    if (gone < 1.2) a.aim.yaw = atan2(person.x - p.x, person.z - p.z)
+    if (seen && gap < 3) a.aim.yaw += a.side * 1.9
+    a.aim.y = cruiseAt(a, s, max(0.8, 0.5 - person.y), 0.5)
+    a.aim.yaw = clearWay(a, s, a.aim.yaw, 2.4 + a.speed * 0.6)
+    return
+  }
+  feel(a, 'cruise', s.time)
+  const alone = !s.people.some((q) => hypot(q.x - a.home.x, q.z - a.home.z) < ROOM * 2)
+  if (a.door && a.plan !== 'home' && alone && s.time > a.calm && luck(a) < 0.002) plan(a, 'home', s, 120)
+  if (a.plan === 'home' && a.door && alone && s.time < a.until) {
+    a.aim.speed = 1.3
+    a.aim.y = cruiseAt(a, s, 0.8, 0.3)
+    if (head(a, a.door.x, a.door.z) < 2) {
+      a.stance = 'lie'
+      a.goal.x = a.home.x
+      a.goal.z = a.home.z
+      plan(a, 'crawl', s, 90)
+      return
+    }
+    a.aim.yaw = clearWay(a, s, a.aim.yaw, 2)
+    return
+  }
+  if (a.plan !== 'roam' && a.plan !== 'feed' || s.time > a.until || head(a, a.goal.x, a.goal.z) < 1.6) {
+    const turn = among(a, 0, TURN), far = max(8, a.home.radius) * Math.sqrt(luck(a))
+    const from = a.door ?? a.home
+    a.goal.x = from.x + sin(turn) * far
+    a.goal.z = from.z + cos(turn) * far
+    plan(a, a.plan === 'roam' && luck(a) < 0.5 ? 'feed' : 'roam', s, 24)
+  }
+  head(a, a.goal.x, a.goal.z)
+  // Nose along the bottom, with pauses to root about.
+  const feeding = a.plan === 'feed'
+  a.aim.speed = a.build.cruise * (feeding ? 0.45 + 0.3 * sin(s.time * 0.6) : 0.9 + 0.25 * sin(s.time * 0.3))
+  a.aim.y = feeding ? s.topAt(p.x, p.z) + 0.35 : cruiseAt(a, s, a.home.depth, 0.9)
+  a.aim.yaw = clearWay(a, s, a.aim.yaw, 2.4 + a.speed * 0.6)
+}
+
+/** Humps along on its belly between its bed and the water. */
+function crawl(a: Animal, s: Scene): void {
+  const p = a.position
+  const dx = a.goal.x - p.x, dz = a.goal.z - p.z, gap = hypot(dx, dz)
+  const t = a.clock
+  a.turning = 0
+  const turn = turnTo(a.yaw, atan2(dx, dz))
+  a.yaw = turnTo(0, a.yaw + clamp(turn, -1.3 * TICK, 1.3 * TICK))
+  const heave = max(0, sin(t * 6.5))
+  const pace = a.door && hypot(a.goal.x - a.door.x, a.goal.z - a.door.z) < 0.1 ? 1.5 : 0.7
+  a.speed = pace * 1.6 * heave * max(0, cos(turn))
+  const ground = s.topAt(p.x, p.z), water = level(s, p.x, p.z)
+  const afloat = water - ground > a.length * 0.2
+  if (afloat) a.speed = 1.1
+  p.x += sin(a.yaw) * a.speed * TICK
+  p.z += cos(a.yaw) * a.speed * TICK
+  a.pose.arch += ((afloat ? 0 : heave) - a.pose.arch) * ease(12)
+  a.pose.neck += ((afloat ? 0.3 : 0.6) - a.pose.neck) * ease(3)
+  const r = a.length * 0.35
+  const front = s.topAt(p.x + sin(a.yaw) * r, p.z + cos(a.yaw) * r), back = s.topAt(p.x - sin(a.yaw) * r, p.z - cos(a.yaw) * r)
+  p.y += (max(ground + a.length * 0.068, water - a.length * 0.07) - p.y) * ease(8)
+  a.pitch += ((afloat ? 0 : clamp(atan2(front - back, 2 * r), -0.5, 0.5)) - a.pitch) * ease(5)
+  a.roll *= 1 - ease(3)
+  if (gap > 0.6 && s.time < a.until) return
+  a.pose.arch = 0
+  a.speed = 0
+  if (a.door && gap < 1 && a.goal.x === a.door.x && a.goal.z === a.door.z) {
+    a.stance = undefined
+    a.air = among(a, 30, 50)
+    a.calm = s.time + among(a, 90, 160)
+    plan(a, 'roam', s, 0)
+  } else plan(a, 'peer', s, 6)
 }
 
 /** A Weddell seal under the sea ice, which has to come back to a hole for every breath. */
@@ -235,6 +361,10 @@ export function liveSeal(a: Animal, s: Scene): void {
   a.clock += TICK
   const { pose, position: p } = a
   const t = a.clock
+  if (a.plan === 'crawl') {
+    pose.moving = pose.breath = pose.look = 0
+    return crawl(a, s)
+  }
   if (a.stance) {
     pose.moving = pose.breath = 0
     const awake = a.mood === 'warn' || a.plan === 'peer'
@@ -268,12 +398,14 @@ export function liveSeal(a: Animal, s: Scene): void {
   }
   a.air -= TICK
   const surface = level(s, p.x, p.z)
-  const up = (a.plan === 'breathe' || a.air < 4) && p.y > surface - a.length * 0.36
+  const spying = a.plan === 'spy' && p.y > surface - a.length * 0.6
+  const up = (a.plan === 'breathe' || a.air < 4 || spying) && p.y > surface - a.length * (spying ? 0.6 : 0.36)
   // In a hole it stands on end.
-  const upright = a.build.ice && a.plan === 'breathe' && hypot(a.goal.x - p.x, a.goal.z - p.z) < 1.1
+  const upright = spying || (a.build.ice && a.plan === 'breathe' && hypot(a.goal.x - p.x, a.goal.z - p.z) < 1.1)
   swim(a, s, a.plan === 'feint' || a.plan === 'hunt' ? 1.9 : 1, (upright ? 1.15 : 0.5) * pose.breath, upright ? 0.1 : 0)
   if (upright) a.pitch += (1.3 - a.pitch) * ease(2)
   if (up && pose.breath < 0.1) a.breathed = s.time
+  if (spying) a.air = min(70, a.air + 9 * TICK)
   pose.breath += (Number(up) - pose.breath) * ease(2)
   if (a.plan === 'breathe' && up) {
     a.until = min(a.until, s.time + (a.build.ice ? 11 : 6))

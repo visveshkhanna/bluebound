@@ -7,6 +7,7 @@ import type { Body } from '../site/waters'
 import { gearList } from './gear'
 import type { Profile } from './profile'
 import { swimming } from './records'
+import { icy } from '../site/sealife'
 
 export interface Observation {
   profile: Profile
@@ -72,7 +73,7 @@ const WARM: readonly string[] = ['tidy', 'ring', 'field', 'release', 'listen', '
 
 /** Goals that can be reached at a place. */
 export const goalsAt = (info: SiteInfo) =>
-  goals.filter(g => !(info.polar && WARM.includes(g.id)) && (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
+  goals.filter(g => !(icy(info) && WARM.includes(g.id)) && (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [

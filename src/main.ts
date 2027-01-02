@@ -71,6 +71,7 @@ import { activities } from './game/activities'
 import { Handling } from './game/handling'
 import { Interface } from './game/interface'
 import { createProfile } from './game/profile'
+import { icy } from './site/sealife'
 
 const ME = 'me'
 /** Decides who is on the beach, what they do, and where the fish are. */
@@ -154,9 +155,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       redraw()
     },
   }
-  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
-  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
-  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, !!site.info.polar)
+  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, icy(site.info))
+  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, icy(site.info))
+  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar, { tide: environment.tide, units: () => settings.units }, icy(site.info))
   let torch = false
   let fleet: Fleet
   const flotilla = new Flotilla(() => world.crafts ?? [])

@@ -99,6 +99,14 @@ export class Names {
     return best && { name: best.name, country: best.country, size: best.size, away: Math.sqrt(least) * 111.2 }
   }
 
+  /** Towns and cities within so many kilometres, and where they lie from there in metres, east and south. */
+  cities({ latitude, longitude }: Point, km: number): { name: string; size: number; x: number; z: number }[] {
+    const narrow = Math.cos((latitude * Math.PI) / 180) * 111320
+    return this.all.filter((t) => t.kind === 'town' && Math.abs(t.latitude - latitude) < km / 100).map((t) => ({
+      name: t.name, size: t.size, x: ((((t.longitude - longitude + 540) % 360) + 360) % 360 - 180) * narrow, z: (latitude - t.latitude) * 111320,
+    })).filter((t) => Math.hypot(t.x, t.z) < km * 1000).sort((a, b) => b.size - a.size)
+  }
+
   private scene({ latitude, longitude }: Point, name: string, region: string): Scene {
     const at = { latitude: Number(latitude.toFixed(3)), longitude: Number(longitude.toFixed(3)) }
     return { ...at, id: sceneId(at), name, region }
