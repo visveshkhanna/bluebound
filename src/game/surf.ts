@@ -1,3 +1,4 @@
+import { surfHeat } from './heat'
 import { Vector3 } from 'three/webgpu'
 import { distanceIn, speedIn } from '../ui/units'
 import { declare } from '../input/actions'
@@ -37,7 +38,11 @@ export const surfs = (game: Game): boolean =>
 export const surf: CreateFeature = async (game) => {
   const { site, stage, cameras, controls, hud, settings, environment, events, profile } = game
   const surfable = [site.info.sea, ...(site.info.otherSeas ?? [])].some((sea) => sea.break)
-  if (!surfable) return {}
+  if (!surfable) {
+    ;(game.outings ??= []).push({ id: 'heat', name: 'Surf heat', state: () => 'No break',
+      story: () => 'Choose Waimea Bay or La Jolla in Explore for waves you can ride.', go() {} })
+    return {}
+  }
 
   const key = (names: string) => describe(settings.keys, names)
   function* riders(): Iterable<readonly [string, Carried]> {
@@ -130,6 +135,7 @@ export const surf: CreateFeature = async (game) => {
     told = ''
   }
 
+  const heat = surfHeat(game, towOut)
   const advise = (r: Surfing) => {
     const line = spot()
     if (!line) return say('flat', 'No waves to surf today. Choose a day with swell.')
@@ -335,6 +341,7 @@ const { units } = settings
       }
       if (on && !r && s.mode !== 'underwater') r = give()
       if (!r) {
+        heat.stop()
         follow.weight = max(0, follow.weight - 0.02)
         return
       }
@@ -345,7 +352,9 @@ const { units } = settings
       if (r.done && r.done !== shown) {
         shown = r.done
         finish(r.done)
+        heat.score(r.done, r.done.how === 'out')
       }
+      heat.tick(r)
       // The view swings round with the board, and the mouse only leans it: what it adds wears off.
       if (r.phase === 'stand' || r.phase === 'popup') {
         controls.yaw += wrap(s.yaw - heading)
@@ -396,6 +405,7 @@ const { units } = settings
       }
     },
     arrive() {
+      heat.stop()
       held = sunk = false
       marks.clear()
       inside = over = risen = bubbled = gloom = 0

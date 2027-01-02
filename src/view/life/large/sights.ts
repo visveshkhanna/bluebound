@@ -19,7 +19,7 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
       return { x: x + 6.4, y: Math.min(site.sea.level - 1.5, y), z: z - 1.8 }
     }
     if (kind === 'whale') {
-      if (role && role !== 'calf') sights.push({ name: WHALES[role], species, size: role === 'mother' ? 13 : 12, where, land: beside })
+      if (role && role !== 'calf') sights.push({ name: species === 'Gray whale' ? species : WHALES[role], species, size: role === 'mother' ? 13 : 12, where, land: beside })
     } else if (kind === 'dolphin') {
       if (rank === 4) sights.push({ name: 'Spinner dolphins', species, size: 9, where, land: beside })
     } else {

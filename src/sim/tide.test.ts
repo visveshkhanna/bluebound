@@ -4,6 +4,7 @@ import { createCast } from '../people/cast'
 import { Crowd } from '../people/crowd'
 import { DAYS } from '../site/fixture'
 import { createBoat } from './boat'
+import { inMonth } from './day'
 import { bare } from './pools'
 import { createSwimmer, createWorld, step } from './step'
 import { dampAt, flood, follow, highestOn, levelAt, lifted, tideOf, turnsAfter, type Tide } from './tide'
@@ -201,4 +202,11 @@ test('sea lions rest on ledges that the highest tides leave dry', () => {
   const ashore = herd.animals.filter((a) => a.stance)
   expect(ashore.length).toBeGreaterThan(4)
   for (const a of ashore) expect(env.terrain.heightAt(a.position.x, a.position.z)).toBeGreaterThan(1.45)
+})
+
+test('choosing a month moves the tide to the same day of it', () => {
+  const date = (text: string) => Date.parse(text) / 86_400_000
+  expect(inMonth(date('2027-01-31'), 0)).toBe(date('2027-01-31'))
+  expect(inMonth(date('2027-01-12'), 7)).toBe(date('2027-07-12'))
+  expect(inMonth(date('2027-01-31'), 2)).toBe(date('2027-02-28'))
 })

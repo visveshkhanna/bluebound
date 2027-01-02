@@ -3,16 +3,19 @@ import { Finder } from './finder'
 import { pictureOf, PLACES, type Place } from '../site/places'
 import { skies, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
-import { clockFace } from './daylight'
+import { months, season } from '../site/seasons'
+import { clockFace, type Calendar } from './daylight'
 import { el } from './dom'
 import { act, pick, slide, type Row } from './rows'
 import { TideTable } from './tidetable'
+import { inMonth, today } from '../sim/day'
 import { tideOf } from '../sim/tide'
 import type { Units } from './units'
 import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
 
 interface ExploreActions {
+  calendar?: Calendar
   player?: () => Game
   choices: Choices
   weather: Weather
@@ -78,6 +81,10 @@ export class ExploreScreen implements Screen {
     void this.show(this.home)
   }
 
+  escape(): false | void {
+    if (!this.finder?.clear()) return false
+  }
+
   close(): void {
     this.actions.picture()
   }
@@ -129,11 +136,12 @@ export class ExploreScreen implements Screen {
         }
       }
       name()
-      table.show(tide, plan)
+      show()
     }
     const tide = tideOf(info.id)
     const table = new TideTable(actions.units)
-    table.show(tide, plan)
+    const show = () => table.show(tide, { ...plan, date: inMonth(today(), actions.calendar?.read()) })
+    show()
     const label = this.go.root.querySelector('.line-name')!
     const name = () => {
       const entry = info.entries.find((e) => e.id === plan.entry) ?? info.entries[0]!
@@ -147,6 +155,9 @@ export class ExploreScreen implements Screen {
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
       pick({ name: 'Clock', help: '', options: PACES, read: () => plan.pace ?? 0, write: (v) => set('pace', v) }),
     ]
+    const calendar = actions.calendar
+    if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: (month) => { calendar.change(month); show() } }))
+    this.heading.textContent += ' ' + season(info.id, 1, info.seasons).note
     this.day.replaceChildren(...rows.map((r) => r.root))
     this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)), table.root)
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''

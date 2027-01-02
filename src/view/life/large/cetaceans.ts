@@ -46,7 +46,21 @@ function skin(geometry: BufferGeometry, dolphin: boolean) {
   return geometry
 }
 
-async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater) {
+function grayShape(g: BufferGeometry) {
+  const p = g.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const arm = smooth(z, -1, 0.5) * smooth(abs(x), 1.12, 1.84)
+    const tail = smooth(-z, 1, 2) * (1 - smooth(-z, 4.7, 5.6)) * smooth(y, 0.05, 0.56)
+    const snout = smooth(z, 3.8, 6.7)
+    p.setXYZ(i, x * (1 - snout * 0.19) - Math.sign(x) * max(0, abs(x) - 1.1) * arm * 0.58,
+      y + snout * 0.23 + tail * (0.065 * cos(17 * z) - max(0, y - 0.66) * 0.76), z)
+  }
+  g.computeVertexNormals()
+  g.computeBoundingBox()
+}
+
+async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater, gray = false) {
   const file = dolphin ? 'spinner' : 'humpback'
   const { scene } = await new GLTFLoader().loadAsync(import.meta.env.BASE_URL + 'life/' + file + '.glb')
   const part = (name: string) => scene.getObjectByName(name) as Mesh<BufferGeometry, MeshStandardMaterial>
@@ -69,6 +83,13 @@ async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater) {
   material.vertexColors = dolphin
   const near = skin(part('near').geometry, dolphin)
   const far = skin(part('far').geometry, dolphin)
+  if (gray) {
+    grayShape(near)
+    grayShape(far)
+    const patch = texture(stage.noise, positionGeometry.zy.add(positionGeometry.xz.mul(0.36)).mul(0.21)).r
+    const colour = texture(source.map!).rgb
+    material.colorNode = colour.mul(0.56).add(0.065).add(smoothstep(0.55, 0.81, patch).mul(0.16))
+  }
   return ({ tone }: Animal): Body => {
     const object = new Group()
     const bones: Bone[] = []
@@ -183,9 +204,11 @@ function disturb(stage: Stage, p: Animal, impact: number, dt: number) {
   }
 }
 
-export async function humpbacks(_: Site, stage: Stage): Promise<Kin> {
+export const grayWhales = (site: Site, stage: Stage) => humpbacks(site, stage, true)
+
+export async function humpbacks(_: Site, stage: Stage, gray = false): Promise<Kin> {
   const spray = new WhaleWater(stage.noise, stage.light.ambient)
-  const body = await model(false, stage, spray)
+  const body = await model(false, stage, spray, gray)
   return { body, object: spray.object, begin: () => spray.begin(), end: () => spray.end() }
 }
 

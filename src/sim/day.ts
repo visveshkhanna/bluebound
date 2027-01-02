@@ -17,6 +17,13 @@ export function shift(day: Day, hours: number): void {
   if (days) day.date = (day.date ?? SOME_DAY) + days
 }
 
+/** The same day of another month, from 1 to 12, or the date itself for 0. */
+export function inMonth(date: number, month = 0): number {
+  if (!month) return date
+  const at = new Date(date * 86_400_000)
+  return Date.UTC(at.getUTCFullYear(), month - 1, Math.min(28, at.getUTCDate())) / 86_400_000
+}
+
 /** The date where the player is, for `Day.date`. */
 export function today(now = new Date()): number {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86_400_000

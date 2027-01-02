@@ -184,6 +184,7 @@ export class Rescue {
 
   tick(free: boolean) {
     const { game } = this
+    this.checkAnimal()
     const { world, controls, swimmer, profile, hud, sound } = game
     if (game.mode !== 'play' || game.flying) return
     if (!controls.holding('use') || !free) this.engaged = false
@@ -241,7 +242,12 @@ export class Rescue {
     }
   }
 
+  private checkAnimal() {
+    if (this.animal && this.game.herd.find(this.animal.id) !== this.animal) this.reset()
+  }
+
   frame() {
+    this.checkAnimal()
     const a = this.animal
     if (this.net) this.net.visible = false
     this.snag.visible = this.float.visible = this.cord.visible = !!a

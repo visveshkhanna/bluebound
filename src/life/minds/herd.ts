@@ -45,7 +45,7 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
-  'Leopard shark': 'leopard', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
+  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
 }
 
@@ -83,6 +83,7 @@ interface Trail {
 
 /** Every large animal of a place: who they are, what they think, and where that takes them. */
 export class Herd {
+  season?: ReturnType<typeof import('../../site/seasons').season>
   calm = false
   animals: Animal[] = []
   /** The same animals at the moment being drawn. */
@@ -179,7 +180,20 @@ export class Herd {
         a.tone = 0.94 + 0.17 * sin(rank)
       }
     }
+    if (info.id === 'la-jolla') {
+      const a = this.add(world, 'Gray whale', { x: -1390, z: -120, y: -9, yaw: 0, length: 13.8,
+        home: { heading: 0, radius: 45, run: 950, depth: 9 } })
+      a.role = 'traveller'
+      a.pose.lift = a.home.depth
+      a.build.draft = a.length * 1.05
+      a.speed = 1.8
+    }
     if (info.offshore) this.offshore(world, info.offshore)
+    if (this.season) {
+      const [near, far] = info.water?.clear ?? [7, 20]
+      this.scene.clear = [near * this.season.clarity, far * this.season.clarity]
+      for (const a of [...this.animals]) if (!this.season.present(a.species, a.rank)) this.remove(world, a)
+    }
     if (this.calm) {
       for (const a of [...this.animals]) if (frightening(a.species)) this.remove(world, a)
     }

@@ -1,9 +1,12 @@
+import { months } from '../site/seasons'
 import type { Day } from '../sim/day'
 import { skies, type Weather } from '../view/weather'
 import { el } from './dom'
 import { TideTable } from './tidetable'
 import type { Tide } from '../sim/tide'
 import type { Units } from './units'
+
+export interface Calendar { read(): number; change(month: number): void }
 
 const presets = [['Morning', 6.5], ['Midday', 12], ['Evening', 16.25], ['Night', 19.5]] as const
 
@@ -24,7 +27,7 @@ export class DaylightControls {
   private readonly table: TideTable | undefined
   private shown = -1
 
-  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly sea?: { tide: Tide | undefined; units(): Units }) {
+  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly calendar?: Calendar, private readonly sea?: { tide: Tide | undefined; units(): Units }) {
     const { slider, time, speed } = this
     this.table = sea && new TideTable(sea.units)
     const set = (hour: number) => {
@@ -59,10 +62,17 @@ export class DaylightControls {
       el('label', { className: 'row' }, el('span', {}, 'Clock'), speed),
       el('label', { className: 'row' }, el('span', {}, 'Weather'), this.sky),
     )
+    if (calendar) {
+      months.forEach((label, i) => this.month.append(el('option', { value: String(i) }, label)))
+      this.month.onchange = () => calendar.change(this.month.selectedIndex)
+      this.root.append(el('label', { className: 'row' }, el('span', {}, 'Month'), this.month))
+    }
     this.refresh()
   }
 
+  private readonly month = el('select')
   refresh(): void {
+    if (this.calendar) this.month.selectedIndex = this.calendar.read()
     if (this.sky.value !== this.weather.choice) this.sky.value = this.weather.choice
     const { hour, speed } = this.read()
     this.table?.show(this.sea!.tide, this.read())

@@ -62,6 +62,7 @@ test('a rescue report needs a calm, distant sighting in front of the player', ()
 
 function incident(gull = false) {
   const animal = { kind: 'turtle', species: 'Green turtle', position: { x: 0, y: 0, z: -10 }, snagged: false }
+  const animals = [animal]
   const profile = createProfile()
   profile.tracked = 'release'
   const world = { time: 4 }
@@ -69,7 +70,7 @@ function incident(gull = false) {
   const game = {
     stage: { scene: { add() {} }, groundAt: () => 0 },
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
-    choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals: [animal] },
+    choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
     hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
   } as unknown as Game
@@ -81,7 +82,7 @@ function incident(gull = false) {
       rescue.tick(true)
     }
   }
-  return { run, profile, animal, game, rescue }
+  return { run, profile, animal, animals, game, rescue }
 }
 
 test('a tracked call frees the turtle once, even before the next goal update', () => {
@@ -107,4 +108,15 @@ test('lifting the loose end lets the gull leave without touching it', () => {
   run(125)
   expect(counts(profile).has('help')).toBe(true)
   expect(nearest(game)).toBeUndefined()
+})
+
+test('changing the herd cancels a rescue for an animal that left', () => {
+  const { run, animal, animals, game, rescue } = incident()
+  run(5)
+  expect(animal.snagged).toBe(true)
+  animals.length = 0
+  rescue.frame()
+  expect(animal.snagged).toBe(false)
+  expect(nearest(game)).toBeUndefined()
+  expect(rescue.hint).toBe('')
 })

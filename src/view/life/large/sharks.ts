@@ -1,3 +1,4 @@
+import { markSkin } from './marks'
 import { Group, MathUtils, MeshStandardNodeMaterial, Sphere, Vector3, type MeshStandardMaterial, type SkinnedMesh } from 'three/webgpu'
 import { mix, normalGeometry, normalView, normalize, positionGeometry, positionWorld, reflectVector, smoothstep, texture, uniform, uv, vec2, vec3 } from 'three/tsl'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -49,6 +50,7 @@ async function model(stage: Stage, file: string) {
     const gleam = smoothstep(0.64, 0.99, reflectVector.y).pow(3)
     material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(mix(0.23, 0.07, under)))
     mesh.material = material
+    markSkin(mesh, c.id)
     mesh.boundingSphere = new Sphere(new Vector3(), 0.62)
     mesh.layers.set(CLOSE)
     mesh.castShadow = mesh.receiveShadow = true
