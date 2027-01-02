@@ -21,6 +21,12 @@ const FAULTS: Readonly<Record<Fault, string>> = {
   blackout: 'You blacked out. Turn earlier next time, and keep some breath for the way up.',
 }
 
+/** Metres of lanyard between a wrist and the line. */
+const LANYARD = 1.3
+let busy = false
+/** Whether a timed dive is on, which has enough to say by itself. */
+export const timed = () => busy
+
 /** Dives against the clock on a line, and holding a breath at the surface. */
 export function apnea(game: Game): Feature {
   const { site, hud, settings, profile, controls, stage, events, environment } = game
@@ -50,6 +56,7 @@ export function apnea(game: Game): Feature {
   const stop = () => {
     if (!dive) return
     dive = undefined
+    busy = false
     signing = 0
     closing = game.world.time + 20
     if (game.swimmer.vitals) delete game.swimmer.vitals.holding
@@ -83,6 +90,7 @@ export function apnea(game: Game): Feature {
     closing = 0
     count = 0
     dive = new Descent(at, metres)
+    busy = true
     const made = (line = new DiveLine(at, metres ?? 3, label, stage.waterAt, () => sea.level))
     void stage.prepare(made.object, game.cameras.camera).then(() => line === made && holder.add(made.object))
     hud.say(metres ? `Hold the float and breathe slowly. Dive when the count is over.` : 'Lie still and breathe slowly. You hold your breath when the count is over.', 6, true)
@@ -134,7 +142,7 @@ export function apnea(game: Game): Feature {
         if (reason) return reason
         if (!metres) return `At the surface, face down and quite still. After the count you hold your breath for as long as you can. Lift your head with ${nameOf(settings.keys.rise)} before it gets too much, then breathe and give the OK.`
         const reach = game.swimmer.abilities.maxDepth
-        return `Down a line to a plate at ${label(metres)} and back on one breath, without letting go of any weight. Breathe up at the float, dive after the count, turn at the plate. At the surface breathe, and give the OK within ${SIGN} seconds.${metres > reach ? ` Your body is used to ${label(Math.round(reach))} so far, so this will be hard.` : ''}`
+        return `Down a line to a plate at ${label(metres)} and back on one breath, without letting go of any weight. Breathe up at the float, dive after the count, turn at the plate. A lanyard keeps you by the line. At the surface breathe, and give the OK within ${SIGN} seconds.${metres > reach ? ` Your body is used to ${label(Math.round(reach))} so far, so this will be hard.` : ''}`
       },
       go() {
         if (mine()) {
@@ -204,6 +212,16 @@ export function apnea(game: Game): Feature {
         const pull = (d.phase === 'sign' ? 0.9 : 1.5) / 60
         s.position.x += (d.at.x + 1.25 * Math.sin(side) - s.position.x) * pull
         s.position.z += (d.at.z + 1.25 * Math.cos(side) - s.position.z) * pull
+      }
+      if (d.target && (d.phase === 'down' || d.phase === 'up')) {
+        const { position: p, velocity: v } = s
+        const x = p.x - d.at.x, z = p.z - d.at.z
+        const off = Math.hypot(x, z)
+        if (off > LANYARD && off < 2 * LANYARD) {
+          const out = Math.max(0, (v.x * x + v.z * z) / off) + 1.5 * (off - LANYARD)
+          v.x -= (out * x) / off
+          v.z -= (out * z) / off
+        }
       }
       const was = d.clock
       const turn = d.tick(s, depth())

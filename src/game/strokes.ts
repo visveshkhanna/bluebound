@@ -3,6 +3,7 @@ import { nameOf } from '../input/keys'
 import { ready, styleOf, type Style } from '../sim/strokes'
 import { el } from '../ui/dom'
 import { saveSettings } from '../ui/settings'
+import { timed } from './apnea'
 import type { Feature, Game } from './game'
 
 declare('forward', { label: 'Pull', when: (g) => !!g.swimmer.own })
@@ -62,6 +63,8 @@ export function strokes(game: Game): Feature {
   return {
     arrive() {
       style = undefined
+      // Whatever there is to say about the start comes first.
+      until = 7
       gauge.hidden = true
     },
     intent(mine) {
@@ -85,14 +88,14 @@ export function strokes(game: Game): Feature {
         style = now
         step = known(now) ? 9 : 0
         done = own.done
-        until = time + 0.5
+        until = Math.max(until, time + 0.5)
       }
       const fresh = own.done !== done
       if (fresh) {
         done = own.done
         if (own.last === 'good') profile.totals[`${ID}/${now}`] = (profile.totals[`${ID}/${now}`] ?? 0) + 1
       }
-      if (time < until || game.mode !== 'play') return
+      if (time < until || game.mode !== 'play' || timed()) return
       if (step < 3) return say(LESSONS[now]()[step++]!, 6)
       if (!fresh || own.last === 'good' || own.flow > 0.55 || !settings.hints) return
       const text = own.last === 'early' ? 'Too soon. Let it come through, and glide' : WRONG[now]
