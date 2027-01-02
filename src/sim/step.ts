@@ -19,6 +19,7 @@ const BACK = 45
 
 /** Where to arrive at an entry: the place itself, or further up the beach while the tide covers it. */
 export function landing({ x, z, facing }: Pick<Entry, 'x' | 'z' | 'facing'>, env: Environment): { x: number; z: number } {
+  if (!env.tide) return { x, z }
   const { terrain, sea, bounds } = env
   const away = Math.hypot(facing[0] - x, facing[1] - z) || 1
   const dx = (x - facing[0]) / away

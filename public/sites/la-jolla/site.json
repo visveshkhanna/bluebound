@@ -89,8 +89,8 @@
       "about": "A bare rock shelf west of the Cove. When the tide is well out, its hollows keep their water, with anemones, urchins and sea stars in them. Watch the animals and leave them where they are.",
       "life": ["Giant green anemone", "California mussel", "Ochre star"],
       "x": -636,
-      "z": 216,
-      "radius": 17
+      "z": 215,
+      "radius": 19
     },
     {
       "name": "The Cove",

@@ -703,7 +703,11 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     const from = site.sea.level
     if (held) flood(world, environment, seconds)
     const { level } = site.sea
-    if (level !== from) for (const some of [drawn, fleet, herd, company, fish?.shoals]) some?.carry(lifted(site.terrain, from, level))
+    if (level !== from) {
+      const by = lifted(site.terrain, from, level)
+      for (const some of [drawn, fleet, herd, company, fish?.shoals]) some?.carry(by)
+      if (mode === 'photo') for (const at of [cameras.camera.position, pose.at]) by(at)
+    }
     damp = Math.max(level, mode === 'menu' || damp === -Infinity ? dampAt(tide, world.day) : follow(damp, dampAt(tide, world.day), seconds))
     stage.damp = damp
   }
