@@ -525,7 +525,7 @@ export class Crowd {
 
   private awayOvernight(p: Person, hour: number, jumped: boolean): boolean {
     const { place, body } = p
-    if (!place) return false
+    if (!place || p.duty?.wildlife) return false
     const closed = this.closed(p, hour)
     if (closed === this.overnight.has(p)) return closed
     // As dusk falls people walk home. Only when the clock is turned do they come and go at once.

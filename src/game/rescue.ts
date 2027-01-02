@@ -1,4 +1,5 @@
 import { CylinderGeometry, DoubleSide, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu'
+import { Response, gatherLine } from './response'
 import { createDuty } from '../people/lifeguard'
 import type { Person } from '../people/crowd'
 import type { Animal } from '../life/minds/animal'
@@ -25,6 +26,10 @@ export class Rescue {
   private lifted = 0
   private readonly exit = new Vector3()
   private helper?: Person
+  private backup?: Person
+  private team?: Response
+  private readonly grasp = new Vector3()
+  private readonly loose = new Vector3()
   private alongside = 0
   private animal?: Animal
   private next = 0
@@ -68,34 +73,40 @@ export class Rescue {
   }
 
   private sendHome() {
-    const duty = this.helper?.duty
-    if (duty?.wildlife) {
+    this.team?.recall()
+    for (const person of [this.helper, this.backup]) {
+      const duty = person?.duty
+      if (!person || !duty?.wildlife) continue
+      person.gesture = undefined
       duty.wildlife = undefined
       if (duty.stage !== 'down') duty.stage = 'back'
     }
-    this.helper = undefined
+    this.helper = this.backup = undefined
     this.alongside = 0
   }
 
-  private sendHelp(a: Animal) {
+  private sendHelp(at: Vector3 | Animal['position']) {
     const crowd = this.game.company?.crowd
     if (!crowd) return
-    const gap = (p: Person) => Math.hypot(p.body.position.x - a.position.x, p.body.position.z - a.position.z)
+    const gap = (p: Person) => Math.hypot(p.body.position.x - at.x, p.body.position.z - at.z)
     const guard = crowd.people.find(p => p.member.guard && !p.away && p.duty && !p.duty.guest)
-    const volunteer = crowd.people.filter(p => !p.away && !p.surf && !p.outing && !p.duty && !p.member.dressed)
-      .sort((a, b) => gap(a) - gap(b))[0]
-    const helper = guard && (!volunteer || gap(guard) < gap(volunteer) + 38) ? guard : volunteer
-    if (!helper) return
-    if (!helper.duty) {
-      helper.doing = 'help'
-      helper.duty = createDuty('out')
+    const volunteers = crowd.people.filter(p => !p.away && !p.surf && !p.outing && !p.duty && !p.member.dressed)
+      .sort((a, b) => gap(a) - gap(b))
+    this.helper = volunteers[0] ?? guard
+    this.backup = guard === this.helper ? undefined : guard ?? volunteers[1]
+    for (const person of [this.helper, this.backup]) {
+      if (!person) continue
+      if (!person.duty) {
+        person.doing = 'help'
+        person.duty = createDuty('out')
+      }
+      person.tasks = []
+      person.duty.wildlife = at
+      person.duty.stage = person.lifted ? 'down' : 'out'
+      person.duty.since = this.game.world.time
+      if (person.member.guard && !this.bird?.visible) this.team?.launch(person)
     }
-    helper.tasks = []
-    helper.duty.wildlife = a.position
-    helper.duty.stage = helper.lifted ? 'down' : 'out'
-    helper.duty.since = this.game.world.time
-    crowd.cry('whistle', helper)
-    this.helper = helper
+    if (this.helper) crowd.cry('whistle', this.helper)
   }
 
   reset() {
@@ -138,6 +149,8 @@ export class Rescue {
       p.y = game.stage.groundAt(p.x, p.z) + 0.24
       this.bird.rotation.y = a
       this.bird.visible = true
+      this.loose.copy(p)
+      this.sendHelp(this.loose)
       game.hud.say('A gull is penned in by a fallen net. Lift the loose end well away from the bird.', 5, true)
       return true
     }
@@ -158,7 +171,9 @@ export class Rescue {
     if (this.held > 0 && !this.called) return this.bird?.visible ? 'gather' : 'film'
   }
 
-  get target() { return this.bird?.visible ? this.exit : undefined }
+  get target() { return this.bird?.visible ? this.float.position : undefined }
+
+  get since() { return this.game.world.time - Math.min(0.75, this.held) }
 
   get destination() {
     if (this.bird?.visible && !this.lifted) return { name: 'Loose net', at: this.exit }
@@ -168,7 +183,7 @@ export class Rescue {
   private look(at: { x: number; y: number; z: number }) {
     const { controls, swimmer, settings } = this.game
     if (settings.reducedMotion || this.game.guidance) return
-    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5)
+    this.game.cameras.watch(at, this.bird?.visible ? 0.2 : 2.5, this.bird?.visible ? Infinity : 3.8)
     const p = swimmer.position
     controls.yaw += aside(p, controls.yaw, at) * 5 * TICK
     const pitch = Math.atan2(at.y - p.y - (this.bird?.visible ? 1.5 : 0), Math.hypot(at.x - p.x, at.z - p.z))
@@ -186,7 +201,7 @@ export class Rescue {
       bird.position.y += TICK * Math.min(3, t * 2)
       bird.translateZ(-TICK * Math.min(8, t * 4))
       bird.rotation.z = 0.15 * Math.sin(4 * t)
-      if (t > 12) bird.visible = false
+      if (t > 45) bird.visible = false
       return
     }
     const near = distanceTo(game, exit) <= 1.7
@@ -199,6 +214,7 @@ export class Rescue {
     if (game.liftingNet) this.look(bird.position)
     this.hint = !near ? 'Loose net · ' + direction(game, exit) : !calm ? 'Stand still by the loose end' : 'Hold to lift net · ' + Math.ceil(2 - this.held) + ' s'
     if (this.held < 2) return
+    this.sendHome()
     this.lifted = world.time
     this.next = Infinity
     this.held = 0
@@ -216,6 +232,11 @@ export class Rescue {
     this.checkAnimal()
     const { world, controls, swimmer, profile, hud, sound } = game
     if (game.mode !== 'play' || game.flying) return
+    if (game.company?.crowd !== this.team?.crowd) {
+      this.team?.dispose()
+      this.team = game.company?.crowd ? new Response(game) : undefined
+    }
+    this.team?.step()
     if (!controls.holding('use') || !free) this.engaged = false
     if (this.bird?.visible) return this.openNet(this.engaged)
     const a = this.animal
@@ -234,20 +255,26 @@ export class Rescue {
     const distance = distanceTo(game, a.position)
     const ray = a.kind === 'eagle' || a.kind === 'stingray'
     if (this.called) {
-      if (!this.helper?.duty?.wildlife) this.sendHelp(a)
-      const p = this.helper?.body.position
-      const gap = p ? Math.hypot(p.x - a.position.x, p.z - a.position.z) : 0
+      const gapTo = (p: Person) => Math.hypot(p.body.position.x - a.position.x, p.body.position.z - a.position.z, (p.body.position.y ?? 0) - a.position.y)
+      const responders = [this.helper, this.backup].filter((p): p is Person => !!p?.duty?.wildlife)
+      const nearest = responders.sort((p, q) => gapTo(p) - gapTo(q))[0]
+      const gap = nearest ? gapTo(nearest) : 0
       const close = distance < (a.kind === 'lion' ? 46 : 5)
       const left = Math.ceil(55 - (world.time - this.called))
       const room = close ? 'Back up' : 'Keep clear'
-      if (!this.alongside && gap > 2.5 && left > 0) {
+      if (!this.alongside && gap > 2.5 && (left > 0 || responders.length > 1)) {
         const eta = Math.ceil(gap / 1.6)
-        const wait = eta > left ? 'Backup in ' + left + ' s' : '~' + eta + ' s'
+        const wait = responders.length > 1 ? 'Backup on the way' : eta > left ? 'Backup in ' + left + ' s' : '~' + eta + ' s'
         this.hint = `Responder · ${lengthIn(gap, game.settings.units)} away · ${wait} · ${room}`
         return
       }
       this.hint = (gap > 2.5 ? 'Offshore team' : 'Rescue team') + ' working · ' + Math.ceil(5 - this.alongside) + ' s · ' + room
-      if (distance <= this.range(a) && this.alongside > 3 && this.following) this.look(a.position)
+      if (nearest && gap <= 2.5) {
+        this.grasp.copy(a.position)
+        this.grasp.y += 0.08 + 0.05 * Math.sin(world.time * 8) + Math.max(0, this.alongside - 3.5) * 0.45
+        gatherLine(nearest, this.grasp, world.time, this.alongside)
+      }
+      if (distance <= this.range(a) && this.alongside > 0.2 && this.following) this.look(a.position)
       this.alongside += TICK
       if (this.alongside < 5) return
       this.sendHome()
@@ -279,7 +306,7 @@ export class Rescue {
       : sign + (blocked ? blocked + ' · ' + direction(game, a.position) : 'Hold to report location · ' + Math.ceil(2 - this.held) + ' s')
     if (this.held >= 2) {
       this.called = world.time
-      this.sendHelp(a)
+      this.sendHelp(a.position)
       hud.say('Location received. Stay back while trained responders free it.', 5, true)
       sound.active?.caption('Radio confirms location')
       sound.ui('confirm')
@@ -295,14 +322,18 @@ export class Rescue {
     const a = this.animal
     if (this.net) this.net.visible = false
     this.snag.visible = this.float.visible = this.cord.visible = !!a
-    if (this.bird?.visible && !this.lifted) {
-      const p = this.bird.position
+    if (this.bird?.visible && (!this.lifted || this.game.world.time - this.lifted < 1)) {
+      const t = this.lifted ? 2 + this.game.world.time - this.lifted : this.held
+      const p = this.grasp.copy(this.loose).lerp(this.exit, Math.max(0, t - 1) / 2)
       this.snag.visible = this.cord.visible = this.float.visible = true
       this.snag.position.copy(this.exit)
       this.snag.scale.setScalar(1.6)
       this.snag.rotation.set(0, 0, 0)
       this.float.position.copy(this.exit)
-      this.float.position.y += this.held * 0.38
+      this.float.position.y += Math.min(t, 2) * 0.38 * Math.min(1, 3 - t)
+      this.snag.position.copy(this.float.position)
+      this.snag.scale.multiplyScalar(Math.min(1, 3 - t))
+      this.float.scale.setScalar(Math.min(1, 3 - t))
       this.cord.position.lerpVectors(p, this.float.position, 0.5)
       this.delta.subVectors(p, this.float.position)
       const net = this.net!
@@ -315,12 +346,17 @@ export class Rescue {
       return
     }
     if (!a) return
+    this.float.scale.setScalar(1)
     const body = this.game.herd.seen(a.id) ?? a
     const p = this.snag.position.copy(body.position)
     this.snag.rotation.set(0.6, body.yaw, 0.2)
     this.snag.scale.setScalar(body.length * 1.1)
     const at = this.float.position.set(p.x - 0.8 * Math.sin(body.yaw), p.y, p.z - 0.8 * Math.cos(body.yaw))
     at.y = Math.max(p.y, this.game.stage.waterAt(at.x, at.z), this.game.stage.groundAt(at.x, at.z) + 0.1)
+    const drawn = Math.min(1, Math.max(0, (this.alongside - 3.5) / 1.5))
+    p.lerp(this.grasp, drawn)
+    this.snag.scale.multiplyScalar(1 - drawn * 0.88)
+    at.lerp(p, drawn)
     this.cord.position.lerpVectors(p, at, 0.5)
     this.delta.subVectors(at, p)
     this.cord.scale.y = this.delta.length()
