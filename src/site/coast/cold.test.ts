@@ -4,6 +4,11 @@ import { expect, test, vi } from 'vitest'
 import { bay } from '../../life/minds/fixture'
 import { KINDS } from '../../life/fish/species'
 import { LARGE, SMALL } from '../../life/catalogue'
+import { CRAFTS } from '../../sim/craft'
+import { launchAt } from '../../sim/launch'
+import { createSwimmer, createWorld, step } from '../../sim/step'
+import type { Intent } from '../../sim/types'
+import { Ground } from '../../view/ground'
 import type { Trace } from '../../view/life/fish/shape'
 import { envOf } from '../fixture'
 import { readIce } from '../polar'
@@ -101,6 +106,27 @@ test.each([['Bergen', BERGEN], ['Svalbard', ARCTIC], ['the Antarctic Peninsula',
   })
   expect([...wrong]).toEqual([])
   for (const q of herd.animals) if (q.kind === 'pod' && q.species === 'Harbour porpoise') expect(breathed).toContain(q.id)
+})
+
+test.each([['a fjord', BERGEN], ['a reef', GOA], ['an icy bay', SOUTH]])('the beach of %s is sand all the way in, even a little off course', async (_, [a, o]) => {
+  const { info, heights, far, town } = await at(a!, o!)
+  const site = buildSite(info, heights, far, town, undefined, undefined, info.frost && shapes())
+  const env = envOf(site), ground = new Ground(site.terrain, info)
+  for (const e of info.entries.filter((e) => !e.aboard)) {
+    expect(launchAt(env, info.entries, e, CRAFTS.length)).toBeDefined()
+    for (const angle of [-5, 0, 5]) {
+      const w = createWorld(), s = (w.swimmers.me = createSwimmer('me', e, env))
+      const me: Intent = { forward: 1, strafe: 0, yaw: s.yaw + (angle * Math.PI) / 180, pitch: 0, vertical: 0, fast: false, stroke: 'freestyle', activity: 'swim' }
+      let rough = 0
+      for (let n = 0; n < 15000 && s.mode !== 'surface'; n++) {
+        step(w, { me }, env)
+        const { x, z } = s.position
+        if (s.mode === 'wade' && env.sea.level - env.terrain.heightAt(x, z) > 0.25) rough = Math.max(rough, ground.brokenAt(x, z))
+      }
+      expect(s.mode).toBe('surface')
+      expect(rough).toBeLessThanOrEqual(0.52)
+    }
+  }
 })
 
 test('towers stand on land, far off, and only where a great city is', async () => {
