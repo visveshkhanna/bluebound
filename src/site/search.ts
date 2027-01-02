@@ -1,6 +1,5 @@
 import { frightening } from '../life/calm'
 import { FISH } from '../life/catalogue'
-import { VISITORS } from '../life/traits'
 import countries from './countries.json'
 import { surveys } from './index'
 import type { Place } from './places'
@@ -32,7 +31,7 @@ function terms(p: Place, calm: boolean) {
   const s = surveys[p.id]!
   const animals = [...s.life, ...s.fish.map(id => FISH[id as keyof typeof FISH]?.name ?? id), ...(s.turtles ?? []),
     s.rays && 'Eagle ray', s.stingrays && 'Southern stingray', s.offshore && 'Spinner dolphin', s.offshore && 'Humpback whale',
-    p.id === 'la-jolla' && 'Gray whale', s.lions && 'California sea lion', s.sharks && 'Leopard shark', VISITORS[p.id]]
+    s.grayWhale && 'Gray whale', s.lions && 'California sea lion', s.sharks && 'Leopard shark', s.hunter]
     .filter(a => a && (!calm || !frightening(String(a))))
   return normal([p.name, p.region, p.country, p.difficulty, p.difficulty === 'easy' ? 'beginner' : p.difficulty === 'hard' ? 'advanced' : 'moderate',
     ...(p.activities ?? ['swimming', 'freediving', 'scuba diving', 'snorkelling']), s.boat && 'boat', ...animals].filter(Boolean).join(' '))

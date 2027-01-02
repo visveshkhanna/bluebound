@@ -3,7 +3,7 @@ import type { Visitor } from '../fish/shoals'
 import { TICK, type Bounds, type Terrain, type World } from '../../sim/types'
 import type { Sea } from '../../sim/waves'
 import type { SiteInfo } from '../../site/site'
-import { traitsOf, VISITORS, type Species } from '../traits'
+import { traitsOf, type Species } from '../traits'
 import {
   abs, among, atan2, clamp, cos, hypot, max, min, mix, PI, plan, POSE, sin, smooth, still, TURN, turnTo,
   type Animal, type Build, type Kind, type News, type Person, type Scene,
@@ -53,7 +53,7 @@ const KINDS: Readonly<Partial<Record<string, Kind>>> = {
 const VISITS = [[14, 26], [12, 24], [9, 20], [5, 11], [2.5, 6]] as const
 
 export interface Place {
-  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks'>
+  info: Pick<SiteInfo, 'id' | 'bounds' | 'water' | 'honu' | 'eagleRay' | 'stingrays' | 'offshore' | 'seaLions' | 'leopardSharks' | 'hunter' | 'grayWhale'>
   terrain: Pick<Terrain, 'heightAt' | 'roofAt'>
   sea: Pick<Sea, 'height'>
 }
@@ -180,9 +180,9 @@ export class Herd {
         a.tone = 0.94 + 0.17 * sin(rank)
       }
     }
-    if (info.id === 'la-jolla') {
-      const a = this.add(world, 'Gray whale', { x: -1390, z: -120, y: -9, yaw: 0, length: 13.8,
-        home: { heading: 0, radius: 45, run: 950, depth: 9 } })
+    if (info.grayWhale) {
+      const { x, z, run, depth } = info.grayWhale
+      const a = this.add(world, 'Gray whale', { x, z, y: -depth, yaw: 0, length: 13.8, home: { heading: 0, radius: 45, run, depth } })
       a.role = 'traveller'
       a.pose.lift = a.home.depth
       a.build.draft = a.length * 1.05
@@ -431,7 +431,7 @@ export class Herd {
   /** Dangerous animals come by on their own now and then, and are gone again once nobody can see them. */
   private call(world: World, { demand, player }: Moment): void {
     const { visit, scene } = this
-    const species = VISITORS[this.place.info.id]
+    const species = this.place.info.hunter
     if (demand !== this.demand) {
       this.demand = demand
       visit.due = world.time + 60 * gap(visit, demand)

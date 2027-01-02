@@ -11,7 +11,7 @@ for (const folder of readdirSync('public/sites', { withFileTypes: true })) {
     fish: read('fish').species.map(f => f.id), life: s.regions.flatMap(r => r.life ?? []),
     boat: !!s.moorings?.length, turtles: s.honu?.map(t => t.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle'),
     rays: !!s.eagleRay, stingrays: !!s.stingrays?.length, offshore: !!s.offshore,
-    lions: !!s.seaLions?.length, sharks: !!s.leopardSharks?.length,
+    lions: !!s.seaLions?.length, sharks: !!s.leopardSharks?.length, grayWhale: !!s.grayWhale, hunter: s.hunter,
   } })
 }
 

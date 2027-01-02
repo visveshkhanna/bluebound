@@ -108,11 +108,3 @@ export const TRAITS = {
 export type Species = keyof typeof TRAITS
 
 export const traitsOf = (species: string): Traits | undefined => (TRAITS as Readonly<Record<string, Traits>>)[species]
-
-/** Dangerous animals that come by now and then, by the name of the place. */
-export const VISITORS: Readonly<Record<string, 'Tiger shark' | 'White shark' | 'Caribbean reef shark'>> = {
-  'hanauma-bay': 'Tiger shark',
-  'waimea-bay': 'Tiger shark',
-  'trunk-bay': 'Caribbean reef shark',
-  'la-jolla': 'White shark',
-}

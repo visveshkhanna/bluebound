@@ -59,7 +59,7 @@ test('leaving a photograph returns keyboard focus to its tile and treats caption
 test('a visiting shark remains in the notebook away from its island and reuses one image URL', async () => {
   const { notebook, tab, store } = book()
   vi.stubGlobal('FocusEvent', notebook.root.ownerDocument.defaultView!.Event)
-  vi.stubGlobal('fetch', async () => ({ json: () => ({ species: [] }) }))
+  vi.stubGlobal('fetch', async () => ({ json: () => ({ species: [], hunter: 'Caribbean reef shark' }) }))
   const make = vi.spyOn(URL, 'createObjectURL')
   const revoke = vi.spyOn(URL, 'revokeObjectURL')
   const id = 'trunk-bay/Caribbean reef shark'

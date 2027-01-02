@@ -1,3 +1,4 @@
+import { rideable } from './activities'
 import { counts } from './finds'
 import type { Swimmer } from '../sim/types'
 import type { SiteInfo } from '../site/site'
@@ -29,6 +30,8 @@ export interface Goal {
   site?: string
   /** Waters it can be done in. Any unless given. */
   waters?: readonly Body[]
+  /** Needs waves that can be ridden. */
+  waves?: true
   name: string
   steps: Step[]
   story?: string
@@ -53,7 +56,7 @@ const hanauma = 'hanauma-bay', waimea = 'waimea-bay', trunk = 'trunk-bay', jolla
 
 /** Goals that can be reached at a place. */
 export const goalsAt = (info: SiteInfo) =>
-  goals.filter(g => (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')))
+  goals.filter(g => (!g.site || g.site === info.id) && (!g.waters || g.waters.includes(info.waters?.body ?? 'sea')) && (!g.waves || rideable(info)))
 
 export const goals: Goal[] = [
   { id: 'first', name: 'First swim', steps: [
@@ -61,7 +64,7 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
-  { id: 'heat', name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
+  { id: 'heat', waves: true, name: 'Best two waves', story: 'At Waimea Bay or La Jolla, choose Surf heat in Goals → Outings.',
     steps: [step('Score in a three-minute heat', o => Object.keys(o.profile.records).some(k => k.startsWith('heat/')))] },
   { id: 'guided', name: 'Follow the guide', story: 'In Goals → Outings, choose a snorkel or scuba tour. Follow the pointing hand and wait at each stop.',
     steps: [step('Complete a guided trail', o => Object.keys(o.profile.totals).some(k => k.startsWith('tour/') && o.profile.totals[k]))] },
@@ -239,7 +242,7 @@ export const goals: Goal[] = [
   skill('blue', 'Into the blue', 'Freedive to 10 m and surface', 'freedive', 10),
   skill('distance', 'Steady strokes', 'Swim 100 m without stopping', 'swim', 100),
   skill('practice', 'Finding a rhythm', 'Build your swimming skill to 10% through practice', 'swimming', 0.1),
-  skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3),
+  { ...skill('ride', 'On your feet', 'Ride a wave for 3 seconds', 'ride', 3), waves: true },
 ]
 
 export const swimwearColours = [

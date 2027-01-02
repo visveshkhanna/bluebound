@@ -1,6 +1,5 @@
 import { markSkin } from './marks'
 import { Group } from 'three/webgpu'
-import { VISITORS } from '../../../life/traits'
 import type { Herd } from '../../../life/minds/herd'
 import type { Creature } from '../../../sim/types'
 import type { Site } from '../../../site/site'
@@ -46,7 +45,7 @@ export async function largeAnimals(site: Site, stage: Stage, herd: Herd): Promis
     return body
   }
   // The place's hunter is loaded with the rest, by one that stays out of sight, so that nothing stalls when it comes.
-  const visitor = VISITORS[site.info.id]
+  const visitor = site.info.hunter
   const cast: Creature[] = []
   const reserve: Creature | undefined = visitor && {
     id: 'reserve', species: visitor, length: 1, position: { x: 0, y: -1e4, z: 0 }, velocity: { x: 0, y: 0, z: 0 },

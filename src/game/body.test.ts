@@ -23,7 +23,7 @@ test('using a tank partway through a freedive makes it a scuba dive even if remo
   const world = { time: 0 }
   const feature = body({
     swimmer, site, environment: env, events, world, mode: 'play', profile: createProfile(),
-    stage: { ground: { brokenAt: () => 0 } }, settings: { demand: 3 },
+    stage: { ground: { brokenAt: () => 0 } }, settings: { demand: 3 }, herd: {},
   } as unknown as Game)
   feature.tick!()
   swimmer.activity = 'scuba'
@@ -58,7 +58,7 @@ function immersed() {
   const game = {
     swimmer, site, environment: env, events: new Events(), world: { time: 0 }, mode: 'play', profile: createProfile(),
     me: 'me', flying: false, controls: {}, hud: { say() {} }, drop() { swimmer.mode = 'walk' },
-    stage: { ground: { brokenAt: () => 0 } }, settings: { demand: 3 },
+    stage: { ground: { brokenAt: () => 0 } }, settings: { demand: 3 }, herd: {},
   }
   const feature = body(game as unknown as Game)
   return { game, swimmer, tick: feature.tick! }

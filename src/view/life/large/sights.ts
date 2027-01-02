@@ -1,4 +1,4 @@
-import { traitsOf, VISITORS } from '../../../life/traits'
+import { traitsOf } from '../../../life/traits'
 import type { Animal } from '../../../life/minds/animal'
 import type { Herd } from '../../../life/minds/herd'
 import type { Site } from '../../../site/site'
@@ -29,7 +29,7 @@ export function herdSights(site: Site, herd: Herd): Sight[] {
       })
     }
   }
-  const visitor = VISITORS[site.info.id]
+  const visitor = site.info.hunter
   if (visitor) {
     const size = traitsOf(visitor)!.length[1]
     const here = (a: Animal) => a.species === visitor

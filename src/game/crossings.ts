@@ -14,7 +14,7 @@ export function crossings(game: Game): Feature {
   let passing: Animal | undefined
   let last = ''
   const escorted = new Set<string>()
-  const school = info.school ?? (info.id === 'trunk-bay' ? 'yellowtailSnapper' : info.id === 'la-jolla' ? 'blacksmith' : 'trevally')
+  const school = info.school
 
   return {
     arrive() {
@@ -49,15 +49,16 @@ export function crossings(game: Game): Feature {
       const yaw = Math.atan2(-s.velocity.x, -s.velocity.z)
       const depth = -terrain.heightAt(p.x, p.z)
       const side = chance.next() < 0.5 ? -1 : 1
-      const options: string[] = [school]
+      const options: string[] = school ? [school] : []
       if (info.honu?.length && speed < 5 && p.y > -6) options.push('Green turtle')
       if (info.eagleRay && depth > 5 && speed < 5) options.push('Eagle ray')
-      if (info.id === 'trunk-bay' && !game.settings.calmAnimals && depth < 20) options.push('barracuda')
+      if (info.barracuda && !game.settings.calmAnimals && depth < 20) options.push('barracuda')
       const pod = info.offshore && herd.animals.find(a => a.pod && a.plan === 'lane' &&
         Math.hypot(a.position.x - p.x, a.position.z - p.z) < 155)
       if (pod && depth > 8) options.push('dolphins', 'dolphins')
-      if (info.id === 'hanauma-bay' && !game.settings.calmAnimals && depth > 10 && p.y < -0.5) options.push('song')
+      if (info.whaleSong && !game.settings.calmAnimals && depth > 10 && p.y < -0.5) options.push('song')
       const choice = chance.pick(options.length > 1 ? options.filter(o => o !== last || o === school) : options)
+      if (!choice) return
       left = chance.between(60, 90)
       if (choice === 'dolphins' && pod) {
         plan(pod, 'visit', world, 55)
@@ -82,7 +83,7 @@ export function crossings(game: Game): Feature {
         }
       }
       const kind = choice === 'barracuda' ? choice : school
-      if (fish?.shoals.stream(kind, p, yaw, speed, chance)) last = kind
+      if (kind && fish?.shoals.stream(kind, p, yaw, speed, chance)) last = kind
       else left = chance.between(5, 10)
     },
   }

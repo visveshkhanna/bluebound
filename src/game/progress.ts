@@ -32,7 +32,7 @@ export const progress: CreateFeature = async game => {
   const site = info.id
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
-  const drop = site === 'waimea-bay' ? { x: 24, z: 556, reach: 32 } : platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 }
+  const drop = info.leap ?? (platform && { x: (platform.west + platform.east) / 2, z: platform.south - 1.5, reach: 4 })
   let warning = ''
   const store = new Store(profile, text => { warning = text })
   const remember = () => {

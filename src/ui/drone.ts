@@ -13,6 +13,8 @@ interface DroneActions {
   /** How fast the world runs: 0 holds it still. */
   time(rate: number): void
   waves(size: number): void
+  /** What the choice of a day is called. */
+  water?: string
   /** Names of the days whose sea can be chosen. */
   seas: readonly string[]
   sea(day: number): void
@@ -82,6 +84,7 @@ export class DronePanel {
     const more = this.button('Tools', () => more.setAttribute('aria-expanded', String(this.root.classList.toggle('open'))), 'drone-more')
     more.setAttribute('aria-expanded', 'false')
     this.seas = actions.seas
+    this.water = actions.water ?? 'Sea'
     this.daylight = actions.daylight[1]
     this.sea = actions.sea
     this.root.setAttribute('aria-label', 'Dev mode')
@@ -92,6 +95,7 @@ export class DronePanel {
   }
 
   private readonly seas: readonly string[]
+  private readonly water: string
   private readonly daylight: HTMLElement
   private readonly sea: (day: number) => void
 
@@ -144,7 +148,7 @@ export class DronePanel {
       ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
       ...(rescue ? [help] : []),
       el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
-      ...(this.seas.length > 1 ? [el('label', { className: 'row' }, el('span', {}, 'Sea'), select(this.seas, (s) => s, (s) => this.sea(this.seas.indexOf(s))))] : []),
+      ...(this.seas.length > 1 ? [el('label', { className: 'row' }, el('span', {}, this.water), select(this.seas, (s) => s, (s) => this.sea(this.seas.indexOf(s))))] : []),
       this.daylight,
       el('fieldset', {}, el('legend', {}, 'Rules'), ...boxes.map((b) => b.root)),
     )

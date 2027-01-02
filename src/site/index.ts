@@ -11,6 +11,8 @@ export interface SurveyIndex {
   offshore: boolean
   lions: boolean
   sharks: boolean
+  grayWhale: boolean
+  hunter?: string
 }
 
 declare const __SITES__: Record<string, SurveyIndex>

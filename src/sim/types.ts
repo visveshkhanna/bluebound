@@ -150,6 +150,8 @@ export interface Swimmer {
   nearBoat?: boolean
   /** Within reach of an edge to climb out at. */
   atEdge?: boolean
+  /** Against a lane rope. */
+  atRope?: boolean
   id: string
   /** Soles of the feet when upright, shifting to the centre of the torso as `prone` reaches 1. */
   position: Vec3

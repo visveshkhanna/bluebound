@@ -1,6 +1,6 @@
 import { abs, clamp, cos, float, floor, Fn, fract, fwidth, max, min, mix, positionWorld, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl'
 import { MeshStandardNodeMaterial, type Node, type Texture } from 'three/webgpu'
-import { laneAt, type PoolPlan } from '../../site/pool'
+import type { PoolPlan } from '../../site/pool'
 import type { Daylight } from '../water/sun'
 
 type F = Node<'float'>
@@ -110,7 +110,3 @@ export function paving(plan: PoolPlan, noise: Texture, light: Daylight): MeshSta
   m.emissiveNode = m.colorNode.mul(light.night).mul(vec3(1, 0.78, 0.5)).mul(cos(p.x.mul(0.31)).mul(cos(p.z.mul(0.31))).mul(0.5).add(0.6)).mul(0.07)
   return m
 }
-
-/** Middle of every rope between two lanes, and of the two outside. */
-export const ropesOf = (plan: PoolPlan): number[] =>
-  Array.from({ length: plan.lanes - 1 }, (_, n) => (laneAt(plan, n) + laneAt(plan, n + 1)) / 2)

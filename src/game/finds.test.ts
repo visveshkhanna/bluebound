@@ -23,9 +23,9 @@ test('a pickup stays in the bag until handed in and stays off the beach for a da
 })
 
 test('protected and living finds stay where they were seen', () => {
-  expect(leaveBehind(site, 'Empty shell')).toBeTruthy()
-  expect(leaveBehind('waimea-bay', 'Empty shell')).toBe('')
-  expect(leaveBehind('waimea-bay', 'Living coral')).toBeTruthy()
+  expect(leaveBehind({}, 'Empty shell')).toBeTruthy()
+  expect(leaveBehind({ keepsakes: ['Empty shell'] }, 'Empty shell')).toBe('')
+  expect(leaveBehind({ keepsakes: ['Living coral'] }, 'Living coral')).toBeTruthy()
   expect(stillHere({ ...bottle, kind: 'look' }, 100)).toBe(true)
 })
 

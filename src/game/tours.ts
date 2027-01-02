@@ -1,42 +1,11 @@
 import type { Buddy } from '../people/buddy'
-import type { Site } from '../site/site'
+import type { Site, SiteInfo } from '../site/site'
 import { activities } from './activities'
 import type { Game } from './game'
 import { distance } from './races'
 import { held } from './travel'
 
-interface Trail {
-  name: string
-  stops: { x: number; z: number; story: string }[]
-}
-
-const trails: Record<string, Trail> = {
-  'hanauma-bay': { name: 'Coral gardens', stops: [
-    { x: -166, z: -199, story: 'Look down into the coral gardens. Fish shelter in the spaces between coral heads.' },
-    { x: -166, z: -216, story: 'Watch for green turtles grazing on algae. Give them room to come up for air.' },
-    { x: -166, z: -234, story: 'The bottom rises toward the crest. Watch how the swell steepens over the reef.' },
-  ] },
-  'waimea-bay': { name: 'Pinballs', stops: [
-    { x: 109, z: 155, story: 'The rocks under Pinballs lift incoming waves. Watch for foam above the ledges.' },
-    { x: 109, z: 138, story: 'Look for the line where the rock meets sand. Fish patrol both habitats here.' },
-    { x: 109, z: 120, story: 'This is turtle feeding ground. Watch from here and leave a clear path to the surface.' },
-  ] },
-  'la-jolla': { name: 'Cove reef', stops: [
-    { x: -589, z: 237, story: 'Here in the Cove, sandstone breaks the force of the waves.' },
-    { x: -589, z: 220, story: 'Watch the rocky reef for bright orange garibaldi defending their patches.' },
-    { x: -589, z: 199, story: 'The shelf slopes away here. Look out into deeper water for passing sea lions.' },
-  ] },
-  'sand-harbor': { name: 'Boulder garden', stops: [
-    { x: -408, z: 302, story: 'These granite boulders were rounded where they lie, by frost, rain and waves. Look for the gaps beneath them.' },
-    { x: -408, z: 286, story: 'Crayfish shelter under the stones by day. Look for a pair of claws at the edge of the shade.' },
-    { x: -408, z: 268, story: 'Small redsides keep to the rocks, where trout find them harder to catch. Hold still and let them come back.' },
-  ] },
-  'fifty-metre-pool': { name: 'First breaths', stops: [
-    { x: 1.25, z: 4, story: 'Stop and float here. Breathe slowly, and let each breath out take longer than the one before.' },
-    { x: 1.25, z: -9, story: 'The floor begins to slope. Ease your ears early and often, before they ache.' },
-    { x: 1.25, z: -19, story: 'Five metres of water below. Hang still, look up at the light, and practise keeping your depth.' },
-  ] },
-}
+type Trail = NonNullable<SiteInfo['tour']>
 
 export function trailAt(site: Site): Trail | undefined {
   const { info, terrain } = site
@@ -44,7 +13,7 @@ export function trailAt(site: Site): Trail | undefined {
     name: info.reef.trail[0]!.title,
     stops: info.reef.trail.map(({ x, z, title, lines }) => ({ x, z, story: title + '. ' + lines.join(' ') })),
   }
-  if (trails[info.id]) return trails[info.id]
+  if (info.tour) return info.tour
   for (const r of info.regions) {
     for (const sign of [1, -1]) {
       const stops = [0, 8, 16].map(d => ({ x: r.x, z: r.z + sign * d, story: '' }))

@@ -1,6 +1,8 @@
 import type { KindId } from '../life/fish/species'
 import type { Gathering, HonuHome, Offshore, RayRange, SeaLion, StingrayHome } from '../life/large/homes'
 import type { Mooring } from '../sim/boat'
+import type { RipInfo } from '../sim/currents'
+import type { Species } from '../life/traits'
 import type { KelpInfo } from '../life/kelp'
 import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
@@ -159,6 +161,25 @@ export interface SiteInfo {
   fishPack?: string | null
   /** Fish that now and then stream past somebody on a long crossing. */
   school?: KindId
+  /** Whether a big barracuda may keep a swimmer company there. */
+  barracuda?: true
+  /** Dangerous animal that comes by now and then. */
+  hunter?: Species
+  /** A whale that passes up and down the coast, over `run` metres each way. */
+  grayWhale?: { x: number; z: number; run: number; depth: number }
+  /** Whether whales can be heard from far outside. */
+  whaleSong?: true
+  /** Where box jellyfish drift in after a full moon, and metres south from each to the next. */
+  jellyfish?: { x: number; z: number; row: number }
+  rip?: RipInfo
+  /** Whether waves break hard enough on the sand to knock somebody over. */
+  shoreBreak?: true
+  /** A rock to leap from, and metres around it that count. */
+  leap?: { x: number; z: number; reach: number }
+  /** What may be taken home from the shore. Nothing unless given, as in most protected places. */
+  keepsakes?: string[]
+  /** Where a guide leads, and what there is to tell. */
+  tour?: { name: string; stops: { x: number; z: number; story: string }[] }
   crayfish?: true
   honu?: HonuHome[]
   eagleRay?: RayRange

@@ -33,7 +33,7 @@ interface Dive {
 export function body(game: Game): Feature {
   const { site, environment, events, settings, hud, controls } = game
   const { sea, terrain } = environment
-  const visitors = jellies(site.info.id, Date.now() / 86400000)
+  const visitors = jellies(site.info, Date.now() / 86400000)
   const none: typeof visitors = []
   const senses = new Senses(game.stage, sea, visitors)
   const waters = watersOf(site.info)
@@ -45,7 +45,7 @@ export function body(game: Game): Feature {
   let rest = 0
   const work = { fast: false, treading: false, against: 0, depth: 0 }
   const flow = { x: 0, z: 0 }
-  const water = { site: site.info.id, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
+  const water = { shoreBreak: site.info.shoreBreak, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
 
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
@@ -128,7 +128,7 @@ export function body(game: Game): Feature {
       s.gear ??= game.profile.gear
       const v = s.vitals ??= fresh()
       abilities(s, v, game.profile.skills, gearEffects(s.gear), settings.demand, 0, air)
-      sea.rip = ripAt(site.info.id, sea.field.swells[0].amplitude)
+      sea.rip = ripAt(site.info, sea.field.swells[0].amplitude)
       dive = undefined
       danger = exposure()
       waking = -Infinity
@@ -183,7 +183,7 @@ export function body(game: Game): Feature {
       sea.flow(x, y, z, time, water.floor, flow)
       work.against = Math.max(0, flow.x * Math.sin(s.yaw) + flow.z * Math.cos(s.yaw))
       work.depth = Math.max(0, water.surface - y)
-      water.warmth = warmthAt(waters, work.depth)
+      water.warmth = warmthAt(waters, work.depth, game.herd.season?.temperature)
       const kit = gearEffects(s.gear)
       abilities(s, v, game.profile.skills, kit, demand, work.depth, air)
       const warning = hazards(danger, s, v, kit, demand, time, water)

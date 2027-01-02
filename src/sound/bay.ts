@@ -117,7 +117,7 @@ export class BaySound {
         this.body = new Body(m, this.ground)
         this.place = new Place(m, this.ground, this.sea)
         this.life = new Life(m)
-        if (this.offshore || this.site?.id === 'hanauma-bay') this.whales = new WhaleSound(m)
+        if (this.offshore || this.site?.whaleSong) this.whales = new WhaleSound(m)
       }
       this.volume()
     } else {

@@ -4,6 +4,18 @@
   "region": "San Diego, California",
   "latitude": 32.851,
   "longitude": -117.266,
+  "seasons": {"warmth": 3, "winterSwell": 0.16, "visitors": [
+    {"species": "Gray whale", "first": 12, "last": 3, "residents": 0, "note": "Gray whales pass December to March."},
+    {"species": "Leopard shark", "first": 6, "last": 10, "residents": 2, "note": "Leopard sharks gather June to October."}]},
+  "hunter": "White shark",
+  "school": "blacksmith",
+  "rip": {"from": [683, -340], "to": [490, -357], "width": 18, "speed": 0.65},
+  "grayWhale": {"x": -1390, "z": -120, "run": 950, "depth": 9},
+  "tour": {"name": "Cove reef", "stops": [
+    {"x": -589, "z": 237, "story": "Here in the Cove, sandstone breaks the force of the waves."},
+    {"x": -589, "z": 220, "story": "Watch the rocky reef for bright orange garibaldi defending their patches."},
+    {"x": -589, "z": 199, "story": "The shelf slopes away here. Look out into deeper water for passing sea lions."}
+  ]},
   "waters": {"warmth": {"top": 20, "deep": 12, "from": 5, "to": 24}},
   "survey": {
     "origin": [475100, 3635000],

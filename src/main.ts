@@ -59,7 +59,7 @@ import { features } from './game/features'
 import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
-import { activities } from './game/activities'
+import { activities, rideable } from './game/activities'
 import { Handling } from './game/handling'
 import { Interface } from './game/interface'
 import { createProfile } from './game/profile'
@@ -287,6 +287,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       size = to
       raise()
     },
+    water: site.info.waters?.body && site.info.waters.body !== 'sea' ? 'Water' : 'Sea',
     seas: seas.map((d) => d.name ?? 'Usual day'),
     sea(day) {
       choices.sea = day
@@ -506,6 +507,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     },
   }, false)
   const options = new Options(settings, {
+    body: environment.waters?.body ?? 'sea',
     changed: () => applySettings(),
     replay() {
       hud.guide.replay()
@@ -545,7 +547,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     back,
   })
   const doing = new ActivityScreen(
-    () => activities.map(({ id, name, allowed }) => ({ id, name, allowed: allowed(game), now: controls.activity === id })),
+    () => activities.map(({ id, name, allowed }) => ({ id, name, allowed: allowed(game), ...(id === 'surf' && !rideable(site.info) && { why: 'There are no waves to ride here. Choose a place with surf in Explore.' }), now: controls.activity === id })),
     (id) => {
       controls.activity = choices.activity = id
       resume()
@@ -571,7 +573,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
       controls.yaw = game.swimmer.yaw = at.yaw
       drop(at.x, at.z)
     } },
-    { name: 'Explore', note: () => 'Places, tides and times', go: () => screens.push(explore) },
+    { name: 'Explore', note: () => 'Places, conditions and times', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
     shared.notebook,
@@ -859,7 +861,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   resize()
   applySettings()
   function applyMonth() {
-    const cycle = herd.season = season(site.info.id, currentMonth(settings.month), site.info.seasons)
+    const cycle = herd.season = season(currentMonth(settings.month), site.info.seasons)
     stage.light.season(cycle.tilt)
     stage.clarity = cycle.clarity
     attention.murk = murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]! * cycle.clarity

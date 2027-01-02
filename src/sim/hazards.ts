@@ -1,12 +1,12 @@
 import type { GearEffects } from '../game/gear'
 import type { Demand } from '../ui/settings'
 import { TICK, type Environment, type Swimmer, type Vec3, type Vitals } from './types'
+import type { SiteInfo } from '../site/site'
 import type { Body } from '../site/waters'
 import { injure } from './vitals'
 import { offshore } from './currents'
 
-export function jellySeason(site: string, epochDays: number) {
-  if (site !== 'hanauma-bay' && site !== 'waimea-bay') return false
+export function jellySeason(epochDays: number) {
   // Mean lunar month from the full moon on 21 January 2000.
   const phase = (epochDays - 10977.196) % 29.53059
   return phase >= 8 && phase < 11
@@ -17,12 +17,11 @@ interface Jelly extends Vec3 {
   homeZ: number
 }
 
-export function jellies(site: string, epochDays: number): Jelly[] {
-  if (!jellySeason(site, epochDays)) return []
-  const waimea = site === 'waimea-bay'
+export function jellies({ jellyfish: first }: Pick<SiteInfo, 'jellyfish'>, epochDays: number): Jelly[] {
+  if (!first || !jellySeason(epochDays)) return []
   return Array.from({ length: 5 }, (_, i) => {
-    const x = (waimea ? 155 : -255) + i * 2 + 1.8 * Math.sin(i * 4)
-    const z = (waimea ? 390 - i * 3 : -299 + i * 3) + Math.sin(i * 6)
+    const x = first.x + i * 2 + 1.8 * Math.sin(i * 4)
+    const z = first.z + i * first.row + Math.sin(i * 6)
     return { x, y: -0.5, z, homeX: x, homeZ: z }
   })
 }
@@ -47,7 +46,7 @@ export function exposure() {
 }
 
 interface Water {
-  site: string
+  shoreBreak?: boolean | undefined
   /** Reef and urchins grow in the sea only. */
   body?: Body
   /** Degrees Celsius around the swimmer. */
@@ -64,12 +63,12 @@ export function hazards(
   state: ReturnType<typeof exposure>, s: Swimmer, v: Vitals, kit: GearEffects,
   demand: Demand, time: number, water: Water,
 ): string | undefined {
-  const { site, body = 'sea', warmth = 25, floor, surface, flow, broken, jellies, sea } = water
+  const { shoreBreak, body = 'sea', warmth = 25, floor, surface, flow, broken, jellies, sea } = water
   const { x, y, z } = s.position
   const wet = demand > 1 && !s.passage && s.mode !== 'walk'
   const cold = wet && warmth < CHILLY && kit.warmth < 0.8
   const reef = wet && body === 'sea' && !s.gear?.fins && floor < -0.25 && y - floor < 1.2 && broken > 0.52
-  const wash = wet && site === 'waimea-bay' && s.mode === 'wade' && floor < -0.1
+  const wash = wet && shoreBreak && s.mode === 'wade' && floor < -0.1
   if (wash && time < state.tumble) {
     // The torso rolls forward about the hips, then the swimmer finds their feet again.
     const fall = 0.82 * Math.sin(Math.PI * (state.tumble - time) / 1.2)
@@ -84,7 +83,7 @@ export function hazards(
     distance = Math.min(distance, Math.hypot(x - j.x, z - j.z, s.prone * (y - j.y)))
   }
   const warnCold = cold && state.cold < 60
-  state.cold = cold ? state.cold + TICK * (1 - kit.warmth) * (1 + Math.max(0, 12 - warmth) / 6) : Math.max(0, state.cold - TICK * 4)
+  state.cold = cold ? state.cold + TICK * (1 - kit.warmth) * (1 + Math.max(0, 18 - warmth) / 12) : Math.max(0, state.cold - TICK * 4)
   state.reef = reef ? state.reef + TICK : 0
   state.wash = wash ? state.wash + TICK : 0
   state.jelly = distance < 4 ? state.jelly + TICK : 0

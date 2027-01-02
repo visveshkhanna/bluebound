@@ -148,6 +148,29 @@ function skirt(s: Swimmer, terrain: Environment['terrain'], limit: number, x: nu
   p.z = free ? aside.z : z
 }
 
+/** How far a rope keeps off the middle of a body, and how deep that must be to pass below. */
+const ROPE = 0.3
+const BELOW = 0.45
+
+/** Lane ropes stop whoever is playing at the surface. Others lift them out of their way. */
+function lane(s: Swimmer, { lido }: Environment, x: number) {
+  const { position: p, velocity: v } = s
+  if (!lido || !s.vitals) return
+  s.atRope = false
+  const { ropes } = lido
+  if (p.z < ropes.north || p.z > ropes.south || p.y > 0.1 || p.y + (1 - s.prone) * s.height < -BELOW) return
+  for (const at of ropes.x) {
+    const side = x < at ? -1 : 1
+    const over = ROPE - (p.x - at) * side
+    if (over <= -0.15) continue
+    s.atRope = true
+    if (over <= 0) return
+    p.x += side * Math.min(0.03, over)
+    if (v.x * side < 0) v.x = 0
+    return
+  }
+}
+
 function move(s: Swimmer, env: Environment, floor: number) {
   const { position: p, velocity: v } = s
   const { terrain, bounds } = env
@@ -180,6 +203,8 @@ function move(s: Swimmer, env: Environment, floor: number) {
   const { x: fromX, z: fromZ } = p
   p.x = x
   p.z = z
+  lane(s, env, fromX)
+  x = p.x
   skirt(s, terrain, bounds.maxLandHeight, fromX, fromZ)
   if (p.x !== x || p.z !== z) next = terrain.heightAt(p.x, p.z)
   const bottom = next + clearance
