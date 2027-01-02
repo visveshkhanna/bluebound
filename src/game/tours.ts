@@ -18,7 +18,9 @@ export function needsSuit({ warmth }: Waters, season: number) {
 export function tours(game: Game, buddy: () => Buddy) {
   const trail = trailAt(game.site)
   const waters = watersOf(game.site.info)
-  const loan = () => !game.site.info.polar && needsSuit(waters, game.herd.season?.temperature ?? 0)
+  const { polar } = game.site.info
+  const loan = () => !!polar || needsSuit(waters, game.herd.season?.temperature ?? 0)
+  const ground = polar ? 'bottom' : 'reef'
   let activity: 'snorkel' | 'scuba' | undefined
   let index = 0, until = 0, low = false, turnUntil = 0, nextHint = 0
   let phase: 'float' | 'dive' | 'swim' | 'look' | 'stop' | 'rise' = 'swim'
@@ -48,13 +50,12 @@ export function tours(game: Game, buddy: () => Buddy) {
   for (const id of ['snorkel', 'scuba'] as const) {
     const key = 'tour/' + game.site.info.id + '/' + id
     const allowed = () => !trail ? 'No open trail here.' : !game.company?.buddy ? 'Wait for your buddy to arrive.' :
-      game.site.info.polar && (game.swimmer.vitals?.heat ?? 1) < 0.72 ? 'Warm up in the refuge or boat before joining the guide.' :
       game.flying ? 'Land the drone first.' : held(game) || (!activities.find(a => a.id === id)?.allowed(game) ? 'This activity is unavailable here.' :
         game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail leaves the shallows.' : '')
     ;(game.outings ??= []).push({
       id: key, name: id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
       state: () => activity === id ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
-      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops in 5–8 minutes. ' + (id === 'scuba' ? 'Descend together, follow the reef and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + (loan() ? ' Full wetsuit on loan until you come ashore.' : '') + ' Return here to leave.',
+      story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops in ' + (!polar ? '5–8' : id === 'scuba' ? '6–9' : '3–5') + ' minutes. ' + (id === 'scuba' ? 'Descend together, follow the ' + ground + ' and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + (loan() ? (polar ? ' The boat takes you out warm, in a heated vest on loan' : ' Full wetsuit on loan') + ' until you come ashore.' : '') + ' Return here to leave.',
       go() {
         if (activity === id) { leave(); game.play(); say('Tour ended.'); return }
         if (allowed() || !trail) return
@@ -64,6 +65,7 @@ export function tours(game: Game, buddy: () => Buddy) {
         const start = trail.stops[0]!, next = trail.stops[1]!
         game.drop(start.x, start.z)
         game.tourSuit = loan()
+        if (polar && game.swimmer.vitals) game.swimmer.vitals.heat = 1
         game.controls.yaw = game.swimmer.yaw = Math.atan2(start.x - next.x, start.z - next.z)
         game.controls.pitch = -0.3
         buddy().join(game.company!.buddy!, game.swimmer, (x, z) => game.site.terrain.heightAt(x, z), false, sea.level)
@@ -76,7 +78,6 @@ export function tours(game: Game, buddy: () => Buddy) {
         mind.reserve = 1
         depth = id === 'scuba' ? level(a) : 0.15
         const yaw = game.controls.yaw
-        const polar = game.site.info.polar
         mind.anchor = { x: a.x - 2.7 * Math.sin(yaw), y: deep(polar ? 0.15 : depth), z: a.z - 2.7 * Math.cos(yaw) }
         Object.assign(game.company!.buddy!.body.position, mind.anchor, { y: a.y })
         mind.order = 'wait'
@@ -100,7 +101,7 @@ export function tours(game: Game, buddy: () => Buddy) {
     const { swimmer: s, world: { time }, company, profile, controls } = game
     const p = company?.buddy, v = s.vitals, mind = buddy(), a = s.position
     if (!p || !v || v.out || v.resting || s.activity !== activity || s.passage || game.flying) return leave()
-    if (game.site.info.polar && (v.heat ?? 1) < 0.7) {
+    if (polar && (v.heat ?? 1) < 0.7) {
       leave()
       mind.order = 'up'
       mind.signal(p, 'up', time, a)
@@ -202,7 +203,7 @@ export function tours(game: Game, buddy: () => Buddy) {
       mind.anchor = { ...stop, y: deep(scuba ? Math.min(level(b), deep(a.y) + 1.2) : 0.15) }
       if (time >= nextHint) {
         nextHint = time + 22
-        if (below) say(deep(a.y) < depth ? 'Ease down and equalise. Follow me just above the reef.' : 'Rise gently above the reef.')
+        if (below) say(deep(a.y) < depth ? 'Ease down and equalise. Follow me just above the ' + ground + '.' : 'Rise gently above the ' + ground + '.')
         else if (index === 2 || index === 5) say(index === 2 ? 'Keep your kicks small and your fins clear of the bottom.' :
           scuba ? 'Release both valves to hover. Let the water support you.' : 'Keep your chin tucked so the snorkel tip stays clear.')
       }

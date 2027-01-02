@@ -42,6 +42,7 @@ export function polar(game: Game): Feature {
   )
   game.notebook.include(['Antarctic krill', 'Red sea star', 'Antarctic sea urchin'].map((id) => ({ id, ...SMALL[id]! })))
 
+  let vest = false
   function cold() {
     const s = game.swimmer, v = s.vitals
     if (!v || v.out) return
@@ -49,7 +50,8 @@ export function polar(game: Game): Feature {
     const inHut = s.mode === 'walk' && !!site.terrain.refuge?.inside(s.position.x, s.position.z)
     const shelter = inHut || !!s.passage
     const depth = max(0, site.sea.level - s.position.y)
-    chill(v, s, { water: warmthAt(waters, depth) + (game.herd.season?.temperature ?? 0), kit: gearEffects(s.gear).warmth, shelter })
+    vest = !!game.tourSuit || (vest && s.mode !== 'walk' && !s.passage)
+    chill(v, s, { water: warmthAt(waters, depth) + (game.herd.season?.temperature ?? 0), kit: gearEffects(s.gear).warmth, shelter, heated: vest })
     if (trial.god || trial.limits === false) v.heat = 1
     const heat = v.heat
     const wet = s.immersion > 0.5 && s.mode !== 'walk'
