@@ -1,4 +1,5 @@
 import { nameOf } from '../input/keys'
+import { edge } from '../sim/step'
 import { floats, sit, slip } from '../sim/tube'
 import type { Swimmer } from '../sim/types'
 import { lengthIn } from '../ui/units'
@@ -21,7 +22,9 @@ export function tubing(game: Game): Feature {
   if (!river) return {}
   const { terrain } = site
   const channel = river.channel(12)
-  const top = channel[1]!, end = channel.at(-1)!
+  const top = channel[1]!
+  // The river runs on past where one can swim.
+  const end = channel.findLast((p) => edge(environment.bounds.water, p.x, p.z).inside) ?? channel.at(-1)!
   /** Where tubes lie, and the nearest water to sit down in from there. */
   const spots = site.info.entries.map((e) => {
     const away = hypot(e.facing[0] - e.x, e.facing[1] - e.z)
