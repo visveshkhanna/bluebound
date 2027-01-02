@@ -209,7 +209,7 @@ export class Hud {
     this.kitting.update(now)
     this.goaling.update(now)
     this.last = now
-    if (this.root.classList.contains('urgent') || this.root.classList.contains('alarmed') || this.root.querySelector('.study:not([hidden])')) {
+    if (this.root.classList.contains('urgent') || this.root.classList.contains('alarmed') || this.root.querySelector('.study:not([hidden]), .dive-warning:not([hidden])')) {
       this.deferCards()
       return
     }

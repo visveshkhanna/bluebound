@@ -13,8 +13,7 @@ export function care(game: Game): Feature {
   const lines = lostLines(game.site)
   stage.scene.add(lines)
   let nearby = false
-  const status = el('output', { hidden: true })
-  status.style.cssText = 'position:absolute;top:21%;left:50%;transform:translateX(-50%);background:#042630c9;color:white;padding:.48em 1em;border-radius:1.2em;text-align:center'
+  const status = el('output', { className: 'dive-warning', hidden: true })
   hud.root.append(status)
   const lens = el('div')
   lens.style.cssText = 'position:absolute;inset:0;pointer-events:none;background:linear-gradient(177deg,transparent 58%,#ceffffaa 58.3%,#12556588 59%,#072835a8);backdrop-filter:blur(3px);mask-image:linear-gradient(177deg,transparent 57%,black 59%)'

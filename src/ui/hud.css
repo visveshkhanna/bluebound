@@ -1215,3 +1215,22 @@ button.quiet {
   font-size: min(1.7rem, 5.4vh);
   transition: none;
 }
+
+.dive-warning {
+  position: absolute;
+  top: 21%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 80vw;
+  width: max-content;
+  background: #042630ed;
+  color: white;
+  padding: 0.48em 1em;
+  border-radius: 1.2em;
+  text-align: center;
+  z-index: 2;
+}
+
+.hud:has(.dive-warning:not([hidden])) :is(.study, .toasts, .kit, .guide, .hints) {
+  display: none;
+}

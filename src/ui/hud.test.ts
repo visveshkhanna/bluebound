@@ -110,6 +110,12 @@ test('urgent warnings interrupt discoveries and study holds the queue until clos
     update()
     expect(hud.root.querySelector('.toast')).toBeNull()
     panel.hidden = true
+    const warning = document.createElement('output')
+    warning.className = 'dive-warning'
+    hud.root.append(warning)
+    update()
+    expect(hud.root.querySelector('.toast')).toBeNull()
+    warning.hidden = true
     update()
     expect(hud.root.querySelector('.toast strong')?.textContent).toBe('Turtle')
     hud.clear()
