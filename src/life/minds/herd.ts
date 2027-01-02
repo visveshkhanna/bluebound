@@ -83,6 +83,7 @@ interface Trail {
 
 /** Every large animal of a place: who they are, what they think, and where that takes them. */
 export class Herd {
+  season?: ReturnType<typeof import('../../site/seasons').season>
   calm = false
   animals: Animal[] = []
   /** The same animals at the moment being drawn. */
@@ -180,6 +181,11 @@ export class Herd {
       }
     }
     if (info.offshore) this.offshore(world, info.offshore)
+    if (this.season) {
+      const [near, far] = info.water?.clear ?? [7, 20]
+      this.scene.clear = [near * this.season.clarity, far * this.season.clarity]
+      for (const a of [...this.animals]) if (!this.season.present(a.species, a.rank)) this.remove(world, a)
+    }
     if (this.calm) {
       for (const a of [...this.animals]) if (frightening(a.species)) this.remove(world, a)
     }

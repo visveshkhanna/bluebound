@@ -240,7 +240,7 @@ export class Interface implements Feature {
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth) + (game.herd.season?.temperature ?? 0) * Math.max(0, 1 - depth / 30), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
   }
 
   private stop(): void {

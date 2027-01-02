@@ -1,6 +1,7 @@
 import { safeSurface } from './game/return'
 import { quiet } from './ui/speech'
 import { fallback, offline, supported } from './ui/offline'
+import { currentMonth, season } from './site/seasons'
 import { shift } from './sim/day'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
@@ -128,9 +129,19 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   let world: World = createWorld()
   const herd = new Herd(site, SEED)
   herd.enter(world)
-  const droneLight = new DaylightControls(() => world.day, stage.weather)
-  const benchLight = new DaylightControls(() => world.day, stage.weather)
-  const photoLight = new DaylightControls(() => world.day, stage.weather)
+  const calendar = {
+    read: () => settings.month ?? 0,
+    change(month: number) {
+      settings.month = month
+      saveSettings(settings)
+      applyMonth()
+      herd.enter(world)
+      redraw()
+    },
+  }
+  const droneLight = new DaylightControls(() => world.day, stage.weather, calendar)
+  const benchLight = new DaylightControls(() => world.day, stage.weather, calendar)
+  const photoLight = new DaylightControls(() => world.day, stage.weather, calendar)
   let torch = false
   let fleet: Fleet
   let drawn: Interpolated
@@ -263,7 +274,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const seas = [site.info.sea, ...(site.info.otherSeas ?? [])]
   const raise = () => {
     const day = seas[choices.sea]
-    site.sea.field = swellOf(site.info, site.terrain, day, size)
+    site.sea.field = swellOf(site.info, site.terrain, day, size * (herd.season?.swell ?? 1))
     stage.refreshSea()
   }
   const panel = new DronePanel({
@@ -368,7 +379,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     }, 'image/jpeg', 0.94)
   }
 
-  const murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!
+  let murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]!
   const attention = new Attention(murk)
   const sketch = new Sketch()
   const spot = new Vector3()
@@ -466,7 +477,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     leaveFor({ site: to, activity: 'swim', ...plan })
     location.assign(addressOf(PLACES.find((p) => p.id === to)!, location.search))
   }
-  const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
+  const planning = { calendar, choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
   const explore = new ExploreScreen(site, {
     ...planning,
     player: () => game,
@@ -814,7 +825,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     get flying() { return flying },
     get choices() { return choices },
     attach: (...roots) => app.append(...roots),
-    murk,
+    get murk() { return murk },
     sees,
     drop,
     arrive,
@@ -839,7 +850,14 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   window.addEventListener('resize', resize)
   resize()
   applySettings()
-  if (choices.sea) raise()
+  function applyMonth() {
+    const cycle = herd.season = season(site.info.id, currentMonth(settings.month))
+    stage.light.season(cycle.tilt)
+    stage.clarity = cycle.clarity
+    attention.murk = murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]! * cycle.clarity
+    raise()
+  }
+  applyMonth()
   arrive()
   stage.renderer.setAnimationLoop(frame)
   canvas.classList.add('ready')

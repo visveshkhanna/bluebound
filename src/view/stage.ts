@@ -102,6 +102,7 @@ export class Stage {
   readonly noise = noiseTexture()
   readonly reef: Reef
   readonly forest?: Forest
+  set clarity(value: number) { this.medium.clarity.value = value }
   private readonly medium: Medium
   private readonly terrain: TerrainView
   boats: Boat[] = []

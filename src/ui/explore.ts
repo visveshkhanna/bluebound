@@ -3,13 +3,15 @@ import { Finder } from './finder'
 import { pictureOf, PLACES, type Place } from '../site/places'
 import { skies, type Weather } from '../view/weather'
 import { entryChart, survey, type Survey } from './chart'
-import { clockFace } from './daylight'
+import { months, season } from '../site/seasons'
+import { clockFace, type Calendar } from './daylight'
 import { el } from './dom'
 import { act, pick, slide, type Row } from './rows'
 import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
 
 interface ExploreActions {
+  calendar?: Calendar
   player?: () => Game
   choices: Choices
   weather: Weather
@@ -135,6 +137,9 @@ export class ExploreScreen implements Screen {
       pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: label_ })), read: () => plan.sky, write: (v) => set('sky', v) }),
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
     ]
+    const calendar = actions.calendar
+    if (calendar) rows.push(pick({ name: 'Month', help: '', options: months.map((label, value) => ({ label, value })), read: calendar.read, write: calendar.change }))
+    this.heading.textContent += ' ' + season(info.id, 1).note
     this.day.replaceChildren(...rows.map((r) => r.root))
     this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)))
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''

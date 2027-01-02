@@ -1,3 +1,5 @@
+import { months } from '../site/seasons'
+export interface Calendar { read(): number; change(month: number): void }
 import type { Day } from '../sim/day'
 import { skies, type Weather } from '../view/weather'
 import { el } from './dom'
@@ -20,7 +22,7 @@ export class DaylightControls {
   private readonly sky = el('select')
   private shown = -1
 
-  constructor(private readonly read: () => Day, private readonly weather: Weather) {
+  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly calendar?: Calendar) {
     const { slider, time, speed } = this
     const set = (hour: number) => {
       read().hour = hour
@@ -53,10 +55,17 @@ export class DaylightControls {
       el('label', { className: 'row' }, el('span', {}, 'Clock'), speed),
       el('label', { className: 'row' }, el('span', {}, 'Weather'), this.sky),
     )
+    if (calendar) {
+      months.forEach((label, i) => this.month.append(el('option', { value: String(i) }, label)))
+      this.month.onchange = () => calendar.change(this.month.selectedIndex)
+      this.root.append(el('label', { className: 'row' }, el('span', {}, 'Month'), this.month))
+    }
     this.refresh()
   }
 
+  private readonly month = el('select')
   refresh(): void {
+    if (this.calendar) this.month.selectedIndex = this.calendar.read()
     if (this.sky.value !== this.weather.choice) this.sky.value = this.weather.choice
     const { hour, speed } = this.read()
     const minutes = minuteOfDay(hour)
