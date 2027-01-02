@@ -380,7 +380,7 @@ export function cleanup(game: Game): Feature {
         const target = nearest(game)
         const hint = rescue.hint || guide
         if (target) hud.use = ['E', target.label]
-        else if (hint && game.settings.hints) hud.use = ['E', hint]
+        else if (hint && game.settings.hints) hud.use = hint
       }
     },
   }
