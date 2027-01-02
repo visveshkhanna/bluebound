@@ -231,18 +231,3 @@ export class DepthGauge {
     pen.fill()
   }
 }
-
-/** Typical warmth of the sea at the surface and well down, and the depths between which it changes. */
-const SEAS: Readonly<Record<string, { top: number; deep: number; from: number; to: number }>> = {
-  'hanauma-bay': { top: 25.5, deep: 24, from: 15, to: 45 },
-  'waimea-bay': { top: 25, deep: 23.5, from: 20, to: 60 },
-  'la-jolla': { top: 20, deep: 12, from: 5, to: 24 },
-  'trunk-bay': { top: 28, deep: 26.5, from: 20, to: 50 },
-}
-
-/** Degrees Celsius at a depth in metres. */
-export function warmthAt(site: string, depth: number): number {
-  const sea = SEAS[site] ?? SEAS['hanauma-bay']!
-  const t = Math.min(1, Math.max(0, (depth - sea.from) / (sea.to - sea.from)))
-  return sea.top + (sea.deep - sea.top) * t * t * (3 - 2 * t)
-}

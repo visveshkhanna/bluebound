@@ -6,6 +6,7 @@ import { Senses } from '../view/senses'
 import type { Feature, Game } from './game'
 import { gearEffects } from './gear'
 import type { Skill } from './profile'
+import { airAt, WORDS, warmthAt, watersOf } from '../site/waters'
 import { trial } from './trial'
 
 /** Harm up to this is a shove and not a bite. */
@@ -34,13 +35,15 @@ export function body(game: Game): Feature {
   const { sea, terrain } = environment
   const visitors = jellies(site.info.id, Date.now() / 86400000)
   const senses = new Senses(game.stage, sea, visitors)
+  const waters = watersOf(site.info)
+  const air = airAt(waters)
   let danger = exposure()
   let dive: Dive | undefined
   let waking = -Infinity
   let urged = false
   const work = { fast: false, treading: false, against: 0, depth: 0 }
   const flow = { x: 0, z: 0 }
-  const water = { site: site.info.id, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
+  const water = { site: site.info.id, body: waters.body, warmth: waters.warmth.top, sea, floor: 0, surface: 0, broken: 0, flow, jellies: visitors }
 
   events.on('struck', ({ swimmer, harm, at, by }) => {
     const v = game.swimmer.vitals
@@ -106,7 +109,7 @@ export function body(game: Game): Feature {
     controls.yaw = s.yaw = Math.atan2(beach.x - beach.facing[0], beach.z - beach.facing[1])
     game.drop(beach.x, beach.z)
     events.send('rescued', { by: 'lifeguard' })
-    hud.say('You’re safe on the beach. Take a moment to breathe.', 5, true)
+    hud.say('You’re safe on the ' + WORDS[waters.body].shore + '. Take a moment to breathe.', 5, true)
   }
 
   return {
@@ -114,7 +117,7 @@ export function body(game: Game): Feature {
       const s = game.swimmer
       s.gear ??= game.profile.gear
       const v = s.vitals ??= fresh()
-      abilities(s, v, game.profile.skills, gearEffects(s.gear), settings.demand, 0)
+      abilities(s, v, game.profile.skills, gearEffects(s.gear), settings.demand, 0, air)
       sea.rip = ripAt(site.info.id, sea.field.swells[0].amplitude)
       dive = undefined
       danger = exposure()
@@ -153,8 +156,9 @@ export function body(game: Game): Feature {
       sea.flow(x, y, z, time, water.floor, flow)
       work.against = Math.max(0, flow.x * Math.sin(s.yaw) + flow.z * Math.cos(s.yaw))
       work.depth = Math.max(0, water.surface - y)
+      water.warmth = warmthAt(waters, work.depth)
       const kit = gearEffects(s.gear)
-      abilities(s, v, game.profile.skills, kit, demand, work.depth)
+      abilities(s, v, game.profile.skills, kit, demand, work.depth, air)
       const warning = hazards(danger, s, v, kit, demand, time, water)
       if (warning) hud.say(warning, 3, true)
       breathe(s, v, game.profile.skills, kit, demand, time, work)

@@ -31,8 +31,11 @@ export function trim(s: Swimmer, vertical: number, forward: number, pitch: numbe
   s.velocity.y += (rise - s.velocity.y) * 2.4 * TICK
 }
 
-/** Game pacing only. Exposure is a fraction of the time budget at the current depth. */
-export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number, unlimited: boolean): void {
+/**
+ * Game pacing only. Exposure is a fraction of the time budget at the current depth. `air` is the pressure
+ * above the water in bar: where it is thin, a dive counts as a deeper one in the sea.
+ */
+export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number, unlimited: boolean, air = 1): void {
   const below = s.mode === 'underwater'
   d.depth = below ? Math.max(0, water - s.position.y) : 0
   d.ascentRate += ((below ? 60 * s.velocity.y : 0) - d.ascentRate) * TICK * 2
@@ -49,12 +52,13 @@ export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number
   d.deepest = Math.max(d.deepest, d.depth)
   if (d.depth >= 3 && d.depth <= 6) d.safetyStop = Math.max(0, d.safetyStop - TICK)
 
-  const budget = d.depth < 9 ? Infinity : 3600 * (18 / d.depth) ** 2.7
+  const counted = d.depth / air
+  const budget = counted < 9 ? Infinity : 3600 * (18 / counted) ** 2.7
   if (Number.isFinite(budget)) d.exposure += TICK / budget
   else d.exposure *= Math.exp(-TICK / 1200)
   d.noStop = d.exposure >= 1 ? 0 : (1 - d.exposure) * budget
   // A 12 litre cylinder at 200 bar. Both work and ambient pressure raise the draw.
-  const pressure = 1 + d.depth / 10
+  const pressure = air + d.depth / 10
   const inflation = Math.max(0, (s.jacket ?? 0) - d.lastFill)
   d.lastFill = s.jacket ?? 0
   const litres = ((16 + 22 * s.effort) * TICK / 60 + inflation) * pressure

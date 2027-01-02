@@ -1,6 +1,7 @@
 import type { Day } from './day'
 import type { Boat, Passage } from './boat'
 import type { Surfing } from './surf'
+import type { Waters } from '../site/waters'
 import type { Sea } from './waves'
 
 /** Metres and seconds. X is east, Y is up, Z is south. Mean sea level is y = 0. */
@@ -192,6 +193,8 @@ export interface Environment {
   terrain: Terrain
   sea: Sea
   bounds: Bounds
+  /** Warm sea water if not given. */
+  waters?: Waters
   /** Places that the people on the beach leave to the animals. */
   quiet?: { x: number; z: number; r: number }[]
 }

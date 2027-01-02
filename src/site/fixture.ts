@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib'
 import { Sea } from '../sim/waves'
 import { PLACES } from './places'
 import { readTown } from './town'
+import { watersOf } from './waters'
 import { buildSite, quietOf, swellOf, type SiteInfo } from './site'
 
 function unpacked(path: string): ArrayBuffer {
@@ -18,12 +19,13 @@ export function readSite(id: string, root = 'public/sites') {
     unpacked(`${root}/${id}/height.dat`),
     info.far && unpacked(`${root}/${id}/far.dat`),
     info.town && readTown(unpacked(`${root}/${id}/town.dat`)),
+    info.stones && new Float32Array(unpacked(`${root}/${id}/stones.dat`)),
   )
 }
 
 /** Everything a swimmer needs to know about a place on one of its days. */
 export function envOf({ info, terrain }: ReturnType<typeof readSite>, day = info.sea, size = 1) {
-  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info) }
+  return { terrain, sea: new Sea(swellOf(info, terrain, day, size)), bounds: info.bounds, quiet: quietOf(info), waters: watersOf(info) }
 }
 
 /** Every place on each of its days. */

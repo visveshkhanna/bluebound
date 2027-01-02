@@ -1,11 +1,16 @@
-const ANYWHERE = [
+import { PLACES } from '../site/places'
+
+const ANYWHERE: readonly string[] = [
   'Water takes away red light first. Below about ten metres, a cut on your hand looks green.',
   'Sound travels more than four times faster in water than in air, so it seems to come from everywhere at once.',
   'At ten metres down the pressure is twice that at the surface, and the air in your lungs takes half the room.',
   'The deep breath before a dive matters less than staying calm. A slow heart uses less oxygen.',
   'The urge to breathe comes from carbon dioxide building up, not from running out of oxygen.',
-  'Parrotfish grind up coral and pass it as sand. Much of the white sand on tropical beaches came this way.',
   'Nobody should ever freedive alone. Most blackouts happen within a few metres of the surface.',
+]
+
+const SEA: readonly string[] = [
+  'Parrotfish grind up coral and pass it as sand. Much of the white sand on tropical beaches came this way.',
   'Waves get steeper and break when the water is only a little deeper than they are high.',
   'If a current pulls you out from the beach, swim along the shore first. Rip currents are narrow.',
 ]
@@ -27,11 +32,24 @@ const HERE: Readonly<Record<string, readonly string[]>> = {
     'Turtle grass is a flowering plant. Its flowers open under water.',
     'The snorkel trail at Trunk Bay has signs on the sea floor that name what grows around them.',
   ],
+  'sand-harbor': [
+    'Lake Tahoe is over 500 metres deep. Only one lake in the United States is deeper.',
+    'Fresh water holds you up less than salt water does. Your legs sink sooner, so kick a little more.',
+    'In summer the warm layer of the lake is only some ten metres deep. Below it the water is as cold as a fridge.',
+    'Kokanee are salmon that never go to sea. Each autumn they turn red and swim up the creeks.',
+  ],
+  'pool': [
+    'In a 50 metre pool two lengths make a hundred. Count strokes, and try to use fewer on the way back.',
+    'The bright net of lines on the floor of a pool is sunlight, bent and gathered by the ripples above it.',
+    'Breathe out under water, all of it, so that there is only time to breathe in when your mouth is clear.',
+  ],
 }
 
 /** True things to read while waiting for a place. Those about it come up as often as all the rest. */
 export function tipsFor(site: string): readonly string[] {
   const here = HERE[site] ?? []
-  const often = Math.max(1, Math.round(ANYWHERE.length / Math.max(1, here.length)))
-  return [...ANYWHERE, ...Array.from({ length: often }, () => here).flat()]
+  const inland = PLACES.find((p) => p.id === site)?.body
+  const wide = inland ? ANYWHERE : [...ANYWHERE, ...SEA]
+  const often = Math.max(1, Math.round(wide.length / Math.max(1, here.length)))
+  return [...wide, ...Array.from({ length: often }, () => here).flat()]
 }

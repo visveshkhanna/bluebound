@@ -1,3 +1,5 @@
+import type { Body } from './waters'
+
 /** What the start screen shows of a place before anything of it is downloaded. */
 export interface Place {
   /** Folder in public/sites, and its name in the address. */
@@ -6,6 +8,8 @@ export interface Place {
   region: string
   /** What makes it worth a visit. */
   line: string
+  /** The sea unless given. */
+  body?: Body
 }
 
 export const PLACES: readonly Place[] = [
@@ -32,6 +36,13 @@ export const PLACES: readonly Place[] = [
     name: 'Trunk Bay',
     region: 'St John, U.S. Virgin Islands',
     line: 'Swim over white sand and turtle grass, then follow the underwater trail around a rocky cay.',
+  },
+  {
+    id: 'sand-harbor',
+    name: 'Sand Harbor',
+    region: 'Lake Tahoe, Nevada',
+    line: 'A cold, clear mountain lake. Swim between granite boulders under tall pines, then out over deep blue water.',
+    body: 'lake',
   },
 ]
 

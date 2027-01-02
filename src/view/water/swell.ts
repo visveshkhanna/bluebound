@@ -50,6 +50,7 @@ export class SwellNodes {
   private readonly trains = uniform(new Vector4())
   private readonly chop = uniform(new Vector4())
   private readonly lobe = uniform(new Vector4())
+  private readonly wash = uniform(1)
   /** What kind of sea it is, which changes with the day. Radians per second, then metres, of each swell. */
   private readonly rate = uniform(new Vector2())
   private readonly tall = uniform(new Vector2())
@@ -148,6 +149,7 @@ export class SwellNodes {
     this.trains.value.set(wrap(a), wrap(b), 0, 0)
     const p = this.sea.field.chop.map((w) => (w.phase - w.omega * time) % TAU)
     this.lumps.value.set((LUMPS[0].rate * time) % TAU, (LUMPS[1].rate * time) % TAU)
+    this.wash.value = this.sea.field.wash
     const l = LOBES.map((w) => (w.rate * time) % TAU)
     this.lobe.value.set(l[0]!, l[1]!, l[2]!, 0)
     this.chop.value.set(p[0]!, p[1]!, p[2]!, p[3]!)
@@ -299,7 +301,7 @@ export class SwellNodes {
     LOBES.forEach((l, i) => {
       lobes = lobes.add(sin(dot(xz, vec2(l.x, l.z)).add(this.lobe[AXES[i]!])).mul(l.height))
     })
-    y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground)))
+    y = y.add(chop.mul(this.chopScale(ground))).add(lobes.mul(smoothstep(-0.55, -0.12, ground)).mul(this.wash))
     return y
   }
 

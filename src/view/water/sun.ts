@@ -11,6 +11,9 @@ const declination = Math.asin(PHOTO.y * Math.sin(referenceLatitude) - PHOTO.z * 
 const offset = Math.asin(-PHOTO.x / Math.cos(declination)) - meridianOffset(-157.69)
 const { smoothstep } = MathUtils
 
+/** Metres through which salt air is clear. */
+const SEA_AIR = 5200
+
 /** A fixed season with a full moon. East is +X and south is +Z. */
 export class Daylight {
   readonly sun = uniform(new Vector3())
@@ -25,14 +28,14 @@ export class Daylight {
   readonly blaze = uniform(new Vector3())
   readonly cloud = uniform(0)
   readonly rain = uniform(0)
-  readonly visibility = uniform(5200)
+  readonly visibility = uniform(SEA_AIR)
   readonly daylight = uniform(1)
   readonly night = uniform(0)
   readonly exposure = uniform(1)
   readonly stars = uniform(0)
   private hour = -1
 
-  constructor(private readonly site: Pick<SiteInfo, 'latitude' | 'longitude'>) {
+  constructor(private readonly site: Pick<SiteInfo, 'latitude' | 'longitude' | 'air'>) {
     this.update(12)
   }
 
@@ -40,7 +43,7 @@ export class Daylight {
     if (this.hour === hour && this.cloud.value === cloud && this.rain.value === rain) return false
     this.cloud.value = cloud
     this.rain.value = rain
-    this.visibility.value = 5200 / (1 + 3 * cloud + 10 * rain)
+    this.visibility.value = (this.site.air ?? SEA_AIR) / (1 + 3 * cloud + 10 * rain)
     this.hour = hour
     const { latitude, longitude } = this.site
     const lat = latitude * rad

@@ -7,7 +7,7 @@ import { CreaturePanel, type Subject } from '../ui/creature'
 import type { Found } from '../ui/map'
 import { defence } from '../ui/study'
 import { entryOf, pageOf } from '../ui/traits'
-import { warmthAt } from '../ui/vitals'
+import { warmthAt, watersOf, type Waters } from '../site/waters'
 import { nameOf, physical } from '../input/keys'
 import { activities } from './activities'
 import { ASIDE, aside } from './lookout'
@@ -58,7 +58,10 @@ export class Interface implements Feature {
   private coming = false
   private lastRegion = -Infinity
 
+  private readonly waters: Waters
+
   constructor(private readonly game: Game) {
+    this.waters = watersOf(game.site.info)
     this.panel = new CreaturePanel(game.settings, game.me)
     game.hud.root.append(this.panel.root)
     const { hud, events } = game
@@ -239,7 +242,7 @@ export class Interface implements Feature {
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(this.waters, depth), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
   }
 
   private stop(): void {

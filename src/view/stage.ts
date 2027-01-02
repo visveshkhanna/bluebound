@@ -17,6 +17,9 @@ import { Weather } from './weather'
 import { Ground } from './ground'
 import { Forest } from './kelp/forest'
 import { Garden } from './reef/garden'
+import { Boulders } from './lake/boulders'
+import { Pines } from './lake/pines'
+import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import type { Boat } from '../sim/boat'
 import { skiff } from './skiff'
@@ -184,6 +187,9 @@ export class Stage {
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
+    if (site.stones) this.add(new Boulders(site.stones, fallback))
+    if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
+    if (site.skyline) this.add(new Skyline(site.skyline, this.medium))
     if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))
     this.scene.fogNode = this.medium.fog()
 

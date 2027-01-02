@@ -25,7 +25,7 @@ export function pressure(depth: number, trained: number): number {
   return unit((depth - trained) / (3 + trained * 0.3))
 }
 
-export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects, demand: Demand, depth: number) {
+export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffects, demand: Demand, depth: number, air = 1) {
   const a = s.abilities
   const able = demand === 1 ? 1 : (0.65 + 0.35 * v.health) * (0.6 + 0.4 * unit(v.stamina / 0.32))
   const swim = able * kit.speed
@@ -33,7 +33,8 @@ export function abilities(s: Swimmer, v: Vitals, skills: Skills, kit: GearEffect
   a.runSpeed = Math.max(a.walkSpeed, (4 + skills.stamina) * able)
   a.swimSpeed = (1.3 + 0.4 * skills.swimming) * swim
   a.fastSwimSpeed = (1.9 + 0.45 * skills.swimming) * swim
-  a.breath = demand === 1 ? Infinity : (40 + 240 * skills.breath) / load[demand]
+  // A lungful of thin air holds less oxygen.
+  a.breath = demand === 1 ? Infinity : ((40 + 240 * skills.breath) / load[demand]) * (0.5 + 0.5 * air)
   a.maxDepth = demand === 1 ? Infinity : (7 + 45 * skills.depth + kit.depth) / Math.sqrt(load[demand])
   // Compression of the lungs and neoprene eventually overcomes a freediver's buoyancy.
   const free = s.activity === 'freedive'

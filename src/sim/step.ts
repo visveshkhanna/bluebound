@@ -2,6 +2,7 @@ import { trim as scubaTrim } from './scuba'
 import { shift } from './day'
 import { aboard, boatsStep } from './boat'
 import { surfing } from './surf'
+import { heavier } from '../site/waters'
 import { pressure } from './vitals'
 import type { Entry } from '../site/site'
 import type { Environment, Intent, Swimmer, World } from './types'
@@ -322,7 +323,7 @@ function advance(s: Swimmer, input: Intent | undefined, env: Environment, time: 
 
   const thickness = (1 - blend) * s.height + blend * 0.36
   s.immersion = clamp((surface - p.y + blend * 0.18) / thickness)
-  const lift = a.lift ?? (free ? 0.015 : 0.24)
+  const lift = (a.lift ?? (free ? 0.015 : 0.24)) - (env.waters ? heavier(env.waters) : 0)
   if (dy < 0) dy *= 1 - 0.82 * pressure(surface - p.y, a.maxDepth)
   const buoyancy = (9.81 + lift) * s.immersion - 9.81
   // Surface strokes hold the face above the moving waterline.
