@@ -10,13 +10,13 @@ export const shallows: CreateFeature = game => {
       warned = -Infinity
     },
     intent(input) {
-      const { swimmer: s, world, settings, environment: { terrain } } = game
+      const { swimmer: s, world, settings, environment: { terrain, sea } } = game
       if (!settings.shallow || s.passage || s.ride || s.crew || s.vitals?.out) {
         back = undefined
         return input
       }
       const { x, z } = s.position
-      const depth = -terrain.heightAt(x, z)
+      const depth = sea.level - terrain.heightAt(x, z)
       if (depth < 4) {
         back ??= { x, z }
         back.x = x

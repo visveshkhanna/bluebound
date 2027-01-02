@@ -278,7 +278,8 @@ export class Controls {
     }
     // macOS never reports keys released while Command is down.
     if (e.metaKey || e.altKey) return this.clear()
-    if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input,select') &&
+    if (this.free && e.target instanceof HTMLElement && e.target.matches('select')) return
+    if (this.free && e.target instanceof HTMLElement && e.target.matches('button,input') &&
         (e.code.startsWith('Arrow') || ['Enter', 'Space', 'Home', 'End'].includes(e.code))) return
     const code = physical(e.code)
     // A key let go of by clear() stays so until pressed again.

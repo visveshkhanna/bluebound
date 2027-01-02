@@ -793,6 +793,7 @@ h1 + .where {
 .explore-body {
   display: grid;
   grid-template-columns: 21rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 2.6vw;
   align-items: start;
   width: 69vw;
@@ -805,6 +806,7 @@ h1 + .where {
   gap: 1.1rem;
   max-height: 100%;
   overflow-y: auto;
+  scroll-padding-bottom: 4rem;
   margin: -0.3rem 0 0 -1rem;
   padding: 0.3rem 0.3rem 0.3rem 0;
 }
@@ -860,7 +862,7 @@ h1 + .where {
 }
 
 .explore-chart .sheet {
-  --tall: calc(100vh - 14.2rem);
+  --tall: calc(100vh - 25rem);
   width: min(100%, var(--tall) * var(--ratio));
 }
 
@@ -881,6 +883,9 @@ h1 + .where {
 }
 
 .explore-plan .line.primary {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 1rem 0 var(--ink);
   flex: none;
   min-height: 3rem;
   margin-left: 1rem;
@@ -1685,6 +1690,82 @@ input::placeholder {
   transition-delay: 0s !important;
 }
 
+/* Tide */
+
+.tide-table {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.tide-table figcaption strong {
+  color: var(--land);
+  font-weight: inherit;
+}
+
+.tide-table svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.tide-water {
+  fill: var(--breath);
+  opacity: 0.16;
+}
+
+.tide-line {
+  fill: none;
+  stroke: var(--breath);
+  stroke-width: 1.6;
+}
+
+.tide-table text {
+  font-size: 9px;
+  text-anchor: middle;
+  fill: var(--foam);
+}
+
+.tide-now line {
+  stroke: var(--land);
+  stroke-width: 1;
+}
+
+.tide-now circle {
+  fill: var(--land);
+  stroke: var(--ink);
+}
+
+.explore-when {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.6rem;
+  width: min(100%, 50rem);
+  margin-top: 0.9rem;
+}
+
+.explore-when .small {
+  margin: 0.5rem 0 0;
+}
+
+.explore-when .lines {
+  width: auto;
+  margin: 0;
+}
+
+.explore-when .line {
+  grid-template-columns: 4rem 1fr;
+  min-height: 0;
+  padding-block: 0.25rem;
+}
+
+.explore-when .line > :last-child {
+  grid-column: 2;
+}
+
+.explore-when .pips {
+  display: none;
+}
+
 .finder { margin-left: 1rem; }
 .finder input {
   width: 100%;
@@ -1696,7 +1777,7 @@ input::placeholder {
   padding: .5rem;
 }
 .finder input::placeholder { color: var(--dim); }
-.finder-tools, .destination { display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.finder-tools, .destination { display: grid; grid-template-columns: 1fr auto auto; gap: .3rem; align-items: center; }
 .finder-tools { margin: .45rem 0; grid-template-columns: 1fr 1fr; gap: .5rem; }
 .finder-tools button, .destination > button:not(.place), .download button {
   padding: .3rem .55rem;
@@ -1705,8 +1786,9 @@ input::placeholder {
 .destination > button:not(.place) { font-size: 1.3rem; }
 .finder [aria-pressed=true], .finder p { color: var(--land); }
 .finder .place { padding: .3rem .6rem; }
-.download { grid-column: 1 / -1; color: var(--dim); padding-left: .2rem; }
-.download button { font-size: .8rem; }
+.download { color: var(--dim); font-size: .8rem; }
+.download button { min-width: 2.2rem; font-size: 1.1rem; }
+.download button[title^='On'] { color: var(--breath); }
 .empty-results :is(.explore-chart, .world, .explore-plan > .lines, .explore-plan > .primary) { display: none; }
 .pins {
   position: relative;
@@ -1745,8 +1827,6 @@ input::placeholder {
 .line[aria-label='Guide voice'] .line-value { grid-column: 2 / -1; }
 .line[aria-label='Guide voice'] output { overflow-wrap: anywhere; }
 
-.explore-plan:has([aria-label="Month"]) { gap: .55rem; }
-.explore-plan [aria-label="Month"] .pips { display: none; }
 .spell:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(8, 1fr);

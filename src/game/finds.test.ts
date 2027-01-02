@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { stillHere } from './cleanup'
+import { ringGlint, stillHere } from './cleanup'
 import { counts, leaveBehind, remember, type Find } from './finds'
 import type { Game } from './game'
 import { createProfile } from './profile'
@@ -72,7 +72,7 @@ function incident(gull = false) {
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
-    hud: { say() {} }, sound: { ui() {} }, save() {},
+    hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
   } as unknown as Game
   const rescue = new Rescue(game)
   rescue.reset()
@@ -119,4 +119,11 @@ test('changing the herd cancels a rescue for an animal that left', () => {
   expect(animal.snagged).toBe(false)
   expect(nearest(game)).toBeUndefined()
   expect(rescue.hint).toBe('')
+})
+
+test('the lost ring keeps a steady highlight with reduced motion', () => {
+  expect(ringGlint(0, true)).toBe(1)
+  expect(ringGlint(2, true)).toBe(1)
+  expect(ringGlint(0, false)).toBe(1)
+  expect(ringGlint(2, false)).toBe(0)
 })

@@ -785,6 +785,14 @@ body {
     font-size: 0.9rem;
   }
 
+  .explore-chart .sheet {
+    --tall: calc(100vh - 15.5rem);
+  }
+
+  .explore-chart {
+    overflow-y: auto;
+  }
+
   .explore-plan .line.primary {
     position: sticky;
     bottom: 0;

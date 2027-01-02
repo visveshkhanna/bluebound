@@ -12,6 +12,8 @@ export interface Observation {
   info: SiteInfo
   swimmer: Swimmer
   cave: boolean
+  /** At the edge of a tide pool, or in it, while the sea is out. */
+  pool?: boolean
   seen?: string
   photo?: string[]
   jumped?: boolean
@@ -176,6 +178,13 @@ export const goals: Goal[] = [
       region('Find the sea caves east of the Cove', 'Sea caves'),
       step('Swim under a stone arch', o => afloat(o) && o.cave),
       step('Swim back out into daylight', o => afloat(o) && !o.cave),
+    ],
+  },
+  { id: 'pools', site: jolla, name: 'When the sea steps back',
+    story: 'West of the Cove the rock lies bare for a few hours around low tide. Explore shows when that is today.',
+    steps: [
+      region('Walk west from the Cove to the tide pools', 'Tide pools', o => o.swimmer.grounded),
+      step('At low tide, stand beside a pool and look in', o => !!o.pool && o.swimmer.grounded),
     ],
   },
   { id: 'forest', site: jolla, name: 'Beyond the ledges',

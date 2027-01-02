@@ -1,5 +1,5 @@
 import type { Boat } from '../sim/boat'
-import type { Swimmer, World } from '../sim/types'
+import type { Swimmer, Vec3, World } from '../sim/types'
 import { TICK } from '../sim/types'
 import { betweenRides, copyRide } from '../sim/surf'
 import { betweenCrafts, betweenCrews, copyCrew, type Craft } from '../sim/craft'
@@ -66,6 +66,14 @@ export class Interpolated {
     this.beforeTime = this.world.time
   }
 
+  /** Moves the swimmer and every copy of them. */
+  carry(by: (p: Vec3) => void): void {
+    for (const s of [this.source, this.before, this.now]) {
+      by(s.position)
+      if (s.crew) by(s.crew.at)
+    }
+  }
+
   blend(t: number): void {
     const { before, now, source } = this
     copy(source, now)
@@ -105,6 +113,10 @@ export class Fleet {
     this.boats.forEach((b, i) => Object.assign(this.before[i]!, b))
   }
 
+  carry(by: (p: Vec3) => void) {
+    for (const boats of [this.boats, this.before, this.now]) boats.forEach(by)
+  }
+
   blend(t: number) {
     this.boats.forEach((b, i) => {
       const previous = this.before[i]!
@@ -131,6 +143,10 @@ export class Flotilla {
       before[i] = Object.assign(before[i] ?? {}, c)
       now[i] ??= { ...c }
     })
+  }
+
+  carry(by: (p: Vec3) => void) {
+    for (const crafts of [this.crafts(), this.before, this.now]) crafts.forEach(by)
   }
 
   blend(t: number) {

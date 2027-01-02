@@ -152,7 +152,7 @@ export function liveDolphin(a: Animal, s: Scene): void {
   const air = leaps ? max(0, 1 - (age / 0.58) ** 2) : 0
   pose.dive += (a.goal.y - pose.dive) * ease(0.5)
   const floor = bottom(a, s) + 0.55
-  const deep = max(-pose.dive - 0.73 * sin(s.time * 0.51 + phase), floor)
+  const deep = max(s.sea.level - pose.dive - 0.73 * sin(s.time * 0.51 + phase), floor)
   const before = p.y
   const lid = surface - 0.05
   p.y = max(floor, mix(min(deep, lid - 0.25), lid, breathe)) + 1.65 * air

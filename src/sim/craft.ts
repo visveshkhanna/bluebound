@@ -163,9 +163,9 @@ const LANDS = 0.75
 /** Whether someone getting off would pull it up the beach, rather than leave it in the water. */
 export function lands(env: Environment, c: Readonly<Craft>): boolean {
   const { terrain } = env
-  if (c.anchor || -terrain.heightAt(c.x, c.z) >= LANDS) return false
+  if (c.anchor || env.sea.level - terrain.heightAt(c.x, c.z) >= LANDS) return false
   const yaw = seaward(env, c.x, c.z)
-  for (let far = 0; far < BEACH; far += 2) if (terrain.heightAt(c.x + sin(yaw) * far, c.z + cos(yaw) * far) > 0.2) return true
+  for (let far = 0; far < BEACH; far += 2) if (terrain.heightAt(c.x + sin(yaw) * far, c.z + cos(yaw) * far) > env.sea.level + 0.2) return true
   return false
 }
 /** From further out than this, in metres, nobody drags a hull ashore. */
@@ -469,7 +469,7 @@ function float(c: Craft, world: World, env: Environment, rider: Swimmer | undefi
     const bow = onHull(c, 0, -h.length * 0.45)
     const dx = c.anchor.x - bow.x, dz = c.anchor.z - bow.z
     const far = hypot(dx, dz)
-    const line = 2.5 + 1.6 * max(0.5, -env.terrain.heightAt(c.anchor.x, c.anchor.z))
+    const line = 2.5 + 1.6 * max(0.5, env.sea.level - env.terrain.heightAt(c.anchor.x, c.anchor.z))
     if (far > line) {
       const tug = min(3, (far - line) * 0.8)
       const nx = dx / far, nz = dz / far
@@ -611,7 +611,11 @@ export function craftsStep(world: World, intents: Readonly<Record<string, Intent
       if (!crew || crew.phase !== 'haul') {
         const h = HULLS[c.kind]
         // A wave that reaches it takes it away again.
-        if (world.tick % 20 === i % 20 && level(env, c.x, c.z, world.time) - env.terrain.heightAt(c.x, c.z) > h.draft + 0.12 && env.terrain.heightAt(c.x, c.z) < 0.1) c.ashore = false
+        if (world.tick % 20 === i % 20 && level(env, c.x, c.z, world.time) - env.terrain.heightAt(c.x, c.z) > h.draft + 0.12 && env.terrain.heightAt(c.x, c.z) < env.sea.level + 0.1) {
+          c.ashore = false
+          // One that the tide lifts off the sand stays where it was left.
+          if (env.tide) c.anchor = onHull(c, 0, -h.length * 0.45)
+        }
         if (c.kind === 'sail') sail(world, c, undefined, undefined)
         c.wet = max(0, c.wet - dt / 90)
         rest(c, env, h)
@@ -690,7 +694,7 @@ export function takeCraft(world: World, s: Swimmer, i: number, env: Environment,
     crew.low = 0
     sit(s, c, crew, env)
   } else if (c.over) begin(crew, 'right', s)
-  else if (-env.terrain.heightAt(c.x, c.z) < FLOATS + HULLS[c.kind].draft) begin(crew, 'haul', s)
+  else if (env.sea.level - env.terrain.heightAt(c.x, c.z) < FLOATS + HULLS[c.kind].draft) begin(crew, 'haul', s)
   else begin(crew, 'mount', s)
   return crew
 }
@@ -741,7 +745,7 @@ function haul(s: Swimmer, c: Craft, crew: Crew, env: Environment, world: World):
   c.yaw = wrap(c.yaw + clamp(wrap(goal - c.yaw), -0.9 * dt, 0.9 * dt))
   const faces = ramp(0.9, 0.35, abs(wrap(goal - c.yaw)))
   // Water that carries the hull makes it easier to pull.
-  const light = 1 + 0.35 * ramp(h.draft, h.draft + 0.15, -ground)
+  const light = 1 + 0.35 * ramp(h.draft, h.draft + 0.15, env.sea.level - ground)
   const pace = h.haul * light * ramp(0, 0.6, crew.elapsed) * faces * (crew.out ? 1 : 0.9)
   const x = c.x - sin(way) * pace * dt, z = c.z - cos(way) * pace * dt
   const next = terrain.heightAt(x, z)
@@ -769,10 +773,10 @@ function haul(s: Swimmer, c: Craft, crew: Crew, env: Environment, world: World):
   s.mode = deep > 0.05 ? 'wade' : 'walk'
   s.effort = mix(s.effort, 0.55, 4 * dt)
   s.pitch = 0
-  const dry = 0.3 + 1.1 * env.sea.reach(c.x, c.z) * ramp(4, 0, -ground)
+  const dry = 0.3 + 1.1 * env.sea.reach(c.x, c.z) * ramp(4, 0, env.sea.level - ground)
   // On a long shelf less water has to do, or it would be a walk of half a minute.
   const enough = h.draft + FLOATS - 0.28 * ramp(6, 10, crew.elapsed)
-  const there = crew.out ? -terrain.heightAt(c.x, c.z) > enough : ground > min(1.3, dry) || steep || blocked
+  const there = crew.out ? env.sea.level - terrain.heightAt(c.x, c.z) > enough : ground > env.sea.level + min(1.3, dry) || steep || blocked
   if (there || crew.elapsed > 45) {
     if (crew.out) {
       c.ashore = false
@@ -900,9 +904,9 @@ function rides(s: Swimmer, input: Intent | undefined, world: World, env: Environ
     if (drop) {
       const bow = onHull(c, 0, -h.length * 0.45)
       if (c.anchor) c.anchor = undefined
-      else if (-env.terrain.heightAt(bow.x, bow.z) < ROPE) c.anchor = bow
+      else if (env.sea.level - env.terrain.heightAt(bow.x, bow.z) < ROPE) c.anchor = bow
     }
-    const still = -env.terrain.heightAt(c.x, c.z)
+    const still = env.sea.level - env.terrain.heightAt(c.x, c.z)
     // Left high by a wave, it is pushed off again on foot.
     crew.stuck = (input?.forward ?? 0) > 0 && still < FLOATS && hypot(c.vx, c.vz) < 0.35 ? crew.stuck + dt : 0
     if (crew.stuck > 2) {

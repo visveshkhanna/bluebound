@@ -89,8 +89,8 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
   context.textBaseline = 'middle'
   const taken: [number, number, number][] = []
   for (const region of options.waters ?? []) {
-    const x = (region.x - west) / step, y = (region.z - north) / step
-    if (x < 0 || y < 0 || x > width || y > height) continue
+    const x = (region.x - west) / step, top = (region.z - north) / step
+    if (x < 0 || top < 0 || x > width || top > height) continue
     context.font = `italic ${23 * u}px ${getComputedStyle(document.documentElement).getPropertyValue('--water-type')}`
     const half = context.measureText(region.name).width / 2
     const depth = -terrain.heightAt(region.x, region.z)
@@ -98,7 +98,7 @@ export function drawChart({ terrain }: Survey, area: Area, across: number, optio
     const inside = Math.min(width - half - 10 * u, Math.max(half + 10 * u, x))
     // Names that would lie on one another move apart, or are left out on a small chart.
     const clashes = (at: number) => taken.some(([a, b]) => Math.abs(a - inside) < half + 12 * u && Math.abs(b - at) < 22 * u)
-    const level = [y, y + 24 * u, y - 24 * u].find((at) => !clashes(at))
+    const level = [0, 1, -1, 2, -2].map((n) => top + n * 24 * u).find((at) => !clashes(at))
     if (level === undefined) continue
     label(region.name, inside, level, dark ? INK : '#f2f8f4', dark ? 'rgb(214 238 232 / 0.85)' : 'rgb(8 44 66 / 0.85)')
     for (let d = -half; d <= half; d += 24 * u) taken.push([inside + d, level, 30 * u])
