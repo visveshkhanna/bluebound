@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute,
+  BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, type Node, type Texture,
 } from 'three/webgpu'
 import {
@@ -41,10 +41,11 @@ export class WhaleWater {
 
   constructor(noise: Texture, tint: Node<'vec3'>) {
     const quads = new InstancedBufferGeometry()
+    quads.instanceCount = 0
     quads.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     quads.setIndex([0, 1, 2, 0, 2, 3])
-    quads.setAttribute('centre', this.centres.setUsage(DynamicDrawUsage))
-    quads.setAttribute('shape', this.shapes.setUsage(DynamicDrawUsage))
+    quads.setAttribute('centre', this.centres)
+    quads.setAttribute('shape', this.shapes)
     const centre = attribute('centre', 'vec4') as unknown as Node<'vec4'>
     const shape = attribute('shape', 'vec4') as unknown as Node<'vec4'>
     const view = cameraViewMatrix.mul(vec4(centre.xyz, 1))
@@ -69,8 +70,8 @@ export class WhaleWater {
       indices.push(a, b, b + 1, a, b + 1, a + 1)
     }
     wall.setIndex(indices)
-    wall.setAttribute('position', this.positions.setUsage(DynamicDrawUsage))
-    wall.setAttribute('film', this.film.setUsage(DynamicDrawUsage))
+    wall.setAttribute('position', this.positions)
+    wall.setAttribute('film', this.film)
     const skin = material()
     skin.side = DoubleSide
     skin.forceSinglePass = true

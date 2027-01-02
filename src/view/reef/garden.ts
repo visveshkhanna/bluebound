@@ -3,7 +3,6 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
-  DynamicDrawUsage,
   Frustum,
   Group,
   InstancedBufferAttribute,
@@ -273,10 +272,10 @@ class Bed {
 
   constructor(shape: BufferGeometry, material: MeshLambertNodeMaterial) {
     const geometry = new InstancedBufferGeometry()
+    geometry.instanceCount = 0
     geometry.setIndex(shape.index)
     for (const [name, values] of Object.entries(shape.attributes)) geometry.setAttribute(name, values)
     for (const [name, values] of [['root', this.roots], ['stand', this.ups], ['tint', this.tints]] as const) {
-      values.setUsage(DynamicDrawUsage)
       geometry.setAttribute(name, values)
     }
     this.mesh = new Mesh(geometry, material)

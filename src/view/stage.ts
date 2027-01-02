@@ -75,6 +75,24 @@ const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> 
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
 
+/** Does something while nothing in `object` is hidden or left out for being out of view. */
+function exposed<T>(object: Object3D, act: () => T): T {
+  const hidden: Object3D[] = []
+  const culled: Object3D[] = []
+  object.traverse((o) => {
+    if (!o.visible) hidden.push(o)
+    if (o.frustumCulled) culled.push(o)
+    o.visible = true
+    o.frustumCulled = false
+  })
+  try {
+    return act()
+  } finally {
+    for (const o of hidden) o.visible = false
+    for (const o of culled) o.frustumCulled = true
+  }
+}
+
 /** Owns the renderer and everything in the picture that is not a person. */
 export class Stage {
   readonly weather = new Weather()
@@ -124,6 +142,8 @@ export class Stage {
   private readonly shadows: Shadows
   private readonly layers: Layer[] = []
   private graphics: Graphics = { resolution: 1, shadows: 'high', density: 'high', distance: 'high', water: 'high' }
+  /** Set while the next frame is to draw everything. */
+  private rehearsed: (() => void) | undefined
   private time = 0
 
   constructor(site: Site, canvas: HTMLCanvasElement, forceWebGL: boolean) {
@@ -204,16 +224,18 @@ export class Stage {
 
   /** Builds the shaders of something new before it is shown, so that no frame waits for them. */
   async prepare(object: Object3D, camera: PerspectiveCamera): Promise<void> {
-    const hidden: Object3D[] = []
-    object.traverse((o) => {
-      if (!o.visible) hidden.push(o)
-      o.visible = true
+    await exposed(object, () => {
+      this.renderer.setRenderTarget(this.lens.gathering)
+      const ready = this.renderer.compileAsync(object, camera, this.scene)
+      this.renderer.setRenderTarget(null)
+      return ready
     })
-    this.renderer.setRenderTarget(this.lens.gathering)
-    const ready = this.renderer.compileAsync(object, camera, this.scene)
-    this.renderer.setRenderTarget(null)
-    for (const o of hidden) o.visible = false
-    await ready
+  }
+
+  /** Draws everything there is once, in view or not, so that turning round never waits for the graphics card to get to know something. */
+  async rehearse(camera: PerspectiveCamera): Promise<void> {
+    await this.prepare(this.scene, camera)
+    await new Promise<void>((done) => (this.rehearsed = done))
   }
 
   get backend(): string {
@@ -349,6 +371,7 @@ export class Stage {
     this.surf.update(this.time, dt, camera.position)
     this.boats.forEach((b, i) => this.vessels[i]?.update(b, this.time))
     this.water.hulls(this.boats)
+    this.water.face(camera)
     if (this.forest) this.forest.boats = this.boats
     this.bubbles.update(this.time, camera.position, level)
     this.limbs.follow(this.bathers, this.figure, dt, focus)
@@ -363,6 +386,11 @@ export class Stage {
     for (const layer of this.layers) layer.update?.({ time: this.time, dt, camera, focus, light: this.light })
     this.lens.gain = 1 + 0.9 * (1 - this.medium.eyeOpen.value)
     this.lens.update(camera, this.time, dt, level)
-    this.lens.render(renderer, this.scene, camera)
+    const render = () => this.lens.render(renderer, this.scene, camera)
+    if (!this.rehearsed) return render()
+    this.shadows.rehearse()
+    exposed(this.scene, render)
+    this.rehearsed()
+    this.rehearsed = undefined
   }
 }

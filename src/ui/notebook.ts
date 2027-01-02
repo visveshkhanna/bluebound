@@ -125,14 +125,14 @@ export class Notebook implements Screen {
     return this.pages.get(this.site)!.some(p => p.id === id) && (!had || width > (had.width ?? 0) * 1.2)
   }
 
-  add(id: string, photo: string, width: number): Page | undefined {
+  add(id: string, blob: Blob, width: number): Page | undefined {
     const { profile, swimmer, stage } = this.game
     const key = portrait(this.site, id)
     const store = this.store!
     const first = !store.photos.has(key)
     const { x, y, z } = swimmer.position
     const at = Date.now()
-    store.put({ id: key, blob: jpeg(photo), site: this.site, at, species: [id], width, caption: '',
+    store.put({ id: key, blob, site: this.site, at, species: [id], width, caption: '',
       activity: swimmer.activity, depth: Math.max(0, stage.waterAt(x, z) - y) })
     const met = profile.met[id] ??= { first: at, site: this.site, times: 0 }
     if (this.habitat.id === id) this.habitat.stop()

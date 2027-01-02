@@ -2,7 +2,6 @@ import {
   Box3,
   DoubleSide,
   BufferAttribute,
-  DynamicDrawUsage,
   Frustum,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
@@ -18,12 +17,16 @@ import {
   cameraPosition,
   clamp,
   float,
+  Fn,
   fract,
+  If,
   length,
+  max,
   mix,
   normalize,
   positionGeometry,
   positionWorld,
+  property,
   smoothstep,
   sqrt,
   sin,
@@ -51,18 +54,52 @@ interface Level {
   max: Float32Array
 }
 
+/** Patches drawn together. */
+class Sheet {
+  readonly mesh: Mesh
+  private readonly patches = new InstancedBufferAttribute(new Float32Array(MAX_PATCHES * 4), 4)
+  private readonly geometry = new InstancedBufferGeometry()
+  private count = 0
+
+  constructor(position: BufferAttribute, index: BufferAttribute, material: MeshLambertNodeMaterial) {
+    this.geometry.setAttribute('position', position)
+    this.geometry.setAttribute('patch_', this.patches)
+    this.geometry.setIndex(index)
+    this.mesh = new Mesh(this.geometry, material)
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+  }
+
+  clear(): void {
+    this.count = 0
+  }
+
+  add(x: number, z: number, size: number, reach: number): void {
+    if (this.count < MAX_PATCHES) this.patches.setXYZW(this.count++, x, z, size, reach)
+  }
+
+  commit(): void {
+    this.geometry.instanceCount = this.count
+    this.patches.clearUpdateRanges()
+    if (!this.count) return
+    this.patches.addUpdateRange(0, this.count * 4)
+    this.patches.needsUpdate = true
+  }
+}
+
 /**
  * One grid patch, drawn once per quadtree node. Each vertex slides onto the next coarser grid
  * before its node meets a coarser one, so there are no cracks and no visible switch.
  */
 export class TerrainView {
   readonly mesh: Mesh
+  private readonly open: Sheet
+  /** The patches near a cave. */
+  private readonly cut?: Sheet
   /** Settles once the ground's pictures are loaded. */
   readonly ready: Promise<unknown>
   /** Nodes split when closer than this many times their own size. Must stay above 1.6. */
   private reach = 2.6
-  private readonly geometry = new InstancedBufferGeometry()
-  private readonly patches = new InstancedBufferAttribute(new Float32Array(MAX_PATCHES * 4), 4)
   private readonly levels: Level[] = []
   /** Enough for the survey and the land that sinks away past it. */
   private readonly top: number
@@ -71,7 +108,6 @@ export class TerrainView {
   private readonly frustum = new Frustum()
   private readonly matrix = new Matrix4()
   private readonly box = new Box3()
-  private count = 0
 
   constructor(
     private readonly ground: Ground,
@@ -97,16 +133,16 @@ export class TerrainView {
         if (i < QUADS && j < QUADS) index.push(a, a + side, a + 1, a + 1, a + side, a + side + 1)
       }
     }
-    this.patches.setUsage(DynamicDrawUsage)
-    this.geometry.setAttribute('position', new BufferAttribute(position, 3))
-    this.geometry.setAttribute('patch_', this.patches)
-    this.geometry.setIndex(index)
-
+    const points = new BufferAttribute(position, 3)
+    const order = new BufferAttribute(new Uint16Array(index), 1)
     const maps = new Surfaces(fallback)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
-    this.mesh = new Mesh(this.geometry, createMaterial(ground, noise, info, maps, light, fallback))
-    this.mesh.frustumCulled = false
-    this.mesh.receiveShadow = true
+    this.open = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback))
+    this.mesh = this.open.mesh
+    if (ground.site.caves) {
+      this.cut = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, true))
+      this.mesh.add(this.cut.mesh)
+    }
   }
 
   setDetail(reach: number): void {
@@ -117,12 +153,16 @@ export class TerrainView {
     this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.matrix, camera.coordinateSystem, camera.reversedDepth)
     const eye = camera.matrixWorld.elements
-    this.count = 0
+    this.open.clear()
+    this.cut?.clear()
     this.visit(this.top, 0, 0, eye[12]!, eye[13]!, eye[14]!)
-    this.geometry.instanceCount = this.count
-    this.patches.clearUpdateRanges()
-    this.patches.addUpdateRange(0, this.count * 4)
-    this.patches.needsUpdate = true
+    this.open.commit()
+    this.cut?.commit()
+  }
+
+  private hollowed(x: number, z: number, size: number): boolean {
+    const box = this.ground.site.caves?.box
+    return !!box && x < box.x + box.width * box.cell && x + size > box.x && z < box.z + box.height * box.cell && z + size > box.z
   }
 
   private visit(level: number, i: number, j: number, ex: number, ey: number, ez: number): void {
@@ -139,10 +179,13 @@ export class TerrainView {
     const dx = Math.max(x - ex, 0, ex - x - size)
     const dz = Math.max(z - ez, 0, ez - z - size)
     if (level > 0 && Math.hypot(dx, ey, dz) < this.reach * size) {
-      for (let c = 0; c < 4; c++) this.visit(level - 1, i * 2 + (c & 1), j * 2 + (c >> 1), ex, ey, ez)
-    } else if (this.count < MAX_PATCHES) {
-      this.patches.setXYZW(this.count++, x, z, size, this.reach)
-    }
+      // The nearest first, which hides much of the rest.
+      const near = Number(ex > x + size / 2) + 2 * Number(ez > z + size / 2)
+      for (let k = 0; k < 4; k++) {
+        const c = near ^ k
+        this.visit(level - 1, i * 2 + (c & 1), j * 2 + (c >> 1), ex, ey, ez)
+      }
+    } else (this.cut && this.hollowed(x, z, size) ? this.cut : this.open).add(x, z, size, this.reach)
   }
 
   /** Lowest and highest ground in every node, for culling. */
@@ -202,6 +245,8 @@ export class TerrainView {
   }
 }
 
+type Written<T extends 'vec3'> = Node<T> & { assign(v: Node<T>): void }
+
 const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...colour).toVar()
 
 function createMaterial(
@@ -211,6 +256,8 @@ function createMaterial(
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
+  /** Leaves room for the caves. Only for patches near one: cutting holes stops the card from skipping what is hidden. */
+  caves = false,
 ): MeshLambertNodeMaterial {
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
@@ -222,7 +269,7 @@ function createMaterial(
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  const h = ground.land(xz).toVar()
+  const h = (caves ? ground.land(xz) : ground.height(xz)).toVar()
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
@@ -235,131 +282,170 @@ function createMaterial(
 
   const p = positionWorld.xz
   const y = positionWorld.y
-  if (ground.site.caves) {
+  if (caves) {
     // The rock of a cave is drawn by itself, and shows through the gap this leaves.
     const hollow = ground.hollow(p).toVar()
     material.side = DoubleSide
     material.maskNode = hollow.x.lessThan(0.1).or(y.greaterThan(hollow.y)) as never
   }
-  const baked = ground.sampleDetail(p).toVar()
-  const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
-  const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
-  const fine = texture(noise, p.div(5)).toVar()
-  const broad = texture(noise, p.div(77)).toVar()
-  // Turned and stretched against `broad`, so that cover never repeats when seen from high above.
-  const vast = texture(noise, vec2(p.x.mul(0.83).add(p.y.mul(0.56)), p.y.mul(0.83).sub(p.x.mul(0.56))).div(337)).toVar()
-  const grain = fine.b.add(broad.a).sub(1).toVar()
-  const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2))))
-  const wet = float(1).sub(smoothstep(0.05, 0.58, y.add(grain.mul(0.32))))
-  const submerged = smoothstep(0.04, 0.7, y.negate())
-  const rough = smoothstep(
-    0.28,
-    0.68,
-    baked.b
-      .add(grain.mul(0.46))
-      .add(baked.a.sub(0.5).mul(0.4))
-      .sub(smoothstep(7, 16, y.negate()).mul(0.17)),
-  ).toVar()
-  const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))), 0, 1)
-  // In a wet valley everything but sheer rock is overgrown.
-  const bare = look.lush ? mix(steep, float(1).sub(smoothstep(0.3, 0.62, up.add(grain.mul(0.5)))), float(look.lush)) : steep
-  const grass = smoothstep(...look.grass, y.add(grain.mul(2))).mul(float(1).sub(bare))
-  const warp = broad.ba.sub(0.5).mul(0.52)
-  const uv = p.add(warp)
-  const sand = maps.surface('sand_01', uv.div(2.6), 113)
-  const damp = maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false)
-  const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
-  const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65))
-  const reef = maps.surface('coral_ground_02', uv.div(2.9), 122)
-  const rubble = maps.surface('coral_gravel', uv.div(1.34), 115, !fallback)
-  const cliff = maps.surface('rock_face_03', uv.div(4.8), 128, !fallback)
-  const fractures = warp.mul(2.5).add(fine.ba.mul(0.085))
-  const wall = mix(
-    maps.colours.at('rock_face_03', vec2(p.x, y).add(fractures).div(6.7)).rgb,
-    maps.colours.at('rock_face_03', vec2(p.y, y).add(fractures).div(8.1)).rgb,
-    smoothstep(0.2, 0.75, tilt.x.abs()),
-  )
-  const meadow = maps.surface('withered_grass', uv.div(3.3), 128, false)
-  const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12)
-  const phase = p.x.mul(14).add(p.y.mul(21)).add(fine.a.mul(3)).add(broad.b.mul(17))
-  const ripples = submerged
-    .mul(float(1).sub(smoothstep(4, 17, length(positionWorld.sub(cameraPosition)))))
-    .mul(broad.a)
-  const sandColour = mix(sand.rgb.mul(vec3(1.53, 1.65, 2.15)), damp.rgb.mul(1.32), swash).mul(
-    float(1).add(submerged.mul(0.22)).add(sin(phase).mul(ripples).mul(0.14)),
-  )
-    .mul(tint(look.sand))
-  const sandNormal = sand.xy
-    .mul(float(1).sub(swash.mul(0.77)))
-    .mul(0.48)
-    .add(vec2(0.12, 0.19).mul(cos(phase)).mul(ripples))
-  const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26)))
-  const turf = mix(
-    vec3(...(growth ? [0.24, 0.27, 0.13] as const : [0.26, 0.49, 0.34] as const)),
-    vec3(...(growth ? [0.78, 0.56, 0.42] as const : [1.1, 1.04, 0.91] as const)),
-    smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
-  )
-  let bottom = mix(sandColour, mix(reef.rgb.mul(turf), rubble.rgb.mul(growth ? 0.72 : 1.39), gravel), rough)
-  for (const m of ground.reef.meadows ?? []) {
-    const edge = length(p.sub(vec2(m.x, m.z))).add(broad.b.sub(0.5).mul(28)).add(fine.a.sub(0.5).mul(4))
-    const density = broad.b.mul(0.55).add(fine.b.mul(0.45)).add(grain.mul(0.12))
-    const grown = smoothstep(m.radius - 7, m.radius + 5, edge).oneMinus().mul(smoothstep(0.17, 0.71, density))
-    bottom = mix(bottom, bottom.mul(vec3(0.17, 0.33, 0.15)), grown)
-  }
-  const bedNormal = mix(sandNormal, mix(reef.xy, rubble.xy, gravel), rough)
-  const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a)
-  const bedsLight = sin(strata)
-    .mul(0.12)
-    .add(sin(strata.mul(0.39)).mul(0.09))
-  const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
-  const tuff = mix(cliff.rgb, wall, steep)
-    .mul(vec3(1.27, 1.63, 2.03))
-    .mul(bedsLight.add(1))
-    .mul(erosion.mul(0.48).add(0.78))
-    .mul(tint(look.rock))
-  const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
-  const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : vec3(0.12, 0.15, 0.2), wet))
-  const moss = look.lush * 0.85
-  const pale = [0.96, 1.03, 0.83].map((v, i) => v + ([0.3, 0.55, 0.17][i]! - v) * moss) as [number, number, number]
-  const scrub = meadow.rgb.mul(
-    mix(vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush), vec3(...pale), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
-  )
-  const trail = smoothstep(0.32, 0.91, y).mul(
-    float(1).sub(smoothstep(7, 16, length(positionWorld.sub(cameraPosition)))),
-  )
-  const debris = maps.relief.at('wrack', p.div(6.4))
-  const strand = float(1).sub(smoothstep(0.04, 0.23, y.add(grain.mul(0.38)).sub(0.46).abs()))
-  const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
-    .mul(trail)
-    .mul(0.045)
-  const cream = dry.rgb
-    .mul(vec3(1.98, 2.12, 2.28))
-    .mul(mix(float(1), prints.b.mul(1.8).sub(0.8).add(breeze), trail))
-  const { rain } = light
-  const dampness = wet.add(rain.mul(wet.oneMinus()).mul(grain.mul(0.3).add(0.42)))
-  const beach = mix(
-    mix(mix(cream, damp.rgb.mul(vec3(1.51, 1.43, 1.39)), dampness), vec3(0.95, 0.78, 0.61), debris.r),
-    vec3(0.088, 0.068, 0.024),
-    debris.g.mul(strand),
-  )
-  const beachNormal = dry.xy
-    .mul(0.36)
-    .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
-    .mul(float(1).sub(dampness.mul(0.78)))
-  const wild = mix(mix(beach.mul(tint(look.sand)).mul(rain.mul(-0.1).add(1)), lava, rock), scrub, grass)
-  const laid = ground.streets && pave(ground.streets, p, steep.max(smoothstep(look.grass[0] * 0.65, look.grass[0] * 0.5, y)), fine, broad, wild)
-  const land = laid ? laid.colour : wild
-  const wildNormal = mix(
-    mix(beachNormal, cliff.xy.add(vec2(0, bedsLight)), rock),
-    fine.rg.sub(0.5).mul(0.58),
-    grass,
-  )
-  const landNormal = laid ? wildNormal.mul(laid.hard.oneMinus()) : wildNormal
-  const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21)))
-  const bump = mix(landNormal, bedNormal, sea)
-  material.normalNode = transformNormalToView(normalize(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y))))
-  material.colorNode = mix(land, bottom, sea).mul(baked.a.mul(0.76).add(0.59)).mul(grain.mul(0.36).add(1))
-  if (laid) material.emissiveNode = land.mul(lamplight(light)).mul(laid.lamps).mul(sea.oneMinus()).mul(0.9)
+  /** Filled in with the colour, which comes first. */
+  const lie = property('vec3', 'lie') as unknown as Written<'vec3'>
+  const lamps = property('vec3', 'lamps') as unknown as Written<'vec3'>
+  // Each kind of ground is looked up only where some of it shows, since its pictures are most of the work.
+  material.colorNode = Fn(() => {
+    const baked = ground.sampleDetail(p).toVar()
+    const tilt = baked.rg.mul(255).sub(128).div(127).toVar()
+    const up = sqrt(clamp(float(1).sub(tilt.dot(tilt)), 0.01, 1)).toVar()
+    const fine = texture(noise, p.div(5)).toVar()
+    const broad = texture(noise, p.div(77)).toVar()
+    const grain = fine.b.add(broad.a).sub(1).toVar()
+    const steep = float(1).sub(smoothstep(0.61, 0.92, up.add(grain.mul(0.2)))).toVar()
+    const wet = float(1).sub(smoothstep(0.05, 0.58, y.add(grain.mul(0.32)))).toVar()
+    const submerged = smoothstep(0.04, 0.7, y.negate()).toVar()
+    const away = length(positionWorld.sub(cameraPosition)).toVar()
+    const warp = broad.ba.sub(0.5).mul(0.52).toVar()
+    const uv = p.add(warp).toVar()
+    const swash = wet.mul(float(1).sub(submerged)).mul(0.8).add(0.12).toVar()
+    const damp = () => maps.surface('coast_sand_01', vec2(uv.y, uv.x.negate()).div(1.65), 128, false).rgb
+    const sea = smoothstep(-0.12, 0.42, y.negate().add(grain.mul(0.21))).toVar()
+
+    const bottom = vec3(0).toVar()
+    const bedNormal = vec2(0).toVar()
+    If(sea.greaterThan(0), () => {
+      const rough = smoothstep(
+        0.28,
+        0.68,
+        baked.b
+          .add(grain.mul(0.46))
+          .add(baked.a.sub(0.5).mul(0.4))
+          .sub(smoothstep(7, 16, y.negate()).mul(0.17)),
+      ).toVar()
+      If(rough.lessThan(1), () => {
+        const sand = maps.surface('sand_01', uv.div(2.6), 113)
+        const phase = p.x.mul(14).add(p.y.mul(21)).add(fine.a.mul(3)).add(broad.b.mul(17)).toVar()
+        const ripples = submerged.mul(float(1).sub(smoothstep(4, 17, away))).mul(broad.a).toVar()
+        bottom.assign(
+          mix(sand.rgb.mul(vec3(1.53, 1.65, 2.15)), damp().mul(1.32), swash)
+            .mul(float(1).add(submerged.mul(0.22)).add(sin(phase).mul(ripples).mul(0.14)))
+            .mul(tint(look.sand)),
+        )
+        bedNormal.assign(
+          sand.xy
+            .mul(float(1).sub(swash.mul(0.77)))
+            .mul(0.48)
+            .add(vec2(0.12, 0.19).mul(cos(phase)).mul(ripples)),
+        )
+      })
+      If(rough.greaterThan(0), () => {
+        const reef = maps.surface('coral_ground_02', uv.div(2.9), 122)
+        const rubble = maps.surface('coral_gravel', uv.div(1.34), 115, !fallback)
+        const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26))).toVar()
+        const turf = mix(
+          vec3(...(growth ? [0.24, 0.27, 0.13] as const : [0.26, 0.49, 0.34] as const)),
+          vec3(...(growth ? [0.78, 0.56, 0.42] as const : [1.1, 1.04, 0.91] as const)),
+          smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
+        )
+        bottom.assign(mix(bottom, mix(reef.rgb.mul(turf), rubble.rgb.mul(growth ? 0.72 : 1.39), gravel), rough))
+        bedNormal.assign(mix(bedNormal, mix(reef.xy, rubble.xy, gravel), rough))
+      })
+      for (const m of ground.reef.meadows ?? []) {
+        const edge = length(p.sub(vec2(m.x, m.z))).add(broad.b.sub(0.5).mul(28)).add(fine.a.sub(0.5).mul(4))
+        const density = broad.b.mul(0.55).add(fine.b.mul(0.45)).add(grain.mul(0.12))
+        const grown = smoothstep(m.radius - 7, m.radius + 5, edge).oneMinus().mul(smoothstep(0.17, 0.71, density))
+        bottom.assign(mix(bottom, bottom.mul(vec3(0.17, 0.33, 0.15)), grown))
+      }
+    })
+
+    const land = vec3(0).toVar()
+    const landNormal = vec2(0).toVar()
+    lamps.assign(vec3(0))
+    If(sea.lessThan(1), () => {
+      const rock = clamp(steep.add(smoothstep(0.45, 0.85, baked.b.add(grain.mul(0.32)))), 0, 1).toVar()
+      // In a wet valley everything but sheer rock is overgrown.
+      const bare = look.lush ? mix(steep, float(1).sub(smoothstep(0.3, 0.62, up.add(grain.mul(0.5)))), float(look.lush)) : steep
+      const grass = smoothstep(...look.grass, y.add(grain.mul(2))).mul(float(1).sub(bare)).toVar()
+      const { rain } = light
+      If(max(rock, grass).lessThan(1), () => {
+        const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
+        const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65)).toVar()
+        const debris = maps.relief.at('wrack', p.div(6.4)).toVar()
+        const trail = smoothstep(0.32, 0.91, y).mul(float(1).sub(smoothstep(7, 16, away))).toVar()
+        const strand = float(1).sub(smoothstep(0.04, 0.23, y.add(grain.mul(0.38)).sub(0.46).abs()))
+        const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
+          .mul(trail)
+          .mul(0.045)
+          .toVar()
+        const cream = dry.rgb
+          .mul(vec3(1.98, 2.12, 2.28))
+          .mul(mix(float(1), prints.b.mul(1.8).sub(0.8).add(breeze), trail))
+        const dampness = wet.add(rain.mul(wet.oneMinus()).mul(grain.mul(0.3).add(0.42))).toVar()
+        const beach = mix(
+          mix(mix(cream, damp().mul(vec3(1.51, 1.43, 1.39)), dampness), vec3(0.95, 0.78, 0.61), debris.r),
+          vec3(0.088, 0.068, 0.024),
+          debris.g.mul(strand),
+        )
+        land.assign(beach.mul(tint(look.sand)).mul(rain.mul(-0.1).add(1)))
+        landNormal.assign(
+          dry.xy
+            .mul(0.36)
+            .add(prints.rg.sub(0.5).mul(trail).mul(1.65).add(vec2(breeze, breeze.negate())))
+            .mul(float(1).sub(dampness.mul(0.78))),
+        )
+      })
+      If(rock.greaterThan(0).and(grass.lessThan(1)), () => {
+        const cliff = maps.surface('rock_face_03', uv.div(4.8), 128, !fallback)
+        const fractures = warp.mul(2.5).add(fine.ba.mul(0.085)).toVar()
+        const strata = y.mul(9.4).add(p.x.mul(0.53)).add(p.y.mul(0.16)).add(broad.b.mul(6)).add(fine.a).toVar()
+        const bedsLight = sin(strata)
+          .mul(0.12)
+          .add(sin(strata.mul(0.39)).mul(0.09))
+          .toVar()
+        const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
+        const face = cliff.rgb.toVar()
+        If(steep.greaterThan(0), () => {
+          const wall = mix(
+            maps.colours.at('rock_face_03', vec2(p.x, y).add(fractures).div(6.7)).rgb,
+            maps.colours.at('rock_face_03', vec2(p.y, y).add(fractures).div(8.1)).rgb,
+            smoothstep(0.2, 0.75, tilt.x.abs()),
+          )
+          face.assign(mix(face, wall, steep))
+        })
+        const tuff = face
+          .mul(vec3(1.27, 1.63, 2.03))
+          .mul(bedsLight.add(1))
+          .mul(erosion.mul(0.48).add(0.78))
+          .mul(tint(look.rock))
+        const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
+        const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : vec3(0.12, 0.15, 0.2), wet))
+        land.assign(mix(land, lava, rock))
+        landNormal.assign(mix(landNormal, cliff.xy.add(vec2(0, bedsLight)), rock))
+      })
+      If(grass.greaterThan(0), () => {
+        const meadow = maps.surface('withered_grass', uv.div(3.3), 128, false)
+        // Turned and stretched against `broad`, so that cover never repeats when seen from high above.
+        const vast = texture(noise, vec2(p.x.mul(0.83).add(p.y.mul(0.56)), p.y.mul(0.83).sub(p.x.mul(0.56))).div(337)).toVar()
+        const moss = look.lush * 0.85
+        const pale = [0.96, 1.03, 0.83].map((v, i) => v + ([0.3, 0.55, 0.17][i]! - v) * moss) as [number, number, number]
+        const scrub = meadow.rgb.mul(
+          mix(vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush), vec3(...pale), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
+        )
+        land.assign(mix(land, scrub, grass))
+        landNormal.assign(mix(landNormal, fine.rg.sub(0.5).mul(0.58), grass))
+      })
+      if (ground.streets) {
+        const laid = pave(ground.streets, p, steep.max(smoothstep(look.grass[0] * 0.65, look.grass[0] * 0.5, y)), fine, broad, land)
+        land.assign(laid.colour)
+        landNormal.mulAssign(laid.hard.oneMinus())
+        lamps.assign(land.mul(lamplight(light)).mul(laid.lamps).mul(sea.oneMinus()).mul(0.9))
+      }
+    })
+
+    const bump = mix(landNormal, bedNormal, sea).toVar()
+    lie.assign(vec3(tilt.x.add(bump.x), up, tilt.y.sub(bump.y)))
+    return mix(land, bottom, sea).mul(baked.a.mul(0.76).add(0.59)).mul(grain.mul(0.36).add(1))
+  })()
+  material.normalNode = transformNormalToView(normalize(lie))
+  if (ground.streets) material.emissiveNode = lamps
   return material
 }
 

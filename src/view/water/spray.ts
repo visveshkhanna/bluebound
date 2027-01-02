@@ -1,6 +1,5 @@
 import {
   BufferAttribute,
-  DynamicDrawUsage,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
@@ -28,6 +27,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl'
+import { sendRow } from '../sent'
 
 /** Drops and mist thrown up from the water. Each flies on its own once launched. */
 export class Spray {
@@ -46,7 +46,6 @@ export class Spray {
     geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3))
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     for (let i = 0; i < count; i++) this.start.setW(i, -100)
-    for (const a of [this.start, this.launch]) a.setUsage(DynamicDrawUsage)
     geometry.setAttribute('start', this.start)
     geometry.setAttribute('launch', this.launch)
 
@@ -108,7 +107,8 @@ export class Spray {
     this.next = (i + 1) % this.count
     this.start.setXYZW(i, x, y, z, this.time.value)
     this.launch.setXYZW(i, vx, vy, vz, size)
-    this.start.needsUpdate = this.launch.needsUpdate = true
+    sendRow(this.start, i)
+    sendRow(this.launch, i)
   }
 
   /** A splash. `power` is roughly how fast the drops leave, in metres per second. */

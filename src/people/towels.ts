@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, MeshStandardNodeMaterial, type Texture } from 'three/webgpu'
+import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshStandardNodeMaterial, type Texture } from 'three/webgpu'
 import { abs, attribute, float, fract, mix, smoothstep, texture, uv, vec2, vec3, vec4, transformNormalToView, normalView, normalize } from 'three/tsl'
 import { Chance } from './chance'
 import type { Prop } from './crowd'
@@ -21,7 +21,6 @@ export class Towels {
     const n = towels.length
     const geometry = new BufferGeometry()
     this.position = new BufferAttribute(new Float32Array(n * EACH * 3), 3)
-    this.position.setUsage(DynamicDrawUsage)
     const uvs = new Float32Array(n * EACH * 2)
     const one = new Float32Array(n * EACH * 4)
     const two = new Float32Array(n * EACH * 3)

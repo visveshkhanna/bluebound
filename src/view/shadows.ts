@@ -14,7 +14,7 @@ import {
   type Object3D,
   type ShadowNode,
 } from 'three/webgpu'
-import { abs, dot, float, Fn, If, max, mix, positionWorld, reference, shadow, smoothstep, texture, uniform, vec2 } from 'three/tsl'
+import { abs, dot, float, Fn, fract, If, max, mix, positionWorld, reference, shadow, smoothstep, texture, uniform, vec2 } from 'three/tsl'
 import type { Ground } from './ground'
 
 /** Camera layer of things that never move. The eye sees them, but the maps of moving shadows do not. */
@@ -163,6 +163,11 @@ export class Shadows {
     this.drawn.x = Infinity
   }
 
+  /** Has every map drawn with the next frame. */
+  rehearse(): void {
+    if (this.on) for (const { lamp } of this.maps) lamp.shadow.needsUpdate = true
+  }
+
   /** Marks an object and everything in it as never moving. */
   static keepStill(object: Object3D): void {
     object.traverse((o) => o.layers.set(STILL))
@@ -197,14 +202,25 @@ export class Shadows {
   }
 }
 
-/** The filter that comes with three.js turns with each pixel, which shows on skin as a fine grid. This one never does. */
+/**
+ * The filter that comes with three.js turns with each pixel, which shows on skin as a fine grid. This
+ * one never does: 3 by 3 taps that weigh 1, 2, 1 each way, had from 4 by reading between the texels.
+ */
 const soften: NonNullable<DirectionalLight['shadow']['filterNode']> = ({ depthTexture, shadowCoord, shadow, depthLayer }) => {
-  const texel = vec2(1).div(reference('mapSize', 'vec2', shadow) as unknown as Node<'vec2'>)
+  const size = reference('mapSize', 'vec2', shadow) as unknown as Node<'vec2'>
+  const at = shadowCoord.xy.mul(size).sub(0.5).toVar()
+  const f = fract(at).toVar()
+  const corner = at.sub(f).add(0.5).toVar()
+  const sides = [
+    { weight: f.mul(-2).add(3).toVar(), place: f.negate().add(2).div(f.mul(-2).add(3)).sub(1).toVar() },
+    { weight: f.mul(2).add(1).toVar(), place: f.div(f.mul(2).add(1)).add(1).toVar() },
+  ] as const
   let light = float(0) as Node<'float'>
-  for (const y of [-1, 0, 1]) {
-    for (const x of [-1, 0, 1]) {
-      const tap = texture(depthTexture, shadowCoord.xy.add(texel.mul(vec2(x, y)))).depth(depthLayer as never).compare(shadowCoord.z)
-      light = light.add((tap as unknown as Node<'float'>).mul(((2 - Math.abs(x)) * (2 - Math.abs(y))) / 16))
+  for (const v of sides) {
+    for (const u of sides) {
+      const uv = corner.add(vec2(u.place.x, v.place.y)).div(size)
+      const tap = texture(depthTexture, uv).depth(depthLayer as never).compare(shadowCoord.z)
+      light = light.add((tap as unknown as Node<'float'>).mul(u.weight.x).mul(v.weight.y).div(16))
     }
   }
   return light

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, type Material } from 'three/webgpu'
+import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three/webgpu'
 
 /** A surface of strips laid side by side, which is built anew for each frame. */
 export class Ribbon {
@@ -16,7 +16,6 @@ export class Ribbon {
     const geometry = new BufferGeometry()
     const add = (name: string, size: number) => {
       const a = new BufferAttribute(new Float32Array(strips * rows * size), size)
-      a.setUsage(DynamicDrawUsage)
       geometry.setAttribute(name, a)
       this.attributes.push(a)
       return a.array as Float32Array

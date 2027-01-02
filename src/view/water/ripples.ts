@@ -160,6 +160,8 @@ class Caustics {
       blending: AdditiveBlending,
       premultipliedAlpha: true,
     })
+    // The grid is folded over itself, and would otherwise be drawn once for each side of it.
+    material.forceSinglePass = true
     const from = positionGeometry.xy
     const slope = texture(ripples, from).level(float(0)).rg
     // To first order a slope turns the ray sideways by a quarter of itself.

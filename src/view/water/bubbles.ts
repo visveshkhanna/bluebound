@@ -1,11 +1,12 @@
 import {
-  BufferAttribute, CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
+  BufferAttribute, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
   MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor, Vector3, ZeroFactor, type Node,
 } from 'three/webgpu'
 import {
   attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, exp, float, length, max, min, mix, positionGeometry,
   select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl'
+import { sendAll, sendRow } from '../sent'
 import type { Wakes } from './wakes'
 
 const BREATH = 640
@@ -38,7 +39,6 @@ export class Bubbles {
     geometry.setIndex([0, 1, 2, 0, 2, 3])
     for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
     for (const [name, a] of [['start', this.start], ['launch', this.launch], ['kind', this.kind]] as const) {
-      a.setUsage(DynamicDrawUsage)
       geometry.setAttribute(name, a)
     }
 
@@ -131,7 +131,9 @@ export class Bubbles {
     this.launch.setXYZW(i, vx, vy, vz, size)
     this.kind.setXYZW(i, surface, life, this.random(), sand)
     this.until = Math.max(this.until, now + life)
-    this.start.needsUpdate = this.launch.needsUpdate = this.kind.needsUpdate = true
+    sendRow(this.start, i)
+    sendRow(this.launch, i)
+    sendRow(this.kind, i)
   }
 
   /** Keep a reserve for breath so a splash cannot erase a diver's whole trail. */
@@ -169,6 +171,7 @@ export class Bubbles {
     if (time < this.time.value) {
       this.popAt.fill(0)
       for (let i = 0; i < COUNT; i++) this.start.setW(i, -100)
+      sendAll(this.start)
       this.until = -1
     }
     this.time.value = time

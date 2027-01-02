@@ -15,6 +15,8 @@ import {
   OneFactor,
   OneMinusSrcAlphaFactor,
   RedFormat,
+  Vector3,
+  type Camera,
   type Node,
 } from 'three/webgpu'
 import {
@@ -69,13 +71,19 @@ const OUTER = 6800
 const COARSE = 5
 const ACROSS = 600
 
+const WEDGES = 32
+/** Waves may carry the surface this far round the eye from where it lies at rest, in radians. */
+const MARGIN = 0.7
+
 /**
- * Rings around the eye, fine near it and coarse at the horizon. They are listed from the inside
- * out, so nearer waves are drawn first and hide the ones behind.
+ * Rings around the eye, fine near it and coarse at the horizon. They are cut into wedges, and each
+ * is listed from the inside out, so nearer waves are drawn first and hide the ones behind. All
+ * wedges are listed twice, which puts any that lie side by side in one run.
  */
 function disc(spokes: number, rings: number): BufferGeometry {
   const position = new Float32Array((1 + rings * spokes) * 3)
-  const index: number[] = []
+  const each = spokes / WEDGES
+  const wedges: number[][] = Array.from({ length: WEDGES }, () => [])
   for (let r = 0; r < rings; r++) {
     // Most rings lie within the first few hundred metres, where single waves can be made out.
     const t = r / (rings - 1)
@@ -85,14 +93,49 @@ function disc(spokes: number, rings: number): BufferGeometry {
       const a = 1 + r * spokes + s
       const b = 1 + r * spokes + ((s + 1) % spokes)
       position.set([Math.cos(angle) * radius, 0, Math.sin(angle) * radius], a * 3)
+      const index = wedges[Math.floor(s / each)]!
       if (r === 0) index.push(0, b, a)
       else index.push(a - spokes, b, a, a - spokes, b - spokes, b)
     }
   }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(position, 3))
-  geometry.setIndex(index)
+  const once = wedges.flat()
+  const twice = new Uint32Array(once.length * 2)
+  twice.set(once)
+  twice.set(once, once.length)
+  geometry.setIndex(new BufferAttribute(twice, 1))
   return geometry
+}
+
+const corner = new Vector3()
+
+/**
+ * The wedges of the sea that may be in view: the first, and how many follow on from it. Angles run
+ * from x towards z. A view that holds the point right above or below the eye has the sea all round it.
+ */
+export function wedgesIn(camera: Camera): { first: number; count: number } {
+  const { matrixWorld, projectionMatrixInverse } = camera
+  const { x: ex, z: ez } = corner.setFromMatrixPosition(matrixWorld)
+  const angles: number[] = []
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    corner.set(u, v, 0.5).applyMatrix4(projectionMatrixInverse).applyMatrix4(matrixWorld)
+    angles.push(Math.atan2(corner.z - ez, corner.x - ex))
+  }
+  // Steps from corner to corner. Only when they go right round is the point above or below within them.
+  let turned = 0, low = 0, high = 0
+  for (let i = 0; i < 4; i++) {
+    const d = angles[(i + 1) % 4]! - angles[i]!
+    turned += Math.atan2(Math.sin(d), Math.cos(d))
+    low = Math.min(low, turned)
+    high = Math.max(high, turned)
+  }
+  const wide = high - low + 2 * MARGIN
+  if (Math.abs(turned) > 1 || wide >= 2 * Math.PI) return { first: 0, count: WEDGES }
+  const wedge = (2 * Math.PI) / WEDGES
+  const from = Math.floor((angles[0]! + low - MARGIN) / wedge)
+  const to = Math.floor((angles[0]! + high + MARGIN) / wedge)
+  return { first: ((from % WEDGES) + WEDGES) % WEDGES, count: Math.min(WEDGES, to - from + 1) }
 }
 
 export class WaterView {
@@ -101,6 +144,15 @@ export class WaterView {
   private readonly plain = disc(192, 190)
 
   private readonly footprints
+
+  /** Leaves out the sea behind the eye. */
+  face(camera: Camera): void {
+    const { geometry } = this.mesh
+    const each = geometry.index!.count / (2 * WEDGES)
+    const { first, count } = wedgesIn(camera)
+    geometry.setDrawRange(first * each, count * each)
+  }
+
   hulls(boats: readonly Boat[]) {
     boats.forEach((b, i) => this.footprints[i]?.value.set(b.x, b.z, Math.cos(b.yaw), Math.sin(b.yaw)))
   }
