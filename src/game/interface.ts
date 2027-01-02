@@ -16,7 +16,6 @@ import { ASIDE, aside } from './lookout'
 import type { Feature, Game } from './game'
 import { diveData } from './dive'
 import { gearList } from './gear'
-import { races } from './races'
 import { nextBuoy, trackedGoal } from './progress'
 import { requestBoat } from './travel'
 
@@ -211,22 +210,22 @@ export class Interface implements Feature {
     hud.warn(threats)
     const goal = trackedGoal(), buoy = nextBuoy()
     const search = !this.coming && !buoy && game.notebook.habitat.area()
-    if (buoy) add(races[game.site.info.id]?.[0]?.walls ? 'The wall' : 'Next buoy', 'goal', buoy)
+    if (buoy) add(hud.raceTarget, 'goal', buoy)
     else if (search) {
       if (!search.inside) {
-        points.push({ name: search.name, kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
+        points.push({ name: '', kind: 'goal', bearing: Math.atan2(search.x - me.x, me.z - search.z),
           away: away(search), radius: search.radius })
       }
-    } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
+    } else if (!this.coming && goal?.at) add('', 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
-    else hud.follow(this.coming ? undefined : goal, !!game.guidance)
+    else hud.follow(this.coming ? undefined : goal, !!game.guidance || !!goal?.at)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
     if (region && region !== this.region) {
       profile.totals[visitKey(site.info.id, region.name)] = 1
       // Drifting along an edge should not name the same water again and again.
-      if (game.world.time - this.lastRegion > 20 || game.world.time < this.lastRegion) hud.say(region.name, 3)
+      if (!buoy && !game.guidance && (game.world.time - this.lastRegion > 20 || game.world.time < this.lastRegion)) hud.say(region.name, 3)
       this.lastRegion = game.world.time
     }
     if (region) this.region = region
