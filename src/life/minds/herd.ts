@@ -340,6 +340,10 @@ export class Herd {
       if (i % THINK === turn) mind.think(a, scene)
       const { x, y, z } = a.position
       mind.live(a, scene)
+      if (a.snagged) {
+        a.position.x = mix(x, a.position.x, 0.12)
+        a.position.z = mix(z, a.position.z, 0.12)
+      }
       a.velocity.x = (a.position.x - x) / TICK
       a.velocity.y = (a.position.y - y) / TICK
       a.velocity.z = (a.position.z - z) / TICK

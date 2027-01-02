@@ -79,6 +79,10 @@ function bird({ bill, body, back, tips, belly, head, beak }: Plumage): BufferGeo
   return mergeGeometries(parts)
 }
 
+export function gullGeometry() {
+  return bird(PLUMAGE.gull).scale(0.66, 0.66, 0.66)
+}
+
 interface Flock {
   flight: Flight
   look: Plumage

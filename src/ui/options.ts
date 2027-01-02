@@ -11,6 +11,7 @@ export const KEY_NAMES: Record<Binding, string> = {
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   photo: 'Take photos', notebook: 'Notebook',
   camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
+  use: 'Use nearest / hold to record', recorder: 'Take out recorder',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
 }
 

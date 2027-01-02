@@ -2,6 +2,7 @@ export const defaults = {
   forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', fast: 'ShiftLeft',
   rise: 'Space', dive: 'KeyC', stroke: 'KeyQ', activity: 'KeyE', camera: 'KeyV',
   drone: 'KeyF', boat: 'KeyG', call: 'KeyR', skip: 'KeyK', earlier: 'KeyJ', later: 'KeyL', torch: 'KeyT',
+  use: 'KeyU', recorder: 'KeyY',
   photo: 'KeyP', notebook: 'KeyN',
   inspect: 'KeyX', gear: 'KeyB', goals: 'KeyM', defend: 'KeyH',
 }

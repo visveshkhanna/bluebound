@@ -25,6 +25,7 @@ interface DroneActions {
 export interface Workbench {
   /** Kinds of animals here, by the name to show. */
   animals: readonly { id: string; name: string }[]
+  rescue?(species?: string): boolean
   /** Puts one into the water under the drone. False where it has no room. */
   summon(species: string): boolean
   /** Takes the swimmer to the nearest one. */
@@ -102,7 +103,7 @@ export class DronePanel {
   }
 
   /** Fills the second tab, once the animals of the place are known. */
-  equip({ animals, summon, join, spots, switches }: Workbench): void {
+  equip({ animals, summon, rescue, join, spots, switches }: Workbench): void {
     const select = <T,>(options: readonly T[], name: (o: T) => string, change?: (o: T) => void) => {
       const s = el('select', {}, ...options.map((o, i) => el('option', { value: String(i) }, name(o))))
       s.onchange = () => {
@@ -116,6 +117,12 @@ export class DronePanel {
       const came = summon(animals[animal.selectedIndex]!.id)
       call.textContent = came ? 'On its way' : 'No water for it'
       setTimeout(() => (call.textContent = 'Summon here'), 1600)
+    })
+    const help = this.button('Start wildlife rescue', () => {
+      const species = animals[animal.selectedIndex]?.id
+      const started = rescue?.(species) || rescue?.()
+      help.textContent = started ? 'Rescue started · Land to help' : 'No rescue here'
+      setTimeout(() => (help.textContent = 'Start wildlife rescue'), 2200)
     })
     const spot = select(spots, (s) => s.name)
     const boxes = switches.map(({ name, read, write }) => {
@@ -132,6 +139,7 @@ export class DronePanel {
     this.refresh()
     this.bench.replaceChildren(
       ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
+      ...(rescue ? [help] : []),
       el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
       ...(this.seas.length > 1 ? [el('label', { className: 'row' }, el('span', {}, 'Sea'), select(this.seas, (s) => s, (s) => this.sea(this.seas.indexOf(s))))] : []),
       this.daylight,

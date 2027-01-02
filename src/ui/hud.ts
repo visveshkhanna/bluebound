@@ -15,7 +15,7 @@ import { DepthGauge, Fading, Meters } from './vitals'
 type Hint = [key: string, does: string]
 
 const PAUSE: Hint = ['Esc', 'pause']
-const KEEP: readonly Hint[] = [['E', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear']]
+const KEEP: readonly Hint[] = [['E', 'activity'], ['P', 'photo'], ['X', 'study'], ['N', 'notebook'], ['M', 'goals'], ['B', 'gear'], ['Y', 'recorder']]
 
 /** What is worth knowing right now. `depth` is the water under the swimmer, in metres. */
 export function hintsFor(s: Readonly<Swimmer>, depth: number): Hint[] {
@@ -89,6 +89,7 @@ export class Hud {
   private readonly meters = new Meters()
   private readonly racing = new RaceDisplay()
   boatCall = ''
+  use?: Hint
   private readonly hints = el('p', { className: 'hints' })
   private readonly hinting = new Fading(this.hints)
   private readonly notice = el('p', { className: 'notice' })
@@ -149,7 +150,7 @@ export class Hud {
     this.meters.battery(s.gear?.scooter ? s.charge ?? 1 : undefined)
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
-    const prompt = !captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra
+    const prompt = this.use ?? (!captured ? (['Click', 'to look around'] as Hint) : promptFor(s) ?? this.extra)
     const text = prompt ? describe(this.settings.keys, prompt[0]) + prompt[1] : ''
     if (text !== this.prompted) {
       this.prompted = text

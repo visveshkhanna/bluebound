@@ -866,6 +866,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     panel.equip({
       animals: kinds,
       summon: (species) => !!call(species),
+      rescue: game.startRescue,
       join(species) {
         const found = animalSights.find((s) => (s.species ?? s.name) === species)
         let at = found?.land?.() ?? found?.where()
