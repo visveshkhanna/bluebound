@@ -15,7 +15,7 @@ const { hypot } = Math
 
 /** Jellyfish, crabs, sea birds afloat and what sits on the floor of a cold or temperate sea. */
 export function coldLife(game: Game): Feature {
-  const { site: { info: { small }, terrain, sea }, sights, notebook, stage, hud } = game
+  const { site: { info: { small, latitude }, terrain, sea }, sights, notebook, stage, hud } = game
   if (!small) return {}
   const pages: string[] = []
   const level = () => sea.level
@@ -76,7 +76,7 @@ export function coldLife(game: Game): Feature {
   notebook.include(pages.map((id) => ({ id, ...SMALL[id]! })))
 
   const people: Vec3[] = []
-  let stung = -99
+  let stung = -99, told = false
   return {
     name: 'coldLife',
     tick() {
@@ -88,6 +88,12 @@ export function coldLife(game: Game): Feature {
       crabs?.tick(game.flying ? game.cameras.camera.position : s.position, people)
       rafts?.tick(people)
       if (birds) birds.visitors = herd.season?.present('Atlantic puffin', 0) ?? true
+      const { season } = herd
+      if (!told && season && game.mode === 'play' && world.time > 25) {
+        told = true
+        // The sun hardly clears the hills, or not at all.
+        if (90 - Math.abs(latitude - (season.tilt * 180) / Math.PI) < 8) hud.say('The days are short and dim here at this time of year. Choose a month with more sun under Explore.', 8)
+      }
       if (!jellies) return
       jellies.stings = !settings.calmAnimals && (herd.season?.present('Lion’s mane jellyfish', 0) ?? true)
       if (!jellies.stings || game.mode !== 'play' || game.flying || s.passage || s.mode === 'walk' || world.time < stung + 14 || !drifters!.stinging(s.position)) return
