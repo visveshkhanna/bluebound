@@ -118,14 +118,16 @@ for (const [id, courses] of Object.entries(races)) {
         expect(high, name + ' leg ' + i).toBeLessThan(limit)
       }
     }
-    expect(courses[1]!.metres).toBe(200)
-    for (const course of courses) check(course.name, course.marks, -1.65)
+    expect(courses.find(c => c.id.endsWith('/sprint'))!.metres).toBe(200)
+    for (const course of courses) check(course.name, course.marks, info.pool ? -1.3 : -1.65)
     for (const g of goals.filter(g => g.site === id)) {
       const marks: Mark[] = []
       for (const s of g.steps) {
         const to = destination(s, info)
         if (s.region) expect(to, s.region).toBeDefined()
         if (!to) continue
+        // Somewhere to climb to, and not to swim to.
+        if (g.id === 'platform') continue
         expect(within(info.bounds, to.x, to.z).x).toBe(to.x)
         expect(terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)
         marks.push(to)

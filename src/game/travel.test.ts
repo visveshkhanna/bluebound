@@ -26,7 +26,7 @@ test('travel waits for a safe surface and for a pursuing animal to break off', (
 
 test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('visited regions have an open landing at $label', day => {
   const game = trip(day)
-  for (const region of day.info.regions) {
+  for (const region of day.info.regions.filter(r => day.env.terrain.heightAt(r.x, r.z) < 0)) {
     const spot = landing(game, region)
     expect(spot, region.name).toBeDefined()
     expect(Math.hypot(spot!.x - region.x, spot!.z - region.z)).toBeLessThan(region.radius)

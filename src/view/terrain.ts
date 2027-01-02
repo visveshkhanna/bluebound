@@ -37,7 +37,7 @@ import {
   vec2,
   vec3,
 } from 'three/tsl'
-import type { SiteInfo } from '../site/site'
+import type { Area, SiteInfo } from '../site/site'
 import type { Ground } from './ground'
 import type { Streets } from './shore/streets'
 import { TextureLayers } from './layers'
@@ -95,8 +95,9 @@ class Sheet {
 export class TerrainView {
   readonly mesh: Mesh
   private readonly open: Sheet
-  /** The patches near a cave. */
+  /** The patches near a cave, or where a pool and its deck take the place of the ground. */
   private readonly cut?: Sheet
+  private readonly paved?: Area
   /** Settles once the ground's pictures are loaded. */
   readonly ready: Promise<unknown>
   /** Nodes split when closer than this many times their own size. Must stay above 1.6. */
@@ -113,7 +114,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
-    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
+    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
     light: Daylight,
     private readonly fallback = false,
   ) {
@@ -136,11 +137,12 @@ export class TerrainView {
     }
     const points = new BufferAttribute(position, 3)
     const order = new BufferAttribute(new Uint16Array(index), 1)
-    const maps = new Surfaces(fallback)
+    const maps = new Surfaces(fallback, info.land.pictures)
     this.ready = Promise.all([maps.colours.ready, maps.relief.ready])
     this.open = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback))
     this.mesh = this.open.mesh
-    if (ground.site.caves) {
+    this.paved = info.pool?.paved
+    if (ground.site.caves || this.paved) {
       this.cut = new Sheet(points, order, createMaterial(ground, noise, info, maps, light, fallback, true))
       this.mesh.add(this.cut.mesh)
     }
@@ -162,6 +164,8 @@ export class TerrainView {
   }
 
   private hollowed(x: number, z: number, size: number): boolean {
+    const { paved } = this
+    if (paved) return x < paved.east && x + size > paved.west && z < paved.south && z + size > paved.north
     const box = this.ground.site.caves?.box
     return !!box && x < box.x + box.width * box.cell && x + size > box.x && z < box.z + box.height * box.cell && z + size > box.z
   }
@@ -246,6 +250,13 @@ export class TerrainView {
   }
 }
 
+/** Tint of hard ground under water in its hollows and on its rises, and how bright the rubble is. */
+const FILM = {
+  warm: { low: [0.26, 0.49, 0.34], high: [1.1, 1.04, 0.91], rubble: 1.39 },
+  cold: { low: [0.24, 0.27, 0.13], high: [0.78, 0.56, 0.42], rubble: 0.72 },
+  granite: { low: [0.72, 0.66, 0.46], high: [1.2, 1.15, 1.02], rubble: 1.15 },
+} as const
+
 type Written<T extends 'vec3'> = Node<T> & { assign(v: Node<T>): void }
 
 const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...colour).toVar()
@@ -253,13 +264,15 @@ const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...
 function createMaterial(
   ground: Ground,
   noise: Texture,
-  { land: look, bounds, reef: { growth } }: Pick<SiteInfo, 'land' | 'bounds' | 'reef'>,
+  { land: look, bounds, reef: { growth }, waters, pool }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool'>,
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
   /** Leaves room for the caves. Only for patches near one: cutting holes stops the card from skipping what is hidden. */
   caves = false,
 ): MeshLambertNodeMaterial {
+  const inland = !!waters?.body && waters.body !== 'sea'
+  const film = FILM[growth === 'none' ? 'granite' : growth ?? 'warm']
   const material = new MeshLambertNodeMaterial()
   if (fallback) ground.detail.anisotropy = 1
   const node = attribute('patch_', 'vec4') as unknown as Node<'vec4'>
@@ -270,7 +283,7 @@ function createMaterial(
   const morph = clamp(away.div(node.z).sub(reach.add(1.5)).div(reach.sub(1.5)), 0, 1)
   const snapped = grid.sub(fract(grid.mul(0.5)).mul(2).mul(morph))
   const xz = node.xy.add(snapped.mul(node.z.div(QUADS))).toVar()
-  const h = (caves ? ground.land(xz) : ground.height(xz)).toVar()
+  const h = (caves && !pool ? ground.land(xz) : ground.height(xz)).toVar()
   const broken = ground.sampleDetail(xz).b
   const relief = texture(noise, xz.div(5)).b.sub(0.5)
   const amplitude = smoothstep(1.4, 3, h.negate()).mul(broken).mul(0.19).add(0.03)
@@ -283,7 +296,10 @@ function createMaterial(
 
   const p = positionWorld.xz
   const y = positionWorld.y
-  if (caves) {
+  if (caves && pool) {
+    const { west, east, north, south } = pool.paved
+    material.maskNode = p.x.lessThan(west).or(p.x.greaterThan(east)).or(p.y.lessThan(north)).or(p.y.greaterThan(south)) as never
+  } else if (caves) {
     // The rock of a cave is drawn by itself, and shows through the gap this leaves.
     const hollow = ground.hollow(p).toVar()
     material.side = DoubleSide
@@ -342,11 +358,11 @@ function createMaterial(
         const rubble = maps.surface('coral_gravel', uv.div(1.34), 115, !fallback)
         const gravel = smoothstep(0.21, 0.49, fine.a.mul(0.65).add(broad.b.mul(0.35)).sub(rough.mul(0.26))).toVar()
         const turf = mix(
-          vec3(...(growth ? [0.24, 0.27, 0.13] as const : [0.26, 0.49, 0.34] as const)),
-          vec3(...(growth ? [0.78, 0.56, 0.42] as const : [1.1, 1.04, 0.91] as const)),
+          vec3(...film.low),
+          vec3(...film.high),
           smoothstep(0.32, 0.71, broad.b.add(grain.mul(0.48))),
         )
-        bottom.assign(mix(bottom, mix(reef.rgb.mul(turf), rubble.rgb.mul(growth ? 0.72 : 1.39), gravel), rough))
+        bottom.assign(mix(bottom, mix(reef.rgb.mul(turf), rubble.rgb.mul(film.rubble), gravel), rough))
         bedNormal.assign(mix(bedNormal, mix(reef.xy, rubble.xy, gravel), rough))
       })
       for (const m of ground.reef.meadows ?? []) {
@@ -369,7 +385,7 @@ function createMaterial(
       If(max(rock, grass).lessThan(1), () => {
         const dry = maps.surface('dense_sand', uv.div(1.85), 128, !fallback)
         const prints = maps.relief.at('tracks', p.add(warp.mul(0.38)).div(9.65)).toVar()
-        const debris = maps.relief.at('wrack', p.div(6.4)).toVar()
+        const debris = maps.relief.at('wrack', p.div(6.4)).mul(inland ? 0 : 1).toVar()
         const trail = smoothstep(0.32, 0.91, y).mul(float(1).sub(smoothstep(7, 16, away))).toVar()
         const strand = float(1).sub(smoothstep(0.04, 0.23, y.add(grain.mul(0.38)).sub(0.46).abs()))
         const breeze = sin(p.x.mul(18).sub(p.y.mul(13)).add(fine.a.mul(3)).add(broad.b.mul(21)))
@@ -400,6 +416,7 @@ function createMaterial(
         const bedsLight = sin(strata)
           .mul(0.12)
           .add(sin(strata.mul(0.39)).mul(0.09))
+          .mul(inland ? 0 : 1)
           .toVar()
         const erosion = smoothstep(0.35, 0.8, broad.a.add(grain.mul(0.16)))
         const face = cliff.rgb.toVar()
@@ -417,7 +434,7 @@ function createMaterial(
           .mul(erosion.mul(0.48).add(0.78))
           .mul(tint(look.rock))
         const dark = look.lava ? tuff.mul(mix(vec3(0.27, 0.27, 0.29).toVar(), vec3(1 - 0.5 * look.lush).toVar(), smoothstep(look.lava * 0.7, look.lava * 1.25, y.add(grain.mul(3))))) : tuff
-        const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : vec3(0.12, 0.15, 0.2), wet))
+        const lava = dark.mul(mix(vec3(1), look.lava ? vec3(0.4, 0.45, 0.52) : inland ? vec3(0.78, 0.76, 0.72) : vec3(0.12, 0.15, 0.2), wet))
         land.assign(mix(land, lava, rock))
         landNormal.assign(mix(landNormal, cliff.xy.add(vec2(0, bedsLight)), rock))
       })
@@ -427,8 +444,9 @@ function createMaterial(
         const vast = texture(noise, vec2(p.x.mul(0.83).add(p.y.mul(0.56)), p.y.mul(0.83).sub(p.x.mul(0.56))).div(337)).toVar()
         const moss = look.lush * 0.85
         const pale = [0.96, 1.03, 0.83].map((v, i) => v + ([0.3, 0.55, 0.17][i]! - v) * moss) as [number, number, number]
+        const low = look.litter ? vec3(...look.litter[0]) : vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush)
         const scrub = meadow.rgb.mul(
-          mix(vec3(0.26, 0.47, 0.18).mul(1 - 0.4 * look.lush), vec3(...pale), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
+          mix(low, vec3(...(look.litter?.[1] ?? pale)), smoothstep(0.33, 0.63, broad.a.mul(0.36).add(vast.a.mul(0.37)).add(vast.b.mul(0.27)).add(grain.mul(0.31)))),
         )
         land.assign(mix(land, scrub, grass))
         landNormal.assign(mix(landNormal, fine.rg.sub(0.5).mul(0.58), grass))
@@ -490,9 +508,10 @@ class Surfaces {
   readonly colours: TextureLayers
   readonly relief: TextureLayers
 
-  constructor(fallback: boolean) {
-    this.colours = new TextureLayers(COLOURS, phone || fallback ? 1024 : 2048, true, fallback ? 1 : 2)
-    this.relief = new TextureLayers(RELIEF, phone ? 512 : 1024, false, 1)
+  constructor(fallback: boolean, files: Readonly<Record<string, string>> = {}) {
+    const reliefs = Object.fromEntries(Object.entries(files).map(([a, b]) => [`${a}_n`, `${b}_n`]))
+    this.colours = new TextureLayers(COLOURS, phone || fallback ? 1024 : 2048, true, fallback ? 1 : 2, files)
+    this.relief = new TextureLayers(RELIEF, phone ? 512 : 1024, false, 1, reliefs)
   }
 
   surface(name: string, uv: Node<'vec2'>, neutral: number, normal = true) {

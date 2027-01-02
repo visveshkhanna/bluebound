@@ -24,13 +24,14 @@ export class Buoys {
   private next = 0
 
   constructor(private courses: Course[], private water: (x: number, z: number) => number) {
-    this.marks = [courses[0]!.marks[0]!]
+    this.marks = courses[0]!.walls ? [] : [courses[0]!.marks[0]!]
     this.object = new InstancedMesh(buoy(), new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.48 }),
       Math.max(...courses.map(c => c.marks.length)))
     this.object.frustumCulled = false
   }
 
   show(course?: Course, next = 0) {
+    if (this.courses[0]!.walls) return
     const route = course ?? this.courses[0]!
     this.marks = course ? [...new Set(route.marks)] : [route.marks[0]!]
     this.next = this.marks.indexOf(route.marks[next]!)

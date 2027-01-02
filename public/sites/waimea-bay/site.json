@@ -4,6 +4,7 @@
   "region": "Oʻahu, Hawaiʻi",
   "latitude": 21.644,
   "longitude": -158.066,
+  "waters": {"warmth": {"top": 25, "deep": 23.5, "from": 20, "to": 60}},
   "survey": {
     "origin": [596700, 2393700],
     "paths": [

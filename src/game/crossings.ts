@@ -14,7 +14,7 @@ export function crossings(game: Game): Feature {
   let passing: Animal | undefined
   let last = ''
   const escorted = new Set<string>()
-  const school = info.id === 'trunk-bay' ? 'yellowtailSnapper' : info.id === 'la-jolla' ? 'blacksmith' : 'trevally'
+  const school = info.school ?? (info.id === 'trunk-bay' ? 'yellowtailSnapper' : info.id === 'la-jolla' ? 'blacksmith' : 'trevally')
 
   return {
     arrive() {
@@ -49,7 +49,7 @@ export function crossings(game: Game): Feature {
       const yaw = Math.atan2(-s.velocity.x, -s.velocity.z)
       const depth = -terrain.heightAt(p.x, p.z)
       const side = chance.next() < 0.5 ? -1 : 1
-      const options = [school]
+      const options: string[] = [school]
       if (info.honu?.length && speed < 5 && p.y > -6) options.push('Green turtle')
       if (info.eagleRay && depth > 5 && speed < 5) options.push('Eagle ray')
       if (info.id === 'trunk-bay' && !game.settings.calmAnimals && depth < 20) options.push('barracuda')

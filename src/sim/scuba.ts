@@ -42,8 +42,11 @@ export function allowance(depth: number) {
   return 0
 }
 
-/** Game pacing only. Exposure is a fraction of the time budget at the current depth. */
-export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number, unlimited: boolean, demand = 3): void {
+/**
+ * Game pacing only. Exposure is a fraction of the time budget at the current depth. `air` is the pressure
+ * above the water in bar: where it is thin, a dive counts as a deeper one in the sea.
+ */
+export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number, unlimited: boolean, demand = 3, air = 1): void {
   const below = s.mode === 'underwater'
   d.depth = below ? Math.max(0, water - s.position.y) : 0
   d.ascentRate += ((below ? 60 * s.velocity.y : 0) - d.ascentRate) * TICK * 2
@@ -76,14 +79,14 @@ export function logDive(d: ReturnType<typeof newDive>, s: Swimmer, water: number
   d.deepest = Math.max(d.deepest, d.depth)
   if (d.depth >= 3 && d.depth <= 6) d.safetyStop = Math.max(0, d.safetyStop - TICK)
 
-  const budget = allowance(d.depth)
+  const budget = allowance(d.depth / air)
   if (!budget) d.exposure = 1
   else if (Number.isFinite(budget)) d.exposure += TICK / budget
   else d.exposure *= Math.exp(-TICK / 1200)
   if (d.exposure >= 1) d.over = true
   d.noStop = d.over ? 0 : (1 - d.exposure) * budget
   // A 12 litre cylinder at 200 bar. Both work and ambient pressure raise the draw.
-  const pressure = 1 + d.depth / 10
+  const pressure = air + d.depth / 10
   const inflation = Math.max(0, (s.jacket ?? 0) - d.lastFill)
   d.lastFill = s.jacket ?? 0
   const litres = ((16 + 22 * s.effort) * TICK / 60 + inflation) * pressure

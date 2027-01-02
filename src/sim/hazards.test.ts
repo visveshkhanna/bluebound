@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { gearEffects } from '../game/gear'
+import { watersOf } from '../site/waters'
 import { DAYS } from '../site/fixture'
 import { offshore, ripAt } from './currents'
 import { drift, exposure, hazards, jellies } from './hazards'
@@ -8,7 +9,7 @@ import { TICK } from './types'
 import { fresh } from './vitals'
 import { Sea } from './waves'
 
-test.each(DAYS)('$label has a localised offshore current in the water that moves swimmers', ({ env, info }) => {
+test.each(DAYS.filter((d) => (d.info.waters?.body ?? 'sea') === 'sea'))('$label has a localised offshore current in the water that moves swimmers', ({ env, info }) => {
   const sea = new Sea(env.sea.field)
   const r = ripAt(info.id, sea.field.swells[0].amplitude)!
   const x = r.x + r.dx * r.length * 0.45
@@ -27,7 +28,7 @@ function shore(site: string) {
   const { info, env } = DAYS.find(day => day.info.id === site)!
   const s = createSwimmer('me', info.entries[0]!, env)
   const state = exposure(), v = fresh()
-  const water = { site, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(site, 10986) }
+  const water = { site, warmth: watersOf(info).warmth.top, floor: -1, surface: 0, broken: 0, sea: env.sea, flow: { x: 0, z: 0 }, jellies: jellies(site, 10986) }
   s.mode = 'wade'
   s.position.y = -1
   s.effort = 1

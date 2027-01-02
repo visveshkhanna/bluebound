@@ -15,11 +15,14 @@ export function searchArea(at: Watcher, from: Watcher, large: boolean) {
   return { x, z, radius, inside: away <= radius }
 }
 
-function clue(home: Resident, units: Units) {
+function clue(home: Resident, units: Units, lake: boolean) {
   const kind = KINDS[home.id]
   const what = kind.manner === 'guard' ? 'Guarding a patch' : kind.habit === 'graze' ? 'Grazing' :
     kind.habit === 'hover' ? 'Hovering' : 'Roaming'
-  const ground = { reef: 'by the reef', sand: 'over sand', edge: 'along the reef edge', any: 'above the bottom' }
+  const ground = {
+    reef: lake ? 'among the boulders' : 'by the reef', sand: 'over sand',
+    edge: lake ? 'beside the boulders' : 'along the reef edge', any: 'above the bottom',
+  }
   const [low, high] = home.depth
   return `${what} ${ground[home.ground]}, ${lengthIn(low, units, low % 1 ? 1 : 0)} to ${lengthIn(high, units, 0)} down.`
 }
@@ -63,11 +66,11 @@ export class Habitat {
   area() {
     if (!this.page) return
     const { id, name, where } = this.page
-    const { swimmer: { position }, fish, settings } = this.game
+    const { swimmer: { position }, fish, settings, site } = this.game
     const at = this.home ? fish?.shoals.nearest(id, position) ?? this.home : this.large(id)
     if (!at) return
     const resident = fish?.residents.find(h => h.id === id)
-    const hint = resident ? clue(resident, settings.units) : where
+    const hint = resident ? clue(resident, settings.units, site.info.waters?.body === 'lake') : where
     return { ...searchArea(at, position, !this.home), name, hint }
   }
 }

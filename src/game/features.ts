@@ -11,6 +11,7 @@ import { lookout } from './lookout'
 import { minds } from './minds'
 import { people } from './people'
 import { progress } from './progress'
+import { smallLife } from './smallLife'
 import { sounds } from './sounds'
 import { surf } from './surf'
 
@@ -24,4 +25,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, shallows, progress, surf, dive, care, buddy, body, minds, lookout, crossings, people, sounds, cleanup]
+export const features: readonly CreateFeature[] = [conditions, shallows, progress, surf, dive, care, buddy, body, minds, lookout, crossings, smallLife, people, sounds, cleanup]

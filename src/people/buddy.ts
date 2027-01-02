@@ -145,7 +145,7 @@ export class Buddy {
         x += 1.15 * dz / max(1, far)
         z -= 1.15 * dx / max(1, far)
       } else if (far < 3) {
-        message = this.order === 'home' ? 'Back at the beach' : 'Here we are'
+        message = this.order === 'home' ? 'Back where we began' : 'Here we are'
         this.order = 'follow'
       }
     }

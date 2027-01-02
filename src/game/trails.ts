@@ -15,6 +15,26 @@ function route(name: string, points: [number, number, string][]): Trail {
 }
 
 const trails: Record<string, Trail> = {
+  'sand-harbor': route('Boulder garden', [
+    [-408, 302, 'These granite boulders were rounded where they lie by frost, rain and waves. Look for the gaps beneath them.'],
+    [-395, 266, 'Crayfish shelter under the stones by day. Look for a pair of claws at the edge of the shade.'],
+    [-389, 226, 'Small redsides keep to the rocks, where trout find them harder to catch. Hold still and let them come back.'],
+    [-392, 182, 'Here the slope faces the open lake. Look west for a change from turquoise to deep blue.'],
+    [-373, 145, 'We’re rounding the Point. Look along the line where sunlit rock drops away.'],
+    [-373, 103, 'Watch the changing light on the sand. Ripples at the surface act like moving lenses.'],
+    [-411, 130, 'Look back towards shore. Even in clear water the warm colours fade first.'],
+    [-434, 166, 'The drop-off lies to the north. Notice how much less of the lake bed you can see out there.'],
+  ]),
+  'fifty-metre-pool': route('First breaths', [
+    [1.25, 14, 'Stop and float here. Breathe slowly and keep your shoulders loose.'],
+    [1.25, -22, 'The floor slopes away. Look back along the stripe to see where the shallow end begins.'],
+    [1.25, 14, 'Watch the ripples on the floor. Try keeping your head still for the next length.'],
+    [1.25, -22, 'Five metres of water below the surface. Hang still and look up at the light.'],
+    [1.25, 14, 'Check the lane line. A smooth kick leaves fewer bubbles behind your fins.'],
+    [1.25, -22, 'Notice the end marking. It gives you time to turn before you reach the wall.'],
+    [1.25, 14, 'One length left. Slow your kick and see how far you glide on each stroke.'],
+    [1.25, -22, 'Look back down the lane. A steady line saves a surprising number of strokes.'],
+  ]),
   'hanauma-bay': route('Coral gardens', [
     [-166, -216, 'We’re above a turtle feeding ground. Keep the water over their backs clear so they can breathe.'],
     [-202, -209, 'Here the bottom climbs towards the crest. Look for the last ripples of waves that broke on it.'],
@@ -98,7 +118,7 @@ export function highlight(game: Game, stop: Point, seen: Set<string>) {
     if (distance(eye, plant) < best) offer({ ...plant, y: Math.max(plant.y, Math.min(-1, eye.y)) },
       { name: 'Giant kelp', note: 'A gas bladder at the base of each blade lifts it towards the light.' }, 1)
   }
-  if (site.info.reef.growth !== 'cold' && stage.ground) {
+  if (site.info.reef.cover > 0 && site.info.reef.growth !== 'cold' && stage.ground) {
     const a = Math.floor(eye.x / CELL), b = Math.floor(eye.z / CELL)
     for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) {
       for (const head of Reef.populate(stage.ground, i, j)) {

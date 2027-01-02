@@ -22,6 +22,8 @@ export class TextureLayers {
     size: number,
     colour: boolean,
     anisotropy: number,
+    /** Other files to use for some of the names. */
+    private readonly files: Readonly<Record<string, string>> = {},
   ) {
     const data = new Uint8ClampedArray(size * size * 4 * names.length)
     const t = (this.texture = new DataArrayTexture(new Uint8Array(data.buffer), size, size, names.length))
@@ -44,7 +46,7 @@ export class TextureLayers {
   private async load(data: Uint8ClampedArray, size: number): Promise<void> {
     await Promise.all(
       this.names.map(async (name, layer) => {
-        const response = await fetch(`${import.meta.env.BASE_URL}ground/${name}.webp`)
+        const response = await fetch(`${import.meta.env.BASE_URL}ground/${this.files[name] ?? name}.webp`)
         if (!response.ok) throw new Error(`Could not load ${name} (${response.status})`)
         const picture = await createImageBitmap(await response.blob(), {
           resizeWidth: size,
