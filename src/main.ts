@@ -844,7 +844,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     else go({})
     for (const f of added) f.tick?.()
     if (mode === 'play' && world.tick % 120 === 0) note()
-    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, stage.light.night.value)
+    fish?.tick(world.time, flying ? drone.camera.position : world.swimmers[ME]!.position, Math.max(stage.light.night.value, stage.weather.rain * 0.48))
     if (!flying && pilot.passage) {
       if (pilot.passage.phase === 'helm') controls.yaw += pilot.yaw - heading
       if (pilot.passage.phase === 'climb' || pilot.passage.phase === 'launch') {
@@ -912,7 +912,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     around.time = drawn.time
     onIce = !!ice?.holds(drawn.now)
     for (const f of added) f.frame?.(around.dt, drawn.time)
-    if (mode === 'photo') stage.weather.advance(seconds)
+    if (mode === 'photo') stage.weather.advance(seconds, false)
     stage.setTime(drawn.time, world.day.hour)
     const { yaw } = drawn.now
     const { gear } = drawn.now
@@ -1008,6 +1008,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   applySettings()
   function applyMonth() {
     const cycle = herd.season = season(currentMonth(settings.month), site.info.seasons)
+    stage.weather.climate(site.info, currentMonth(settings.month))
     stage.light.season(cycle.tilt)
     stage.clarity = cycle.clarity
     attention.murk = murk = 0.7 * (site.info.water?.clear ?? TROPICAL.clear)[0]! * cycle.clarity
