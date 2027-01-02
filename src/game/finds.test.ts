@@ -72,7 +72,7 @@ function incident(gull = false) {
     site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
     choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals, find: () => animals[0] },
     swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
-    hud: { say() {} }, sound: { ui() {} }, save() {},
+    hud: { say() {} }, sound: { ui() {} }, save() {}, environment: { sea: { level: -1 } },
   } as unknown as Game
   const rescue = new Rescue(game)
   rescue.reset()

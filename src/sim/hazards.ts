@@ -66,10 +66,11 @@ export function hazards(
 ): string | undefined {
   const { site, body = 'sea', warmth = 25, floor, surface, flow, broken, jellies, sea } = water
   const { x, y, z } = s.position
+  const still = sea.level - floor
   const wet = demand > 1 && !s.passage && !s.crew && s.mode !== 'walk'
   const cold = wet && warmth < CHILLY && kit.warmth < 0.8
-  const reef = wet && body === 'sea' && !s.gear?.fins && floor < -0.25 && y - floor < 1.2 && broken > 0.52
-  const wash = wet && site === 'waimea-bay' && s.mode === 'wade' && floor < -0.1
+  const reef = wet && body === 'sea' && !s.gear?.fins && still > 0.25 && y - floor < 1.2 && broken > 0.52
+  const wash = wet && site === 'waimea-bay' && s.mode === 'wade' && still > 0.1
   if (wash && time < state.tumble) {
     // The torso rolls forward about the hips, then the swimmer finds their feet again.
     const fall = 0.82 * Math.sin(Math.PI * (state.tumble - time) / 1.2)
@@ -94,12 +95,12 @@ export function hazards(
   if (state.wash === TICK) return 'Heavy shore break. Watch the next set.'
   if (state.reef === TICK) return 'Sharp reef and urchins. Keep your feet clear.'
   if (warnCold && state.cold >= 60) return 'Getting cold. Warm up ashore or try a wetsuit.'
-  if (sea.rip && time >= state.nextRip && offshore(sea.rip, x, y, z, time, floor) > 0.24) {
+  if (sea.rip && time >= state.nextRip && offshore(sea.rip, x, y - sea.level, z, time, -still) > 0.24) {
     state.nextRip = time + 45
     return 'Rip current. Swim across it to leave the flow.'
   }
   if (time < state.nextHit) return
-  if (state.wash > 1 && surface > 0.22 && Math.hypot(flow.x, flow.z) > 0.65) {
+  if (state.wash > 1 && surface - sea.level > 0.22 && Math.hypot(flow.x, flow.z) > 0.65) {
     s.velocity.x += 3 * flow.x
     s.velocity.z += 3 * flow.z
     s.velocity.y = 2
@@ -115,7 +116,7 @@ export function hazards(
     return 'A jellyfish sting. Move away from the tentacles.'
   }
   if (state.reef > 1 && s.grounded && s.effort > 0.25) {
-    const spines = broken > 0.75 && floor < -0.8
+    const spines = broken > 0.75 && still > 0.8
     injure(v, spines ? 0.065 : 0.035, spines ? 'urchin' : 'sharp rock', time, demand, true)
     state.nextHit = time + 9
     return spines ? 'Urchin spines. Swim clear of the bottom.' : 'You scraped a foot on the rocks.'

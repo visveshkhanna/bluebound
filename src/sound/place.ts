@@ -29,7 +29,7 @@ export function breaker(sea: Sea, ear: Vec3, time: number) {
       }
     }
   }
-  return { x: bx, z: bz, level, height: level ? Math.max(0, sea.height(bx, bz, time, -2)) : 0 }
+  return { x: bx, z: bz, level, height: level ? Math.max(0, sea.height(bx, bz, time, sea.level - 2) - sea.level) : 0 }
 }
 
 export class Place {

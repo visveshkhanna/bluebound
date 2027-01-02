@@ -56,7 +56,7 @@ export function thinkLion(a: Animal, s: Scene): void {
 
   if (a.plan === 'breathe') {
     a.aim.speed = a.build.cruise * 0.8
-    a.aim.y = 1
+    a.aim.y = s.sea.level + 1
     feel(a, 'cruise', s.time)
   } else if (a.plan === 'mock' && person) {
     feel(a, 'warn', s.time, person.id)
@@ -80,7 +80,7 @@ export function thinkLion(a: Animal, s: Scene): void {
     const wide = 2.9 + 0.9 * sin(s.time * 0.7 + a.rank)
     head(a, person.x + sin(round) * wide, person.z + cos(round) * wide)
     a.aim.speed = gap > 6 ? 3.4 : 2.3 + 0.7 * sin(s.time * 0.9)
-    a.aim.y = min(cruiseAt(a, s, max(0.5, -person.y + 1.3 * sin(s.time * 0.47 + a.rank)), 0.6), -0.4)
+    a.aim.y = min(cruiseAt(a, s, max(0.5, s.sea.level - person.y + 1.3 * sin(s.time * 0.47 + a.rank)), 0.6), s.sea.level - 0.4)
     if (luck(a) < 0.006) a.side = -a.side
     if (luck(a) < 0.014) a.pose.shift = 1e-4
   } else {

@@ -1,3 +1,4 @@
+import { bare } from '../sim/pools'
 import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
 import { refusal } from '../sim/launch'
 import { Ghost } from '../view/ghost'
@@ -33,7 +34,7 @@ export function nextBuoy() { return buoy }
 export function raceCraft() { return craft }
 
 export const progress: CreateFeature = async game => {
-  const { profile, events, hud, site: { info, terrain }, controls } = game
+  const { profile, events, hud, site: { info, terrain, sea: tidal }, controls } = game
   const site = info.id
   const platform = info.pool?.platform
   /** Somewhere to leap from. */
@@ -81,7 +82,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), ...event }
+    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
@@ -128,7 +129,7 @@ export const progress: CreateFeature = async game => {
     update({ seen: species })
   })
   events.on('photo', ({ blob, species, at, depth, activity }) => {
-    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, -game.swimmer.position.y),
+    store.put({ id: crypto.randomUUID(), blob, site, at: at ?? Date.now(), depth: depth ?? Math.max(0, game.site.sea.level - game.swimmer.position.y),
       activity: activity ?? game.swimmer.activity, species, caption: '' })
     update({ photo: species })
     persist()
@@ -183,11 +184,11 @@ export const progress: CreateFeature = async game => {
     controls.yaw = game.swimmer.yaw = Math.atan2(start.x - to.x, start.z - to.z)
     controls.pitch = -0.08
     const beside = course.walls ? 0 : 1.35
-    game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw), 0)
+    game.drop(start.x + beside * Math.cos(controls.yaw), start.z - beside * Math.sin(controls.yaw))
     // Shallow enough to stand in, but a length begins afloat.
     if (course.walls) {
       Object.assign(game.swimmer, { prone: 1, mode: 'surface', grounded: false })
-      game.swimmer.position.y = -0.17
+      game.swimmer.position.y = tidal.level - 0.17
     }
     under(course, to)
   }
@@ -316,7 +317,7 @@ export const progress: CreateFeature = async game => {
       }
       if (!race) return
       const result = race.tick(s)
-      if (run && race.seconds >= 0) sample(run, s, race.seconds)
+      if (run && race.seconds >= 0) sample(run, s, race.seconds, tidal.level)
       if (result === 'split') {
         buoys.show(race.course, race.next)
         buoy = race.course.marks[race.next]
@@ -330,7 +331,7 @@ export const progress: CreateFeature = async game => {
       if (race) {
         const mode = game.settings.ghost
         const opponent = mode === 'Off' ? undefined : mode === 'Friend' ? profile.guests : profile.ghosts
-        ghost.show(opponent?.[race.course.id], race.seconds, dt)
+        ghost.show(opponent?.[race.course.id], race.seconds, dt, tidal.level)
         hud.race(race.reading(game.swimmer.position))
       }
     },

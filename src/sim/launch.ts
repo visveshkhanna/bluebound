@@ -33,7 +33,7 @@ function clear(env: Environment, x: number, z: number, yaw: number): boolean {
     if (Math.abs(next - ground) > 0.3 || (terrain.roofAt && terrain.roofAt(px, pz) < Infinity)) return false
     for (const side of [-0.8, 0.8]) if (terrain.heightAt(px + cos(yaw) * side, pz - sin(yaw) * side) > next + 0.35) return false
     ground = next
-    if (ground < -1.3) return edge(bounds.water, px, pz).inside
+    if (ground < env.sea.level - 1.3) return edge(bounds.water, px, pz).inside
   }
   return false
 }
@@ -50,7 +50,7 @@ export function launches(env: Environment, entry: Pick<Entry, 'x' | 'z'>, count:
       const x = entry.x + cos(sea) * along - sin(sea) * down
       const z = entry.z - sin(sea) * along - cos(sea) * down
       const ground = terrain.heightAt(x, z)
-      const dry = 0.35 + Math.min(1, 1.1 * env.sea.reach(x, z))
+      const dry = env.sea.level + 0.35 + Math.min(1, 1.1 * env.sea.reach(x, z))
       if (ground > dry + 0.28 || ground < dry) continue
       if (found.some((f) => hypot(f.x - x, f.z - z) < gap)) continue
       if (terrain.walls?.keepOut({ x, z }, 2.2)) continue

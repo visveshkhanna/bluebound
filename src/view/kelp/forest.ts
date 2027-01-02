@@ -234,6 +234,7 @@ export class Forest implements Layer {
     const { current, reach, stands, shade, frustum, box } = this
     const eye = camera.position
     const level = this.medium.eyeLevel.value
+    const still = this.medium.swell.level.value
     const wet = eye.y < level
     current.setTime(time)
     this.under.value = Number(wet)
@@ -255,12 +256,12 @@ export class Forest implements Layer {
         const away = Math.hypot(flat, up)
         if (away > far) return
         box.min.set(plant.x - 7, plant.y, plant.z - 7)
-        box.max.set(plant.x + 7, 0.6, plant.z + 7)
+        box.max.set(plant.x + 7, still + 0.6, plant.z + 7)
         if (!frustum.intersectsBox(box)) return
         const size = Math.min(1, (far - away) / (far * 0.16))
         stands[away < reach.fine ? 0 : away < reach.plain ? 1 : 2].put(plant, size)
       })
-    if (reach.shade && focus.y < 3) this.around(focus.x, focus.z, reach.shade, (plant) => shade.put(plant, 1))
+    if (reach.shade && focus.y < still + 3) this.around(focus.x, focus.z, reach.shade, (plant) => shade.put(plant, 1))
     for (const stand of [...stands, shade]) stand.flush()
     this.mat.visible = eye.y > level - 0.6
     this.medium.canopy.value = wet ? this.coverAt(eye.x, eye.z) : 0

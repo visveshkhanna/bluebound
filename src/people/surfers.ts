@@ -1,6 +1,6 @@
 import { coming, createComing, lineup, RIDEABLE, surferIntent, takeBoard, type Aim } from '../sim/surf'
 import type { Environment, Swimmer, World } from '../sim/types'
-import { bearings, type Break } from '../sim/waves'
+import { bearings, RETREAT, type Break } from '../sim/waves'
 import type { Spot } from './beach'
 import type { Member } from './cast'
 import { Chance } from './chance'
@@ -70,7 +70,7 @@ export class Lineup {
     const out = 12 + 2 * spot.height
     const beyond = (d: number): Spot => ({ x: spot.to[0] + way.lx * 16 - way.nx * d, z: spot.to[1] + way.lz * 16 - way.nz * d })
     let d = out
-    while (d < 90 && env.terrain.heightAt(beyond(d).x, beyond(d).z) > -1.7) d += 4
+    while (d < 90 && env.terrain.heightAt(beyond(d).x, beyond(d).z) > env.sea.level - 1.7) d += 4
     this.channel = beyond(d)
     this.landing = this.land()
     this.free = this.chance.between(6, 24)
@@ -80,13 +80,13 @@ export class Lineup {
 
   /** The nearest sand to the end of the wave that can be reached in a straight line. */
   private land(): Spot {
-    const { channel, env: { terrain, bounds }, crowd } = this
+    const { channel, env: { terrain, bounds, sea: { level } }, crowd } = this
     const far = (s: Spot) => hypot(s.x - channel.x, s.z - channel.z)
     const clear = (s: Spot) => {
       const d = far(s)
       let wet = true
       for (let t = 0; t < d; t += 4) {
-        const h = terrain.heightAt(channel.x + ((s.x - channel.x) * t) / d, channel.z + ((s.z - channel.z) * t) / d)
+        const h = terrain.heightAt(channel.x + ((s.x - channel.x) * t) / d, channel.z + ((s.z - channel.z) * t) / d) - level
         // Once out of the water, they stay out.
         if (wet && h > -0.4) wet = false
         else if (!wet && h < -0.7) return false
@@ -100,8 +100,8 @@ export class Lineup {
     for (let r = 20; r < 600; r += 8) {
       for (let k = 0; k < 48; k++) {
         const s = { x: channel.x + r * sin((k * PI) / 24), z: channel.z + r * cos((k * PI) / 24) }
-        const h = terrain.heightAt(s.x, s.z)
-        if (h > 0.5 && h < min(1.6, bounds.maxLandHeight) && clear(s)) return s
+        const h = terrain.heightAt(s.x, s.z) - level
+        if (h > 0.5 && h < min(1.6, bounds.maxLandHeight - level) && clear(s)) return s
       }
     }
     return channel
@@ -112,7 +112,7 @@ export class Lineup {
     const n = this.people.push(p) - 1
     const { way, spot, chance } = this
     const along = ROOM + floor(n / 2) * (PAIR + APART) + (n % 2) * PAIR + chance.between(-0.5, 0.5)
-    const at = lineup(spot)
+    const at = lineup(spot, undefined, this.env.sea.level)
     const back = chance.between(1.5, 4)
     const big = spot.height > 4
     const list = big ? ['gun'] : spot.height > 1.6 ? ['shortboard', 'longboard', 'shortboard', 'longboard', 'softtop'] : ['longboard', 'softtop', 'longboard', 'shortboard']
@@ -128,7 +128,7 @@ export class Lineup {
   private place(p: Person, surf: Surf): void {
     const { body } = p
     const yaw = atan2(this.way.nx, this.way.nz) + this.chance.between(-0.6, 0.6)
-    Object.assign(body.position, { x: surf.seat.x, y: 0, z: surf.seat.z })
+    Object.assign(body.position, { x: surf.seat.x, y: this.env.sea.level, z: surf.seat.z })
     Object.assign(body, { yaw, prone: 1, mode: 'surface', grounded: false })
     Object.assign(surf, { stage: 'out', goes: false, round: false })
     p.intent.yaw = yaw
@@ -226,7 +226,7 @@ export class Lineup {
     const { x, z } = p.body.position
     const px = x - spot.from[0], pz = z - spot.from[1]
     const turn = way.nx * way.lz - way.nz * way.lx
-    const past = (px * way.lz - pz * way.lx) / turn
+    const past = (px * way.lz - pz * way.lx) / turn - this.env.sea.level * RETREAT
     if (past > 9 + 2 * spot.height) surf.round = true
     else if (past < -3 || hypot(x - channel.x, z - channel.z) < 10) surf.round = false
   }
@@ -237,7 +237,7 @@ export class Lineup {
     const { x, z } = p.body.position
     const to = (s: Spot) => hypot(s.x - x, s.z - z)
     if (surf.stage === 'out') {
-      const dry = this.env.terrain.heightAt(x, z) > 0.3
+      const dry = this.env.terrain.heightAt(x, z) > this.env.sea.level + 0.3
       return crowd.steer(p, dry && to(landing) > 6 && to(channel) > hypot(channel.x - landing.x, channel.z - landing.z) ? landing : channel)
     }
     if (surf.stage === 'in') {
@@ -317,6 +317,6 @@ export class Lineup {
     if (mate) {
       p.gaze = { x: mate.body.position.x, y: mate.body.position.y + 0.75, z: mate.body.position.z }
       if (this.chance.next() < 0.0007) this.crowd.cry('laugh', p)
-    } else if (beat > 2) p.gaze = { x: x - 60 * this.way.nx, y: 0.5, z: z - 60 * this.way.nz }
+    } else if (beat > 2) p.gaze = { x: x - 60 * this.way.nx, y: this.env.sea.level + 0.5, z: z - 60 * this.way.nz }
   }
 }

@@ -127,7 +127,7 @@ export class Senses {
 
   private streaks(s: Swimmer, time: number, dt: number) {
     const r = this.sea.rip
-    if (!r || s.position.y < -3) return
+    if (!r || s.position.y < this.sea.level - 3) return
     const along = (s.position.x - r.x) * r.dx + (s.position.z - r.z) * r.dz
     const across = (s.position.x - r.x) * r.dz - (s.position.z - r.z) * r.dx
     if (Math.abs(across) > r.width + 16 || along < -15 || along > r.length + 15) return

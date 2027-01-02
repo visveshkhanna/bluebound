@@ -46,9 +46,12 @@ export function scatter(game: Game, root: Group, seed: number) {
       Math.abs(stage.groundAt(x + 0.5, z) - stage.groundAt(x - 0.5, z)) < 0.28 &&
       Math.abs(stage.groundAt(x, z + 0.5) - stage.groundAt(x, z - 0.5)) < 0.28
   }
+  const { level } = environment.sea
+  // Heights of the beach are measured from the highest water of the day.
+  const line = beach?.level ?? level
   const dry = beach?.find(e, (h, d, p) => h > 0.35 && d > 2 && d < 21 && sand(p)) ?? []
   const tide = info.pool ? dry : beach?.find(e, (h, d) => Math.abs(h) < 0.55 && Math.abs(d) <= 3) ?? []
-  const wet = beach?.find(e, h => h < -0.9) ?? []
+  const wet = beach?.find(e, h => h + line < level - 0.9) ?? []
   const towels = crowd?.props.filter(p => p.kind === 'towel' && p.out && stage.groundAt(p.x, p.z) < clear) ?? []
   const shades = crowd?.props.filter(p => p.kind === 'umbrella' && p.out) ?? []
   const path = dry.find(p => (p.x - e.x) * x + (p.z - e.z) * z < -3)
@@ -74,7 +77,7 @@ export function scatter(game: Game, root: Group, seed: number) {
     object.rotateY(yaw)
     if (['Bottle', 'Can', 'Old bottle'].includes(name)) object.rotateZ(1.57)
     if (drift) at.y = stage.waterAt(at.x, at.z)
-    const shade = !drift && floor > -0.45 && !info.pool ? footprint(name) : undefined
+    const shade = !drift && floor > level - 0.45 && !info.pool ? footprint(name) : undefined
     if (shade) {
       shade.position.set(at.x, floor + 0.006, at.z)
       environment.terrain.normalAt(at.x, at.z, normal)
@@ -106,7 +109,7 @@ export function scatter(game: Game, root: Group, seed: number) {
     for (let j = 0; j < (i % 3 ? 1 : 3); j++) {
       const p = { x: base.x + rng.between(-2, 2), z: base.z + rng.between(-2, 2) }
       if ((beach && !beach.isOpen(p.x, p.z)) || !space(p)) continue
-      if (!sand(p) && (stage.groundAt(p.x, p.z) > 0.45 || stage.ground.brokenAt(p.x, p.z) > 0.65)) continue
+      if (!sand(p) && (stage.groundAt(p.x, p.z) > line + 0.45 || stage.ground.brokenAt(p.x, p.z) > 0.65)) continue
       if (Math.hypot(e.x - p.x, e.z - p.z) < 2 || towels.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 1.2)) continue
       if (shades.some(t => Math.hypot(t.x - p.x, t.z - p.z) < 2.6)) continue
       pieces.push(place(rng.pick(['Can', 'Bag', 'Bottle', 'Bottle']), p, 'shore' + i + '-' + j))
@@ -126,7 +129,7 @@ export function scatter(game: Game, root: Group, seed: number) {
       const p = offset(rng.between(22, 125), rng.between(-65, 65))
       const h = stage.groundAt(p.x, p.z)
       const value = stage.ground.brokenAt(p.x, p.z)
-      if (h < -1 && h > -7 && value > rough && space(p)) { reef = p; rough = value }
+      if (h < level - 1 && h > level - 7 && value > rough && space(p)) { reef = p; rough = value }
     }
     pieces.push(place('Line', reef, 'reef'), place('Old bottle', pick(wet, reef), 'Old bottle/2'))
     if (info.honu?.length && rough > 0.25) pieces.push(place('Living coral', { x: reef.x + 0.5, z: reef.z }, 'Living coral/1'))
@@ -276,8 +279,8 @@ export function cleanup(game: Game): Feature {
         if (!item.drift || pickup?.item === item) continue
         const p = item.at
         const floor = environment.terrain.heightAt(p.x, p.z)
-        if (floor > 0 || !stillHere(profile.finds?.[item.key], now)) continue
-        environment.sea.flow(p.x, 0, p.z, world.time, floor, flow)
+        if (floor > environment.sea.level || !stillHere(profile.finds?.[item.key], now)) continue
+        environment.sea.flow(p.x, environment.sea.level, p.z, world.time, floor, flow)
         p.x += TICK * (flow.x + 0.09 * Math.sin(world.time * 0.13))
         p.z += TICK * (flow.z + 0.06 * Math.cos(world.time * 0.11))
       }

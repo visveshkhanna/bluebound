@@ -22,6 +22,7 @@ export interface Visit {
   sea?: number
   hour?: number
   sky?: number
+  pace?: number
 }
 
 export interface Dive {

@@ -62,7 +62,7 @@ export class Ghost {
     return animator
   }
 
-  show(run?: Run, seconds = 0, dt = 0) {
+  show(run?: Run, seconds = 0, dt = 0, sea = 0) {
     const p = run && replay(run, seconds)
     this.object.visible = !!p
     if (!p || !run) { this.animator?.reset(); return }
@@ -79,7 +79,7 @@ export class Ghost {
     if (!riding) {
       this.object.position.set(0, 0, 0)
       this.object.rotation.y = 0
-      this.swim(run, seconds, dt, p)
+      this.swim(run, seconds, dt, { ...p, y: p.y + sea })
       return
     }
     this.object.position.set(x + beside * Math.cos(yaw), y, z - beside * Math.sin(yaw))

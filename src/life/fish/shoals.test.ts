@@ -134,7 +134,7 @@ test('fish go round rocks that stand out of the water', () => {
   // A cone every 6 metres, 2 metres higher than the sea.
   const gap = (v: number) => v - 6 * Math.round(v / 6)
   const rocks = { topAt: (x: number, z: number) => Math.max(-2, 2 - 2 * Math.hypot(gap(x), gap(z))), reefAt: () => 0.6 }
-  const calm = { height: () => 0, flow: (_x: number, _y: number, _z: number, _t: number, _g: number, out: { x: number; z: number }) => Object.assign(out, { x: 0, z: 0 }) }
+  const calm = { level: 0, height: () => 0, flow: (_x: number, _y: number, _z: number, _t: number, _g: number, out: { x: number; z: number }) => Object.assign(out, { x: 0, z: 0 }) }
   const shoals = new Shoals(5, fish, rocks, { heightAt: () => -2 }, calm)
   shoals.setRoom(0.6, 20)
   let highest = -Infinity
@@ -178,7 +178,7 @@ const quiet: Omit<Visitor, 'x' | 'y' | 'z'> = { vx: 0, vy: 0, vz: 0, ux: 1, uy: 
 /** One kind of fish on a flat reef five metres down, and how far each is from a visitor. */
 function reef(id: KindId, { group = [1, 1], length = 0.2, station }: Partial<Pick<Resident, 'group' | 'length' | 'station'>> = {}) {
   const info: FishInfo = { density: station ? 0.001 : 0.15, species: [{ id, count: 1, length, depth: [1, 12], ground: 'any', group, range: 5, station }] }
-  const shoals = new Shoals(7, info, { topAt: () => -5, reefAt: () => 0.6 }, { heightAt: () => -5 }, { height: () => 0, flow: () => {} })
+  const shoals = new Shoals(7, info, { topAt: () => -5, reefAt: () => 0.6 }, { heightAt: () => -5 }, { level: 0, height: () => 0, flow: () => {} })
   const here = [{ x: 0, z: 0 }]
   shoals.enter(0, here)
   let ticks = 0

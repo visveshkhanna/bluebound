@@ -118,7 +118,7 @@ export const surf: CreateFeature = async (game) => {
   const away = () => {
     const line = spot()
     if (!line) return 0
-    const { x, z } = lineup(line)
+    const { x, z } = lineup(line, undefined, site.sea.level)
     return hypot(game.swimmer.position.x - x, game.swimmer.position.z - z)
   }
   declare('boat', {
@@ -127,7 +127,7 @@ export const surf: CreateFeature = async (game) => {
   })
   /** Skips the long way out, as a friend with a jet ski would. */
   const towOut = () => {
-    const to = lineup(spot()!)
+    const to = lineup(spot()!, undefined, site.sea.level)
     game.drop(to.x, to.z)
     controls.yaw = game.swimmer.yaw = to.yaw
     controls.pitch = -0.12
@@ -273,15 +273,15 @@ const { units } = settings
     const z = s.position.z + az * reach * back + nz * reach * out
     const up = 1 + 0.17 * min(6, tall) + reach * 0.9 * max(-0.1, -controls.pitch - 0.1)
     // A rider who leaves over the top is watched from above the crest, or the wave would swallow the camera.
-    const leaves = r.leaving || (!r.tube && s.position.y > 0.8 * tall)
+    const leaves = r.leaving || (!r.tube && s.position.y - site.sea.level > 0.8 * tall)
     over += (Number(leaves) - over) * (1 - exp(-(leaves ? 7 : 1.5) * dt))
     const crest = over > 0.02 ? max(stage.waterAt(x - nx * tall * 0.5, z - nz * tall * 0.5), stage.waterAt(x - nx * tall, z - nz * tall)) + 1.2 : 0
-    const floor = max(stage.waterAt(x, z), stage.groundAt(x, z), crest * over) + 0.55
+    const floor = max(stage.waterAt(x, z), stage.groundAt(x, z), site.sea.level + (crest - site.sea.level) * over) + 0.55
     const k = snap ? 1 : 1 - exp(-3.2 * dt)
     // Eased relative to the surfer, so that speed does not leave the camera behind.
     at.x += (x - s.position.x - at.x) * k
     at.z += (z - s.position.z - at.z) * k
-    at.y += (max(floor, s.position.y * 0.3 + up) - at.y) * (snap ? 1 : 1 - exp(-(4 + 5 * over) * dt))
+    at.y += (max(floor, s.position.y * 0.3 + site.sea.level * 0.7 + up) - at.y) * (snap ? 1 : 1 - exp(-(4 + 5 * over) * dt))
     follow.at.set(s.position.x + at.x, max(at.y, stage.waterAt(s.position.x + at.x, s.position.z + at.z) + 0.4), s.position.z + at.z)
     look.x += (-ax * 0.2 * tall - look.x) * k
     look.z += (-az * 0.2 * tall - look.z) * k

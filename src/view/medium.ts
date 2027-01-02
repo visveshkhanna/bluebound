@@ -125,14 +125,14 @@ export class Medium {
 
   /** Light scattered back by a long stretch of water, seen from `depth` metres down. */
   glow(depth: Node<'float'>, ground: Node<'float'>): Node<'vec3'> {
-    const open = smoothstep(1, 12, ground.negate())
+    const open = smoothstep(1, 12, this.swell.level.sub(ground))
     const colour = mix(vec3(...this.water.glow[0]), vec3(...this.water.glow[1]), open)
     return colour.mul(this.sky.light.water).mul(exp(vec3(...this.water.down).mul(depth.negate())))
   }
 
   /** Metres at which things disappear into the blue. */
   private clear(ground: Node<'float'>): Node<'float'> {
-    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, ground.negate())).mul(this.clarity)
+    return mix(float(this.water.clear[0]), float(this.water.clear[1]), smoothstep(1.5, 9, this.swell.level.sub(ground))).mul(this.clarity)
   }
 
   /** Tint of the light in a cave, where `open` of the daylight gets in. Most of it has come through the water. */
@@ -225,7 +225,7 @@ export class Medium {
 
       // Sand the last wave reached is darker, and shines until it dries.
       const view = normalize(cameraPosition.sub(positionWorld)).toVar()
-      const low = smoothstep(0.07, 0.02, positionWorld.y.sub(ground)).mul(smoothstep(1.6, 1, positionWorld.y))
+      const low = smoothstep(0.07, 0.02, positionWorld.y.sub(ground)).mul(smoothstep(1.6, 1, positionWorld.y.sub(this.swell.level)))
       const wet = this.shore.wet(at).mul(low).mul(smoothstep(0.7, 0.93, normalWorld.y)).mul(smoothstep(-0.06, 0, positionWorld.y.sub(level))).mul(open).toVar()
       colour.mulAssign(mix(vec3(1), vec3(0.5, 0.46, 0.44), smoothstep(0, 0.45, wet)))
       If(wet.greaterThan(0.35), () => {

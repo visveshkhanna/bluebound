@@ -20,7 +20,7 @@ function clear(a: Point, b: Point, env: Environment, avoid: Point[]) {
   const length = gap(a, b)
   if (!length) return true
   const dx = (b.x - a.x) / length, dz = (b.z - a.z) / length
-  const { terrain, bounds } = env
+  const { terrain, bounds, sea } = env
   for (let d = 0; d < length + 3; d += 1.5) {
     const x = a.x + d * dx, z = a.z + d * dz
     const limit = edge(bounds.water, x, z)
@@ -28,7 +28,7 @@ function clear(a: Point, b: Point, env: Environment, avoid: Point[]) {
     for (const p of avoid) if ((x - p.x) ** 2 + (z - p.z) ** 2 < 20) return false
     for (let side = -1.5; side <= 1.5; side += 1.5) {
       const u = x + dz * side, v = z - dx * side
-      if (terrain.heightAt(u, v) > -0.42 || (terrain.roofAt && terrain.roofAt(u, v) < Infinity)) return false
+      if (terrain.heightAt(u, v) > sea.level - 0.42 || (terrain.roofAt && terrain.roofAt(u, v) < Infinity)) return false
     }
   }
   return true
@@ -85,7 +85,7 @@ export function call(b: Boat, world: World, env: Environment, caller: string, re
   const avoid: Point[] = []
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
-    if (id !== caller && !s.passage && s.mode !== 'walk' && s.position.y > -1.5 && gap(s.position, b) > 5) avoid.push(s.position)
+    if (id !== caller && !s.passage && s.mode !== 'walk' && s.position.y > env.sea.level - 1.5 && gap(s.position, b) > 5) avoid.push(s.position)
   }
   const path = route(b, to, env, avoid)
   if (!path.length) return false
