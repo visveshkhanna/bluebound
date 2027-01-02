@@ -34,6 +34,17 @@ export function latest(front: readonly (readonly [number, number])[], time: numb
   return undefined
 }
 
+/** Metres to the part of the front that breaks. */
+export function frontAt(front: readonly (readonly [number, number])[], x: number, z: number): number {
+  let near = Infinity
+  for (let i = 1; i < front.length; i++) {
+    const [a, b] = front[i - 1]!, [c, d] = front[i]!
+    const u = c - a, v = d - b, t = max(0, min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v)))
+    near = min(near, hypot(x - a - t * u, z - b - t * v))
+  }
+  return near
+}
+
 /** Seconds after a fall at which it is heard, and at which its wave arrives. */
 export const heardAfter = (f: Fall, x: number, z: number) => 0.9 + hypot(x - f.x, z - f.z) / SOUND
 export const waveAfter = (f: Fall, x: number, z: number) => 3 + hypot(x - f.x, z - f.z) / WAVE

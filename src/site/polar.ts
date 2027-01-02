@@ -62,8 +62,8 @@ export interface PolarPlan {
   brash: (Area & { count: number })[]
   colony: ColonyPlan
   seals: SealPlan[]
-  /** Humpbacks, and the stretch each of them goes up and down. */
-  whales?: { x: number; z: number; radius: number; heading: number; depth: number; run: number; length: number }[]
+  /** Whales, humpbacks unless it says otherwise, and the stretch each of them goes up and down. */
+  whales?: { species?: 'Antarctic minke whale'; x: number; z: number; radius: number; heading: number; depth: number; run: number; length: number }[]
   /** The refuge, and the ship off shore. */
   hut: { x: number; z: number; yaw: number }
   ship: { x: number; z: number; yaw: number }

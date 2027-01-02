@@ -103,7 +103,7 @@ export class Fish implements Layer {
 
   private constructor(seed: number, site: Site, info: FishInfo, traces: readonly Trace[], pictures: DataArrayTexture, stage: Stage) {
     this.residents = info.species
-    this.shoals = new Shoals(seed, info, new ReefBed(stage.ground, stage.noise), site.terrain, site.sea)
+    this.shoals = new Shoals(seed, info, new ReefBed(stage.ground, stage.noise), site.terrain, site.sea, (x, z) => site.terrain.ice?.underAt(x, z) ?? Infinity)
     const table = shapes(traces)
     const [fine, plain, coarse] = triangles() as [Uint16Array, Uint16Array, Uint16Array]
     const far = fishMaterial(table, pictures, 'far')

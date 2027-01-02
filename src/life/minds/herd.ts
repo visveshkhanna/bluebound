@@ -54,7 +54,7 @@ const BUILDS: Record<Kind, Omit<Build, 'cruise' | 'burst'>> = {
 
 const KINDS: Readonly<Partial<Record<string, Kind>>> = {
   'Green turtle': 'turtle', 'Hawksbill turtle': 'turtle', 'Eagle ray': 'eagle', 'Southern stingray': 'stingray', 'California sea lion': 'lion',
-  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Spinner dolphin': 'dolphin',
+  'Leopard shark': 'leopard', 'Gray whale': 'whale', 'Humpback whale': 'whale', 'Antarctic minke whale': 'whale', 'Spinner dolphin': 'dolphin',
   'Gentoo penguin': 'penguin', 'Weddell seal': 'seal', 'Crabeater seal': 'seal', 'Leopard seal': 'seal',
   'Tiger shark': 'hunter', 'White shark': 'hunter', 'Caribbean reef shark': 'hunter',
 }
@@ -274,9 +274,10 @@ export class Herd {
     }
     for (const a of this.animals) if (a.kind === 'penguin' && a.stance) a.position.y = terrain.heightAt(a.position.x, a.position.z) + a.length * (a.stance === 'sit' ? 0.12 : 0.315)
     for (const h of whales) {
-      const a = this.add(world, 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
+      const a = this.add(world, h.species ?? 'Humpback whale', { x: h.x, z: h.z, y: -h.depth, yaw: h.heading, length: h.length, home: h })
       a.role = 'traveller'
       a.tone = 0.9
+      if (h.species) a.clock = 290
       a.pose.lift = h.depth
       a.build.draft = h.length * 1.05
       a.speed = 1.2

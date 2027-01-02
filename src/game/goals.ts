@@ -264,11 +264,11 @@ export const goals: Goal[] = [
     ],
   },
   { id: 'line', site: neko, name: 'A line and a hole',
-    story: 'A rope runs just beneath the sea ice, from open water to a hole that seals keep open. Rest at the edge until your breath is full, or take a tank. Keep the line in sight the whole way.',
+    story: 'A rope runs just beneath the sea ice, from open water to a hole that seals keep open. Half-way along, a second hole has been cut for a breath. Rest at the edge until you are calm, and keep the line in sight the whole way.',
     steps: [
       mark('Swim to the edge of the ice where the line begins', 99, -60, 8),
       { ...region('Follow the line in under the ice', 'Under the ice', under), test: o => under(o) && !!o.under },
-      { text: 'Come up in the hole and breathe', target: [121, -55, 3], test: o => surface(o) || o.swimmer.grounded },
+      { text: 'Breathe at the half-way hole if you like, then come up in the one at the end', target: [121, -55, 3], test: o => surface(o) || o.swimmer.grounded },
       mark('Return to open water', 92, -62, 10),
     ],
   },

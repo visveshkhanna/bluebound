@@ -2,8 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { goals, goalsAt } from '../game/goals'
 import { Herd } from '../life/minds/herd'
 import { DAYS } from '../site/fixture'
+import { REFUGE } from '../site/refuge'
 import { refusal } from './launch'
-import { fall, heardAfter, latest, waveAfter } from './calving'
+import { fall, frontAt, heardAfter, latest, waveAfter, WAVES } from './calving'
 import { chill, limber } from './cold'
 import { createSwimmer, createWorld, step } from './step'
 import type { Intent, Swimmer } from './types'
@@ -19,11 +20,84 @@ function swimmer(x: number, y: number, z: number, more: Partial<Swimmer> = {}) {
   const s = (world.swimmers.me = createSwimmer('me', info.entries[0]!, env))
   Object.assign(s.position, { x, y, z })
   Object.assign(s, { prone: 1, mode: y < -0.5 ? 'underwater' : 'surface', grounded: false, activity: 'freedive' }, more)
+  const wait = (until: number) => (world.tick = Math.round(until * 60))
   const run = (seconds: number, input: Partial<Intent>) => {
     for (let i = 0; i < seconds * 60; i++) step(world, { me: intent(input) }, env)
   }
-  return { s, run }
+  return { s, run, wait }
 }
+
+describe('the sea beneath the ice', () => {
+  ice.sea = env.sea
+  const at = (level: number, check: () => void) => {
+    env.sea.level = level
+    check()
+    env.sea.level = 0
+  }
+
+  test('the sheet, the floes and what they carry rise and fall with the tide', () => {
+    const x = hole.x + 7, z = hole.z + 5, floe = plan.floes[0]!
+    const sway = { y: 0, x: 0, z: 0 }
+    const top = ice.topAt(x, z), under = ice.underAt(x, z), deck = ice.deckAt(floe.x, floe.z), floats = ice.sway(floe, 0, sway).y
+    at(-0.8, () => {
+      expect(ice.topAt(x, z)).toBeCloseTo(top - 0.8)
+      expect(ice.underAt(x, z)).toBeCloseTo(under - 0.8)
+      expect(ice.sway(floe, 0, sway).y).toBeCloseTo(floats - 0.8)
+      expect(ice.deckAt(floe.x, floe.z)).toBeCloseTo(deck!)
+    })
+  })
+
+  test('the hole can be breathed in at low and at high water', () => {
+    for (const level of [-0.9, 0.8]) at(level, () => {
+      for (const h of [hole, halfway]) {
+        const { s, run } = swimmer(h.x, level - 2.2, h.z)
+        run(8, { vertical: 1 })
+        expect(s.position.y).toBeGreaterThan(level - 0.4)
+      }
+    })
+  })
+
+  test('the wave of a fall lifts a swimmer, more so close to the front, and then passes', () => {
+    const n = [0, 1, 2, 3, 4, 5, 6, 7].sort((a, b) => fall(plan.falls, b).size - fall(plan.falls, a).size)[0]!
+    const f = fall(plan.falls, n)
+    const rocks = (x: number, z: number) => {
+      const { s, run, wait } = swimmer(x, -0.17, z)
+      wait(waveAfter(f, x, z) + f.at)
+      let low = Infinity, high = -Infinity
+      for (let i = 0; i < 100; i++) {
+        run(0.1, {})
+        low = Math.min(low, s.position.y)
+        high = Math.max(high, s.position.y)
+      }
+      return high - low
+    }
+    const near = rocks(-20, -270), far = rocks(-60, -60)
+    expect(near).toBeGreaterThan(0.3)
+    expect(far).toBeLessThan(near)
+    expect(Math.abs(env.sea.heave(-60, -60, f.at + waveAfter(f, -60, -60) + WAVES.last + 1))).toBe(0)
+  })
+
+  test('the front is measured from its nearest part', () => {
+    const [[a, b], [c, d]] = plan.falls as [[number, number], [number, number]]
+    expect(frontAt(plan.falls, (a + c) / 2, (b + d) / 2)).toBeCloseTo(0)
+    expect(frontAt(plan.falls, 0, 0)).toBeGreaterThan(200)
+  })
+})
+
+test('the refuge is entered by its steps and its door, and not through its walls', () => {
+  const refuge = env.terrain.refuge!, { door } = REFUGE
+  const walk = (a: number) => {
+    const [x, z] = refuge.world(a, -6), [u, v] = refuge.world(a, 0)
+    const { s, run } = swimmer(x, env.terrain.heightAt(x, z), z, { mode: 'walk', prone: 0, grounded: true })
+    run(8, { forward: 1, yaw: Math.atan2(x - u, z - v) })
+    return s.position
+  }
+  const guest = walk(door.x)
+  expect(refuge.inside(guest.x, guest.z)).toBe(true)
+  expect(guest.y).toBeCloseTo(refuge.floor, 1)
+  const wall = walk(1)
+  expect(refuge.inside(wall.x, wall.z)).toBe(false)
+})
 
 describe('sea ice', () => {
   test('the sheet covers the line but not the holes along it', () => {

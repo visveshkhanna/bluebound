@@ -28,6 +28,27 @@
     "last": 4,
     "residents": 0,
     "note": "Leopard seals hunt by the colonies in summer."
+   },
+   {
+    "species": "Antarctic minke whale",
+    "first": 11,
+    "last": 4,
+    "residents": 0,
+    "note": "Minke whales come with the open water, November to April."
+   },
+   {
+    "species": "Brown skua",
+    "first": 10,
+    "last": 4,
+    "residents": 0,
+    "note": "Skuas and sheathbills leave for the winter."
+   },
+   {
+    "species": "Snowy sheathbill",
+    "first": 10,
+    "last": 4,
+    "residents": 0,
+    "note": ""
    }
   ]
  },
@@ -281,7 +302,10 @@
    "name": "Landing beach",
    "about": "Cobbles, snow and the noise of penguins. Glaciers fill the far side of the water.",
    "life": [
-    "Gentoo penguin"
+    "Gentoo penguin",
+    "Snowy sheathbill",
+    "Antarctic tern",
+    "Emerald rockcod"
    ],
    "x": 0,
    "z": -14,
@@ -289,9 +313,10 @@
   },
   {
    "name": "Under the ice",
-   "about": "A sheet of sea ice covers the head of the cove. A line leads beneath it to a hole.",
+   "about": "A sheet of sea ice covers the head of the cove. A line leads beneath it to a hole, with another half-way.",
    "life": [
-    "Weddell seal"
+    "Weddell seal",
+    "Bald rockcod"
    ],
    "x": 122,
    "z": -56,
@@ -301,7 +326,8 @@
    "name": "Penguin water",
    "about": "Penguins wash, play and set off to feed here. Float still and they may come to look at you.",
    "life": [
-    "Gentoo penguin"
+    "Gentoo penguin",
+    "Southern giant petrel"
    ],
    "x": -95,
    "z": -40,
@@ -321,7 +347,9 @@
    "name": "The dome",
    "about": "A small iceberg that has rolled over. Nearly nine tenths of it is under water.",
    "life": [
-    "Antarctic krill"
+    "Antarctic krill",
+    "Snow petrel",
+    "Antarctic minke whale"
    ],
    "x": -118,
    "z": -165,
@@ -341,6 +369,7 @@
    "name": "The arch",
    "about": "An iceberg with a gate melted through it. Look from a distance, as ice rolls without warning.",
    "life": [
+    "Antarctic minke whale",
     "Humpback whale"
    ],
    "x": -330,
@@ -350,7 +379,9 @@
   {
    "name": "Glacier front",
    "about": "A wall of ice that breaks into the sea. Keep well away from it, and off the beach when a wave comes.",
-   "life": [],
+   "life": [
+    "Snow petrel"
+   ],
    "x": 40,
    "z": -330,
    "radius": 60
@@ -359,7 +390,9 @@
    "name": "Penguin rocks",
    "about": "Rocky rises, bare of snow early in the year, where gentoos build nests of pebbles.",
    "life": [
-    "Gentoo penguin"
+    "Gentoo penguin",
+    "Brown skua",
+    "Snowy sheathbill"
    ],
    "x": -8,
    "z": 104,
@@ -478,7 +511,7 @@
    ]
   }
  ],
- "fishPack": null,
+ "fishPack": "polar.bin",
  "polar": {
   "glacier": [
    [
@@ -1018,6 +1051,7 @@
    ]
   ],
   "whales": [
+   {"species": "Antarctic minke whale", "x": -245, "z": -150, "radius": 45, "heading": 1.9, "depth": 7, "run": 210, "length": 8.8},
    {
     "x": -470,
     "z": -20,
@@ -1048,13 +1082,12 @@
   "Tide worked out from hourly sea levels at Vernadsky (Faraday), 2009 to 2018, from the University of Hawaii Sea Level Center, https://uhslc.soest.hawaii.edu. Caldwell, Merrifield and Thompson, 2015, https://doi.org/10.7289/V5V40S7W."
  ],
  "birds": [
-  {
-   "kind": "gull",
-   "x": -20,
-   "z": 60,
-   "radius": 60,
-   "height": 26,
-   "count": 5
-  }
+  {"kind": "gull", "x": -20, "z": 60, "radius": 60, "height": 26, "count": 4},
+  {"kind": "skua", "x": -25, "z": 80, "radius": 48, "height": 15, "count": 3},
+  {"kind": "skua", "x": -40, "z": 85, "radius": 7, "height": 0, "count": 3, "ashore": true},
+  {"kind": "sheathbill", "x": -16, "z": 50, "radius": 24, "height": 0, "count": 6},
+  {"kind": "giantPetrel", "x": -110, "z": -60, "radius": 120, "height": 9, "count": 3},
+  {"kind": "snowPetrel", "x": -120, "z": -165, "radius": 45, "height": 9, "count": 7},
+  {"kind": "tern", "x": -15, "z": -38, "radius": 30, "height": 7, "count": 6}
  ]
 }

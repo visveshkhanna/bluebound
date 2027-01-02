@@ -76,23 +76,32 @@ function sponge(): BufferGeometry {
 /** Broad brown straps that lie along the bottom from one foot, as the giant weeds of the far south do. */
 function strap(): BufferGeometry {
   const list: BufferGeometry[] = []
-  for (let k = 0; k < 6; k++) {
-    const way = k * 1.05 + 0.4 * s(k * 3), long = 0.65 + 0.35 * abs(s(k * 2.1)), wide = 0.05 + 0.03 * abs(s(k * 1.3))
-    const position: number[] = [], index: number[] = []
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16, turn = way + 0.5 * s(t * 4 + k), r = long * t
-      const y = 0.09 * s(Math.min(1, t * 2.2) * PI * 0.5) * (1 - t * 0.55) + 0.02 * s(t * 15 + k), w = wide * Math.min(1, t * 9) * (1 - 0.5 * t ** 5)
-      for (const e of [-1, 0, 1]) position.push(s(turn) * r + c(turn) * w * e, y + 0.017 * s(t * 21 + e * 2 + k) * abs(e), c(turn) * r - s(turn) * w * e)
-      if (i) for (const e of [0, 1]) {
-        const p = (i - 1) * 3 + e, q = i * 3 + e
-        index.push(p, q, q + 1, p, q + 1, p + 1)
+  const root = new Color(0x3d2a12), blade = new Color(0x8a6a2c), rim = new Color(0xb0904a)
+  for (let k = 0; k < 7; k++) {
+    const way = k * 0.9 + 0.4 * s(k * 3), long = 0.6 + 0.4 * abs(s(k * 2.1)), wide = 0.045 + 0.03 * abs(s(k * 1.3))
+    const position: number[] = [], index: number[] = [], paint: number[] = []
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60, turn = way + 0.45 * s(t * 3.4 + k), r = long * t
+      const y = 0.1 * s(min(1, t * 2.2) * PI * 0.5) * (1 - t * 0.5) + 0.018 * s(t * 13 + k)
+      for (let j = -3; j <= 3; j++) {
+        const e = j / 3
+        // Frilled along both edges, and worn to a ragged end.
+        const w = wide * min(1, 0.12 + t * 5) * Math.sqrt(1.0001 - t ** 7) * (1 + 0.1 * s(t * 19 + e * 2 + k) + 0.04 * s(t * 41 + k * 2))
+        const frill = 0.013 * e * e * s(t * 27 + (e > 0 ? 1.7 : 0) + k) + 0.006 * (1 - e * e)
+        position.push(s(turn) * r + c(turn) * w * e, y + frill, c(turn) * r - s(turn) * w * e)
+        root.clone().lerp(blade, min(1, t * 2.2)).lerp(rim, 0.55 * e ** 4).toArray(paint, paint.length)
+        if (i && j < 3) {
+          const q = i * 7 + j + 3, u = q - 7
+          index.push(u, q, q + 1, u, q + 1, u + 1)
+        }
       }
     }
     const g = new BufferGeometry()
     g.setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
+    g.setAttribute('color', new BufferAttribute(new Float32Array(paint), 3))
     g.setIndex(index)
     g.computeVertexNormals()
-    list.push(painted(g, (x, _, z) => new Color(0x4a3516).lerp(new Color(0x7c5a22), min(1, hypot(x, z)))))
+    list.push(g.toNonIndexed())
   }
   return mergeGeometries(list)
 }
@@ -168,6 +177,8 @@ export class Floor implements Layer {
       if (kind.sway) {
         const swing = sin(medium.time.mul(0.9).add(positionWorld.x.mul(0.6)).add(positionGeometry.y.mul(2))).mul(kind.sway).mul(positionGeometry.y.add(0.1))
         material.positionNode = positionLocal.add(vec3(swing, 0, swing.mul(0.6)))
+        // Light from above shines through the blades.
+        material.emissiveNode = paint.mul(medium.sky.light.direct).mul(grain.b.mul(0.035).add(0.02)) as never
       }
       const mesh = new InstancedMesh(kind.shape, material, kind.room)
       mesh.frustumCulled = false

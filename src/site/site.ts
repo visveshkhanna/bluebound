@@ -112,9 +112,11 @@ export interface WaterLook {
   ripple: number
 }
 
-/** Birds on their rounds: pelicans in a line, gulls in a loose flock, ospreys high up, mergansers on the water. */
+/** Birds on their rounds: in a line, in a loose flock, soaring, paddling or on foot. */
 export interface Flight {
-  kind: 'pelican' | 'gull' | 'osprey' | 'merganser'
+  kind: 'pelican' | 'gull' | 'osprey' | 'merganser' | 'skua' | 'sheathbill' | 'giantPetrel' | 'snowPetrel' | 'tern'
+  /** On its feet, pottering about, rather than on the wing. */
+  ashore?: boolean
   count: number
   x: number
   z: number
