@@ -46,6 +46,18 @@ function skin(geometry: BufferGeometry, dolphin: boolean) {
   return geometry
 }
 
+/** Pairs of large barnacles on the flippers of the model look like eyes. */
+function scrape(g: BufferGeometry) {
+  const p = g.getAttribute('position'), t = g.getAttribute('uv'), index = g.getIndex()!
+  const kept = []
+  for (let i = 0; i < index.count; i += 3) {
+    const k = index.getX(i)
+    if (abs(p.getX(k)) > 1.5 && t.getY(k) > 0.895 && t.getX(k) > 0.48 && t.getX(k) < 0.8) continue
+    kept.push(k, index.getX(i + 1), index.getX(i + 2))
+  }
+  g.setIndex(kept)
+}
+
 function grayShape(g: BufferGeometry) {
   const p = g.getAttribute('position')
   for (let i = 0; i < p.count; i++) {
@@ -83,6 +95,10 @@ async function model(dolphin: boolean, stage: Stage, spray?: WhaleWater, gray = 
   material.vertexColors = dolphin
   const near = skin(part('near').geometry, dolphin)
   const far = skin(part('far').geometry, dolphin)
+  if (!dolphin) {
+    scrape(near)
+    scrape(far)
+  }
   if (gray) {
     grayShape(near)
     grayShape(far)

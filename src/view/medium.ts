@@ -1,4 +1,4 @@
-import { Vector2, Vector3, type DirectionalLight, type Node, type NodeBuilder, type PerspectiveCamera } from 'three/webgpu'
+import { Vector2, Vector3, type DirectionalLight, type Material, type Node, type NodeBuilder, type NodeFrame, type PerspectiveCamera } from 'three/webgpu'
 import {
   abs,
   cameraPosition,
@@ -47,6 +47,13 @@ export const TROPICAL: WaterLook = {
   ripple: 1,
 }
 
+/** Marks the skin of a large animal, `size` metres long. See `bulk` in the medium. */
+export function makeBulky(material: Material, size: number): void {
+  const key = material.customProgramCacheKey.bind(material)
+  material.userData.bulk = size
+  material.customProgramCacheKey = () => `${key()} bulk`
+}
+
 /**
  * Air and water between the eye and whatever is drawn. It is worked out per pixel along the view
  * ray, so a half-submerged view needs no special case and crossing the surface cannot flash.
@@ -74,6 +81,11 @@ export class Medium {
   private readonly eyeSlope = uniform(new Vector2())
   private readonly forward = uniform(new Vector3())
   private readonly near = uniform(0.08)
+  /**
+   * Length of the large animal being drawn. Most light lost to haze is only bent a little, which
+   * blurs small things away but leaves a large shape standing long after its markings are gone.
+   */
+  private readonly bulk = uniform(1).onObjectUpdate(({ material }: NodeFrame) => material!.userData.bulk as number)
   readonly time = uniform(0)
   /** Heights of the bed and of the water at what is drawn. Kept, so that each corner works them out once and not for every use. */
   private readonly bed: Node<'float'>
@@ -148,7 +160,7 @@ export class Medium {
    * Colour as it reaches the eye. `level` and `ground` are the water and seabed heights at the
    * thing seen, which lies in air where it is above `level`.
    */
-  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>, open?: Node<'float'>): Node<'vec3'> {
+  seen(colour: Node<'vec3'>, position: Node<'vec3'>, level: Node<'float'>, ground: Node<'float'>, open?: Node<'float'>, bulk?: Node<'float'>): Node<'vec3'> {
     return Fn(() => {
       const ray = position.sub(cameraPosition).toVar()
       const distance = length(ray).toVar()
@@ -165,7 +177,7 @@ export class Medium {
       // Seen from the air, scattered light still carries the shape of the bottom.
       const range = visibility.mul(mix(float(1), float(2.4), smoothstep(0, 4, eye))).toVar()
       const reach = min(wet.div(range), 1).toVar()
-      const murk = pow(wet.div(range), 1.4).mul(3.2)
+      const murk = pow(wet.div(bulk ? range.mul(bulk.sqrt().mul(0.62).add(1).min(3.2)) : range), 1.4).mul(3.2)
       const passed = exp(vec3(...this.water.look).mul(wet).add(murk).negate())
       // Beyond the range only water near the eye is seen, so the distance settles on one colour.
       const column = mix(ground, this.eyeGround, byEye.mul(mix(float(0.5), float(1), reach)))
@@ -205,6 +217,16 @@ export class Medium {
     })() as unknown as Node<'vec3'>
   }
 
+  /** How much light the sides of an animal get. Far under, it falls steeply through the surface, and over deep water little comes back up. */
+  private belly(level: Node<'float'>, ground: Node<'float'>): Node<'float'> {
+    const over = exp(positionWorld.y.sub(ground).max(0).mul(-0.3)).oneMinus()
+    const under = smoothstep(0.2, 3, level.sub(positionWorld.y))
+    const torch = this.torch?.torch ?? float(0)
+    const up = normalWorld.y
+    const shade = smoothstep(-0.9, 0.2, up).mul(0.44).add(smoothstep(0.1, 0.9, up).mul(1.2)).add(0.38)
+    return mix(float(1), shade, over.mul(under).mul(torch.oneMinus()))
+  }
+
   /** Applied to every ordinary material through scene.fogNode. */
   fog(): Node<'vec4'> {
     return Fn((builder: NodeBuilder) => {
@@ -241,7 +263,9 @@ export class Medium {
         colour.assign(mix(colour, sheen, fresnel.mul(smoothstep(0.35, 0.95, wet)).mul(0.85)))
       })
 
-      const shown = this.seen(colour, positionWorld, level, ground, open)
+      const bulky = builder.material?.userData.bulk !== undefined
+      if (bulky) colour.mulAssign(this.belly(level, ground))
+      const shown = this.seen(colour, positionWorld, level, ground, open, bulky ? this.bulk : undefined)
       // Solid things leave their height above the water in the alpha, so the surface knows what it covers.
       const opaque = (builder as unknown as { isOpaque(): boolean }).isOpaque()
       const height = positionWorld.y.sub(level)

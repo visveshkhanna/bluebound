@@ -1,7 +1,10 @@
 import {
   DirectionalLight,
   HemisphereLight,
+  InstancedBufferGeometry,
+  InstancedMesh,
   LinearSRGBColorSpace,
+  Mesh,
   Scene,
   SpotLight,
   Vector3,
@@ -84,11 +87,20 @@ const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> 
 const BOUNCE = [0.34, 0.27, 0.19] as const
 const SNOW = [0.5, 0.56, 0.64] as const
 
-/** Does something while nothing in `object` is hidden or left out for being out of view. */
+/** Does something while nothing in `object` is hidden, empty or left out for being out of view. */
 function exposed<T>(object: Object3D, act: () => T): T {
   const hidden: Object3D[] = []
   const culled: Object3D[] = []
+  const sparse: InstancedMesh[] = []
+  const empty: InstancedBufferGeometry[] = []
   object.traverse((o) => {
+    if (o instanceof InstancedMesh && !o.count) {
+      o.count = 1
+      sparse.push(o)
+    } else if (o instanceof Mesh && o.geometry instanceof InstancedBufferGeometry && !o.geometry.instanceCount) {
+      o.geometry.instanceCount = 1
+      empty.push(o.geometry)
+    }
     if (!o.visible) hidden.push(o)
     if (o.frustumCulled) culled.push(o)
     o.visible = true
@@ -99,6 +111,8 @@ function exposed<T>(object: Object3D, act: () => T): T {
   } finally {
     for (const o of hidden) o.visible = false
     for (const o of culled) o.frustumCulled = true
+    for (const o of sparse) o.count = 0
+    for (const g of empty) g.instanceCount = 0
   }
 }
 
@@ -258,6 +272,19 @@ export class Stage {
   async rehearse(camera: PerspectiveCamera): Promise<void> {
     await this.prepare(this.scene, camera)
     await new Promise<void>((done) => (this.rehearsed = done))
+    await this.caughtUp()
+  }
+
+  /** Waits until the graphics card has done all it was given. What is left over would hold up the first moments of play. */
+  private async caughtUp(): Promise<void> {
+    const { device } = this.renderer.backend as { device?: GPUDevice }
+    if (device) return void (await device.queue.onSubmittedWorkDone())
+    const gl = this.renderer.domElement.getContext('webgl2')
+    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+    if (!gl || !fence) return
+    gl.flush()
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((done) => setTimeout(done, 8))
+    gl.deleteSync(fence)
   }
 
   get backend(): string {

@@ -4,6 +4,7 @@ import { mix, normalGeometry, normalView, normalize, positionGeometry, positionW
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { TICK, type Creature } from '../../../sim/types'
+import { looms } from './kin'
 import { mixAngle } from '../../loop'
 import { CLOSE } from '../../shadows'
 import type { Frame, Layer, Stage } from '../../stage'
@@ -51,6 +52,7 @@ async function model(stage: Stage, file: string) {
     material.emissiveNode = stage.light.ambient.mul(eye.mul(gleam).mul(mix(0.23, 0.07, under)))
     mesh.material = material
     markSkin(mesh, c.id)
+    looms(mesh, c.length)
     mesh.boundingSphere = new Sphere(new Vector3(), 0.62)
     mesh.layers.set(CLOSE)
     mesh.castShadow = mesh.receiveShadow = true
