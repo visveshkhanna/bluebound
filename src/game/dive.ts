@@ -12,8 +12,9 @@ import type { CreateFeature } from './game'
 const log = newDive()
 export const diveData: Readonly<DiveData> = log
 
-export function equipped(gear: Gear, activity: Activity): Gear {
+export function equipped(gear: Gear, activity: Activity, tourSuit = false): Gear {
   const worn = { ...gear }
+  if (tourSuit && (activity === 'scuba' || activity === 'snorkel') && gear.suit !== 'dry') worn.suit = 'full'
   if (activity !== 'surf') delete worn.board
   if (activity !== 'scuba') delete worn.tank
   if (isCraft(activity)) {
@@ -50,16 +51,19 @@ export const dive: CreateFeature = (game) => {
   let blurred = false
   let previous: Activity | undefined
   let racing = false
+  let borrowed = false
   let selected: Gear = {}
   function dress(activity: Activity) {
     const { swimmer, profile: { gear } } = game
     swimmer.activity = activity
-    if (racing === !!nextBuoy() && selected.scooter === gear.scooter && previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
+    const loan = !!game.tourSuit || (borrowed && swimmer.mode !== 'walk' && previous === activity)
+    if (borrowed === loan && racing === !!nextBuoy() && selected.scooter === gear.scooter && previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
       selected.suit === gear.suit && selected.tank === gear.tank && selected.wrist === gear.wrist &&
       selected.knife === gear.knife && selected.belt === gear.belt && selected.board === gear.board) return
     selected = { ...gear }
     previous = activity
-    swimmer.gear = equipped(gear, activity)
+    borrowed = loan
+    swimmer.gear = equipped(gear, activity, loan)
     // Nobody is let near this water in less, and what they own stays as it was.
     if (game.site.info.polar) swimmer.gear.suit = 'dry'
     racing = !!nextBuoy()
@@ -83,6 +87,7 @@ export const dive: CreateFeature = (game) => {
     },
     arrive() {
       Object.assign(log, newDive())
+      borrowed = false
       previous = undefined
       breath.reset()
       dress(game.choices.activity)
