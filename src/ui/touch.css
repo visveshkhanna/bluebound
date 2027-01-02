@@ -785,6 +785,15 @@ body {
     font-size: 0.9rem;
   }
 
+  .explore-chart .sheet {
+    --tall: calc(100vh - 15.5rem);
+  }
+
+  .explore-chart .tide-table {
+    width: 17rem;
+    margin-top: 0.5rem;
+  }
+
   .explore-plan .line.primary {
     position: sticky;
     bottom: 0;

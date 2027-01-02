@@ -115,7 +115,7 @@ export function highlight(game: Game, stop: Point, seen: Set<string>) {
     }
   }
   for (const plant of stage.forest?.plants ?? []) {
-    if (distance(eye, plant) < best) offer({ ...plant, y: Math.max(plant.y, Math.min(-1, eye.y)) },
+    if (distance(eye, plant) < best) offer({ ...plant, y: Math.max(plant.y, Math.min(site.sea.level - 1, eye.y)) },
       { name: 'Giant kelp', note: 'A gas bladder at the base of each blade lifts it towards the light.' }, 1)
   }
   if (site.info.reef.cover > 0 && site.info.reef.growth !== 'cold' && stage.ground) {

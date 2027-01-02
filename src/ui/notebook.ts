@@ -314,7 +314,7 @@ export class Notebook implements Screen {
     const activity = swimmer.activity
     photo.toBlob(blob => {
       if (blob && profile.familiar?.[key]) this.store!.put({ id: portrait(this.site, key), site: this.site, species: [key], width: 1,
-        at, blob, depth: Math.max(0, -a.position.y), activity, caption: '' })
+        at, blob, depth: Math.max(0, this.game.environment.sea.level - a.position.y), activity, caption: '' })
     }, 'image/jpeg', 0.9)
   }
 

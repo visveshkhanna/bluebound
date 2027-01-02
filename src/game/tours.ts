@@ -16,7 +16,10 @@ export function tours(game: Game, buddy: () => Buddy) {
   let subject: Vec3 | undefined, focus: Vec3 | undefined, depth = 0, remaining = 0, variant = 0
   const seen = new Set<string>()
   const floor = (p: { x: number; z: number }) => game.site.terrain.heightAt(p.x, p.z)
-  const level = (p: Vec3) => Math.max(1, Math.min(8.5, -floor(p) - 1.45))
+  const { sea } = game.environment
+  /** Metres under still water, and back. */
+  const deep = (y: number) => sea.level - y
+  const level = (p: Vec3) => Math.max(1, Math.min(8.5, deep(floor(p)) - 1.45))
   const face = (at: Vec3, time: number) => {
     focus = at
     turnUntil = time + 1.7
@@ -36,7 +39,7 @@ export function tours(game: Game, buddy: () => Buddy) {
     const key = 'tour/' + game.site.info.id + '/' + id
     const allowed = () => !trail ? 'No open trail here.' : !game.company?.buddy ? 'Wait for your buddy to arrive.' :
       game.flying ? 'Land the drone first.' : held(game) || (!activities.find(a => a.id === id)?.allowed(game) ? 'This activity is unavailable here.' :
-        game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < -4) ? 'This trail leaves the shallows.' : '')
+        game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail leaves the shallows.' : '')
     ;(game.outings ??= []).push({
       id: key, name: id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
       state: () => activity === id ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
@@ -51,7 +54,7 @@ export function tours(game: Game, buddy: () => Buddy) {
         game.drop(start.x, start.z)
         game.controls.yaw = game.swimmer.yaw = Math.atan2(start.x - next.x, start.z - next.z)
         game.controls.pitch = -0.3
-        buddy().join(game.company!.buddy!, game.swimmer, (x, z) => game.site.terrain.heightAt(x, z))
+        buddy().join(game.company!.buddy!, game.swimmer, (x, z) => game.site.terrain.heightAt(x, z), false, sea.level)
         index = 0
         seen.clear()
         low = false
@@ -61,7 +64,7 @@ export function tours(game: Game, buddy: () => Buddy) {
         mind.reserve = 1
         depth = id === 'scuba' ? level(a) : 0.15
         const yaw = game.controls.yaw
-        mind.anchor = { x: a.x - 2.7 * Math.sin(yaw), y: -depth, z: a.z - 2.7 * Math.cos(yaw) }
+        mind.anchor = { x: a.x - 2.7 * Math.sin(yaw), y: deep(depth), z: a.z - 2.7 * Math.cos(yaw) }
         Object.assign(game.company!.buddy!.body.position, mind.anchor, { y: a.y })
         mind.order = 'wait'
         phase = id === 'scuba' ? 'dive' : 'swim'
@@ -76,7 +79,7 @@ export function tours(game: Game, buddy: () => Buddy) {
   function trim(input: Intent): Intent {
     if (activity !== 'scuba' || input.vertical || game.swimmer.mode !== 'underwater' || phase !== 'swim' || !input.forward) return input
     // Keep looking at the reef independent of the direction of the kick.
-    return { ...input, pitch: Math.max(-0.5, Math.min(0.15, (-depth - game.swimmer.position.y) * 1.5)) }
+    return { ...input, pitch: Math.max(-0.5, Math.min(0.15, (deep(depth) - game.swimmer.position.y) * 1.5)) }
   }
 
   function tick() {
@@ -118,11 +121,11 @@ export function tours(game: Game, buddy: () => Buddy) {
         if (nextHint && s.mode !== 'underwater') say('Hold ' + nameOf(game.settings.keys.dive) + ' to go down with me, and ' + nameOf(game.settings.keys.care) + ' to clear your ears.')
         nextHint = time + 10
       }
-      if (time < until || s.mode !== 'underwater' || a.y + depth > 0.9 || Math.abs(b.y + depth) > 1) return
+      if (time < until || s.mode !== 'underwater' || depth - deep(a.y) > 0.9 || Math.abs(depth - deep(b.y)) > 1) return
       phase = 'swim'
     }
     if (phase === 'stop') {
-      const inBand = -a.y >= 3 && -a.y <= 6 && s.mode === 'underwater'
+      const inBand = deep(a.y) >= 3 && deep(a.y) <= 6 && s.mode === 'underwater'
       if (inBand) remaining -= TICK
       remaining = Math.max(remaining, diveData.safetyStop)
       label('Safety stop · ' + Math.ceil(remaining) + ' s · ' + (inBand ? 'Hover here' : 'Return to 3–6 m'))
@@ -133,8 +136,8 @@ export function tours(game: Game, buddy: () => Buddy) {
     }
     if (phase === 'rise') {
       label('Slow ascent · ' + nameOf(game.settings.keys.rise) + ' rise')
-      mind.anchor!.y = Math.min(-0.15, mind.anchor!.y + 0.145 * TICK, a.y + 0.65)
-      if (s.mode !== 'surface' || b.y < -0.55) return
+      mind.anchor!.y = Math.min(deep(0.15), mind.anchor!.y + 0.145 * TICK, a.y + 0.65)
+      if (s.mode !== 'surface' || deep(b.y) > 0.55) return
       return finish()
     }
     if (phase === 'look') {
@@ -152,7 +155,7 @@ export function tours(game: Game, buddy: () => Buddy) {
         if (!scuba) return finish()
         phase = 'stop'
         remaining = Math.max(20, diveData.safetyStop)
-        mind.anchor!.y = -Math.min(4.5, -floor(b) - 0.8)
+        mind.anchor!.y = deep(Math.min(4.5, deep(floor(b)) - 0.8))
         mind.signal(p, 'up', time, a)
         say('Rise slowly to the safety stop. Hover between 3 and 6 m with me.')
         return
@@ -167,14 +170,14 @@ export function tours(game: Game, buddy: () => Buddy) {
     if (time < until) return
     const far = distance(stop, a)
     depth = scuba ? level(a) : 0.15
-    const below = scuba && (s.mode !== 'underwater' || Math.abs(a.y + depth) > 1.2)
+    const below = scuba && (s.mode !== 'underwater' || Math.abs(depth - deep(a.y)) > 1.2)
     label('Stop ' + (index + 1) + ' of ' + trail.stops.length + (scuba ? ' · ' + depth.toFixed(1) + ' m deep' : ''))
     if (far > 3.5 || distance(stop, b) > 5 || below) {
       mind.order = 'guide'
-      mind.anchor = { ...stop, y: scuba ? -Math.min(level(b), -a.y + 1.2) : -0.15 }
+      mind.anchor = { ...stop, y: deep(scuba ? Math.min(level(b), deep(a.y) + 1.2) : 0.15) }
       if (time >= nextHint) {
         nextHint = time + 22
-        if (below) say(a.y > -depth ? 'Ease down and equalise. Follow me just above the reef.' : 'Rise gently above the reef.')
+        if (below) say(deep(a.y) < depth ? 'Ease down and equalise. Follow me just above the reef.' : 'Rise gently above the reef.')
         else if (index === 2 || index === 5) say(index === 2 ? 'Keep your kicks small and your fins clear of the bottom.' :
           scuba ? 'Release both valves to hover. Let the water support you.' : 'Keep your chin tucked so the snorkel tip stays clear.')
       }
@@ -182,7 +185,7 @@ export function tours(game: Game, buddy: () => Buddy) {
     }
     phase = 'look'
     mind.order = 'wait'
-    mind.anchor = { ...b, y: -depth }
+    mind.anchor = { ...b, y: deep(depth) }
     const sight = highlight(game, stop, seen)
     face(b, time)
     subject = sight.at

@@ -15,6 +15,8 @@ export interface Choices {
   character: Sex
   /** Time of day on arrival. */
   hour: number
+  /** Seconds on the clock for each second in the water. The light and the tide hold if it is 0 or not given. */
+  pace?: number
 }
 
 export interface MenuItem {

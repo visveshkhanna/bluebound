@@ -32,7 +32,7 @@ const builds = { man: buildOf('man'), woman: buildOf('woman') }
 
 const env = {
   terrain: { heightAt: () => -5 },
-  sea: { height: () => 0 },
+  sea: { level: 0, height: () => 0 },
 } as unknown as Environment
 
 /** Holds one moment of surfing until the body has settled into it. */

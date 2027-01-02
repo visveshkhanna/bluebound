@@ -46,7 +46,7 @@ function play(sex: Sex, scene: Scene, look: (a: Animator, t: number, s: Swimmer)
   const animator = new Animator(sex, build, new Rig(build), motions)
   const env = {
     terrain: { heightAt: scene.ground, normalAt: (_x: number, _z: number, o: object) => Object.assign(o, { x: 0, y: 1, z: 0 }) },
-    sea: { height: () => 0, flow: (...a: unknown[]) => Object.assign(a[5] as object, { x: 0, z: 0 }) },
+    sea: { level: 0, height: () => 0, flow: (...a: unknown[]) => Object.assign(a[5] as object, { x: 0, z: 0 }) },
     bounds: { water: [[-500, -500], [500, -500], [500, 500], [-500, 500]], soften: 5, maxLandHeight: 50 },
   } as unknown as Environment
   const world = createWorld()

@@ -8,7 +8,7 @@ test('crossings count time under way in open water, with a changing interval and
   const stream = vi.fn((_id: string) => true)
   const s = { position: { x: 0, y: -1, z: 0 }, velocity: { x: 0, z: 0 }, prone: 1, effort: 1 }
   const game = { seed: 7, mode: 'play', world, swimmer: s, fish: { shoals: { stream } },
-    site: { info: { id: 'la-jolla', entries: [] }, terrain: { heightAt: () => -15 } } } as unknown as Game
+    site: { info: { id: 'la-jolla', entries: [] }, sea: { level: 0 }, terrain: { heightAt: () => -15 } } } as unknown as Game
   const feature = crossings(game)
   feature.arrive!()
   const times: number[] = []

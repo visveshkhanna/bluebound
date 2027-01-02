@@ -32,7 +32,7 @@ export function buddy(game: Game): Feature {
   })
   events.on('rescued', () => {
     const p = game.company?.buddy
-    if (p && game.swimmer.vitals?.resting) mind.rescue(p, game.swimmer, game.world.time, floor)
+    if (p && game.swimmer.vitals?.resting) mind.rescue(p, game.swimmer, game.world.time, floor, environment.sea.level)
   })
 
   function menu() {

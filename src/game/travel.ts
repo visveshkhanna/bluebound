@@ -45,15 +45,15 @@ export function held(game: Journey) {
 }
 
 export function landing(game: Journey, region: Region) {
-  const { terrain, bounds } = game.environment
+  const { terrain, bounds, sea } = game.environment
   let shallows: Point | undefined
   for (let r = 0; r < region.radius; r += 4) {
     for (let i = 0; i < (r ? 16 : 1); i++) {
       const x = region.x + r * Math.sin(i * Math.PI / 8), z = region.z + r * Math.cos(i * Math.PI / 8)
       const limit = edge(bounds.water, x, z)
-      if (!limit.inside || limit.distance < 6 || terrain.heightAt(x, z) > -0.45 || Number.isFinite(terrain.roofAt?.(x, z))) continue
+      if (!limit.inside || limit.distance < 6 || sea.level - terrain.heightAt(x, z) < 0.45 || Number.isFinite(terrain.roofAt?.(x, z))) continue
       if (game.world.boats?.some(b => gap(b, { x, z }) < 6) || game.world.crafts?.some(c => gap(c, { x, z }) < 4) || danger(game, { x, z })) continue
-      if (terrain.heightAt(x, z) <= -1.8) return { x, z }
+      if (sea.level - terrain.heightAt(x, z) >= 1.8) return { x, z }
       shallows ??= { x, z }
     }
   }

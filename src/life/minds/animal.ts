@@ -175,7 +175,7 @@ export interface News {
 /** Everything a mind may know in one tick. */
 export interface Scene {
   terrain: Pick<Terrain, 'heightAt' | 'roofAt'>
-  sea: Pick<Sea, 'height'>
+  sea: Pick<Sea, 'height' | 'level'>
   /** Top of everything solid on the bottom. */
   topAt(x: number, z: number): number
   water: [number, number][]

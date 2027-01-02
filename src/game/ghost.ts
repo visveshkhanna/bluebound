@@ -9,14 +9,15 @@ export interface Run {
 }
 
 const stride = 5
-export function sample(run: Run, s: Swimmer, seconds: number) {
+/** Heights are kept from still water, so that a run fits any tide. */
+export function sample(run: Run, s: Swimmer, seconds: number, sea = 0) {
   if (seconds < run.path.length / stride * run.step - 0.001) return
   if (run.path.length >= 30000) {
     run.path = run.path.filter((_, i) => i % (2 * stride) < stride)
     run.step *= 2
   }
   const { x, y, z } = s.position
-  for (const n of [x, y, z, s.yaw, s.prone]) run.path.push(Math.round(n * 100))
+  for (const n of [x, y - sea, z, s.yaw, s.prone]) run.path.push(Math.round(n * 100))
 }
 
 export function replay(run: Run, seconds: number) {

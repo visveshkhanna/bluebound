@@ -39,6 +39,18 @@ test('a buddy watches a freedive from above, follows scuba and shares only withi
   expect(s.vitals.sharing).toBe(false)
 })
 
+test('a buddy waits at the surface where the tide has it', () => {
+  const { info, env } = DAYS[0]!
+  const s = createSwimmer('me', info.entries[0]!, env)
+  const p = { body: structuredClone(s), intent: {}, away: true } as Person
+  const world = { ...createWorld(), tide: -1.4 }
+  Object.assign(s, { vitals: fresh(), activity: 'freedive', mode: 'underwater' })
+  s.position.y = -8
+  new Buddy().think(p, s, world, 16, () => -20, false)
+  expect(p.body.position.y).toBeLessThan(-1.4)
+  expect(p.body.position.y).toBeGreaterThan(-1.8)
+})
+
 test('the guide descends first, holds position facing the player and leaves the talking to the tour', () => {
   const { info, env } = DAYS.find(d => d.info.id === 'hanauma-bay')!
   const s = createSwimmer('me', info.entries[0]!, env)

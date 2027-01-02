@@ -1,6 +1,7 @@
 import { Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicNodeMaterial, PlaneGeometry, Quaternion, Sphere, Vector3, type Texture } from 'three/webgpu'
 import { attribute, float, length, smoothstep, uv, vec4 } from 'three/tsl'
-import type { Environment, Intent, World } from '../sim/types'
+import { highestOn } from '../sim/tide'
+import type { Environment, Intent, Vec3, World } from '../sim/types'
 import type { Entry } from '../site/site'
 import { Equipment } from '../view/character/gear'
 import { Animator } from '../view/character/animator'
@@ -226,8 +227,9 @@ export class Company implements Layer {
   }
 
   /** Fills the beach around an entry. */
-  enter(seed: number, entry: Entry): void {
-    const crowd = (this.crowd = new Crowd(seed, this.env, entry, this.cast.slice(0, -1)))
+  enter(seed: number, entry: Entry, date?: number): void {
+    const { tide } = this.env
+    const crowd = (this.crowd = new Crowd(seed, this.env, entry, this.cast.slice(0, -1), tide ? highestOn(tide, date) : undefined))
     this.buddy = crowd.companion(this.cast.at(-1)!)
     for (const actor of this.actors) {
       const person = actor.member === this.buddy.member ? this.buddy : crowd.people.find((p) => p.member === actor.member)
@@ -277,7 +279,7 @@ export class Company implements Layer {
 
   private *swimming(): Generator<Readonly<Bather>> {
     if (this.me) yield this.me
-    for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.position.y < DRY + 0.2) yield drawn.now
+    for (const { person, drawn } of this.actors) if (person && drawn && !person.away && person.body.position.y < this.env.sea.level + DRY + 0.2) yield drawn.now
   }
 
   /** Someone's body as last posed, if they are in sight. */
@@ -325,6 +327,10 @@ export class Company implements Layer {
   }
 
   /** Places everyone between two ticks. */
+  carry(by: (p: Vec3) => void): void {
+    for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.carry(by)
+  }
+
   blend(t: number): void {
     for (const a of this.actors) if (a.person && !a.person.away) a.drawn!.blend(t)
   }
@@ -402,7 +408,7 @@ export class Company implements Layer {
       if (person === this.buddy && far < level.gear) this.kit.pose(s, animator.root, animator.posture, time)
       else if (far < level.gear) this.adorn(a, person, x - posedAt.x, y - posedAt.y, z - posedAt.z)
       const away = Math.hypot(x - focus.x, z - focus.z)
-      if (y > 0 && !person.lifted && !s.crew && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
+      if (y > this.env.sea.level && !person.lifted && !s.crew && s.mode !== 'surface') this.shades.person(x, z, s.yaw, lies(person), s.height, smooth(...LIT, away), this.around.groundAt)
     })
     this.placeBalls(crowd, time)
     for (const sex of ['man', 'woman'] as const) for (const troop of this.bodies[sex]) troop.commit()
