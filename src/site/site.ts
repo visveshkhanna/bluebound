@@ -5,6 +5,7 @@ import type { Bounds, Environment, Terrain, Vec3 } from '../sim/types'
 import { Caves, type CaveInfo } from './caves'
 import { Walls } from './walls'
 import { readTown, type Town, type TownInfo } from './town'
+import { carve, type Basin } from '../sim/pools'
 import { reachOf, tideOf } from '../sim/tide'
 import { buildSwell, Sea, type SeaInfo, type SwellField } from '../sim/waves'
 
@@ -155,6 +156,8 @@ export interface SiteInfo {
   /** Present if the site pack has buildings and streets, in town.dat. */
   town?: TownInfo
   caves?: CaveInfo[]
+  /** Hollows in the rock that keep their water at low tide. */
+  pools?: Basin[]
   plants: Plants
   birds?: Flight[]
   entries: Entry[]
@@ -261,13 +264,17 @@ async function get(url: string): Promise<Response> {
 /** The land and the sea of a place, from its unpacked files. */
 export function buildSite(info: SiteInfo, heights: ArrayBuffer, far?: ArrayBuffer, town?: Town): Site {
   const around = info.far && far && new HeightGrid(info.far, decodeHeights(far, info.far))
-  let terrain = new HeightGrid(info.grid, decodeHeights(heights, info.grid), around)
+  const ground = decodeHeights(heights, info.grid)
+  const pools = info.pools && carve(ground, info.grid, info.pools)
+  let terrain = new HeightGrid(info.grid, ground, around)
   if (info.caves) {
     const caves = new Caves(info.caves, terrain)
     terrain = new HeightGrid(info.grid, caves.cut(), around, caves)
   }
   if (town) terrain.walls = new Walls(town, info.town!, (x, z) => terrain.landAt(x, z))
-  return { info, terrain, sea: new Sea(swellOf(info, terrain)), town }
+  const sea = new Sea(swellOf(info, terrain))
+  sea.pools = pools
+  return { info, terrain, sea, town }
 }
 
 /** Where animals rest ashore, with room around them. */

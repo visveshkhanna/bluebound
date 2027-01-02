@@ -9,6 +9,7 @@ import { people } from './people'
 import { progress } from './progress'
 import { sounds } from './sounds'
 import { surf } from './surf'
+import { tides } from './tides'
 
 export function conditions(game: Game): Feature {
   return {
@@ -20,4 +21,4 @@ export function conditions(game: Game): Feature {
   }
 }
 
-export const features: readonly CreateFeature[] = [conditions, progress, surf, dive, body, minds, lookout, crossings, people, sounds]
+export const features: readonly CreateFeature[] = [conditions, progress, surf, dive, body, minds, lookout, crossings, people, tides, sounds]

@@ -6,6 +6,7 @@ import type { Vec3 } from '../sim/types'
 import { drawChart, put, sheet } from './chart'
 import { el } from './dom'
 import { foot, type Screen } from './screens'
+import { tideNow } from './tidetable'
 import { distanceIn, lengthIn, type Units } from './units'
 
 /** Somewhere an animal was met. */
@@ -141,6 +142,11 @@ export class MapScreen implements Screen {
       ['Nearest way out', distanceIn(closest, units)],
       ['Water below you', lengthIn(Math.max(0, site.sea.level - site.terrain.heightAt(position.x, position.z)), units)],
     ]
+    const { tide } = game.environment
+    if (tide) {
+      const { now, next } = tideNow(tide, game.world.day, units)
+      rows.push(['Tide', now], ['Next', next])
+    }
     const bar = el('div', { className: 'map-scale' }, el('span', { className: 'scale' }), el('span', {}, distanceIn(scale, units)))
     bar.style.setProperty('--share', String(scale / (area.east - area.west)))
     this.title.replaceChildren(

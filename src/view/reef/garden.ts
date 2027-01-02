@@ -17,6 +17,7 @@ import {
 } from 'three/webgpu'
 import { attribute, cos, cross, dot, float, Fn, length, max, mix, normalize, positionGeometry, sin, smoothstep, transformNormalToView, uniform, varying, vec3 } from 'three/tsl'
 import type { Kelp } from '../../life/kelp'
+import { poolAt, type Pool } from '../../sim/pools'
 import type { Ground } from '../ground'
 import { ReefBed } from '../life/fish/bed'
 import type { Medium } from '../medium'
@@ -205,6 +206,35 @@ function star(): BufferGeometry {
   return shape.build()
 }
 
+/** A low column with a crown of short arms, open as it is under water. */
+function anemone(): BufferGeometry {
+  const shape = new Shape()
+  const ring = (u: number, r: number, y: number) => new Vector3(C(u * 2 * PI) * r, y, S(u * 2 * PI) * r)
+  shape.sheet(14, 2, (u, v) => ring(u, 0.52 - 0.1 * v, 0.34 * v - 0.04), () => 0, () => 0.4)
+  shape.sheet(14, 3, (u, v) => ring(u, 0.42 * (1 - v) + 0.001, 0.3 + 0.08 * v), () => 0, (_, v) => 0.95 - 0.35 * v)
+  for (let n = 0; n < 62; n++) {
+    const a = n * 2.4, r = between(0.24, 0.43), out = between(0.24, 0.42)
+    const p = (t: number) => new Vector3(C(a) * (r + out * t), 0.32 + 0.3 * t - 0.26 * t * t, S(a) * (r + out * t))
+    shape.tube([p(0), p(0.5), p(1)], (v) => 0.046 * (1 - v * 0.6), 4, (v) => v * 0.16, (_, v) => 0.65 + v * 0.55)
+  }
+  return shape.build()
+}
+
+/** A crust of mussels, packed on end. */
+function mussels(): BufferGeometry {
+  const shape = new Shape()
+  for (let n = 0; n < 34; n++) {
+    const a = n * 2.4, d = 0.155 * Math.sqrt(n), x = C(a) * d, z = S(a) * d
+    const turn = between(0, 2 * PI), lean = between(-0.5, 0.5), tall = between(0.2, 0.34)
+    shape.sheet(6, 4, (u, v) => {
+      const w = S(PI * least(1, 0.16 + v * 0.84)) * 0.095
+      const c = C(u * 2 * PI) * w, s = S(u * 2 * PI) * w * 0.55
+      return new Vector3(x + c * C(turn) - s * S(turn) + lean * v * tall, v * tall - 0.05, z + c * S(turn) + s * C(turn) + lean * 0.6 * v * tall)
+    }, () => 0, (_, v) => 0.4 + 0.75 * v)
+  }
+  return shape.build()
+}
+
 /** The knot of roots that kelp holds the rock with. */
 function holdfast(): BufferGeometry {
   const shape = new Shape()
@@ -245,8 +275,14 @@ const KINDS: Growth[] = [
   { shape: () => feather(20, 9, 0.13, 0.04), size: [0.08, 0.17], colours: [0xc79aa2, 0xb98390, 0xd4b0ae], depth: [0.4, 16], often: 0.5, group: [3, 7], reach: 0.55 },
   { shape: urchin, size: [0.045, 0.075], colours: [0x5b3470, 0x6d3c78, 0x7a2f3e], depth: [1, 18], often: 0.1, group: [2, 7], flat: true, reach: 0.6 },
   { shape: star, size: [0.09, 0.17], colours: [0xd06a22, 0xb8452a, 0x7d4a86, 0xc98a3a], depth: [1, 19], often: 0.045, group: [1, 2], flat: true, reach: 0.75 },
+  // Giant green anemones and mussels, which only grow where the tide comes and goes.
+  { shape: anemone, size: [0.07, 0.15], colours: [0x4f9160, 0x66a866, 0x3f8272, 0x7c9a58], depth: [0, 0], often: 0, group: [1, 4], flat: true, reach: 0.9 },
+  { shape: mussels, size: [0.2, 0.38], colours: [0x2b3047, 0x343547, 0x252a3a], depth: [-0.3, 1.1], often: 0.34, group: [1, 4], flat: true, reach: 0.9 },
 ]
 const HOLDFAST = KINDS.length
+
+/** What lives in pools, as a place in the list above, and how often. */
+const IN_POOLS = [[8, 0.3], [5, 0.2], [2, 0.05], [3, 0.1], [6, 0.13], [7, 0.05], [0, 0.1]] as const
 
 interface Growing {
   kind: number
@@ -257,6 +293,8 @@ interface Growing {
   up: Vector3
   yaw: number
   colour: Color
+  /** Height of the pool it lives in. */
+  pool?: number
 }
 
 const CELL = 2
@@ -267,7 +305,7 @@ class Bed {
   readonly mesh: Mesh
   private readonly roots = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
   private readonly ups = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
-  private readonly tints = new InstancedBufferAttribute(new Float32Array(MOST * 3), 3)
+  private readonly tints = new InstancedBufferAttribute(new Float32Array(MOST * 4), 4)
   private count = 0
 
   constructor(shape: BufferGeometry, material: MeshLambertNodeMaterial) {
@@ -288,11 +326,11 @@ class Bed {
     this.count = 0
   }
 
-  put({ x, y, z, size, up, yaw, colour }: Growing, scale: number): void {
+  put({ x, y, z, size, up, yaw, colour, pool = -99 }: Growing, scale: number): void {
     if (this.count >= MOST) return
     this.roots.array.set([x, y, z, size * scale], this.count * 4)
     this.ups.array.set([up.x, up.y, up.z, yaw], this.count * 4)
-    this.tints.array.set([colour.r, colour.g, colour.b], this.count++ * 3)
+    this.tints.array.set([colour.r, colour.g, colour.b, pool], this.count++ * 4)
   }
 
   flush(): void {
@@ -325,6 +363,7 @@ export class Garden implements Layer {
     private readonly medium: Medium,
     noise: DataTexture,
     kelp: readonly Kelp[] = [],
+    private readonly pools: readonly Pool[] = [],
   ) {
     this.bed = new ReefBed(ground, noise)
     const material = this.material()
@@ -340,7 +379,7 @@ export class Garden implements Layer {
     const material = new MeshLambertNodeMaterial({ side: DoubleSide })
     const root = attribute('root', 'vec4') as unknown as Node<'vec4'>
     const stand = attribute('stand', 'vec4') as unknown as Node<'vec4'>
-    const tint = attribute('tint', 'vec3') as unknown as Node<'vec3'>
+    const tint = attribute('tint', 'vec4') as unknown as Node<'vec4'>
     const feel = attribute('feel', 'vec2') as unknown as Node<'vec2'>
     const own = attribute('normal', 'vec3') as unknown as Node<'vec3'>
     const { swell, sky } = this.medium
@@ -354,7 +393,7 @@ export class Garden implements Layer {
       const place = (p: Node<'vec3'>) => u.mul(p.x.mul(c).sub(p.z.mul(s))).add(up.mul(p.y)).add(v.mul(p.x.mul(s).add(p.z.mul(c))))
       facing.assign(place(own))
       // Weed that the tide has left lies down on the rock.
-      const dry = smoothstep(-0.12, 0.2, root.y.sub(swell.level)).mul(feel.x.clamp(0, 1)).toVar()
+      const dry = smoothstep(-0.12, 0.2, root.y.sub(max(swell.level, tint.w))).mul(feel.x.clamp(0, 1)).toVar()
       const lean = vec3(S(1.1), 0, C(1.1)).mul(positionGeometry.y.mul(dry).mul(0.7))
       const p = place(positionGeometry.mul(vec3(1, float(1).sub(dry.mul(0.82)), 1)).add(lean)).mul(root.w).toVar()
       // The surge is felt least close to the bottom, but these stand in it all day.
@@ -369,7 +408,7 @@ export class Garden implements Layer {
       return p.add(root.xyz)
     })() as unknown as Node<'vec3'>
     material.normalNode = transformNormalToView(normalize(facing.add(vec3(0, 0.25, 0))))
-    const colour = tint.mul(mix(float(0.5), float(1.25), smoothstep(0.3, 1.25, feel.y)))
+    const colour = tint.rgb.mul(mix(float(0.5), float(1.25), smoothstep(0.3, 1.25, feel.y)))
     material.colorNode = colour
     material.emissiveNode = colour.mul(sky.light.direct).mul(feel.x.clamp(0, 1)).mul(0.07)
     return material
@@ -386,13 +425,13 @@ export class Garden implements Layer {
     const chance = randomAt(i + 7919, j - 104729)
     const out: Growing[] = []
     const { bed, ground } = this
-    const add = (kind: number, x: number, z: number, size: number, colour: number, flat = false) => {
+    const add = (kind: number, x: number, z: number, size: number, colour: number, flat = false, pool?: number) => {
       if (!ground.site.firm(x, z)) return
       const y = bed.solidAt(x, z)
       const d = 0.12
       const up = new Vector3(bed.topAt(x - d, z) - bed.topAt(x + d, z), 2 * d, bed.topAt(x, z - d) - bed.topAt(x, z + d)).normalize()
       if (!flat) up.set(up.x * 0.35, 1, up.z * 0.35).normalize()
-      out.push({ kind, x, y, z, size, up, yaw: flat ? chance() * 2 * PI : chance() * 1.4 - 0.7, colour: new Color(colour).multiplyScalar(0.75 + chance() * 0.5) })
+      out.push({ kind, x, y, z, size, up, yaw: flat ? chance() * 2 * PI : chance() * 1.4 - 0.7, colour: new Color(colour).multiplyScalar(0.75 + chance() * 0.5), pool })
     }
     KINDS.forEach(({ depth: [low, high], often, group: [few, many], size, colours, flat }, kind) => {
       for (let n = 0; n < 3; n++) {
@@ -412,6 +451,21 @@ export class Garden implements Layer {
           add(kind, x + (chance() - 0.5) * 2 * spread * Math.sqrt(k), z + (chance() - 0.5) * 2 * spread * Math.sqrt(k), size[0] + chance() * (size[1] - size[0]), colours[floor(chance() * colours.length)]!, flat)
       }
     })
+    for (let n = 0; n < 15 && this.pools.length; n++) {
+      const x = (i + chance()) * CELL, z = (j + chance()) * CELL
+      const luck = chance() / this.share
+      const pool = poolAt(this.pools, x, z)
+      if (!pool || pool.level - ground.site.heightAt(x, z) < 0.1) continue
+      let sum = 0
+      const kind = IN_POOLS.find(([, often]) => luck < (sum += often))?.[0]
+      if (kind === undefined) continue
+      const { size: [small, big], colours, flat, group } = KINDS[kind]!
+      const weed = !flat && kind !== 5
+      for (let k = Math.ceil(chance() * group[1]); k > 0; k--) {
+        const size = small + chance() * (big - small)
+        add(kind, x + (k - 1) * 0.16 * C(k * 2.4), z + (k - 1) * 0.16 * S(k * 2.4), size * (weed ? 0.5 : 1), colours[floor(chance() * colours.length)]!, flat, pool.level)
+      }
+    }
     for (const plant of this.holdfasts.get(`${i},${j}`) ?? []) add(HOLDFAST, plant.x, plant.z, 0.26 + plant.fronds * 0.014, 0x8a6a34)
     return out
   }

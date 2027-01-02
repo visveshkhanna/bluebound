@@ -1,6 +1,9 @@
 import type { Day } from '../sim/day'
 import { skies, type Weather } from '../view/weather'
 import { el } from './dom'
+import { TideTable } from './tidetable'
+import type { Tide } from '../sim/tide'
+import type { Units } from './units'
 
 const presets = [['Morning', 6.5], ['Midday', 12], ['Evening', 16.25], ['Night', 19.5]] as const
 
@@ -18,10 +21,12 @@ export class DaylightControls {
   private readonly time = el('output')
   private readonly speed = el('select')
   private readonly sky = el('select')
+  private readonly table: TideTable | undefined
   private shown = -1
 
-  constructor(private readonly read: () => Day, private readonly weather: Weather) {
+  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly sea?: { tide: Tide | undefined; units(): Units }) {
     const { slider, time, speed } = this
+    this.table = sea && new TideTable(sea.units)
     const set = (hour: number) => {
       read().hour = hour
       this.refresh()
@@ -50,6 +55,7 @@ export class DaylightControls {
     this.root.append(
       el('label', { className: 'row' }, el('span', {}, 'Time of day'), slider, time),
       el('div', { className: 'presets' }, ...buttons),
+      ...(this.table ? [this.table.root] : []),
       el('label', { className: 'row' }, el('span', {}, 'Clock'), speed),
       el('label', { className: 'row' }, el('span', {}, 'Weather'), this.sky),
     )
@@ -59,6 +65,7 @@ export class DaylightControls {
   refresh(): void {
     if (this.sky.value !== this.weather.choice) this.sky.value = this.weather.choice
     const { hour, speed } = this.read()
+    this.table?.show(this.sea!.tide, this.read())
     const minutes = minuteOfDay(hour)
     if (this.shown !== minutes) {
       this.shown = minutes

@@ -33,6 +33,7 @@ import { CLOSE, Shadows, STILL } from './shadows'
 import { createSky, SkyLight } from './sky'
 import { TerrainView } from './terrain'
 import { WaterView } from './water'
+import { PoolWater } from './water/pools'
 import { Ripples } from './water/ripples'
 import { Shore } from './water/shore'
 import { Spray } from './water/spray'
@@ -180,8 +181,9 @@ export class Stage {
     if (site.info.caves) this.add(new CaveRock(this.ground, this.noise, site.info.land.rock), true)
     this.reef = new Reef(this.ground, this.medium.swell, fallback, water.clear[1])
     this.add(this.reef)
+    if (site.sea.pools) this.add(new PoolWater(site.sea.pools, this.ground, this.medium, this.ripples))
     if (site.info.birds) this.add(new Birds(site.info.birds))
-    if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants))
+    if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
     if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))

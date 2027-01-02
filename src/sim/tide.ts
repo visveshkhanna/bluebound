@@ -165,9 +165,12 @@ export function follow(level: number, goal: number, seconds: number): number {
 }
 
 /** Moves whatever floats or swims with the water when that goes from one level to another at once. What stands on the ground stays there. */
-export const lifted = (terrain: Pick<Terrain, 'heightAt'>, from: number, to: number) => (p: Vec3): void => {
+export const lifted = (terrain: Pick<Terrain, 'heightAt' | 'roofAt'>, from: number, to: number) => (p: Vec3): void => {
   const floor = terrain.heightAt(p.x, p.z)
-  if (floor < from) p.y += (to - from) * Math.min(1, max(0, (p.y - floor) / (from - floor)))
+  if (floor >= from) return
+  const y = p.y + (to - from) * min(1, max(0, (p.y - floor) / (from - floor)))
+  // Not into the rock over a cave.
+  p.y = to > from ? max(p.y, min(y, (terrain.roofAt?.(p.x, p.z) ?? Infinity) - 0.35)) : y
 }
 
 /** Brings the sea towards where the tide should have it, by so many seconds, or all the way. */

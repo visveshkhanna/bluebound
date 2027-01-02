@@ -864,7 +864,7 @@ h1 + .where {
 }
 
 .explore-chart .sheet {
-  --tall: calc(100vh - 14.2rem);
+  --tall: calc(100vh - 21rem);
   width: min(100%, var(--tall) * var(--ratio));
 }
 
@@ -1681,4 +1681,55 @@ input::placeholder {
   animation: none !important;
   transition-duration: 0s !important;
   transition-delay: 0s !important;
+}
+
+/* Tide */
+
+.tide-table {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.tide-table figcaption strong {
+  color: var(--land);
+  font-weight: inherit;
+}
+
+.tide-table svg {
+  width: 100%;
+  overflow: visible;
+}
+
+.tide-water {
+  fill: var(--breath);
+  opacity: 0.16;
+}
+
+.tide-line {
+  fill: none;
+  stroke: var(--breath);
+  stroke-width: 1.6;
+}
+
+.tide-table text {
+  font-size: 9px;
+  text-anchor: middle;
+  fill: var(--foam);
+}
+
+.tide-now line {
+  stroke: var(--land);
+  stroke-width: 1;
+}
+
+.tide-now circle {
+  fill: var(--land);
+  stroke: var(--ink);
+}
+
+.explore-chart .tide-table {
+  width: 24rem;
+  max-width: 100%;
+  margin-top: 1rem;
 }

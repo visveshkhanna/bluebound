@@ -63,14 +63,18 @@
     {"kind": "gull", "count": 8, "x": 690, "z": -440, "radius": 75, "height": 13}
   ],
   "fishPack": "california.bin",
+  "pools": [
+    [-644, 210.5, 1.9, 0.45], [-638.5, 215, 2.6, 0.5], [-632.5, 210, 2.7, 0.6], [-632.5, 217, 2.2, 0.45], [-636.5, 222.5, 2.4, 0.55],
+    [-630.5, 224, 2, 0.5], [-639.5, 229, 1.7, 0.35], [-633.5, 229, 2.2, 0.5], [-625.5, 213.5, 1.9, 0.5], [-645, 201.5, 2, 0.5]
+  ],
   "seaLions": [
-    {"x": -574.2, "z": 265.5, "heading": -2.01, "length": 2.15, "offset": 4, "pose": "sit"},
-    {"x": -575.8, "z": 265.8, "heading": 2.88, "length": 1.71, "offset": 16, "pose": "lie"},
-    {"x": -572.85, "z": 265.7, "heading": -2.86, "length": 1.82, "offset": 26, "pose": "sit"},
-    {"x": -649.5, "z": 246.1, "heading": 1.38, "length": 1.95, "offset": 31, "pose": "sit"},
-    {"x": -648.6, "z": 248.2, "heading": 0.94, "length": 1.75, "offset": 2, "pose": "lie"},
-    {"x": -650.1, "z": 248.4, "heading": 2.72, "length": 2.12, "offset": 9, "pose": "lie"},
-    {"x": -647.7, "z": 250.5, "heading": 1.96, "length": 1.74, "offset": 21, "pose": "sit"},
+    {"x": -574, "z": 272, "heading": -2.01, "length": 2.15, "offset": 4, "pose": "sit"},
+    {"x": -571.1, "z": 269.8, "heading": 2.88, "length": 1.71, "offset": 16, "pose": "lie"},
+    {"x": -570.1, "z": 271.6, "heading": -2.86, "length": 1.82, "offset": 26, "pose": "sit"},
+    {"x": -653.5, "z": 250.1, "heading": 1.38, "length": 1.95, "offset": 31, "pose": "sit"},
+    {"x": -655.1, "z": 248.2, "heading": 0.94, "length": 1.75, "offset": 2, "pose": "lie"},
+    {"x": -656.3, "z": 245.6, "heading": 2.72, "length": 2.12, "offset": 9, "pose": "lie"},
+    {"x": -651.9, "z": 253, "heading": 1.96, "length": 1.74, "offset": 21, "pose": "sit"},
     {"x": -592, "z": 229, "heading": 0.18, "length": 1.85, "offset": 3, "pose": "swim", "radius": 11},
     {"x": -577, "z": 202, "heading": -1.13, "length": 1.68, "offset": 18, "pose": "swim", "radius": 15},
     {"x": -605, "z": 184, "heading": 0.56, "length": 2.06, "offset": 12, "pose": "swim", "radius": 16}
@@ -80,6 +84,14 @@
     {"x": 652, "z": -480, "heading": -0.3, "radius": 10, "count": 5}
   ],
   "regions": [
+    {
+      "name": "Tide pools",
+      "about": "A bare rock shelf west of the Cove. When the tide is well out, its hollows keep their water, with anemones, urchins and sea stars in them. Watch the animals and leave them where they are.",
+      "life": ["Giant green anemone", "California mussel", "Ochre star"],
+      "x": -636,
+      "z": 216,
+      "radius": 17
+    },
     {
       "name": "The Cove",
       "about": "A pocket of sand between sandstone cliffs. Swimmers have started here for a hundred years.",

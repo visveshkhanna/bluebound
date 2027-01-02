@@ -1,3 +1,4 @@
+import { bare } from '../sim/pools'
 import { TICK } from '../sim/types'
 import { GoalsScreen } from '../ui/goals'
 import { skies } from '../view/weather'
@@ -24,7 +25,7 @@ export function trackedGoal() { return tracked }
 export function nextBuoy() { return buoy }
 
 export const progress: CreateFeature = async game => {
-  const { profile, events, hud, site: { info, terrain }, controls } = game
+  const { profile, events, hud, site: { info, terrain, sea: tidal }, controls } = game
   const site = info.id
   let warning = ''
   const store = new Store(profile, text => { warning = text })
@@ -52,7 +53,7 @@ export const progress: CreateFeature = async game => {
   const update = (event?: Partial<Observation>) => {
     const { swimmer } = game
     const { x, z } = swimmer.position
-    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), ...event }
+    const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), pool: !!tidal.pools?.some((p) => bare(p, tidal.level) && Math.hypot(x - p.x, z - p.z) < p.radius + 1.3), ...event }
     for (const goal of local) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue

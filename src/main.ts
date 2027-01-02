@@ -33,6 +33,7 @@ import { loadSettings, saveSettings, type Settings } from './ui/settings'
 import { trial } from './game/trial'
 import { Sketch, SHAPE } from './ui/sketch'
 import { SwimmerScreen } from './ui/swimmer'
+import { tideNow } from './ui/tidetable'
 import { leaveFor, takeTrip } from './ui/visit'
 import { lastVisit } from './game/store'
 import './ui/style.css'
@@ -116,15 +117,15 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const choices: Choices = {
     sea: Math.min(again?.sea ?? 0, site.info.otherSeas?.length ?? 0),
     entry: (site.info.entries.find((e) => e.id === again?.entry) ?? site.info.entries[0]!).id,
-    activity: again?.activity ?? 'swim', character: first.sex, hour: again?.hour ?? 12,
+    activity: again?.activity ?? 'swim', character: first.sex, hour: again?.hour ?? 12, pace: trip?.pace,
   }
   stage.weather.choice = skies[again?.sky ?? 0] ?? skies[0]!
   let world: World = createWorld()
   const herd = new Herd(site, SEED)
   herd.enter(world)
-  const droneLight = new DaylightControls(() => world.day, stage.weather)
-  const benchLight = new DaylightControls(() => world.day, stage.weather)
-  const photoLight = new DaylightControls(() => world.day, stage.weather)
+  const droneLight = new DaylightControls(() => world.day, stage.weather, { tide: environment.tide, units: () => settings.units })
+  const benchLight = new DaylightControls(() => world.day, stage.weather, { tide: environment.tide, units: () => settings.units })
+  const photoLight = new DaylightControls(() => world.day, stage.weather, { tide: environment.tide, units: () => settings.units })
   let torch = false
   let fleet: Fleet
   let drawn: Interpolated
@@ -448,12 +449,12 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     leaveFor({ site: to, activity: 'swim', ...plan })
     location.assign(addressOf(PLACES.find((p) => p.id === to)!, location.search))
   }
-  const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
+  const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back, units: () => settings.units }
   const explore = new ExploreScreen(site, {
     ...planning,
     changed(what) {
       if (what === 'hour') world.day.hour = choices.hour
-      else {
+      else if (what !== 'pace') {
         if (what === 'sea') raise()
         arrive()
       }
@@ -623,6 +624,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (mode === 'menu' && environment.tide && Math.abs(levelAt(environment.tide, world.day) - site.sea.level) > 0.2) arrive()
     const swimmer = world.swimmers[ME]!
     controls.yaw = swimmer.yaw = createSwimmer(ME, entry(), environment).yaw
+    world.day.speed = choices.pace ?? 0
     controls.pitch = -0.08
     controls.activity = swimmer.activity = choices.activity
     controls.stroke = swimmer.stroke
@@ -648,7 +650,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     if (action === 'debug') debug.toggle()
     if (action === 'earlier' || action === 'later') {
       shift(world.day, action === 'later' ? 0.5 : -0.5)
-      if (!flying && mode === 'play') hud.say(clockFace(world.day.hour))
+      if (!flying && mode === 'play') hud.say(environment.tide ? `${clockFace(world.day.hour)} · Tide: ${tideNow(environment.tide, world.day, settings.units).now.toLowerCase()}` : clockFace(world.day.hour), 2.6)
     }
     if (flying) return
     if (added.some((f) => f.action?.(action))) return

@@ -4,6 +4,9 @@ import { entryChart, survey, type Survey } from './chart'
 import { clockFace } from './daylight'
 import { el } from './dom'
 import { act, pick, slide, type Row } from './rows'
+import { TideTable } from './tidetable'
+import { tideOf } from '../sim/tide'
+import type { Units } from './units'
 import { foot, type Screen } from './screens'
 import type { Choices } from './menus'
 
@@ -11,8 +14,9 @@ interface ExploreActions {
   choices: Choices
   weather: Weather
   /** The world behind the screen follows what is chosen for the place it shows. */
-  changed?(what: 'entry' | 'sea' | 'hour'): void
+  changed?(what: 'entry' | 'sea' | 'hour' | 'pace'): void
   picture(src?: string): void
+  units(): Units
   /** Goes in at the place that is already there. */
   enter(): void
   /** Leaves for another place. */
@@ -20,7 +24,10 @@ interface ExploreActions {
   back(): void
 }
 
-export type Plan = Pick<Choices, 'entry' | 'sea' | 'hour'> & { sky: number }
+export type Plan = Pick<Choices, 'entry' | 'sea' | 'hour' | 'pace'> & { sky: number }
+
+/** Seconds on the clock for each second in the water. */
+const PACES = [{ value: 0, label: 'Stands still' }, { value: 1, label: 'Real time' }, { value: 60, label: '1 hour a minute' }]
 
 /** Where to swim, where to walk in, and on what kind of day. */
 export class ExploreScreen implements Screen {
@@ -64,8 +71,8 @@ export class ExploreScreen implements Screen {
   }
 
   private current(): Plan {
-    const { entry, sea, hour } = this.actions.choices
-    return { entry, sea, hour, sky: skies.indexOf(this.actions.weather.choice) }
+    const { entry, sea, hour, pace } = this.actions.choices
+    return { entry, sea, hour, pace, sky: skies.indexOf(this.actions.weather.choice) }
   }
 
   open(): void {
@@ -125,11 +132,15 @@ export class ExploreScreen implements Screen {
         if (key === 'sky') actions.weather.choice = skies[plan.sky]!
         else {
           Object.assign(actions.choices, { [key]: value })
-          actions.changed?.(key as 'entry' | 'sea' | 'hour')
+          actions.changed?.(key as 'entry' | 'sea' | 'hour' | 'pace')
         }
       }
       name()
+      table.show(tide, plan)
     }
+    const tide = tideOf(info.id)
+    const table = new TideTable(actions.units)
+    table.show(tide, plan)
     const label = this.go.root.querySelector('.line-name')!
     const name = () => {
       const entry = info.entries.find((e) => e.id === plan.entry) ?? info.entries[0]!
@@ -141,9 +152,10 @@ export class ExploreScreen implements Screen {
       ...(days.length > 1 ? [pick({ name: 'Sea', help: '', options: days.map((d, value) => ({ value, label: d.name ?? 'Usual day' })), read: () => plan.sea, write: (v) => set('sea', v) })] : []),
       pick({ name: 'Sky', help: '', options: skies.map((label_, value) => ({ value, label: label_ })), read: () => plan.sky, write: (v) => set('sky', v) }),
       slide({ name: 'Time', help: '', from: 5, to: 21, step: 0.25, text: clockFace, parts: 8, read: () => plan.hour, write: (v) => set('hour', v) }),
+      pick({ name: 'Clock', help: '', options: PACES, read: () => plan.pace ?? 0, write: (v) => set('pace', v) }),
     ]
     this.day.replaceChildren(...rows.map((r) => r.root))
-    this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)))
+    this.chart.replaceChildren(entryChart(found, plan.entry, (id) => set('entry', id)), table.root)
     if (!this.others) this.root.querySelector<HTMLElement>('.entry[aria-pressed=true]')!.dataset.first = ''
   }
 
