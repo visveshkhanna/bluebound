@@ -17,7 +17,7 @@ function book() {
   const profile = createProfile()
   const store = new Store(profile, () => {})
   const notebook = new Notebook('la-jolla')
-  notebook.connect({ profile, settings: { keys: defaults, units: 'metric' } } as unknown as Game, store)
+  notebook.connect({ profile, save: () => store.save(), settings: { keys: defaults, units: 'metric' } } as unknown as Game, store)
   document.body.append(notebook.root)
   const tab = (name: string) => [...notebook.root.querySelectorAll<HTMLButtonElement>('.tab')].find(b => b.textContent === name)!.click()
   const focus = vi.spyOn(HTMLElement.prototype, 'focus')
