@@ -230,6 +230,10 @@ export class Crowd {
     if (lido) this.lanes.push(...lido.lanes)
     else this.findLanes()
 
+    if (lido) {
+      const [a, b, r] = lido.block
+      this.solid(a.x, a.z, b.x, b.z, r, 'platform')
+    }
     this.putTower()
     this.lifeguard = new Lifeguard(this, this.props.find((p) => p.kind === 'tower'), (x, z) => env.terrain.heightAt(x, z))
     const surfers = surfersOf(cast, entry, env, seed)

@@ -126,6 +126,8 @@ for (const [id, courses] of Object.entries(races)) {
         const to = destination(s, info)
         if (s.region) expect(to, s.region).toBeDefined()
         if (!to) continue
+        // Somewhere to climb to, and not to swim to.
+        if (g.id === 'platform') continue
         expect(within(info.bounds, to.x, to.z).x).toBe(to.x)
         expect(terrain.heightAt(to.x, to.z), s.text).toBeLessThan(0)
         marks.push(to)

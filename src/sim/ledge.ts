@@ -48,7 +48,7 @@ export function hauling(s: Swimmer, intent: Intent | undefined, env: Environment
   if (!s.haul) {
     // In the sea, waves and rock make this no way to get out.
     if ((env.waters?.body ?? 'sea') === 'sea' || !intent || s.ride || s.passage || s.vitals?.out) return false
-    if (!(intent.vertical > 0.5) || s.mode !== 'surface' || p.y < -0.5) return false
+    if (!(intent.vertical > 0.5) || (s.mode !== 'wade' && (s.mode !== 'surface' || p.y < -0.5))) return false
     const to = edgeAhead(s, env, intent.yaw)
     if (!to) return false
     s.haul = { time: 0, fromX: p.x, fromY: p.y, fromZ: p.z, toX: to.x, toY: to.y, toZ: to.z }
@@ -67,7 +67,9 @@ export function hauling(s: Swimmer, intent: Intent | undefined, env: Environment
   const before = { x: p.x, y: p.y, z: p.z }
   p.x = h.fromX + (h.toX - h.fromX) * over
   p.z = h.fromZ + (h.toZ - h.fromZ) * over
-  p.y = low + (h.toY - low) * ease(min(1, over * 1.35))
+  // Feet must be up by the time they reach the edge.
+  const way = Math.hypot(h.toX - h.fromX, h.toZ - h.fromZ)
+  p.y = max(low + (h.toY - low) * ease(min(1, over / max(0.3, 1 - 0.45 / way))), env.terrain.heightAt(p.x, p.z))
   v.x = (p.x - before.x) / TICK
   v.y = (p.y - before.y) / TICK
   v.z = (p.z - before.z) / TICK

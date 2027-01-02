@@ -28,6 +28,8 @@ export interface Lido {
   gates: { x: number; z: number }[]
   /** Metres that the deck lies lower than the sand people usually sit on. */
   low: number
+  /** The middle line of something big to walk around, and how far it reaches from there. */
+  block: [{ x: number; z: number }, { x: number; z: number }, number]
 }
 
 /** Middle of a lane, counted from the west. */
@@ -46,7 +48,7 @@ export function depthAt({ floor }: PoolPlan, z: number): number {
 const OPEN = 2
 
 export function lidoOf(plan: PoolPlan): Lido {
-  const { basin, lanes, clubhouse, court } = plan
+  const { basin, lanes, clubhouse, court, platform } = plan
   const end = 1.5
   return {
     lanes: Array.from({ length: lanes - OPEN }, (_, n) => n)
@@ -60,5 +62,6 @@ export function lidoOf(plan: PoolPlan): Lido {
       { x: court.west + 3, z: court.north + 3 },
     ],
     low: 0.6,
+    block: [{ x: 0, z: platform.north - platform.stairs }, { x: 0, z: platform.south }, platform.east + 0.3],
   }
 }

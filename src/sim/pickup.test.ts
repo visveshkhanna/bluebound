@@ -4,7 +4,7 @@ import { boatsStep, createBoat } from './boat'
 import { call, route } from './pickup'
 import { createSwimmer, createWorld } from './step'
 
-const sites = DAYS.filter(d => d === DAYS.find(w => w.site === d.site))
+const sites = DAYS.filter(d => d.info.moorings && d === DAYS.find(w => w.site === d.site))
 test.each(sites)('the boat reaches open water and slows on approach at $label', ({ info, env }) => {
   const world = createWorld()
   const b = createBoat(info.moorings![0]!)
