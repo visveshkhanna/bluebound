@@ -19,7 +19,17 @@ import type { Events } from './events'
 import type { Profile } from './profile'
 
 /** What a feature may reach. Getters change as play goes on, so read them when needed. */
+export interface Outing {
+  id: string
+  name: string
+  state(): string
+  story(): string
+  go(): void
+}
+
 export interface Game {
+  outings?: Outing[]
+  guidance?: { name: string; progress: number; at?: { x: number; z: number } }
   startRescue?(species?: string): boolean
   readonly site: Site
   readonly stage: Stage

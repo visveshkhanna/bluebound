@@ -1,3 +1,4 @@
+import { spell } from './spell'
 import { device } from '../input/device'
 import { menuCap } from '../input/keys'
 import type { Game } from '../game/game'
@@ -38,7 +39,10 @@ export class Finder {
     this.query.onkeydown = e => {
       if (e.key === 'Enter' && device.now === 'pad') {
         e.preventDefault()
-        this.spell()
+        spell(this.letters, this.query, 'Results', () => this.filter(), () => {
+          const first = this.list.querySelector<HTMLButtonElement>('.place')
+          ;(first ?? this.query).focus()
+        })
         return
       }
       if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -52,29 +56,6 @@ export class Finder {
       }
     }
     this.root.append(this.query, this.letters, el('div', { className: 'finder-tools' }, this.toggle, this.favourites), this.message, this.list)
-  }
-
-  private spell() {
-    const grid = this.letters
-    if (!grid.childElementCount) {
-      for (const cap of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,- ', 'Delete', 'Results']) {
-        grid.append(button(cap === ' ' ? 'Space' : cap, () => {
-          if (cap === 'Results') {
-            grid.hidden = true
-            const first = this.list.querySelector<HTMLButtonElement>('.place')
-            return (first ?? this.query).focus()
-          }
-          const q = this.query
-          q.value = cap === 'Delete' ? q.value.slice(0, -1) : (q.value + cap).slice(0, q.maxLength)
-          this.filter()
-        }))
-      }
-      grid.addEventListener('focusout', e => {
-        if (!grid.contains(e.relatedTarget as Node | null)) grid.hidden = true
-      })
-    }
-    grid.hidden = false
-    grid.querySelector('button')!.focus()
   }
 
   clear() {

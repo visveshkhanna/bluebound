@@ -1,0 +1,19 @@
+Seasonal wildlife notes
+
+Hanauma Bay and Waimea Bay • Some honu leave feeding grounds to nest at Lalo.
+https://www.fisheries.noaa.gov/pacific-islands/endangered-species-conservation/honu-count-help-us-find-numbered-sea-turtles-hawaii
+Waimea Bay • Hawaiian humpbacks usually visit November through April.
+https://hawaiihumpbackwhale.noaa.gov/about/about.html
+La Jolla • Leopard sharks gather in sheltered shallows in summer.
+https://aquarium.ucsd.edu/newsroom/southern-californian-sharks-rays-birch-aquarium
+Trunk Bay • Hawksbill nesting on St John peaks August through November.
+https://www.nps.gov/articles/viis-turtle-monitoring-2017.htm
+
+The particular animals present, migration cutoffs and seasonal changes in swell,
+visibility and temperature are game approximations. They are not forecasts.
+
+La Jolla • Gray whales pass San Diego in winter, returning north in spring.
+https://www.nps.gov/cabr/learn/nature/whale-watching.htm
+https://www.fisheries.noaa.gov/species/gray-whale
+The gray whale adapts the credited humpback.glb mesh with shorter flippers,
+an arched snout, dorsal knobs and mottled skin. See ../life/LICENSE.txt.

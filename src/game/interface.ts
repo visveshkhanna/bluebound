@@ -150,6 +150,7 @@ export class Interface implements Feature {
     const left = Math.min(canvas.width - wide, Math.max(0, this.at.x * sharp - wide / 2))
     const top = Math.min(canvas.height - tall, Math.max(0, this.at.y * sharp - tall / 2))
     panel.picture.getContext('2d')!.drawImage(canvas, left, top, wide, tall, 0, 0, panel.picture.width, panel.picture.height)
+    if (watched.creature) game.notebook.recognise(watched.creature, this.spot.distanceTo(game.cameras.camera.position), panel.picture)
     panel.picture.classList.add('taken')
   }
 
@@ -246,7 +247,7 @@ export class Interface implements Feature {
     const { x, y, z } = human.centre
     const level = stage.waterAt(x, z)
     const depth = level - y
-    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
+    hud.gauge.update(depth, level - site.terrain.heightAt(x, z), warmthAt(site.info.id, depth) + (game.herd.season?.temperature ?? 0) * Math.max(0, 1 - depth / 30), game.settings.units, drawn.mode === 'underwater' && !drawn.passage, dt, performance.now() / 1000)
   }
 
   private stop(): void {

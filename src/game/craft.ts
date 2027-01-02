@@ -387,7 +387,8 @@ export const craft: CreateFeature = async (game) => {
       heading = s.yaw
       if (!game.flying && crew.phase !== 'fall') {
         const d = Math.atan2(sin(turned), cos(turned))
-        controls.yaw += d
+        // More than this at once is being put somewhere else, as at the start of a race.
+        if (abs(d) < 0.3) controls.yaw += d
         if (crew.phase === 'mount' || crew.phase === 'haul') {
           const gap = (crew.phase === 'mount' ? c.yaw : s.yaw) - controls.yaw
           controls.yaw += Math.atan2(sin(gap), cos(gap)) * 0.03

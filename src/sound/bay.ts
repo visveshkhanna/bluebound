@@ -58,6 +58,10 @@ export class BaySound {
     for (const listener of this.listeners) listener(text)
   }
 
+  discover() {
+    if (this.active && this.settings.music) this.life?.music.discover(this.active.context.currentTime)
+  }
+
   get active() {
     return this.playing ? this.mix : undefined
   }

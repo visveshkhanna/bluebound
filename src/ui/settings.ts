@@ -23,6 +23,8 @@ export interface Settings extends Graphics {
   keys: Keys
   volume: number
   nature: number
+  ghost?: 'Best' | 'Friend' | 'Off'
+  month?: number
   music: number
   voices: number
   interface: number
@@ -128,6 +130,8 @@ const RANGES = {
 const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 'custom', 'showFps', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'byHand', 'rumble', 'fullScreen'] as const
 
 const CHOICES = {
+  ghost: ['Best', 'Friend', 'Off'],
+  month: Array.from({ length: 13 }, (_, i) => i),
   units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
   shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
   frameLimit: FRAME_LIMITS,
