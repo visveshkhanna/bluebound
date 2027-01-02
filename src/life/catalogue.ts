@@ -60,7 +60,6 @@ export const FISH: Readonly<Record<KindId, Entry>> = {
   spotty: { name: 'Spotty', latin: 'Notolabrus celidotus', note: 'The commonest fish of New Zealand’s sheltered shores. Females wear the single dark spot.' },
   blueCod: { name: 'Blue cod', latin: 'Parapercis colias', note: 'Lives only in New Zealand. It props itself on its fins and watches, then follows to see what you turn up.' },
   hottentot: { name: 'Hottentot seabream', latin: 'Pachymetopon blochii', note: 'Keeps to the kelp of South Africa’s cold west coast, and eats the weed and what grows on it.' },
-  rockcod: { name: 'Emerald rockcod', latin: 'Trematomus bernacchii', note: 'Lives on the sea floor around Antarctica, in water below zero. Proteins in its blood keep it from freezing.' },
   redside: { name: 'Lahontan redside', latin: 'Richardsonius egregius', note: 'The small fish of the shallows. In early summer both sexes wear a bright red stripe to spawn over gravel.' },
   rainbowTrout: { name: 'Rainbow trout', latin: 'Oncorhynchus mykiss', note: 'Brought here in the 1800s. Spots cover it right to the tip of its tail.' },
   brownTrout: { name: 'Brown trout', latin: 'Salmo trutta', note: 'A wary trout from Europe that lies in the shade of a boulder and hunts at dusk.' },

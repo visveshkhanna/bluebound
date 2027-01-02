@@ -115,7 +115,10 @@ size(['ballan'], 0.38, [1.5, 20], 'reef', [1, 2], 10)
 size(['cuckoo'], 0.28, [3, 30], 'reef', [1, 1], 7)
 size(['goldsinny', 'ornateWrasse'], 0.14, [1, 20], 'reef', [2, 5], 5)
 size(['polarCod'], 0.17, [1.5, 40], 'any', [10, 30], 18)
-size(['sculpin', 'rockcod'], 0.24, [1.5, 30], 'edge', [1, 1], 4)
+size(['sculpin'], 0.24, [1.5, 30], 'edge', [1, 1], 4)
+size(['emeraldRockcod'], 0.24, [2, 40], 'any', [1, 2], 8)
+size(['icefish'], 0.46, [6, 70], 'any', [1, 1], 12)
+size(['silverfish'], 0.15, [8, 90], 'any', [14, 34], 22)
 size(['greenling'], 0.38, [1.5, 20], 'reef', [1, 1], 7)
 size(['blackRockfish'], 0.38, [3, 30], 'reef', [6, 18], 14)
 size(['copperRockfish'], 0.36, [3, 30], 'reef', [1, 2], 5)
@@ -620,6 +623,7 @@ function creditsFor(nature: Nature, scene: Scene, middle: Shore['middle'], town:
     `Real: the line of the shore to about 30 metres, the hills and mountains, ${lake ? 'the height of the lake' : 'the depth of the open sea to about 2 kilometres'}, the climate, and which animals of the game live in these waters.`,
     `Invented: the beach, the ${lake ? 'lake' : 'sea'} floor near the shore, rocks${nature.coral ? ', reefs' : ''} and currents, plants one by one${town ? ', streets and houses' : ''}, and where animals stay. Waves${lake ? '' : ', tides'} and clarity are estimates. The same place is always invented the same way.`,
     'Elevation and sea floor: Terrain Tiles on the AWS Open Data registry, managed by Mapzen, a Linux Foundation project, https://registry.opendata.aws/terrain-tiles. The full list of sources is in Credits.',
+    ...(nature.coldLife?.ice ? [`The ice is invented. How much there is changes from day to day and year to year, and real ${nature.latitude < 0 ? 'Antarctic' : 'Arctic'} water kills within minutes without the right suit.`] : []),
     'Sea temperatures: World Ocean Atlas 2018, NOAA. Rain: Global Precipitation Climatology Centre, Deutscher Wetterdienst. Shorelines for the search: Natural Earth. Towns: GeoNames, CC BY 4.0.',
   ]
 }

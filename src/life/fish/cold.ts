@@ -30,5 +30,4 @@ export const cold = {
   spotty: { ...wrasse, looks: { spotty: 1 }, deep: 0.15, high: [0.2, 0.9] },
   blueCod: { ...sitter, looks: { blueCod: 1 }, high: [0.06, 0.3], low: 0.03, stay: [10, 40], manner: 'curious' },
   hottentot: { ...school, looks: { hottentot: 1 }, high: [0.5, 2], deep: 0.17 },
-  rockcod: { ...sitter, looks: { rockcod: 1 } },
 } as const satisfies Record<string, Kind>

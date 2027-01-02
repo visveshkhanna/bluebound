@@ -66,7 +66,7 @@ export function coldFish(p: Point, realm: Realm, { cold, warm }: Climate): Fish 
   const { latitude: a } = p
   const pick = (pack: string, kinds: Partial<Record<KindId, number | false>>): Fish =>
     ({ pack, kinds: Object.fromEntries(Object.entries(kinds).filter(([, n]) => n)) as Fish['kinds'] })
-  if (realm === 'polar') return south(p) ? pick('southern.bin', { rockcod: 22 }) : pick('atlantic.bin', { polarCod: 70, sculpin: 8, cod: warm > 3 && within(p, 60, 82, -30, 60) && 6 })
+  if (realm === 'polar') return south(p) ? pick('polar.bin', { emeraldRockcod: 46, icefish: 10, silverfish: 50 }) : pick('atlantic.bin', { polarCod: 70, sculpin: 8, cod: warm > 3 && within(p, 60, 82, -30, 60) && 6 })
   if (realm === 'northAtlantic') {
     const open = !baltic(p)
     return pick('atlantic.bin', { saithe: open && a > 54 && 60, goldsinny: open && a < 65 && 26, pollack: open && a < 70 && 14, ballan: open && a < 65 && 9, cod: a > 49 && 10, cuckoo: open && a < 64 && 5, sculpin: a > 51 && 5 })

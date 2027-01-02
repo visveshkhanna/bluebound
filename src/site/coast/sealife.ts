@@ -207,9 +207,12 @@ function colony({ start, beach, ground, out, inside }: Pick<Ground, 'start' | 'b
     const level = ground(nest.x, nest.z)
     if (steep || level < 1.7 || out(nest.x, nest.z) < 20 || !inside(sea.x, sea.z, 15) || -ground(sea.x, sea.z) < 2.4 || hypot(nest.x - start.x, nest.z - start.z) < 40) continue
     way.push([tenth(foot.x), tenth(foot.z)])
+    let wade = 4
+    while (wade < 30 && -ground(along(land - wade).x, along(land - wade).z) < 0.7) wade++
+    const shallow = along(land - wade)
     to.frost!.colony = {
       nests: [{ x: tenth(nest.x), z: tenth(nest.z), r: 9, count: 14 }, { x: tenth(along(land + 66).x), z: tenth(along(land + 66).z), r: 8, count: 9 }], way,
-      landing: { x: tenth(along(land - 5).x), z: tenth(along(land - 5).z) }, sea: { x: round(sea.x), z: round(sea.z), r: round(max(20, sqrt(-ground(sea.x, sea.z)) * 12)) }, swimming: 12,
+      landing: { x: tenth(shallow.x), z: tenth(shallow.z) }, sea: { x: round(sea.x), z: round(sea.z), r: round(max(20, sqrt(-ground(sea.x, sea.z)) * 12)) }, swimming: 12,
     }
     return
   }
