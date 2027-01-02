@@ -13,6 +13,7 @@ export class Response {
   private readonly foot = new Vector3()
   private returning = false
   private parked = false
+  private prone = 0
 
   constructor(private game: Game, readonly crowd = game.company?.crowd) {
     const tower = crowd?.props?.find(p => p.kind === 'tower')
@@ -33,6 +34,7 @@ export class Response {
   launch(p: Person) {
     if (!this.board || this.rider || !p.member.guard) return
     this.rider = p
+    this.prone = p.body.prone
     this.at.copy(p.body.position)
     this.returning = this.parked = false
   }
@@ -82,11 +84,15 @@ export class Response {
     Object.assign(p.body.position, v)
     if (wet && v.y < water - 0.4) p.body.mode = 'underwater'
     p.body.yaw = yaw
-    p.body.prone += Math.min(3 * TICK, Math.max(-3 * TICK, Number(wet) - p.body.prone))
+    this.prone += Math.min(3 * TICK, Math.max(-3 * TICK, Number(wet) - this.prone))
+    p.body.prone = this.prone
     if (!this.parked) {
       board.position.set(v.x + 0.45 * Math.cos(yaw) * (1 - p.body.prone), wet ? water + 0.06 : ground + 0.85, v.z - 0.45 * Math.sin(yaw) * (1 - p.body.prone))
       board.rotation.set(0, yaw, (1 - p.body.prone) * 1.4, 'YXZ')
-    } else board.position.y = Math.max(stage.groundAt(board.position.x, board.position.z) + 0.19, stage.waterAt(board.position.x, board.position.z) + 0.06)
+    } else {
+      board.rotation.z = 0
+      board.position.y = Math.max(stage.groundAt(board.position.x, board.position.z) + 0.19, stage.waterAt(board.position.x, board.position.z) + 0.06)
+    }
   }
 }
 
