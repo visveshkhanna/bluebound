@@ -94,7 +94,7 @@ const loose = (g: Game) => !g.swimmer.passage && !g.swimmer.ride && !g.swimmer.c
 
 declare('rise', { when: loose, label: (g) => (g.swimmer.mode === 'walk' || g.swimmer.passage ? 'Jump' : riding(g) === 'paddle' ? 'Stand up' : riding(g) ? 'Ride out' : 'Up') })
 declare('dive', { when: (g) => loose(g) && g.swimmer.mode !== 'walk', label: (g) => (riding(g) === 'paddle' ? 'Duck' : riding(g) ? 'Crouch' : g.swimmer.mode === 'wade' ? 'Swim' : 'Dive') })
-declare('fast', { when: loose, label: (g) => (g.swimmer.mode === 'walk' ? 'Run' : 'Faster') })
+declare('fast', { when: loose, label: (g) => (g.swimmer.mode === 'walk' ? 'Run' : g.swimmer.own ? 'Kick' : 'Faster') })
 declare('defend', {
   label: 'Push away',
   when({ world, me }) {

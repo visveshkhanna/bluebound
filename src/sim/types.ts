@@ -6,6 +6,7 @@ import type { Tide } from './tide'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
+import type { Strokes } from './strokes'
 import type { Sea } from './waves'
 import type { Wind } from './wind'
 
@@ -28,6 +29,9 @@ export interface Intent {
   anchor?: boolean
   /** Each stroke, or the sheet, is the player's own to work. */
   byHand?: boolean
+  /** How often the player has asked for a pull of the arms and a kick, for whoever times their own. */
+  pulls?: number
+  kicks?: number
   care?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
@@ -173,6 +177,9 @@ export interface Swimmer {
   stroke: Stroke
   /** 0 to 1 through the current stroke or kick cycle. On foot it only paces effort, not each step. */
   phase: number
+  /** The same for the legs of somebody who times their own strokes. `phase` is then that of the arms. */
+  legs?: number
+  own?: Strokes
   /** 0 to 1, how hard the swimmer is working. Drives animation and sound. */
   effort: number
   /** 0 is upright, 1 is stretched out flat in the water. */

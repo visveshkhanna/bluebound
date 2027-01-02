@@ -86,6 +86,7 @@ export class Interpolated {
     if (before.crew && source.crew) betweenCrews(before.crew, source.crew, t, now.crew!)
     now.yaw = mixAngle(before.yaw, source.yaw, t)
     now.phase = mixPhase(before.phase, source.phase, t)
+    if (before.legs !== undefined && source.legs !== undefined) now.legs = mixPhase(before.legs, source.legs, t)
     this.time = mix(this.beforeTime, this.world.time, t)
   }
 }

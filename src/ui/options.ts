@@ -205,11 +205,12 @@ export class Options implements Screen {
     const heading = (text: string): Row => ({ root: el('h3', { className: 'lines-heading' }, text), refresh() {} })
 
     return [
-      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
+      tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'strokes', 'byHand'], [
         pick({ name: 'Demand', help: 'How much the sea asks of you.', options: DEMANDS, ...keep('demand') }),
         flip({ name: 'Hints', help: 'Shows which keys are useful when something changes, and the guide for a first swim.', ...keep('hints') }),
         pick({ name: 'Units', help: 'For depth, distance, weight and temperature.', options: [{ value: 'metric', label: 'Metres' }, { value: 'imperial', label: 'Feet' }], ...keep('units') }),
         pick({ name: 'Surf stance', help: 'How you stand on a surfboard. Regular puts the left foot forward, goofy the right.', options: [{ value: 'regular', label: 'Regular' }, { value: 'goofy', label: 'Goofy' }], ...keep('stance') }),
+        pick({ name: 'Swimming strokes', help: 'Manual lets you time every pull and kick when swimming, snorkelling or freediving. Good rhythm glides far and saves breath.', options: [{ value: 'assisted', label: 'Assisted' }, { value: 'manual', label: 'Manual' }], ...keep('strokes') }),
         flip({ name: 'Paddle and sail by hand', help: 'In a kayak or on a board each key is a stroke on that side, and in a dinghy you hold the sheet yourself. Q changes it on the water.', ...keep('byHand') }),
         act('Play the guide again', 'Takes you through looking, walking in, swimming and diving once more.', () => {
           settings.guided = false

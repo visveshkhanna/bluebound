@@ -78,7 +78,7 @@ const MOVES: readonly (Binding | undefined)[] = ['forward', 'left', 'back', 'rig
 /** The key, controller button or touch button for something, as the player would name it. */
 export function buttonName(id: Binding, keys: Keys = names.keys): string {
   const onScreen = device.now === 'touch' || (device.now === 'keys' && scene.hands === 'mouse')
-  if (onScreen) return MOVES.includes(id) ? 'Stick' : `“${names.label(id)}”`
+  if (onScreen) return MOVES.includes(id) && !scene.open.includes(id) ? 'Stick' : `“${names.label(id)}”`
   if (device.now === 'keys') return capOf(keys[id])
   if (MOVES.includes(id)) return sticks()[0]
   // Anything without a button of its own is in the quick menu.

@@ -66,7 +66,8 @@ test('keys, a stick and a button do the same things', () => {
   expect(controls.read()).toMatchObject({ forward: 0, vertical: 0, dive: false })
   controls.lean(0, 1)
   controls.hold('dive', true)
-  expect(controls.read()).toEqual(keys)
+  // A stick pushed forward is one more pull for whoever times their own.
+  expect(controls.read()).toEqual({ ...keys, pulls: keys.pulls! + 1 })
   controls.hold('dive', false)
   controls.lean(-0.4, 0.5)
   expect(controls.read()).toMatchObject({ forward: 0.5, strafe: -0.4, vertical: 0 })

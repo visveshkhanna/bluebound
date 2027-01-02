@@ -88,7 +88,7 @@ export function forgetMoment(): void {
 /** The bodies and boats as they are now. A ride on a wave cannot be taken up again, and is left out. */
 export function bodiesOf(world: World, me: string): Pick<Moment, 'swimmer' | 'boats' | 'crafts' | 'day'> {
   const { time } = world
-  const { ride, abilities, ...rest } = world.swimmers[me]!
+  const { ride, abilities, own, legs, ...rest } = world.swimmers[me]!
   const swimmer = structuredClone(rest) as Swimmer
   const v = swimmer.vitals
   if (v?.hurt) v.hurt.at -= time

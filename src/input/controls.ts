@@ -51,6 +51,8 @@ export class Controls {
   /** Started with one press, until the next. */
   private readonly latched = new Set<Binding>()
   private readonly stick = { x: 0, y: 0 }
+  /** How often the way forward and the faster way were asked for, which are pulls and kicks for who times them. */
+  private readonly beats = { pulls: 0, kicks: 0 }
   private steady = false
   private glide = { yaw: 0, pitch: 0 }
   /** Whether one press may keep the swimmer rising or diving. Set by whoever knows where the swimmer is. */
@@ -130,10 +132,18 @@ export class Controls {
     this.onAction(action)
   }
 
+  /** No longer moves on by itself. */
+  halt(): void {
+    this.steady = false
+  }
+
   /** Right and forward, each from -1 to 1. */
   lean(x: number, y: number): void {
     if (!this.active) x = y = 0
-    if (Math.abs(y) > 0.6 && Math.abs(this.stick.y) <= 0.6) this.steady = false
+    if (Math.abs(y) > 0.6 && Math.abs(this.stick.y) <= 0.6) {
+      this.steady = false
+      if (y > 0) this.beats.pulls++
+    }
     this.stick.x = x
     this.stick.y = y
   }
@@ -182,7 +192,11 @@ export class Controls {
   }
 
   private began(key: Binding): void {
-    if (key === 'fast') this.rushing = !this.rushing
+    if (key === 'forward') this.beats.pulls++
+    if (key === 'fast') {
+      this.beats.kicks++
+      this.rushing = !this.rushing
+    }
     if (key === 'forward' || key === 'back') this.steady = false
     if (key !== 'rise' && key !== 'dive') return
     const on = this.latches(key) && !this.latched.has(key)
@@ -205,6 +219,7 @@ export class Controls {
       fast: this.lastsFast ? this.rushing : !!on('fast'),
       stroke: this.stroke,
       activity: this.activity,
+      ...this.beats,
     }
     this.tapped.clear()
     if (!intent.forward && !intent.strafe && !intent.vertical) this.rushing = false
@@ -298,6 +313,7 @@ export class Controls {
       e.preventDefault()
       if (!e.repeat && action) this.began(action)
       if (code === 'ArrowUp' || code === 'ArrowDown') this.steady = false
+      if (code === 'ArrowUp' && !action && !e.repeat) this.beats.pulls++
       if (action && this.latches(action)) return
       if (!e.repeat) this.tapped.add(code)
       this.held.add(e.code)

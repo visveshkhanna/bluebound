@@ -79,6 +79,8 @@ export interface Settings extends Graphics {
   stance: Stance
   /** In a kayak, on a board or in a dinghy every stroke and the sheet are the player's own. */
   byHand: boolean
+  /** Whether the player times every pull and kick when swimming. */
+  strokes: 'assisted' | 'manual'
   /** 1 asks nothing of the body and no animal attacks. 5 is as hard as the real sea. */
   demand: Demand
 }
@@ -117,6 +119,7 @@ export function createSettings(): Settings {
     character: 'man',
     stance: 'regular',
     byHand: false,
+    strokes: 'assisted',
     demand: 3,
   }
 }
@@ -132,7 +135,7 @@ const FLAGS = ['calmAnimals', 'shallow', 'spoken', 'hints', 'guided', 'invert', 
 const CHOICES = {
   ghost: ['Best', 'Friend', 'Off'],
   month: Array.from({ length: 13 }, (_, i) => i),
-  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'],
+  units: ['metric', 'imperial'], sprint: ['hold', 'toggle'], holds: ['hold', 'toggle'], hands: ['both', 'left', 'right', 'mouse'], padSticks: ['usual', 'swapped'], padNames: ['auto', 'xbox', 'playstation', 'nintendo'], stickSide: ['left', 'right'], character: ['man', 'woman'], stance: ['regular', 'goofy'], strokes: ['assisted', 'manual'],
   shadows: ['off', ...QUALITIES], density: QUALITIES, distance: QUALITIES, water: QUALITIES,
   frameLimit: FRAME_LIMITS,
 } as const satisfies Partial<Record<keyof Settings, readonly (string | number)[]>>
