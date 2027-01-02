@@ -1,23 +1,61 @@
-import { InstancedBufferAttribute, InstancedMesh, Matrix4, type Object3D } from 'three/webgpu'
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, type Object3D, type Vector3 } from 'three/webgpu'
 
 const matrix = new Matrix4()
+/** Squares along the side of a block. */
+const SIDE = 4
+
+interface Block {
+  whole: InstancedMesh
+  squares: InstancedMesh[]
+}
 
 /**
- * Splits things that stand still into squares of ground, each a mesh of its own, so that those out
- * of sight are not drawn. `stir` is how far the wind may carry any of them, in metres.
+ * Things that stand still, split into squares of ground, each a mesh of its own, so that those out
+ * of sight are not drawn. Far off, where many squares are in view at once, whole blocks of them are
+ * drawn instead. `stir` is how far the wind may carry any of them, in metres.
  */
-export function scatter(mesh: InstancedMesh, square: number, stir = 0.5): InstancedMesh[] {
-  const squares = new Map<string, number[]>()
-  for (let i = 0; i < mesh.count; i++) {
-    mesh.getMatrixAt(i, matrix)
-    const e = matrix.elements
-    const key = `${Math.floor(e[12]! / square)},${Math.floor(e[14]! / square)}`
-    const list = squares.get(key)
-    if (list) list.push(i)
-    else squares.set(key, [i])
+export class Scatter {
+  private readonly blocks: Block[] = []
+
+  constructor(private readonly square: number, private readonly stir = 0.5) {}
+
+  /** Puts what is in `mesh` into `group`. The mesh itself is no longer needed then. */
+  add(group: Object3D, mesh: InstancedMesh): void {
+    const all = Array.from({ length: mesh.count }, (_, i) => i)
+    for (const list of split(mesh, all, this.square * SIDE)) {
+      const parts = split(mesh, list, this.square)
+      const squares = parts.map((part) => this.pick(mesh, part))
+      const whole = parts.length > 1 ? this.pick(mesh, list) : squares.pop()!
+      for (const s of squares) s.visible = false
+      this.blocks.push({ whole, squares })
+      group.add(whole, ...squares)
+    }
+    mesh.dispose()
   }
-  const colours = mesh.instanceColor
-  return [...squares.values()].map((list) => {
+
+  /** Does the same with everything already within a group. */
+  addAll(group: Object3D): void {
+    for (const child of [...group.children]) {
+      if (!(child instanceof InstancedMesh)) this.addAll(child)
+      else {
+        child.removeFromParent()
+        this.add(group, child)
+      }
+    }
+  }
+
+  /** Call when the eye has moved. */
+  face(eye: Vector3): void {
+    for (const { whole, squares } of this.blocks) {
+      const close = squares.length > 0 && whole.boundingSphere!.distanceToPoint(eye) < this.square
+      if (whole.visible !== close) continue
+      whole.visible = !close
+      for (const s of squares) s.visible = close
+    }
+  }
+
+  private pick(mesh: InstancedMesh, list: readonly number[]): InstancedMesh {
+    const colours = mesh.instanceColor
     const part = new InstancedMesh(mesh.geometry, mesh.material, list.length)
     if (colours) part.instanceColor = new InstancedBufferAttribute(new Float32Array(list.length * 3), 3)
     list.forEach((from, to) => {
@@ -27,19 +65,20 @@ export function scatter(mesh: InstancedMesh, square: number, stir = 0.5): Instan
     part.castShadow = mesh.castShadow
     part.receiveShadow = mesh.receiveShadow
     part.computeBoundingSphere()
-    part.boundingSphere!.radius += stir
+    part.boundingSphere!.radius += this.stir
     return part
-  })
+  }
 }
 
-/** Does the same to everything scattered within a group. */
-export function scatterAll(group: Object3D, square: number, stir?: number): void {
-  for (const child of [...group.children]) {
-    if (!(child instanceof InstancedMesh)) scatterAll(child, square, stir)
-    else {
-      child.removeFromParent()
-      for (const part of scatter(child, square, stir)) group.add(part)
-      child.dispose()
-    }
+function split(mesh: InstancedMesh, list: readonly number[], size: number): number[][] {
+  const places = new Map<string, number[]>()
+  for (const i of list) {
+    mesh.getMatrixAt(i, matrix)
+    const e = matrix.elements
+    const key = `${Math.floor(e[12]! / size)},${Math.floor(e[14]! / size)}`
+    const there = places.get(key)
+    if (there) there.push(i)
+    else places.set(key, [i])
   }
+  return [...places.values()]
 }

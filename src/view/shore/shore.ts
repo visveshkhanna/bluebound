@@ -20,7 +20,7 @@ import type { Ground } from '../ground'
 import type { Frame, Layer, Quality } from '../stage'
 import { broadleaf } from './seaGrape'
 import { randomAt } from '../reef/reef'
-import { scatterAll } from '../scatter'
+import { Scatter } from '../scatter'
 
 const transform = new Object3D()
 const clock = () => uniform(0)
@@ -144,8 +144,10 @@ function uplands(group: Group, ground: Ground, leaves: MeshLambertNodeMaterial, 
 export class Shore implements Layer {
   readonly object = new Group()
   private wind = clock()
-  update({ time }: Frame) {
+  private readonly plants = new Scatter(SQUARE, 1)
+  update({ time, camera }: Frame) {
     this.wind.value = time
+    this.plants.face(camera.position)
   }
   private detail = new Group()
   constructor(ground: Ground, { from, to, steep, wood, hedge, palms, shrub: bush, thickets }: Plants, light: Node<'vec3'>, fallback = false) {
@@ -265,7 +267,7 @@ export class Shore implements Layer {
         if (Y > from - 0.25) grass(X, Y - 0.23, Z, r, r * 0.72, a, 0, rand() < 0.5 ? 0xffdb94 : 0xc4cc77)
       }
     }
-    scatterAll(this.object, SQUARE, 1)
+    this.plants.addAll(this.object)
   }
   setQuality(q: Quality) {
     this.detail.visible = q !== 'low'

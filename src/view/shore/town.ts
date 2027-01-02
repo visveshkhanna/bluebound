@@ -48,7 +48,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { STOREY, type Town, type TownInfo } from '../../site/town'
 import { randomAt } from '../reef/reef'
-import { scatter } from '../scatter'
+import { Scatter } from '../scatter'
 import type { SkyLight } from '../sky'
 import type { Frame, Layer } from '../stage'
 import type { Daylight } from '../water/sun'
@@ -236,6 +236,7 @@ function railing(block: Block, line: Town['rails'][number], groundAt: (x: number
 export class TownView implements Layer {
   readonly object = new Group()
   private readonly wind = uniform(0)
+  private readonly palms = new Scatter(GROVE)
 
   constructor(town: Town, { watch: stations = [] }: TownInfo, groundAt: (x: number, z: number) => number, noise: Texture, sky: SkyLight) {
     const blocks = new Map<string, Block>()
@@ -313,11 +314,11 @@ export class TownView implements Layer {
       mesh.setMatrixAt(i, o.matrix)
     }
     mesh.castShadow = mesh.receiveShadow = true
-    this.object.add(...scatter(mesh, GROVE))
-    mesh.dispose()
+    this.palms.add(this.object, mesh)
   }
 
-  update({ time }: Frame): void {
+  update({ time, camera }: Frame): void {
     this.wind.value = time
+    this.palms.face(camera.position)
   }
 }
