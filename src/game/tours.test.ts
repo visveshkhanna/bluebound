@@ -171,3 +171,14 @@ test('both polar guides float with the swimmer through the initial cold shock', 
     if (scuba) expect(game.guidance?.name).toContain('Descend')
   }
 })
+
+test('a recovering swimmer sees the wait instead of a Join button', () => {
+  const { game } = outing()
+  game.outings![1]!.go()
+  game.swimmer.vitals!.hurt = { by: 'reef', at: game.world.time }
+  const tour = game.outings![0]!
+  expect(tour.state()).toBe('Blocked')
+  expect(tour.story()).toContain('Resume for 12 s')
+  game.world.time += 12
+  expect(tour.state()).toBe('Join')
+})

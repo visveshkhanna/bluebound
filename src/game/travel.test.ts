@@ -20,10 +20,10 @@ test('travel waits for a safe surface and for a pursuing animal to break off', (
   expect(held(game)).toContain('Surface')
   game.swimmer.mode = 'surface'
   game.swimmer.vitals!.unsafe = true
-  expect(held(game)).toContain('danger')
+  expect(held(game)).toContain('reef')
   game.swimmer.vitals!.unsafe = false
   game.world.creatures = { hunter: { mood: 'stalk', target: 'me' } } as unknown as typeof game.world.creatures
-  expect(held(game)).toContain('danger')
+  expect(held(game)).toContain('nearby')
 })
 
 test('a warning to somebody else holds up travel only from close by', () => {
@@ -34,8 +34,8 @@ test('a warning to somebody else holds up travel only from close by', () => {
     return held(game)
   }
   expect(warn(30, 'other')).toBe('')
-  expect(warn(10, 'other')).toContain('danger')
-  expect(warn(30, 'me')).toContain('danger')
+  expect(warn(10, 'other')).toContain('nearby')
+  expect(warn(30, 'me')).toContain('nearby')
 })
 
 test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('visited regions have an open landing at $label', day => {
@@ -67,6 +67,9 @@ test('a cold swimmer gets a way to warm up until travel opens again', () => {
   const game = trip(DAYS[0]!)
   game.swimmer.vitals!.hurt = { by: 'cold', at: game.world.time }
   expect(held(game)).toContain('wetsuit')
-  game.world.time += 12
+  expect(held(game)).toContain('Resume for 12 s')
+  game.world.time += 4.3
+  expect(held(game)).toContain('Resume for 8 s')
+  game.world.time += 7.7
   expect(held(game)).toBe('')
 })

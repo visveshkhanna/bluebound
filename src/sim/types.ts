@@ -171,6 +171,7 @@ export interface Swimmer {
   jumpHeld?: boolean
   ladder?: boolean
   nearBoat?: boolean
+  ladderAt?: { x: number; z: number }
   /** Within reach of an edge to climb out at. */
   atEdge?: boolean
   /** Against a lane rope. */

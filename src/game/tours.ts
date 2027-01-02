@@ -50,10 +50,10 @@ export function tours(game: Game, buddy: () => Buddy) {
     const allowed = () => !trail ? 'No open trail here.' : !game.company?.buddy ? 'Wait for your buddy to arrive.' :
       game.site.info.polar && (game.swimmer.vitals?.heat ?? 1) < 0.72 ? 'Warm up in the refuge or boat before joining the guide.' :
       game.flying ? 'Land the drone first.' : held(game) || (!activities.find(a => a.id === id)?.allowed(game) ? 'This activity is unavailable here.' :
-        game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail leaves the shallows.' : '')
+        game.settings.shallow && trail.stops.some(p => game.site.terrain.heightAt(p.x, p.z) < sea.level - 4) ? 'This trail goes deeper than 4 m. Turn off shallow water in Settings.' : '')
     ;(game.outings ??= []).push({
       id: key, name: id === 'scuba' ? 'Scuba tour' : 'Snorkel tour',
-      state: () => activity === id ? 'Leave tour' : game.profile.totals[key] ? 'Again' : 'Join',
+      state: () => activity === id ? 'Leave tour' : allowed() ? 'Blocked' : game.profile.totals[key] ? 'Again' : 'Join',
       story: () => activity === id ? 'Leave the guide and continue swimming.' : allowed() || trail!.name + ' · Follow your buddy to ' + trail!.stops.length + ' stops in 5–8 minutes. ' + (id === 'scuba' ? 'Descend together, follow the reef and stop on the way up.' : 'Swim on the surface or duck dive at stops.') + (loan() ? ' Full wetsuit on loan until you come ashore.' : '') + ' Return here to leave.',
       go() {
         if (activity === id) { leave(); game.play(); say('Tour ended.'); return }

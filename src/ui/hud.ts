@@ -36,7 +36,6 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
   if (s.gear?.scooter && (s.charge ?? 1) > 0 && s.prone > 0.5) {
     return [['Shift + W', 'scooter'], ['C', 'dive'], ['Space', 'rise'], ['V', 'view'], ...KEEP, PAUSE]
   }
-  if (s.nearBoat) return [['Shift', 'faster'], ['V', 'view']]
   if (s.haul) return [['V', 'view']]
   if (s.atEdge && (s.mode === 'surface' || s.mode === 'wade')) return [['Space', 'climb out'], s.mode === 'wade' ? ['W', 'wade deeper'] : ['C', 'dive'], ['V', 'view'], ...KEEP, PAUSE]
   if (s.atRope && s.mode === 'surface') return [['C', 'duck under the rope'], ['V', 'view'], ...KEEP, PAUSE]
@@ -77,7 +76,6 @@ export function hintsFor(s: Readonly<Swimmer>, depth: number, demand = 3, racing
 export function promptFor(s: Readonly<Swimmer>): Hint | undefined {
   if (s.passage) return
   if (s.ladder) return ['G', 'Climb aboard']
-  if (s.nearBoat) return ['G', 'Board at the ladder']
   return
 }
 
@@ -164,7 +162,14 @@ export class Hud {
     this.meters.update(s.vitals, s.mode === 'underwater' && !s.passage, s.abilities.breath === Infinity, now)
 
     this.offered = s.vitals?.resting || typeof this.use === 'string' ? undefined : this.use ?? promptFor(s) ?? this.extra
-    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (!captured ? (['Click', 'to look around'] as Hint) : undefined)
+    const ladder = s.ladderAt
+    let bearing = ''
+    if (ladder && !s.ladder && !s.crew && !s.ride && !s.passage) {
+      const dx = ladder.x - s.position.x, dz = ladder.z - s.position.z
+      const degrees = Math.round(Math.atan2(dx, -dz) * 180 / Math.PI + 360) % 360
+      bearing = 'Ladder · ' + lengthIn(Math.hypot(dx, dz), this.settings.units) + ' · ' + degrees + '°'
+    }
+    const prompt = s.vitals?.resting ? undefined : this.use ?? this.offered ?? (bearing || (!captured ? (['Click', 'to look around'] as Hint) : undefined))
     const button = Array.isArray(prompt) ? describe(this.settings.keys, prompt[0]) : ''
     const message = typeof prompt === 'string' ? prompt : prompt?.[1] ?? ''
     const text = button + message

@@ -22,16 +22,20 @@ export function requestBoat(game: Game) {
   else hud.say('The boat needs a clear route. Try deeper water.', 5)
 }
 
-export function danger({ world, environment, me }: Journey, at: Point) {
+function hazard({ world, environment, me }: Journey, at: Point) {
   const { sea, terrain } = environment
-  if (sea.rip && offshore(sea.rip, at.x, sea.level, at.z, world.time, terrain.heightAt(at.x, at.z), sea.level) > 0.24) return true
+  if (sea.rip && offshore(sea.rip, at.x, sea.level, at.z, world.time, terrain.heightAt(at.x, at.z), sea.level) > 0.24) return 'Rip current. Swim across the flow until clear.'
   for (const id in world.creatures) {
     const a = world.creatures[id]!
     // A seal scolding somebody else along the beach is no danger here.
-    if (['warn', 'charge', 'stalk', 'bite'].includes(a.mood) && (a.target === me || gap(at, a.position) < (a.mood === 'warn' ? 15 : 45))) return true
-    if (a.species.endsWith('shark') && a.species !== 'Leopard shark' && gap(at, a.position) < 35) return true
+    if (['warn', 'charge', 'stalk', 'bite'].includes(a.mood) && (a.target === me || gap(at, a.position) < (a.mood === 'warn' ? 15 : 45))) return (a.species || 'Animal') + ' nearby. Back away slowly until it settles.'
+    if (a.species.endsWith('shark') && a.species !== 'Leopard shark' && gap(at, a.position) < 35) return a.species + ' nearby. Back away to at least 35 m.'
   }
-  return false
+  return ''
+}
+
+export function danger(game: Journey, at: Point) {
+  return !!hazard(game, at)
 }
 
 export function held(game: Journey) {
@@ -40,10 +44,13 @@ export function held(game: Journey) {
   if (s.passage || s.ride || s.crew) return 'Leave the boat or board to travel.'
   if (s.mode === 'underwater') return 'Surface to travel.'
   const v = s.vitals
-  if (v?.out || v?.unsafe || danger(game, s.position)) return 'Move clear of danger to travel.'
+  if (v?.out) return 'Resume and wait for rescue before travelling.'
+  const risk = hazard(game, s.position)
+  if (risk) return risk
+  if (v?.unsafe) return 'Resume and move clear of the reef, stingers or breaking waves.'
   if (v?.hurt && world.time - v.hurt.at < 12) {
-    if (v.hurt.by === 'cold') return 'Too cold. Warm up ashore or try a wetsuit in Swimmer.'
-    return 'Move clear of danger to travel.'
+    const cause = v.hurt.by === 'cold' ? 'Warm up ashore or try a wetsuit.' : 'Recovering from injury.'
+    return cause + ' Resume for ' + Math.ceil(12 - (world.time - v.hurt.at)) + ' s. Time pauses in menus.'
   }
   return ''
 }

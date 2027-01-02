@@ -182,12 +182,16 @@ export function aboard(s: Swimmer, input: Intent | undefined, world: World, env:
   s.boardHeld = input?.board
   s.ladder = false
   s.nearBoat = false
+  s.ladderAt = undefined
   const boats = world.boats ?? []
   for (let i = 0; !s.passage && i < boats.length; i++) {
     const b = boats[i]!
     const dx = p.x - b.x,
       dz = p.z - b.z
-    if (!b.pilot && dx * dx + dz * dz < 144) s.nearBoat = true
+    if (!b.pilot && dx * dx + dz * dz < 144) {
+      s.nearBoat = true
+      s.ladderAt = point(b, 1.6, 1.35)
+    }
     if (dx * dx + dz * dz > 25) continue
     const x = dx * cos(b.yaw) - dz * sin(b.yaw),
       z = dx * sin(b.yaw) + dz * cos(b.yaw)

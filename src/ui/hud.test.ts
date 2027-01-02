@@ -57,9 +57,16 @@ test('drag look leaves the boarding key visible beside a boat', () => {
   try {
     const hud = new Hud(createSettings(), true)
     hud.root.hidden = false
-    const swimmer = { mode: 'surface', abilities: {}, nearBoat: true } as Swimmer
+    const swimmer = { mode: 'surface', abilities: {}, nearBoat: true, position: { x: 0, y: 0, z: 0 }, ladderAt: { x: 4, z: 0 } } as Swimmer
     hud.update(swimmer, 5, 1, false)
+    expect(hud.root.querySelector('.prompt')?.textContent).toContain('90°')
+    expect(hud.offered).toBeUndefined()
+    expect(hintsFor(swimmer, 5)).toContainEqual(['C', 'dive'])
+    swimmer.ladder = true
+    hud.update(swimmer, 5, 1.5, false)
     expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('G')
+    swimmer.ladder = false
+    swimmer.ladderAt = undefined
     swimmer.nearBoat = false
     hud.update(swimmer, 5, 2, false)
     expect(hud.root.querySelector('.prompt kbd')?.textContent).toBe('Click')
