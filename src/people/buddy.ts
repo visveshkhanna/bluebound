@@ -16,6 +16,7 @@ export function paired(a: Activity): a is keyof typeof kit {
 
 export class Buddy {
   order: 'follow' | 'wait' | 'lead' | 'guide' | 'home' | 'help' | 'up' = 'follow'
+  touring = false
   goal?: Region
   anchor?: Vec3
   reserve = 1
@@ -103,7 +104,7 @@ export class Buddy {
     this.warned = alert
     if (v.sharing && !shared) message = 'Take my spare regulator'
     if (time >= this.until) p.gesture = undefined
-    if (!help && !low && time >= this.next && !p.gesture && distance < visibility) {
+    if (!this.touring && !help && !low && time >= this.next && !p.gesture && distance < visibility) {
       this.next = time + 8
       let near = min(visibility, 16)
       let animal
@@ -140,6 +141,7 @@ export class Buddy {
       x = a.x + lead * dx
       z = a.z + lead * dz
       if (this.order === 'guide') {
+        y = this.anchor.y
         x += 1.15 * dz / max(1, far)
         z -= 1.15 * dx / max(1, far)
       } else if (far < 3) {
@@ -159,6 +161,19 @@ export class Buddy {
     const stop = way < (help ? 0.35 : 0.7)
     const moving = hypot(s.velocity.x, s.velocity.z) > 0.3
     const alongside = v.sharing && way < 0.85
+    if (this.touring && !help) {
+      const hold = this.order === 'wait'
+      const yaw = hold || stop ? atan2(at.x - a.x, at.z - a.z) : atan2(-dx, -dz)
+      i.yaw = yaw
+      i.pitch = 0
+      i.forward = hold || stop ? max(-1, min(1, -dx * sin(yaw) - dz * cos(yaw))) : min(1, way * 0.75)
+      i.strafe = hold || stop ? max(-1, min(1, dx * cos(yaw) - dz * sin(yaw))) : 0
+      i.fast = !hold && way > 1.8
+      i.vertical = !scuba || y > -0.4 ? Number(b.mode === 'underwater') :
+        Math.abs(dy) < 0.1 ? 0 : max(-0.78, min(i.fast ? 0.24 : 1, dy * 2.5))
+      b.abilities.fastSwimSpeed = max(2.6, hypot(s.velocity.x, s.velocity.z) + 0.55)
+      return message
+    }
     const target = alongside || (stop && moving && this.order === 'follow' && !help) ? s.yaw :
       stop ? atan2(at.x - face.x, at.z - face.z) : atan2(-dx, -dz)
     const turn = atan2(sin(target - i.yaw), cos(target - i.yaw))
