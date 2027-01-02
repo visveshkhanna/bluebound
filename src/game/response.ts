@@ -1,4 +1,4 @@
-import { Vector3, type Group } from 'three/webgpu'
+import { Mesh, Vector3, type Group, type MeshStandardNodeMaterial } from 'three/webgpu'
 import type { Person } from '../people/crowd'
 import { TICK } from '../sim/types'
 import { rescueBoard } from '../view/boards'
@@ -28,7 +28,19 @@ export class Response {
   }
 
   dispose() {
-    this.board?.removeFromParent()
+    if (!this.board) return
+    this.board.removeFromParent()
+    const materials = new Set<MeshStandardNodeMaterial>()
+    this.board.traverse(part => {
+      if (!(part instanceof Mesh)) return
+      part.geometry.dispose()
+      materials.add(part.material)
+    })
+    for (const material of materials) {
+      material.map?.dispose()
+      material.dispose()
+    }
+    this.board = undefined
   }
 
   launch(p: Person) {

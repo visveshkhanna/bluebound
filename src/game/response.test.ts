@@ -1,4 +1,4 @@
-import { Group } from 'three/webgpu'
+import { Group, Mesh, MeshStandardNodeMaterial, Texture } from 'three/webgpu'
 import { expect, test, vi } from 'vitest'
 import type { Person } from '../people/crowd'
 import type { Game } from './game'
@@ -33,4 +33,26 @@ test('the rescue board lies flat on the water, waits through the dive and comes 
   team.recall()
   advance(600)
   expect(board.position.x).toBeCloseTo(0)
+})
+
+test('replacing a team releases the board and its paint once, leaving other boards alone', () => {
+  const scene = new Group()
+  const game = {
+    stage: { scene, groundAt: () => 0 }, site: { info: {} },
+    company: { crowd: { props: [{ kind: 'tower', x: 0, z: 0, yaw: 0 }] } },
+  } as unknown as Game
+  const team = new Response(game)
+  const paint = new Texture()
+  const material = new MeshStandardNodeMaterial({ map: paint })
+  const fin = new Mesh(undefined, material), plug = new Mesh(undefined, material)
+  scene.children[0]!.add(fin, plug)
+  const other = new Mesh()
+  scene.add(other)
+  const owned = [paint, material, fin.geometry, plug.geometry].map(item => vi.spyOn(item, 'dispose'))
+  const untouched = vi.spyOn(other.geometry, 'dispose')
+  team.dispose()
+  team.dispose()
+  for (const dispose of owned) expect(dispose).toHaveBeenCalledTimes(1)
+  expect(untouched).not.toHaveBeenCalled()
+  expect(scene.children).toEqual([other])
 })
