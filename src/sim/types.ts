@@ -24,6 +24,7 @@ export interface Intent {
   anchor?: boolean
   /** Each stroke, or the sheet, is the player's own to work. */
   byHand?: boolean
+  care?: boolean
   /** -1 to 1, relative to where the swimmer looks. */
   forward: number
   /** -1 to 1, positive is right. */
@@ -65,6 +66,12 @@ export interface Vitals {
   /** 0 to 1 of a full scuba tank. Only while diving with one. */
   tank?: number
   unsafe?: boolean
+  ears?: number
+  flooded?: 'mask' | 'tube'
+  sharing?: boolean
+  narcosis?: number
+  resting?: boolean
+  snagged?: boolean
   /** World time of the last injury, and what caused it. */
   hurt?: { at: number; by: string }
   /** World time of the last injury that broke the skin. */
@@ -74,7 +81,7 @@ export interface Vitals {
 }
 
 /** What is worn or carried. Ids come from the gear list. */
-export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt' | 'scooter', string>>
+export type Gear = Partial<Record<'mask' | 'fins' | 'suit' | 'tank' | 'board' | 'wrist' | 'belt' | 'knife' | 'scooter', string>>
 
 /** Someone on a surfboard. */
 export interface Ride {

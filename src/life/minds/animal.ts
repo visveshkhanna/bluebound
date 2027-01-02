@@ -80,6 +80,7 @@ export interface Build {
 
 /** A creature together with what goes on inside it. Plain data. */
 export interface Animal extends Creature {
+  snagged?: boolean
   kind: Kind
   build: Build
   /** Where it belongs, and how far it strays. */

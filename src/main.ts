@@ -1,6 +1,10 @@
+import { safeSurface } from './game/return'
+import { quiet } from './ui/speech'
+import { fallback, offline, supported } from './ui/offline'
 import { shift } from './sim/day'
 import { clockFace, DaylightControls } from './ui/daylight'
 import { BaySound } from './sound/bay'
+import { handheld } from './input/device'
 import { watchLayout } from './input/keys'
 import { createBoat, point } from './sim/boat'
 import { CRAFTS, dropCraft, HULLS, onHull } from './sim/craft'
@@ -38,6 +42,7 @@ import { leaveFor, takeTrip } from './ui/visit'
 import { lastVisit } from './game/store'
 import './ui/style.css'
 import './ui/hud.css'
+import './ui/touch.css'
 import { skies } from './view/weather'
 import { CameraRig } from './view/cameras'
 import { Avatar } from './view/character/avatar'
@@ -54,6 +59,7 @@ import { summon } from './game/minds'
 import { Events } from './game/events'
 import type { Feature, Game } from './game/game'
 import { activities } from './game/activities'
+import { Handling } from './game/handling'
 import { Interface } from './game/interface'
 import { createProfile } from './game/profile'
 
@@ -69,8 +75,9 @@ const screens = new Screens(settings)
 const trip = takeTrip()
 const before = trip ?? await lastVisit()
 const { place: asked, unknown } = placeIn(location.search)
-const place = asked ?? PLACES.find((p) => p.id === before?.site) ?? PLACES[0]!
-const loading = new Loading(place)
+const requested = asked ?? PLACES.find((p) => p.id === before?.site) ?? PLACES[0]!
+const place = await fallback(requested.id) ?? requested
+const loading = new Loading(place, settings.calmAnimals)
 show(settings)
 app.append(screens.root)
 screens.picture(loading.picture)
@@ -143,6 +150,17 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   stage.scene.add(human.object)
 
   const applySettings = () => {
+    if (herd.calm !== settings.calmAnimals) {
+      herd.calm = settings.calmAnimals
+      herd.enter(world)
+      notebook.habitat?.stop()
+      if (fish) {
+        fish.shoals.calm = settings.calmAnimals
+        fish.reset()
+      }
+      hud.clear()
+      quiet()
+    }
     show(settings)
     controls.keys = settings.keys
     stage.setGraphics(settings)
@@ -150,6 +168,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     photo.showKeys(settings.keys)
     sound.volume()
     controls.look = settings
+    handling.apply()
     cameras.reducedMotion = settings.reducedMotion
     cameras.fov = settings.fov
     saveSettings(settings)
@@ -158,8 +177,10 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const setPlaying = (on: boolean) => {
     redraw()
+    quiet()
     sound.play(on)
     mode = on ? 'play' : 'pause'
+    if (!on) handling.rest()
     clock.reset()
     arrange()
     if (on) controls.start()
@@ -271,6 +292,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
   const animalSights = herdSights(site, herd)
   const atlas = new Atlas(canvas, site.info.regions, {
+    calm: () => settings.calmAnimals,
     inside: (x, z) => {
       const to = within(site.info.bounds, x, z)
       return to.x === x && to.z === z
@@ -460,6 +482,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const planning = { choices, weather: stage.weather, picture: (src?: string) => screens.picture(src), travel, back }
   const explore = new ExploreScreen(site, {
     ...planning,
+    player: () => game,
     changed(what) {
       if (what === 'hour') world.day.hour = choices.hour
       else {
@@ -534,7 +557,14 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   const heading = el('header', {}, el('h1', {}, 'Bluebound'), el('p', { className: 'where' }, el('strong', {}, site.info.name), ` ${site.info.region}`), ...(unknown && !asked ? [el('p', { className: 'small' }, `There is no place called “${unknown}”, so this is ${site.info.name}.`)] : []))
   const main = new Menu(0.37, 'Main menu', heading, [
-    { name: again ? 'Continue' : 'Walk in', note: () => `${entryName()}, ${clockFace(world.day.hour)}`, go: () => swim() },
+    { name: again ? 'Continue' : 'Walk in', note: () => `${again?.surface && again.entry === choices.entry ? 'Last swim' : entryName()}, ${clockFace(world.day.hour)}`, go() {
+      const at = game.profile.visit?.surface
+      swim()
+      if (!again?.surface || !at || game.profile.visit?.site !== site.info.id || again.entry !== choices.entry) return
+      if (!safeSurface(game, at)) return hud.say('Conditions have changed. Starting from shore.', 5)
+      controls.yaw = game.swimmer.yaw = at.yaw
+      drop(at.x, at.z)
+    } },
     { name: 'Explore', note: () => 'Places, tides and times', go: () => screens.push(explore) },
     { name: 'Swimmer', note: () => 'Looks and gear', go: () => screens.push(swimmer) },
     shared.goals,
@@ -647,6 +677,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   }
   controls.onZoom = (steps) => mode === 'photo' ? (tripod.fov = Math.min(75, Math.max(12, tripod.fov * 1.08 ** steps))) : (flying ? drone.zoom(steps) : cameras.zoom(steps))
   controls.onAction = (action) => {
+    if (mode === 'play' && handling.action(action)) return
     if (action === 'photo') return frameUp(mode !== 'photo')
     if (mode === 'photo' && action !== 'earlier' && action !== 'later') return
     if (action === 'notebook') return read()
@@ -812,7 +843,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     save() {},
   }
   const shown = new Interface(game)
-  added.push(shown)
+  const handling = new Handling(game, screens, canvas)
+  added.push(handling, shown)
   screens.cue = (cue) => sound.ui(cue)
   sound.onCaption((text) => hud.caption(text))
 
@@ -846,6 +878,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   const stock = async () => {
     const loaded = await Fish.load(`${import.meta.env.BASE_URL}life/${site.info.fishPack ?? 'fish.bin'}`, SEED, site, stage)
     await stage.prepare(loaded.object, cameras.camera)
+    loaded.shoals.calm = settings.calmAnimals
     fish = loaded
     herd.bed = loaded.shoals.bed
     notebook.include(loaded.residents.map((r) => ({ id: r.id, ...FISH[r.id], where: placeOf(r) })))
@@ -883,6 +916,7 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
     panel.equip({
       animals: kinds,
       summon: (species) => !!call(species),
+      rescue: game.startRescue,
       join(species) {
         const found = animalSights.find((s) => (s.species ?? s.name) === species)
         let at = found?.land?.() ?? found?.where()
@@ -905,6 +939,9 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
         .map(([name, speed]) => ({ name, go: () => (trial.wind = speed) })),
       switches: [
         { name: 'Breath and strength run out', read: () => trial.limits, write: (on) => (trial.limits = on) },
+        { name: 'Snag on next dive', read: () => trial.snag, write: on => (trial.snag = on) },
+        { name: 'Flood mask on scuba', read: () => trial.flood, write: on => (trial.flood = on) },
+        { name: 'Empty scuba tank', read: () => trial.empty, write: on => (trial.empty = on) },
         { name: 'Nothing can harm you', read: () => trial.god, write: (on) => (trial.god = on) },
         { name: 'Frame rate', read: () => settings.showFps, write(on) {
           settings.showFps = on
@@ -920,7 +957,8 @@ function run(site: Site, stage: Stage, canvas: HTMLCanvasElement, cameras: Camer
   })
 
   // Fetched early so that changing who you are is quick. Choosing them tries again if this fails.
-  void filled.then(() => fetchAvatar(first.sex === 'man' ? 'woman' : 'man')).catch(() => {})
+  // Phones and tablets wait until then, and save the download.
+  if (!handheld) void filled.then(() => fetchAvatar(first.sex === 'man' ? 'woman' : 'man')).catch(() => {})
 
   if (import.meta.env.DEV) {
     Object.assign(window, {
@@ -983,6 +1021,7 @@ async function boot(place: Place): Promise<void> {
     return
   }
   const site = await loadSite(place.id)
+  if (supported) void offline(place.id, 'download')
   loading.ready(28, 'Building the shore and the waves')
   const stage = new Stage(site, canvas, new URLSearchParams(location.search).has('webgl'))
   const cameras = new CameraRig()

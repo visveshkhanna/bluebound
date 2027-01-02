@@ -258,8 +258,9 @@ function sail(world: World, c: Craft, crew: Crew | undefined, input: Intent | un
     c.set = true
     c.sheet = clamp(c.sheet - axis(input?.forward) * 0.75 * dt, 0.1, 1.45)
   } else {
-    if ((input?.forward ?? 0) > 0) c.set = true
-    if ((input?.forward ?? 0) < 0) c.set = false
+    // A stick pushed sideways to steer is never quite level.
+    if ((input?.forward ?? 0) > 0.3) c.set = true
+    if ((input?.forward ?? 0) < -0.4) c.set = false
     // Trimmed by someone who knows how, and let out when it heels too far.
     const best = clamp(wide - 0.33, 0.12, 1.4) + 0.9 * ramp(0.26, 0.5, abs(c.roll)) + 0.5 * ramp(7, 11, blow)
     c.sheet = mix(c.sheet, c.set ? min(1.45, best) : 1.65, 2.6 * dt)
@@ -302,9 +303,12 @@ function tiller(c: Craft, crew: Crew, input: Intent | undefined, along: number):
 /** What the blade does this moment: along the hull, round it and its weight on one side. */
 const stroke = { thrust: 0, turn: 0, tip: 0 }
 
+/** Sticks are never quite straight. */
+const firm = (v: number) => (abs(v) < 0.2 ? 0 : v)
+
 function paddle(c: Craft, crew: Crew, input: Intent | undefined, along: number): void {
-  const forward = axis(input?.forward)
-  const steer = -axis(input?.strafe)
+  const forward = firm(axis(input?.forward))
+  const steer = -firm(axis(input?.strafe))
   const fast = !!input?.fast
   const kayak = c.kind === 'kayak'
   const { byHand } = crew
@@ -348,7 +352,7 @@ function paddle(c: Craft, crew: Crew, input: Intent | undefined, along: number):
   const top = (kayak ? 2.45 : 2) * (fast ? 1 : 0.68)
   // A blade that the hull has caught up with pushes no more.
   const grip = clamp(back ? 1.2 + along / top : 1.5 - along / top, 0, 1.4)
-  const strength = wet * eased * (fast ? 1 : 0.62)
+  const strength = wet * eased * (fast ? 1 : 0.62) * (forward ? 0.4 + 0.6 * abs(forward) : 1)
   stroke.thrust = strength * grip * (back ? -1.35 : blade === 'sweep' ? 1.5 : 1.95) * (kayak ? 1 : 1.3)
   // With the blade upright beside the board, or drawn round wide.
   const arm = blade === 'sweep' ? 3.4 : back ? 2.5 : kayak ? 0.95 : 0.42

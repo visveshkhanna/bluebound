@@ -5,7 +5,7 @@ import { hintsFor } from './hud'
 test('the activity and gear controls are discoverable before the first dive', () => {
   for (const mode of ['walk', 'wade', 'surface', 'underwater']) {
     const hints = Object.fromEntries(hintsFor({ mode } as Swimmer, 2))
-    expect(hints).toMatchObject({ E: 'activity', B: 'gear', M: 'goals' })
+    expect(hints).toMatchObject({ Z: 'activity', B: 'gear', M: 'goals' })
   }
 })
 

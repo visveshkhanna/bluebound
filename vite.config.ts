@@ -1,0 +1,18 @@
+import { readFileSync, readdirSync } from 'node:fs'
+import { defineConfig } from 'vite'
+
+const index = {}
+for (const folder of readdirSync('public/sites', { withFileTypes: true })) {
+  if (!folder.isDirectory()) continue
+  const read = (file: string) => JSON.parse(readFileSync(`public/sites/${folder.name}/${file}.json`, 'utf8'))
+  const s = read('site')
+  Object.assign(index, { [s.id]: {
+    latitude: s.latitude, longitude: s.longitude, entries: s.entries.map(e => e.id),
+    fish: read('fish').species.map(f => f.id), life: s.regions.flatMap(r => r.life ?? []),
+    boat: !!s.moorings?.length, turtles: s.honu?.map(t => t.species === 'hawksbill' ? 'Hawksbill turtle' : 'Green turtle'),
+    rays: !!s.eagleRay, stingrays: !!s.stingrays?.length, offshore: !!s.offshore,
+    lions: !!s.seaLions?.length, sharks: !!s.leopardSharks?.length,
+  } })
+}
+
+export default defineConfig({ define: { __SITES__: JSON.stringify(index) } })

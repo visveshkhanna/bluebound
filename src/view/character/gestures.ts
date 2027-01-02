@@ -50,6 +50,22 @@ export function gesture(pose: Pose, kind: Gesture, { t, time, seed, aim, act }: 
   const drift = (k: number) => 0.012 * sin(time * (0.9 + 0.23 * k) + seed * 31 + k * 2)
   const own = seed - 0.5
   switch (kind) {
+    case 'ok':
+      place(right, [0.08, 0.11 + drift(1), -0.32], [1, -1, 0.1], [0, 0, -1], 0.36)
+      out.right = 1
+      return
+    case 'up':
+      place(right, [0.01, 0.24 + 0.08 * sin(t * 5), -0.25], [1, -1, 0], [-1, 0, 0], 1)
+      out.right = 1
+      return
+    case 'low':
+      place(right, [-0.18, -0.1, -0.22 + 0.035 * sin(6 * t)], [1, -1, 0], [0, 0, 1], 1)
+      out.right = 1
+      return
+    case 'problem':
+      place(right, [0, 0.03, -0.42], [1, -1, 0], [sin(t * 8), -1, 0], OPEN, 0.5 * sin(t * 8))
+      out.right = 1
+      return
     case 'nod':
       out.bow = 0.24 * sin(PI * min(1, t / 0.55)) + 0.14 * sin(PI * min(1, max(0, t - 0.6) / 0.45))
       return
@@ -57,6 +73,15 @@ export function gesture(pose: Pose, kind: Gesture, { t, time, seed, aim, act }: 
       const wave = sin(t * (8 + 2 * own))
       place(right, [0.15 + 0.06 * wave, 0.24 + 0.05 * own, -0.2], [0.6, -1, 0.2], [0, 0.1, -1], OPEN, 0.18 * wave)
       out.right = 1
+      return
+    }
+    case 'gather': {
+      const reach = between(0, 0.48, t) * (1 - between(0.83, 1.44, t))
+      place(right, [aim.x * 0.36 * reach, -0.22 + (aim.y * 0.5 + 0.22) * reach, -0.3 + (aim.z * 0.52 + 0.3) * reach],
+        [0.7, -1, 0.3], [0, -1, 0], between(0.58, 0.78, t) * 1.25)
+      out.right = 1
+      out.bow = 0.48 * reach
+      out.rate = 12
       return
     }
     case 'point': {

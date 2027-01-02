@@ -1,3 +1,4 @@
+import { counts } from './finds'
 import type { Swimmer } from '../sim/types'
 import type { SiteInfo } from '../site/site'
 import type { Happenings } from './events'
@@ -57,6 +58,24 @@ export const goals: Goal[] = [
     step('Dip below the surface', under),
     step('Come up for air', surface),
   ] },
+  { id: 'partners', name: 'Dive together',
+    story: 'Choose snorkelling, freediving or scuba. Tap Buddy for OK or hold it for more signals. Hold Equalise as you descend. In the easy modes your ears clear automatically.',
+    steps: [
+      step('Signal OK to your buddy', o => !!o.profile.totals.buddyOK),
+      step('Dive with your buddy', o => under(o) && ['scuba', 'freedive', 'snorkel'].includes(o.swimmer.activity) && !!o.profile.totals.pairedDives),
+      step('Return to the surface and clear your snorkel if needed', o => surface(o) && !o.swimmer.vitals?.flooded),
+    ],
+  },
+  { id: 'tidy', name: 'Before the tide turns', story: 'A bottle left beside a towel can be out over the reef by dusk. Start beside the entry and follow the drift.',
+    steps: [step('Pick up litter and empty your mesh bag at the blue bin, a guard or a boat', o => counts(o.profile).has('clean'))] },
+  { id: 'ring', name: 'A bare finger', story: 'A bather felt a gold band slip off on the way in. Watch for a glint where the waves turn back near the entry.',
+    steps: [step('Find the ring and bring it to the waiting bather', o => counts(o.profile).has('returned'))] },
+  { id: 'field', name: 'A shelf of small things', story: 'What the waves polish tells a story. Look along the waterline and leave fragile things in place.',
+    steps: [step('Log three finds, including distinct sounds', o => counts(o.profile).finds >= 3)] },
+  { id: 'listen', name: 'Below the breakers', story: 'Listen up for birds and out to sea for surf. Dip under and aim down over rock for a crackle of shrimp.',
+    steps: [step('Record two different sources with the recorder', o => counts(o.profile).sources >= 2)] },
+  { id: 'release', name: 'A line pulled tight', story: 'Sometimes a float moves against the current. Watch for a report from the beach. Give the animal room while you call for help.',
+    steps: [step('Help wildlife when a line is spotted', o => counts(o.profile).has('help'))] },
   { id: 'gaps', site: hanauma, name: 'Two doors in the reef',
     story: 'The breakers draw a white line across the bay. A sandy channel leads through it to the open water where the ray feeds.',
     steps: [
@@ -221,4 +240,25 @@ export function advance(goal: Goal, progress: number, o: Observation): number {
   if (next.region && !at) return progress
   if (at && Math.hypot(x - at.x, z - at.z) > at.radius) return progress
   return next.test(o) ? (goal.steps.indexOf(next) + 1) / goal.steps.length : progress
+}
+
+/** Keep step counts and reward ids so changing comfort never costs progress. */
+export function gentle(goal: Goal): Goal {
+  const steps = [...goal.steps]
+  switch (goal.id) {
+    case 'grass':
+      steps[2] = region('Surface over the sand flats', 'Sand flats', surface)
+      return { ...goal, steps, story: 'Follow the edge of the meadow until the grass gives way to white sand.' }
+    case 'shores':
+      steps[1] = region('Dip below the surface over Shores sand', 'Shores sand', under)
+      return { ...goal, steps, story: 'In the shallows off Shores, look for ripples in the sand.' }
+    case 'forest':
+      steps[0] = region('Swim out from the Cove', 'The Cove')
+      return { ...goal, steps, story: 'Beyond the ledges, tall kelp casts a shifting shadow across the reef.' }
+    case 'song':
+      steps[2] = region('Slip underwater and listen to the ocean', 'Whale waters', under)
+      return { ...goal, steps, name: 'Offshore sounds', story: 'Listen for the waves fading as you slip below the surface.' }
+    default:
+      return goal
+  }
 }

@@ -81,3 +81,18 @@ test('a save from before there were kayaks opens with nothing lost', async () =>
   expect(decoded.profile).toEqual((await unpack(file)).profile)
   expect(decoded.profile.skills).toMatchObject({ swimming: 0.4, paddling: 0, sailing: 0 })
 })
+
+test('swim positions and favourites survive file transfer and concurrent edits', async () => {
+  const profile = createProfile()
+  profile.favourites = ['waimea-bay']
+  profile.visit = { site: 'waimea-bay', activity: 'snorkel', entry: 'beach', hour: 13, surface: { x: -2, z: 100, yaw: -0.5 } }
+  expect((await unpack(pack({ profile, photos: [] }))).profile).toEqual(profile)
+  const other = structuredClone(profile)
+  other.favourites!.push('trunk-bay')
+  expect(combine(other, profile, { ...profile, favourites: [] }).favourites).toEqual(['trunk-bay'])
+  profile.visit.surface!.yaw = NaN
+  await expect(unpack(pack({ profile, photos: [] }))).rejects.toThrow()
+  profile.visit = undefined
+  profile.favourites.push('unknown')
+  await expect(unpack(pack({ profile, photos: [] }))).rejects.toThrow()
+})

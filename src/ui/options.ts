@@ -1,4 +1,7 @@
-import { allowed, assign, bindings, nameOf, physical, type Binding } from '../input/keys'
+import { PAD_BUTTONS, type PadButton, type PadUse } from '../input/actions'
+import { device, handheld } from '../input/device'
+import { allowed, assign, bindings, capOf, layOut, padCap, physical, type Binding } from '../input/keys'
+import { quiet, speak, voices } from './speech'
 import { el } from './dom'
 import { act, custom, explain, flip, pick, slide, type Help, type Row } from './rows'
 import { foot, type Screen } from './screens'
@@ -7,17 +10,27 @@ import { createSettings, FRAME_LIMITS, presetOf, type Demand, type Graphics, typ
 
 export const KEY_NAMES: Record<Binding, string> = {
   forward: 'Forward', left: 'Left', back: 'Back', right: 'Right', fast: 'Run or swim faster',
-  rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke', activity: 'Change activity',
+  rise: 'Rise or stand up', dive: 'Dive', stroke: 'Change stroke or steering', activity: 'Change activity',
   earlier: 'Half an hour earlier', later: 'Half an hour later', torch: 'Dive torch',
   photo: 'Take photos', notebook: 'Notebook',
-  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave boat', call: 'Call or stop the boat', skip: 'Skip guide',
+  camera: 'Change view', drone: 'Drone view', boat: 'Board or leave a boat', call: 'Call the boat, or anchor', skip: 'Skip guide',
+  use: 'Use nearest / hold to record', recorder: 'Take out recorder',
   inspect: 'Study an animal', gear: 'Gear', goals: 'Goals', defend: 'Push an animal away',
+  care: 'Equalise, clear or untangle', buddy: 'Buddy OK / hold for signals',
+  auto: 'Keep moving forward', more: 'Quick menu',
+  lookLeft: 'Look left', lookRight: 'Look right', lookUp: 'Look up', lookDown: 'Look down',
 }
+
+const PAD_USES: readonly { value: PadUse; label: string }[] = [
+  { value: 'act', label: 'What is offered' }, ...bindings.filter((b) => !['forward', 'left', 'back', 'right'].includes(b)).map((value) => ({ value, label: KEY_NAMES[value] })),
+  { value: 'pause', label: 'Pause' }, { value: 'none', label: 'Nothing' },
+]
+const HAND_KEYS = ['keys', 'sensitivity', 'invert', 'sprint', 'holds', 'hands', 'pad', 'padLook', 'deadZone', 'padSticks', 'padNames', 'rumble', 'touchLook', 'touchSize', 'stickSide', 'fullScreen'] as const
 
 const DEMANDS: readonly { value: Demand; label: string; help: string }[] = [
   { value: 1, label: '1  Drift', help: 'Your breath never runs out, you never tire, and nothing attacks.' },
-  { value: 2, label: '2  Easy', help: 'Breath and strength have gentle limits. Animals may warn you off, but never bite.' },
-  { value: 3, label: '3  Real', help: 'Limits are those of a healthy beginner. Dangerous animals attack only rarely, when provoked or hunting.' },
+  { value: 2, label: '2  Easy', help: 'Gentle limits. Ears and masks clear automatically. Animals may warn you off, but never bite.' },
+  { value: 3, label: '3  Real', help: 'Beginner limits. Equalise on descent and clear water from your mask or snorkel. Dangerous animals rarely attack.' },
   { value: 4, label: '4  Hard', help: 'Breath and strength run down faster, and animals lose patience sooner.' },
   { value: 5, label: '5  The sea', help: 'Real human limits, cold and bold predators. Watch your depth and know your way out.' },
 ]
@@ -52,7 +65,7 @@ interface OptionActions {
 export class Options implements Screen {
   readonly root = el('section', { className: 'options' })
   readonly reach = 0.58
-  private readonly parts: Tab[]
+  private parts: Tab[]
   private readonly tabs: Tabs
   private readonly list = el('div', { className: 'lines' })
   private readonly name = el('h3')
@@ -65,6 +78,10 @@ export class Options implements Screen {
 
   constructor(private readonly settings: Settings, private readonly actions: OptionActions) {
     this.parts = this.build()
+    globalThis.speechSynthesis?.addEventListener('voiceschanged', () => {
+      this.parts = this.build()
+      if (this.root.isConnected && this.parts[this.tabs.at]?.id === 'sound') this.turn(this.tabs.at, true)
+    })
     this.tabs = new Tabs(this.parts.map((p) => p.name), (to, byHand) => this.turn(to, byHand))
     this.root.setAttribute('role', 'dialog')
     this.root.setAttribute('aria-label', 'Settings')
@@ -86,6 +103,7 @@ export class Options implements Screen {
   }
 
   close(): void {
+    quiet()
     clearInterval(this.timer)
     this.listen(undefined)
   }
@@ -129,6 +147,10 @@ export class Options implements Screen {
       read: () => settings[key],
       write: (value: Settings[K]) => {
         settings[key] = value
+        if (['spoken', 'voice', 'speechRate', 'speechVolume', 'volume'].includes(key)) {
+          quiet()
+          speak(settings, 'Welcome to Bluebound.')
+        }
         actions.changed()
       },
     })
@@ -165,12 +187,25 @@ export class Options implements Screen {
     )
     const resets = (name: string, keys: readonly (keyof Settings)[]) =>
       act(`Reset ${name}`, 'Puts everything on this tab back to how it was when you first played.', () => {
+        quiet()
         const fresh = createSettings()
         for (const key of keys) Object.assign(settings, { [key]: fresh[key] })
         actions.changed()
         this.refresh()
       }, 'reset')
     const tab = (id: string, name: string, keys: readonly (keyof Settings)[], rows: Row[]): Tab => ({ id, name, keys, rows: [...rows, resets(name.toLowerCase(), keys)] })
+
+    const padSeen = () => device.now === 'pad' || [...(navigator.getGamepads?.() ?? [])].some(Boolean)
+    const touched = () => handheld || device.now === 'touch' || settings.hands === 'mouse' || navigator.maxTouchPoints > 0
+    /** A line that is left out while it would mean nothing. */
+    const only = (row: Row, when: () => boolean): Row => ({
+      root: row.root,
+      refresh() {
+        row.root.hidden = !when()
+        row.refresh()
+      },
+    })
+    const heading = (text: string): Row => ({ root: el('h3', { className: 'lines-heading' }, text), refresh() {} })
 
     return [
       tab('game', 'Game', ['demand', 'hints', 'units', 'stance', 'byHand'], [
@@ -195,20 +230,63 @@ export class Options implements Screen {
         pick({ name: 'Frame limit', help: 'Fewer frames keep a laptop cooler and quieter.', options: FRAME_LIMITS.map((value) => ({ value: value as number, label: value ? `${value} a second` : 'None', none: !value })), ...keep('frameLimit') }),
         flip({ name: 'Show frame rate', help: 'Keeps the number of frames a second in the corner while you swim.', ...keep('showFps') }),
       ]),
-      tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface'], [
+      tab('sound', 'Sound', ['volume', 'nature', 'music', 'voices', 'interface', 'spoken', 'voice', 'speechVolume', 'speechRate'], [
         slide({ name: 'Everything', help: 'The loudness of all sound together.', from: 0, to: 1, step: 0.05, text: percent, ...keep('volume') }),
         slide({ name: 'Nature', help: 'Surf, wind, rain, birds and the crackle of the reef.', from: 0, to: 1, step: 0.05, text: percent, ...keep('nature') }),
         slide({ name: 'Music', help: 'Quiet chords that come and go.', from: 0, to: 1, step: 0.05, text: percent, ...keep('music') }),
         slide({ name: 'Voices', help: 'People on the beach and in the water.', from: 0, to: 1, step: 0.05, text: percent, ...keep('voices') }),
+        flip({ name: 'Spoken guide', help: 'Reads the guide, hints, warnings and animal notes. Uses your browser’s voices.', ...keep('spoken') }),
+        pick({ name: 'Guide voice', help: 'Choose a voice installed on this device for offline use.', options: [
+          { value: '', label: voices().length ? 'Automatic' : 'No voices' },
+          ...voices().map(v => ({ value: v.voiceURI, label: v.name, help: v.lang + (v.localService ? ' · On device' : ' · Online') })),
+        ], ...keep('voice') }),
+        slide({ name: 'Reading speed', help: 'How quickly the guide speaks.', from: 0.5, to: 2, step: 0.1, text: n => n.toFixed(1) + '×', parts: 15, ...keep('speechRate') }),
+        slide({ name: 'Guide volume', help: 'The loudness of the spoken guide.', from: 0, to: 1, step: 0.05, text: percent, ...keep('speechVolume') }),
         slide({ name: 'Menus and chimes', help: 'Sounds of these screens, and the chimes for animals and goals.', from: 0, to: 1, step: 0.05, text: percent, ...keep('interface') }),
       ]),
-      tab('controls', 'Controls', ['keys', 'sensitivity', 'invert', 'sprint'], [
+      tab('controls', 'Controls', HAND_KEYS, [
+        pick({
+          name: 'Hands', help: 'What you play with. One hand gets keys, controller or touch buttons that all lie within its reach, and presses that keep going.',
+          options: [
+            { value: 'both', label: 'Both' },
+            { value: 'left', label: 'Left only', help: 'W and S walk, A and D turn, R and F look up and down. On a controller everything is on the left side.' },
+            { value: 'right', label: 'Right only', help: 'I and K walk, J and L turn, P and H look up and down. On a controller everything is on the right side.' },
+            { value: 'mouse', label: 'Mouse only', help: 'Buttons stay on the screen. Drag to look, and click the right button to move on by yourself.' },
+          ],
+          read: () => settings.hands,
+          write: (value) => {
+            settings.hands = value
+            layOut(settings.keys, value)
+            actions.changed()
+            this.refresh()
+          },
+        }),
         slide({ name: 'Mouse sensitivity', help: 'How far the view turns as the mouse moves.', from: 0.2, to: 3, step: 0.1, text: (n) => n.toFixed(1), parts: 14, ...keep('sensitivity') }),
         flip({ name: 'Invert look', help: 'Pulling the mouse towards you looks up, as in an aircraft.', ...keep('invert') }),
         pick({ name: 'Sprint', help: 'Whether you hold the key to run and swim faster, or press it once.', options: [{ value: 'hold', label: 'Hold' }, { value: 'toggle', label: 'Press once' }], ...keep('sprint') }),
+        pick({ name: 'Rise and dive', help: 'Whether you hold the key to go up or down in the water, or press it once to start and once more to stop.', options: [{ value: 'hold', label: 'Hold' }, { value: 'toggle', label: 'Press once' }], ...keep('holds') }),
+        only(heading('Controller'), padSeen),
+        ...[
+          slide({ name: 'Stick sensitivity', help: 'How fast the view turns with the stick pushed right over.', from: 0.2, to: 3, step: 0.1, text: (n) => n.toFixed(1), parts: 14, ...keep('padLook') }),
+          slide({ name: 'Dead zone', help: 'How far a stick moves before it counts. Raise it if the view drifts by itself.', from: 0.05, to: 0.5, step: 0.05, text: percent, parts: 9, ...keep('deadZone') }),
+          pick({ name: 'Sticks', help: 'Which stick moves and which one looks.', options: [{ value: 'usual', label: 'Left moves' }, { value: 'swapped', label: 'Right moves' }], ...keep('padSticks') }),
+          flip({ name: 'Vibration', help: 'The controller or phone shakes when something hits you or comes at you.', ...keep('rumble') }),
+          pick({ name: 'Button names', help: 'What the buttons are called on screen.', options: [{ value: 'auto', label: 'As connected' }, { value: 'xbox', label: 'Xbox' }, { value: 'playstation', label: 'PlayStation' }, { value: 'nintendo', label: 'Nintendo' }], ...keep('padNames') }),
+          ...PAD_BUTTONS.filter((b) => b !== 'menu').map((b) => this.padRow(b)),
+        ].map((row) => only(row, padSeen)),
+        only(heading('Touch screen'), touched),
+        ...[
+          slide({ name: 'Drag sensitivity', help: 'How far the view turns as a finger drags across the picture.', from: 0.2, to: 3, step: 0.1, text: (n) => n.toFixed(1), parts: 14, ...keep('touchLook') }),
+          slide({ name: 'Button size', help: 'For the stick and the buttons on the picture.', from: 0.8, to: 1.4, step: 0.05, text: percent, parts: 12, ...keep('touchSize') }),
+          pick({ name: 'Stick side', help: 'Where the stick is. The buttons are on the other side.', options: [{ value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }], ...keep('stickSide') }),
+          flip({ name: 'Full screen', help: 'Fills the whole screen while you play, where the browser allows it.', ...keep('fullScreen') }),
+        ].map((row) => only(row, touched)),
+        heading('Keys'),
         ...bindings.map((k) => this.keyRow(k)),
       ]),
-      tab('comfort', 'Comfort', ['textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
+      tab('comfort', 'Comfort', ['calmAnimals', 'shallow', 'textSize', 'reducedMotion', 'lookRound', 'highContrast', 'safeColours', 'captions', 'hudOpacity'], [
+        flip({ name: 'Calm animals', help: 'Keeps threatening animals and large visitors away. Stories offer other ways to finish.', ...keep('calmAnimals') }),
+        flip({ name: 'Avoid deep water', help: 'While swimming, turn gently back towards shore as the bottom drops to six metres.', ...keep('shallow') }),
         slide({ name: 'Text size', help: 'For every screen and everything shown while you swim.', from: 0.8, to: 1.5, step: 0.05, text: percent, parts: 14, ...keep('textSize') }),
         flip({ name: 'Reduce motion', help: 'Steadies the camera and lets screens change without sliding.', ...keep('reducedMotion') }),
         flip({ name: 'Look round', help: 'In first person, the view turns a little by itself towards a large animal that comes near out of sight. Never with reduced motion.', ...keep('lookRound') }),
@@ -218,6 +296,27 @@ export class Options implements Screen {
         slide({ name: 'Display strength', help: 'How solid the meters, compass and hints look while you swim.', from: 0.4, to: 1, step: 0.05, text: percent, parts: 12, ...keep('hudOpacity') }),
       ]),
     ]
+  }
+
+  private padRow(b: PadButton): Row {
+    const { settings, actions } = this
+    const row = pick<PadUse>({
+      name: padCap(b), help: 'What this button does. With one hand, the buttons in reach have jobs of their own.',
+      options: PAD_USES, read: () => settings.pad[b],
+      write: (use) => {
+        settings.pad[b] = use
+        actions.changed()
+      },
+    })
+    row.root.classList.add('pad-line')
+    return {
+      root: row.root,
+      refresh() {
+        row.root.firstElementChild!.textContent = padCap(b)
+        row.root.setAttribute('aria-label', padCap(b))
+        row.refresh()
+      },
+    }
   }
 
   private keyRow(k: Binding): Row {
@@ -232,7 +331,7 @@ export class Options implements Screen {
     button.onblur = () => this.waiting === k && this.listen(undefined)
     const refresh = () => {
       const taken = this.clash?.other === k
-      button.textContent = this.waiting === k && !this.clash ? 'Press a key' : nameOf(this.waiting === k ? this.clash!.code : settings.keys[k])
+      button.textContent = this.waiting === k && !this.clash ? 'Press a key' : capOf(this.waiting === k ? this.clash!.code : settings.keys[k])
       button.setAttribute('aria-label', `${KEY_NAMES[k]}, ${button.textContent}`)
       root.classList.toggle('waiting', this.waiting === k)
       root.classList.toggle('clash', taken || (this.waiting === k && !!this.clash))
@@ -254,7 +353,8 @@ export class Options implements Screen {
   /** Every key belongs to the line that waits for one. */
   private capture(e: KeyboardEvent): boolean {
     const k = this.waiting!
-    if (e.repeat) return true
+    // A controller moves through the menus with keys of its own.
+    if (e.repeat || (!e.isTrusted && e.code !== 'Escape')) return true
     if (e.code === 'Escape') {
       this.listen(undefined)
       return true

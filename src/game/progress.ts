@@ -1,12 +1,13 @@
 import { beach, CRAFTS, takeCraft, type CraftKind } from '../sim/craft'
 import { refusal } from '../sim/launch'
+import { safeSurface } from './return'
 import { TICK } from '../sim/types'
 import { GoalsScreen } from '../ui/goals'
 import { skies } from '../view/weather'
 import { Buoys } from '../view/buoys'
 import { activities } from './activities'
 import type { CreateFeature } from './game'
-import { advance, current, destination, goals, rewards, type Observation } from './goals'
+import { advance, gentle, current, destination, goals, rewards, type Observation } from './goals'
 import { distance, Race, races, stopwatch, type Course } from './races'
 import { best, logDive, logRide, logTrip, Swim, swimming } from './records'
 import { Store } from './store'
@@ -33,11 +34,25 @@ export const progress: CreateFeature = async game => {
   const site = info.id
   let warning = ''
   const store = new Store(profile, text => { warning = text })
+  const remember = () => {
+    const { swimmer: s, world, choices: { entry, sea } } = game
+    const { x, z } = s.position
+    const surface = { x, z, yaw: s.yaw }
+    const v = s.vitals
+    const safe = !s.ride && !s.passage && !v?.out && !v?.unsafe && (!v?.hurt || world.time - v.hurt.at > 12) &&
+      (s.mode === 'surface' || s.mode === 'underwater' || s.mode === 'wade') && safeSurface(game, surface)
+    profile.visit = { site, activity: s.activity, entry, sea, hour: world.day.hour, sky: skies.indexOf(game.stage.weather.choice), ...(safe && { surface }) }
+  }
+  store.onHide = () => {
+    if ((game.mode === 'play' || game.mode === 'pause') && !game.flying) remember()
+  }
   await store.load()
   store.onLook = () => game.human.wear(profile.look)
   game.notebook.connect(game, store)
   game.save = () => store.save()
   const local = goals.filter(g => !g.site || g.site === site)
+  const quiet = local.map(gentle)
+  const stories = () => game.settings.calmAnimals ? quiet : local
   const courses = races[site]!.filter(c => !c.craft || !refusal(game.environment, c.craft))
   const start = courses[0]!.marks[0]!
   const buoys = new Buoys(courses, game.stage.waterAt)
@@ -58,7 +73,7 @@ export const progress: CreateFeature = async game => {
     const { swimmer } = game
     const { x, z } = swimmer.position
     const observation = { profile, info, swimmer, cave: !!terrain.caves && Number.isFinite(terrain.roofAt(x, z)), ...event }
-    for (const goal of local) {
+    for (const goal of stories()) {
       const old = profile.goals[goal.id]?.progress ?? 0
       if (old === 1) continue
       const progress = advance(goal, old, observation)
@@ -79,7 +94,7 @@ export const progress: CreateFeature = async game => {
   }
 
   const track = () => {
-    const goal = local.find(g => g.id === (profile.tracked ?? 'first'))
+    const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
     const progress = profile.goals[goal.id]?.progress ?? 0
     const step = current(goal, progress)
@@ -193,7 +208,7 @@ export const progress: CreateFeature = async game => {
     end()
   })
   const screen = new GoalsScreen({
-    site: game.site, profile, courses,
+    site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
     racing: () => race?.course,
     held: () => game.flying ? 'Land the drone to race.' : game.swimmer.crew?.phase === 'ride' && !game.swimmer.vitals?.out ? '' : held(game),
     near: () => near || !!race,
@@ -239,10 +254,10 @@ export const progress: CreateFeature = async game => {
         hud.say(warning, 7)
         warning = ''
       }
-      const { entry, sea } = game.choices
+      const { entry } = game.choices
       const was = profile.visit
-      if (world.tick % 300 === 0 || was?.activity !== s.activity || was.site !== site || was.entry !== entry) {
-        profile.visit = { site, activity: s.activity, entry, sea, hour: world.day.hour, sky: skies.indexOf(game.stage.weather.choice) }
+      if (world.tick % 120 === 0 || was?.activity !== s.activity || was.site !== site || was.entry !== entry) {
+        remember()
         store.save()
       }
       const metres = swim.tick(s, profile.totals)

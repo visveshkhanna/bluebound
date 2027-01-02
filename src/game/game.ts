@@ -20,6 +20,7 @@ import type { Profile } from './profile'
 
 /** What a feature may reach. Getters change as play goes on, so read them when needed. */
 export interface Game {
+  startRescue?(species?: string): boolean
   readonly site: Site
   readonly stage: Stage
   readonly environment: Environment

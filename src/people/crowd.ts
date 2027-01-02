@@ -385,7 +385,13 @@ export class Crowd {
     }
   }
 
-  private person(member: Member, party: Party, place: Place | undefined): Person {
+  companion(member: Member): Person {
+    const p = this.person(member, { ...this.entry, members: [], until: Infinity, umbrella: undefined, rolled: false, plan: undefined }, undefined, false)
+    p.away = true
+    return p
+  }
+
+  private person(member: Member, party: Party, place: Place | undefined, beachgoer = true): Person {
     const { chance, entry } = this
     const body = createSwimmer(member.id, entry, this.env)
     body.height = member.height
@@ -401,7 +407,7 @@ export class Crowd {
       stuck: { x: 0, z: 0, since: 0, tries: 0 },
     }
     party.members.push(p)
-    this.people.push(p)
+    if (beachgoer) this.people.push(p)
     return p
   }
 

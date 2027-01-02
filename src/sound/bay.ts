@@ -211,7 +211,8 @@ export class BaySound {
     }
     this.last = time
     if (reset || time - this.lastWhale > 0.1) {
-      this.whales?.update(world, time, this.lastWhale, ear, below)
+      if (this.settings.calmAnimals) this.whales?.silence()
+      else this.whales?.update(world, time, this.lastWhale, ear, below)
       this.lastWhale = time
     }
     let near = Infinity

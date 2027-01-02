@@ -49,7 +49,7 @@ export const dive: CreateFeature = (game) => {
     swimmer.activity = activity
     if (racing === !!nextBuoy() && selected.scooter === gear.scooter && previous === activity && selected.mask === gear.mask && selected.fins === gear.fins &&
       selected.suit === gear.suit && selected.tank === gear.tank && selected.wrist === gear.wrist &&
-      selected.belt === gear.belt && selected.board === gear.board) return
+      selected.knife === gear.knife && selected.belt === gear.belt && selected.board === gear.board) return
     selected = { ...gear }
     previous = activity
     swimmer.gear = equipped(gear, activity)
@@ -115,14 +115,22 @@ export const dive: CreateFeature = (game) => {
       const stop = log.safetyStop
       const left = log.noStop
       const water = environment.sea.height(x, z, world.time, environment.terrain.heightAt(x, z))
-      if (scuba || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits)
-      if (s.vitals) s.vitals.tank = scuba ? log.tank : undefined
-      if (!scuba || game.mode !== 'play') return
-      if (log.tooFast && !warned) hud.say('Rising too fast. Ease off and hover')
+      if (scuba || log.bottomTime || s.mode !== 'underwater') logDive(log, s, water, settings.demand === 1 || !trial.limits, settings.demand)
+      if (trial.empty && scuba && s.mode === 'underwater' && settings.demand > 1 && trial.limits) {
+        log.tank = 0
+        trial.empty = false
+      }
+      if (s.vitals) {
+        s.vitals.tank = scuba ? log.tank : undefined
+        s.vitals.narcosis = log.narcosis
+        if (log.ill && !trial.god && !s.vitals.out) s.vitals.resting = true
+      }
+      if (!scuba || game.mode !== 'play' || settings.demand === 1 || !trial.limits) return
+      if (left > 0 && !log.noStop) hud.say('No-stop limit exceeded. End the dive and get help on shore.', 6, true)
+      else if (log.tooFast && !warned) hud.say('Rising too fast. Ease off and hover')
       else if (before > 0 && !log.tank) hud.say('Tank empty. Return to the surface')
       else if (before > 0.2 && log.tank <= 0.2) hud.say('Low air. Begin your ascent')
       else if (left > 180 && log.noStop <= 180) hud.say('Less than three minutes left at this depth. Start up')
-      else if (left > 0 && !log.noStop) hud.say('Time at depth used up. Ascend slowly')
       else if (stop === 180 && log.safetyStop < 180 && log.safetyStop > 0) hud.say('Safety stop. Hover between 3 and 6 m')
       else if (stop > 0 && !log.safetyStop && log.depth > 0) hud.say('Safety stop complete')
     },

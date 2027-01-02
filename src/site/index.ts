@@ -1,0 +1,17 @@
+export interface SurveyIndex {
+  latitude: number
+  longitude: number
+  entries: string[]
+  fish: string[]
+  life: string[]
+  boat: boolean
+  turtles?: string[]
+  rays: boolean
+  stingrays: boolean
+  offshore: boolean
+  lions: boolean
+  sharks: boolean
+}
+
+declare const __SITES__: Record<string, SurveyIndex>
+export const surveys = __SITES__

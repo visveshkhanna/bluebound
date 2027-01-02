@@ -1,3 +1,4 @@
+import { phone } from '../input/device'
 import {
   BufferAttribute, BufferGeometry, DataArrayTexture, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Mesh,
   NoColorSpace, RGBAFormat, SRGBColorSpace, Texture, UnsignedByteType, type Material,
@@ -196,7 +197,9 @@ export async function loadPicture<T>(pack: Pack<T>, at: Slice, colour: boolean):
 const pause = () => new Promise((done) => setTimeout(done))
 
 /** Pictures of one size stacked into one texture, decoded a few at a time so that no frame stalls. */
-export async function loadLayers<T>(pack: Pack<T>, slices: readonly (Slice | null | undefined)[], size: number, colour: boolean): Promise<DataArrayTexture> {
+export async function loadLayers<T>(pack: Pack<T>, slices: readonly (Slice | null | undefined)[], full: number, colour: boolean): Promise<DataArrayTexture> {
+  // A quarter of the memory, on screens too small to show the difference.
+  const size = phone ? full / 2 : full
   const data = new Uint8Array(size * size * 4 * slices.length)
   for (let i = 0; i < slices.length; i++) {
     const at = slices[i]

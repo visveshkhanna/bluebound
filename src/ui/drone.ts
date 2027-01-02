@@ -30,6 +30,7 @@ interface Choice {
 export interface Workbench {
   /** Kinds of animals here, by the name to show. */
   animals: readonly { id: string; name: string }[]
+  rescue?(species?: string): boolean
   /** Puts one into the water under the drone. False where it has no room. */
   summon(species: string): boolean
   /** Takes the swimmer to the nearest one. */
@@ -85,12 +86,15 @@ export class DronePanel {
       b.setAttribute('aria-selected', String(!i))
       return b
     }))
+    // Small screens have room for the tools or for the view.
+    const more = this.button('Tools', () => more.setAttribute('aria-expanded', String(this.root.classList.toggle('open'))), 'drone-more')
+    more.setAttribute('aria-expanded', 'false')
     this.seas = actions.seas
     this.daylight = actions.daylight[1]
     this.sea = actions.sea
     this.root.setAttribute('aria-label', 'Dev mode')
     this.root.append(
-      el('header', {}, el('h2', {}, 'Drone'), this.speed), bar, fly, this.bench,
+      el('header', {}, el('h2', {}, 'Drone'), this.speed, more), bar, fly, this.bench,
       el('div', { className: 'actions drone-foot' }, this.button('Swim from here', actions.land, 'primary'), this.button('Back to swimmer', actions.leave)),
     )
   }
@@ -110,7 +114,7 @@ export class DronePanel {
   }
 
   /** Fills the second tab, once the animals of the place are known. */
-  equip({ animals, summon, join, spots, crafts, winds, switches }: Workbench): void {
+  equip({ animals, summon, rescue, join, spots, crafts, winds, switches }: Workbench): void {
     const select = <T,>(options: readonly T[], name: (o: T) => string, change?: (o: T) => void) => {
       const s = el('select', {}, ...options.map((o, i) => el('option', { value: String(i) }, name(o))))
       s.onchange = () => {
@@ -124,6 +128,12 @@ export class DronePanel {
       const came = summon(animals[animal.selectedIndex]!.id)
       call.textContent = came ? 'On its way' : 'No water for it'
       setTimeout(() => (call.textContent = 'Summon here'), 1600)
+    })
+    const help = this.button('Start wildlife rescue', () => {
+      const species = animals[animal.selectedIndex]?.id
+      const started = rescue?.(species) || rescue?.()
+      help.textContent = started ? 'Rescue started · Land to help' : 'No rescue here'
+      setTimeout(() => (help.textContent = 'Start wildlife rescue'), 2200)
     })
     const spot = select(spots, (s) => s.name)
     const craft = select(crafts, (c) => c.name)
@@ -141,6 +151,7 @@ export class DronePanel {
     this.refresh()
     this.bench.replaceChildren(
       ...(animals.length ? [el('fieldset', {}, el('legend', {}, 'Animal'), animal, el('div', { className: 'actions' }, call, this.button('Swim to one', () => join(animals[animal.selectedIndex]!.id))))] : []),
+      ...(rescue ? [help] : []),
       el('fieldset', {}, el('legend', {}, 'Place'), spot, el('div', { className: 'actions' }, this.button('Swim there', () => spots[spot.selectedIndex]!.go()))),
       ...(crafts.length ? [el('fieldset', {}, el('legend', {}, 'Craft'), craft, el('div', { className: 'actions' }, this.button('Take it out', () => crafts[craft.selectedIndex]!.go())),
         el('label', { className: 'row' }, el('span', {}, 'Wind'), select(winds, (w) => w.name, (w) => w.go())))] : []),
@@ -152,7 +163,7 @@ export class DronePanel {
 
   showKeys(mapping: Keys, visible: boolean): void {
     this.keys.hidden = !visible
-    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key)), ` ${does}`)))
+    this.keys.replaceChildren(...KEYS.map(([key, does]) => el('span', {}, el('kbd', {}, describe(mapping, key, 'drone')), ` ${does}`)))
   }
 
   setSpeed(speed: number): void {

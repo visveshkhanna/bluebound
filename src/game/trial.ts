@@ -6,4 +6,5 @@ export const trial = {
   god: false,
   /** Metres per second of wind, instead of what the weather brings. */
   wind: undefined as number | undefined,
+  snag: false, flood: false, empty: false,
 }
