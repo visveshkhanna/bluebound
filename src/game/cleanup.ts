@@ -11,6 +11,7 @@ import type { Game, Feature } from './game'
 import { Recorder } from './recorder'
 import { Rescue } from './rescue'
 import { direction, distanceTo, nearest, offerUse, type Offer } from './use'
+import { icy } from '../site/sealife'
 
 const litter = ['Bottle', 'Can', 'Bag', 'Mask', 'Line']
 const day = 86400000
@@ -90,7 +91,7 @@ export function scatter(game: Game, root: Group, seed: number) {
   }
   const bin = place('Bin', binAt ?? path ?? dry.find(p => Math.hypot(e.x - p.x, e.z - p.z) > 5) ?? offset(-4, 3), 'bin')
   // Everything that is landed on a place like this goes back to the ship.
-  if (info.polar) {
+  if (icy(info)) {
     bin.at.x += 1e5
     return { pieces: [], bin }
   }
@@ -327,7 +328,7 @@ export function cleanup(game: Game): Feature {
       if (!pickup && !recorder.out) {
         const target = nearest(game)
         if (target) target.use()
-        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : info.polar ? 'beach' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
+        else hud.say(rescue.hint || guide || 'Check the ' + (info.pool ? 'deck' : icy(info) ? 'beach' : 'sand') + ' near the entry, or take out the recorder with ' + nameOf(controls.keys.recorder), 3, true)
       }
       return true
     },

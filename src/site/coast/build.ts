@@ -1,19 +1,21 @@
 import { FISH } from '../../life/catalogue'
 import type { FishInfo, KindId, Resident } from '../../life/fish/species'
-import type { HonuHome, StingrayHome } from '../../life/large/homes'
+import type { HonuHome, SeaLion, StingrayHome } from '../../life/large/homes'
 import { edge } from '../../sim/step'
 import type { Tide } from '../../sim/tide'
 import type { SeaInfo } from '../../sim/waves'
 import type { Mark } from '../../game/races'
-import type { Area, Entry, Region, SiteInfo, WaterLook } from '../site'
+import type { Area, Entry, Flight, Region, SiteInfo, WaterLook } from '../site'
 import type { Town } from '../town'
 import { clamp, dice, mix, seedOf, smooth } from './field'
+import { cityOf } from './city'
 import { houses } from './houses'
 import { layLand, outline, type Lay } from './land'
 import type { Names } from './names'
 import { natureOf, type Nature } from './nature'
 import { coordinates, type Scene } from './scenes'
 import { findShore, type Shore } from './shore'
+import { settle } from './sealife'
 import type { Tiles } from './tiles'
 import type { World } from './world'
 
@@ -106,13 +108,35 @@ size(['kelp-bass', 'opaleye'], 0.3, [1.5, 16], 'reef', [1, 3], 11)
 size(['sheephead'], 0.42, [3, 21], 'reef', [1, 2], 11)
 size(['brownTrout', 'rainbowTrout'], 0.46, [1.2, 14], 'edge', [1, 3], 16)
 size(['lakeTrout'], 0.64, [8, 60], 'any', [1, 2], 22)
+size(['cod'], 0.55, [3, 40], 'any', [1, 3], 16)
+size(['pollack'], 0.5, [3, 30], 'edge', [2, 6], 18)
+size(['saithe'], 0.34, [3, 35], 'any', [14, 34], 30)
+size(['ballan'], 0.38, [1.5, 20], 'reef', [1, 2], 10)
+size(['cuckoo'], 0.28, [3, 30], 'reef', [1, 1], 7)
+size(['goldsinny', 'ornateWrasse'], 0.14, [1, 20], 'reef', [2, 5], 5)
+size(['polarCod'], 0.17, [1.5, 40], 'any', [10, 30], 18)
+size(['sculpin'], 0.24, [1.5, 30], 'edge', [1, 1], 4)
+size(['emeraldRockcod'], 0.24, [2, 40], 'any', [1, 2], 8)
+size(['icefish'], 0.46, [6, 70], 'any', [1, 1], 12)
+size(['silverfish'], 0.15, [8, 90], 'any', [14, 34], 22)
+size(['greenling'], 0.38, [1.5, 20], 'reef', [1, 1], 7)
+size(['blackRockfish'], 0.38, [3, 30], 'reef', [6, 18], 14)
+size(['copperRockfish'], 0.36, [3, 30], 'reef', [1, 2], 5)
+size(['stripedPerch'], 0.26, [1.5, 16], 'reef', [4, 12], 10)
+size(['chromis'], 0.1, [2, 25], 'reef', [14, 40], 9)
+size(['salema'], 0.26, [1, 12], 'reef', [10, 26], 20)
+size(['bream', 'hottentot'], 0.24, [1.2, 18], 'edge', [3, 10], 14)
+size(['groper'], 0.72, [2, 22], 'reef', [1, 1], 14)
+size(['mado'], 0.15, [1, 18], 'reef', [10, 26], 8)
+size(['spotty'], 0.19, [1, 15], 'any', [2, 6], 8)
+size(['blueCod'], 0.34, [3, 30], 'edge', [1, 2], 9)
 size(['mullet'], 0.38, [0.8, 9], 'any', [7, 18], 24)
 size(['bluegill'], 0.16, [0.7, 7], 'any', [3, 9], 10)
 size(['largemouthBass'], 0.42, [1, 9], 'any', [1, 2], 12)
 
 function fishFor({ fish, coral }: Nature): FishInfo {
   return {
-    density: coral > 0.5 ? 0.5 : coral > 0.15 ? 0.3 : fish.pack === 'california.bin' ? 0.25 : 0.12,
+    density: coral > 0.5 ? 0.5 : coral > 0.15 ? 0.3 : fish.pack === 'california.bin' || fish.pack === 'mediterranean.bin' ? 0.25 : ['river.bin', 'lake.bin'].includes(fish.pack ?? '') ? 0.12 : 0.2,
     species: Object.entries(fish.kinds).map(([id, count]) => ({ id: id as KindId, count, ...SIZES[id as KindId]! })),
   }
 }
@@ -148,6 +172,11 @@ export async function buildScene(scene: Scene, world: World, names: Names, tiles
   report(0.9, 'Finding out what lives here')
   const made = arrange(scene, shore, nature, lay, names)
   report(1, 'Ready')
+  const city = nature.body === 'sea' ? cityOf(shore, names, seedOf(scene.id)) : undefined
+  if (city) {
+    made.info.city = city
+    made.info.credits[2] = made.info.credits[2]!.replace('and where animals stay', `and where animals stay. The towers of ${city.name} on the skyline are invented too, as many as its people would need`)
+  }
   return { ...made, heights: lay.heights, far: lay.wide, skyline: outline(shore) }
 }
 
@@ -332,9 +361,9 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   const regions: Region[] = [
     ...region('Beach shallows', lake ? 'A pebbly floor that slopes away gently. The easiest way in.' : 'The easiest way in. Watch a few waves before you go.', { x: start.x + (start.facing[0] - start.x) * 0.75, z: start.z + (start.facing[1] - start.z) * 0.75 }, 34, [fish[1] ? called(fish[1]) : undefined]),
     ...region(words[0], words[1], rocky, 38, [...fish.slice(0, 3).map(called), turtles && 'Green turtle', life.hawksbill && 'Hawksbill turtle']),
-    ...region(second && kind === 'coral' ? 'Outer reef' : kind === 'lake' ? 'Far boulders' : 'Outer rocks', 'Further out and deeper. Go with somebody.', second, 42, [...fish.slice(3, 6).map(called), life.eagleRay && 'Eagle ray', life.seaLions && 'California sea lion']),
+    ...region(second && kind === 'coral' ? 'Outer reef' : kind === 'lake' ? 'Far boulders' : 'Outer rocks', 'Further out and deeper. Go with somebody.', second, 42, [...fish.slice(3, 6).map(called), life.eagleRay && 'Eagle ray', life.seaLions && 'California sea lion', nature.coldLife?.furSeals && 'Brown fur seal', nature.coldLife?.seal === 'Harbour seal' && 'Harbour seal']),
     ...region('Sand flats', lake ? 'Open floor between the stones.' : 'Open sand. Look for eyes and tracks.', sandy, 36, [life.stingrays && 'Southern stingray', life.leopardSharks && 'Leopard shark']),
-    ...region('Deep water', `The floor lies about ${deepest ? round(deepest.depth) : 0} metres down here.`, deepest, 60, [nature.hunter, life.spinners && 'Spinner dolphin']),
+    ...region('Deep water', `The floor lies about ${deepest ? round(deepest.depth) : 0} metres down here.`, deepest, 60, [nature.hunter, life.spinners && 'Spinner dolphin', ...(nature.coldLife?.pods ?? [])]),
   ]
 
   // Races and tours go where the water is open.
@@ -366,7 +395,7 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   const lions = life.seaLions ? [0, 1, 2].flatMap((n) => {
     const p = rest((p) => (p.depth > 4 && p.depth < 14 && p.hard > 0.2 && calm(3, p.x, p.z, 18) ? 1 + near(p, start, 900) : 0), 34)
     return p ? [{ x: p.x, z: p.z, heading: n, length: 1.7 + n * 0.15, offset: 3 + n * 9, pose: 'swim' as const, radius: 12 }] : []
-  }) : []
+  }) as SeaLion[] : []
 
   // Whales and dolphins keep to deep water, away from the rest.
   const lane = (depth: number, room: number) => {
@@ -386,6 +415,19 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   } : undefined
 
   const kelp = nature.kelp && kelpFrom(spots)
+  const clearOf = (p: Mark, r: number) => ({ x: p.x, z: p.z, r })
+  const settled = nature.coldLife && settle({
+    cold: nature.coldLife, start, beach, ground, tide: nature.tide, random, inside,
+    out: (x, z) => out.at(x, z),
+    busy: [
+      { x: start.x + beach.dx * 30, z: start.z + beach.dz * 30, r: 34 }, { x: start.x + beach.dx * 80, z: start.z + beach.dz * 80, r: 24 },
+      ...(mooring ? [0, 30, 60, 90].map((d) => clearOf({ x: mooring.x - sin(moorings![0]!.yaw) * d, z: mooring.z - cos(moorings![0]!.yaw) * d }, 16)) : []),
+      ...(trail?.stops ?? []).map((p) => clearOf(p, 9)), ...[course.start, course.turn, course.far, ...course.rough].map((p) => clearOf(p, 12)),
+      ...lanes(course),
+    ],
+    quiet: shoreline.filter((p) => p.b > 0.4).sort((p, q) => abs(hypot(p.x - start.x, p.z - start.z) - 190) - abs(hypot(q.x - start.x, q.z - start.z) - 190)),
+  })
+  lions.push(...(settled?.lions ?? []))
   const near2 = names.near(middle)
   const people = near2 && near2.away < 9 ? near2.size - near2.away * 1.3 : 0
   const town = houses(shore, lay, nature, people, seed)
@@ -401,10 +443,12 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
   const usual = seas(nature, line)
   const mean = (nature.cold + nature.warm) / 2
   const season = (nature.warm - nature.cold) / 2
-  const birds = nature.birds.flatMap((kind, n) => {
-    const [count, height, radius] = { pelican: [6, 3.4, 150], gull: [9, 14, 65], osprey: [1, 30, 120], merganser: [6, 0, 14] }[kind] as [number, number, number]
-    const s = kind === 'merganser' ? 55 : kind === 'gull' ? 10 : 130
+  const birds = nature.birds.flatMap((kind, n): Flight[] => {
+    const [count, height, radius] = FLOCKS[kind]
+    const s = { merganser: 55, gull: 10, skua: -20, tern: 45 }[kind as 'gull'] ?? 130
     const shift = (n - 1) * 130
+    const nests = settled?.frost?.colony?.nests[0]
+    if (kind === 'sheathbill') return nests ? [{ kind, count, x: nests.x, z: nests.z, radius, height }, { kind: 'skua', count: 2, x: nests.x, z: nests.z, radius: 12, height: 0, ashore: true }] : []
     return [{ kind, count, x: round(beach.x + beach.dx * s - beach.dz * shift), z: round(beach.z + beach.dz * s + beach.dx * shift), radius, height }]
   })
   const corner = (v: number, room: number, half: number) => clamp(v, -half + room, half - room)
@@ -425,11 +469,11 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
       sand: icy ? [0.42, 0.42, 0.43] : white ? [1.22, 1.39, 1.52] : nature.cold < 10 ? [0.82, 0.8, 0.78] : nature.rain < 300 ? [1.16, 1.02, 0.84] : [1.03 + hue * 0.1, 0.99, 0.92],
       ...(nature.conifers && !icy && { litter: [[0.5, 0.58, 0.36], [1.1, 1.08, 0.9]] as SiteInfo['land']['litter'] & {} }),
       ...(nature.snow !== undefined && { snow: { from: round(nature.snow * 10) / 10 } }),
-      ...((lake || icy || nature.conifers) && { pictures: { rock_face_03: 'granite', coral_ground_02: 'granite', coral_gravel: 'lake_pebbles', ...(nature.conifers && { withered_grass: 'pine_floor' }) } }),
+      ...((lake || icy || nature.conifers) && { pictures: { rock_face_03: 'granite', coral_ground_02: 'granite', coral_gravel: 'lake_pebbles', ...(icy && { dense_sand: 'lake_pebbles' }), ...(nature.conifers && { withered_grass: 'pine_floor' }) } }),
     },
     plants: {
       from: berm + 0.9, to: icy ? 0 : lake || !cold ? 420 : 300, steep: 1,
-      wood: { ...wide, tries: icy || nature.conifers ? 0 : round(mix(1500, 62000, smooth(0.02, 0.8, nature.green))), trees: nature.green > 0.12 ? 260 : 0, size: round(mix(1.1, 1.85, nature.green) * 100) / 100, uplands: true },
+      wood: { ...wide, tries: icy || nature.conifers ? 0 : round(mix(1500, 62000, smooth(0.02, 0.8, nature.green))), trees: nature.green > 0.12 && !icy ? 260 : 0, size: round(mix(1.1, 1.85, nature.green) * 100) / 100, uplands: !icy },
       hedge: icy ? { ...none, tries: 0 } : { ...zone, tries: round(mix(700, 15000, nature.green)) },
       palms: nature.palms ? zone : none, ...(nature.realm === 'caribbean' && nature.palms && { shrub: 'sea-grape' as const }),
     },
@@ -449,13 +493,29 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
     ...(kelp && { kelp }), ...(town && { town: { utm: 0, origin: [0, 0] as [number, number] } }), ...(birds.length && { birds }),
     ...(moorings && { moorings }), ...(rip && { rip }), ...(honu.length && { honu }), ...(stingrays.length && { stingrays }),
     ...(glide && { eagleRay: { x: glide.x, z: glide.z, radius: 17, depth: round(min(5, glide.depth * 0.5)) } }),
+    ...(settled?.seals.length && { seals: settled.seals }), ...(settled?.pods.length && { pods: settled.pods }), ...(settled?.small && { small: settled.small }), ...(settled?.frost && { frost: settled.frost }),
     ...(gathering && { leopardSharks: [{ x: gathering.x, z: gathering.z, heading: 0.4, radius: 10, count: 6 }] }), ...(lions.length && { seaLions: lions }),
     ...(gray && { grayWhale: { ...gray, run: 300, depth: 8 } }), ...(offshore && { offshore }), ...(nature.hunter && { hunter: nature.hunter }),
     ...(fish.includes('barracuda') && { barracuda: true as const }),
     ...(({ 'fish.bin': 'trevally', 'caribbean.bin': 'yellowtailSnapper', 'california.bin': 'blacksmith' } as Record<string, KindId>)[nature.fish.pack ?? ''] && { school: ({ 'fish.bin': 'trevally', 'caribbean.bin': 'yellowtailSnapper', 'california.bin': 'blacksmith' } as Record<string, KindId>)[nature.fish.pack!]! }),
   }
+  if (settled) info.seasons!.visitors.push(...settled.visitors)
   if (season < 0.4) info.seasons!.warmth = 0.4 * Math.sign(nature.seasons.warmth || 1)
   return { info, ...(town && { town }) }
+}
+
+/** How many of each bird, how high and how wide it flies. */
+const FLOCKS: Record<Flight['kind'], [count: number, height: number, radius: number]> = {
+  pelican: [6, 3.4, 150], gull: [9, 14, 65], osprey: [1, 30, 120], merganser: [6, 0, 14], skua: [3, 15, 48], sheathbill: [6, 0, 20], giantPetrel: [3, 9, 120], snowPetrel: [7, 9, 45], tern: [6, 7, 30],
+}
+
+/** Spots all along the ways that races take. */
+function lanes({ start, turn, far, rough }: NonNullable<SiteInfo['course']>): (Mark & { r: number })[] {
+  const list = [[start, turn], [start, far], ...[start, ...rough, start].slice(1).map((p, n, all) => [n ? all[n - 1]! : start, p])] as [Mark, Mark][]
+  return list.flatMap(([a, b]) => {
+    const n = Math.ceil(hypot(a.x - b.x, a.z - b.z) / 14)
+    return Array.from({ length: n }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n, r: 6 }))
+  })
 }
 
 function around(points: readonly (readonly [number, number])[], room: number): Area {
@@ -563,6 +623,7 @@ function creditsFor(nature: Nature, scene: Scene, middle: Shore['middle'], town:
     `Real: the line of the shore to about 30 metres, the hills and mountains, ${lake ? 'the height of the lake' : 'the depth of the open sea to about 2 kilometres'}, the climate, and which animals of the game live in these waters.`,
     `Invented: the beach, the ${lake ? 'lake' : 'sea'} floor near the shore, rocks${nature.coral ? ', reefs' : ''} and currents, plants one by one${town ? ', streets and houses' : ''}, and where animals stay. Waves${lake ? '' : ', tides'} and clarity are estimates. The same place is always invented the same way.`,
     'Elevation and sea floor: Terrain Tiles on the AWS Open Data registry, managed by Mapzen, a Linux Foundation project, https://registry.opendata.aws/terrain-tiles. The full list of sources is in Credits.',
+    ...(nature.coldLife?.ice ? [`The ice is invented. How much there is changes from day to day and year to year, and real ${nature.latitude < 0 ? 'Antarctic' : 'Arctic'} water kills within minutes without the right suit.`] : []),
     'Sea temperatures: World Ocean Atlas 2018, NOAA. Rain: Global Precipitation Climatology Centre, Deutscher Wetterdienst. Shorelines for the search: Natural Earth. Towns: GeoNames, CC BY 4.0.',
   ]
 }

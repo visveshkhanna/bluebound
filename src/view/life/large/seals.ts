@@ -22,11 +22,11 @@ interface Plan {
   shoulder: readonly [number, number, number]
   long: number
   broad: number
-  coat: 'weddell' | 'crabeater' | 'leopard'
+  coat: 'weddell' | 'crabeater' | 'leopard' | 'harbour' | 'ringed'
 }
 
 /** One unit from nose to hind toes, belly down. The mouth runs along the seam between trunk and jaw. */
-const PLANS: Record<Plan['coat'], Plan> = {
+const PLANS: Record<Exclude<Plan['coat'], 'ringed'>, Plan> = {
   // A small, blunt, cat-like head on a barrel.
   weddell: {
     trunk: [
@@ -45,6 +45,15 @@ const PLANS: Record<Plan['coat'], Plan> = {
     jaw: [[0.488, 0.001, 0.009, 0.002, 0.007], [0.46, 0, 0.018, 0.003, 0.012], [0.42, -0.001, 0.027, 0.005, 0.019], [0.385, 0, 0.03, 0.008, 0.026]],
     neck: 0.31, hinge: [0.001, 0.4], eye: [0.032, 0.021, 0.425], eyeball: 0.009, shoulder: [0.073, -0.04, 0.2], long: 0.175, broad: 0.034, coat: 'crabeater',
   },
+  // Round head with a short, dog-like muzzle, on a plump body.
+  harbour: {
+    trunk: [
+      [0.5, 0.004, 0.014, 0.012, 0.004], [0.488, 0.006, 0.026, 0.019, 0.007], [0.462, 0.007, 0.034, 0.026, 0.009], [0.432, 0.012, 0.045, 0.043, 0.019], [0.395, 0.012, 0.053, 0.05, 0.036], [0.345, 0.006, 0.058, 0.052, 0.05], [0.285, 0, 0.076, 0.066, 0.07],
+      [0.19, -0.002, 0.107, 0.091, 0.098], [0.07, -0.002, 0.125, 0.106, 0.114], [-0.06, -0.002, 0.121, 0.101, 0.109], [-0.19, 0, 0.097, 0.08, 0.085], [-0.3, 0.004, 0.063, 0.052, 0.053], [-0.375, 0.006, 0.037, 0.031, 0.031], [-0.41, 0.006, 0.03, 0.022, 0.022],
+    ],
+    jaw: [[0.486, -0.001, 0.011, 0.002, 0.007], [0.462, -0.001, 0.024, 0.003, 0.014], [0.43, 0, 0.033, 0.005, 0.022], [0.392, 0.002, 0.037, 0.008, 0.03]],
+    neck: 0.32, hinge: [0.003, 0.408], eye: [0.0385, 0.031, 0.437], eyeball: 0.0116, shoulder: [0.08, -0.045, 0.21], long: 0.13, broad: 0.034, coat: 'harbour',
+  },
   // A great flat head, a mouth that goes back past the eyes, a neck, and long fore flippers.
   leopard: {
     trunk: [
@@ -55,6 +64,8 @@ const PLANS: Record<Plan['coat'], Plan> = {
     neck: 0.3, hinge: [-0.002, 0.368], eye: [0.0415, 0.021, 0.423], eyeball: 0.0078, shoulder: [0.068, -0.03, 0.17], long: 0.235, broad: 0.04, coat: 'leopard',
   },
 }
+
+const RINGED: Plan = { ...PLANS.harbour, coat: 'ringed' }
 
 function shape({ trunk, jaw, neck, shoulder, long, broad }: Plan, fine: boolean) {
   const around = fine ? 30 : 12, between = fine ? 4 : 1
@@ -110,6 +121,16 @@ function coat(plan: Plan, noise: Texture) {
     const slant = p.z.add(p.y.mul(0.9)).add(looks.y.mul(0.3)).sub(0.12)
     const scar = smoothstep(0.0035, 0.0012, abs(abs(slant).sub(0.014))).mul(smoothstep(0.075, 0.03, abs(p.y.sub(0.01)))).mul(step(0.35, looks.y)).mul(small.b.mul(0.6).add(0.5))
     colour = mix(colour, vec3(0.74, 0.7, 0.66), scar.mul(0.75)) as V3
+  } else if (plan.coat === 'harbour') {
+    // Some are pale with dark spots and some are dark with pale rings.
+    const dark = step(0.62, looks.y)
+    const ground = mix(mix(vec3(0.3, 0.29, 0.26), vec3(0.43, 0.41, 0.36), broad.a), mix(vec3(0.07, 0.07, 0.07), vec3(0.12, 0.118, 0.11), broad.a), dark)
+    const fleck = smoothstep(0.57, 0.66, small.b.mul(0.65).add(spots.a.mul(0.35))).mul(smoothstep(-0.07, 0.03, up).mul(0.7).add(0.3))
+    colour = mix(mix(ground, vec3(0.52, 0.5, 0.44), smoothstep(0, -0.08, up).mul(0.55)), mix(vec3(0.07, 0.068, 0.062), vec3(0.36, 0.35, 0.31), dark), fleck.mul(0.85)) as V3
+  } else if (plan.coat === 'ringed') {
+    const back = mix(vec3(0.1, 0.1, 0.1), vec3(0.16, 0.155, 0.15), broad.a)
+    const loop = smoothstep(0.07, 0.03, abs(spots.b.sub(0.56))).mul(smoothstep(-0.05, 0.01, up))
+    colour = mix(mix(back, vec3(0.5, 0.49, 0.45), smoothstep(0.005, -0.06, up)), vec3(0.48, 0.47, 0.43), loop.mul(0.75)) as V3
   } else {
     const back = mix(vec3(0.075, 0.082, 0.095), vec3(0.16, 0.17, 0.19), broad.a)
     const throat = mix(vec3(0.52, 0.53, 0.54), vec3(0.66, 0.66, 0.65), broad.a)
@@ -148,7 +169,8 @@ const kin = (plan: Plan): LoadKin => (_, stage) => {
   )
   supple.object.traverse((o) => o.layers.enable(CLOSE))
   const leopard = plan.coat === 'leopard'
-  return herdOf(supple, (a, b, _at, turn, { time }) => {
+  const coastal = plan.coat === 'harbour'
+  return herdOf(supple, (a, b, at, turn, { time }) => {
     const { pose, beat } = a
     const t = time + b.seed * 30
     const up = 1 - pose.moving
@@ -163,6 +185,17 @@ const kin = (plan: Plan): LoadKin => (_, stage) => {
       b.turn = pose.look * (0.3 + 0.7 * pose.neck) + pose.neck * 0.12 * sin(t * 0.5)
       b.swayY = -0.04 + 0.07 * smooth(0.6, 0.95, sin(t * 0.21)) + 0.03 * pose.neck
       b.swayX = 0.02 * sin(t * 0.3)
+      if (a.plan === 'crawl') {
+        b.swayY = 0.05 - 0.16 * pose.arch
+        b.flap = -0.2 - 0.5 * pose.arch
+        b.full = 1 + 0.05 * pose.arch
+        b.nod += 0.2 * pose.arch
+        at.y += 0.035 * a.length * pose.arch
+      } else if (coastal) {
+        // Head and tail in the air, like a banana.
+        b.swayY = Math.max(b.swayY, 0.1 + 0.05 * sin(t * 0.17))
+        b.nod += 0.3
+      }
       turn.z += 0.03 * sin(t * 0.13)
       return
     }
@@ -182,3 +215,5 @@ const kin = (plan: Plan): LoadKin => (_, stage) => {
 export const weddells = kin(PLANS.weddell)
 export const crabeaters = kin(PLANS.crabeater)
 export const leopards = kin(PLANS.leopard)
+export const harbours = kin(PLANS.harbour)
+export const ringed = kin(RINGED)

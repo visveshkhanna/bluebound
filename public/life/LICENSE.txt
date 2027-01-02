@@ -71,3 +71,7 @@ Striped mullet by Meng-Chi Hung — https://www.inaturalist.org/photos/167876640
 Florida gar: drawn by scripts/fish/build.py.
 
 Gentoo penguins, seals, krill, sea stars, urchins, sponges and seaweed of Neko Harbour — Original shapes and colours for Bluebound, drawn in src/view/life/large and src/view/polar.
+
+atlantic.bin, mediterranean.bin, northpacific.bin and southern.bin — Original fish made with scripts/fish/cold.py. No photographs were used.
+
+Harbour seals, ringed seals, harbour porpoises, killer whales, belugas, puffins, eiders, jellyfish, crabs, starfish, urchins and anemones of cold seas — Original shapes and colours for Bluebound, drawn in src/view/life/large and src/view/life/small.

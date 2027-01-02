@@ -46,6 +46,7 @@ import { joints, kindOf, layers, shoreline } from './shore/cliff'
 import { weathered } from './lake/granite'
 import { lamplight } from './shore/town'
 import { snowfield } from './polar/snow'
+import { planOf } from '../site/sealife'
 import type { Daylight } from './water/sun'
 
 const QUADS = 32
@@ -120,7 +121,7 @@ export class TerrainView {
   constructor(
     private readonly ground: Ground,
     noise: Texture,
-    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar'>,
+    info: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar' | 'frost'>,
     light: Daylight,
     private readonly fallback: boolean,
     tide: Tidemarks,
@@ -273,7 +274,7 @@ const tint = (colour: readonly [number, number, number] = [1, 1, 1]) => vec3(...
 function createMaterial(
   ground: Ground,
   noise: Texture,
-  { land: look, bounds, reef: { growth }, waters, pool, polar }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar'>,
+  { land: look, bounds, reef: { growth }, waters, pool, polar: surveyed, frost }: Pick<SiteInfo, 'land' | 'bounds' | 'reef' | 'waters' | 'pool' | 'polar' | 'frost'>,
   maps: Surfaces,
   light: Daylight,
   fallback: boolean,
@@ -281,6 +282,7 @@ function createMaterial(
   /** Leaves room for the caves. Only for patches near one: cutting holes stops the card from skipping what is hidden. */
   caves = false,
 ): MeshLambertNodeMaterial {
+  const polar = surveyed ?? (frost && planOf(frost))
   const inland = !!waters?.body && waters.body !== 'sea'
   const boulders = growth === 'granite' && !polar
   const kind = kindOf({ land: look, reef: { growth } as SiteInfo['reef'], ...(waters && { waters }), ...(polar && { polar }) })

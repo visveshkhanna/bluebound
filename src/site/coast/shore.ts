@@ -176,6 +176,24 @@ async function choose(centre: Point, asked: Point, body: 'sea' | 'lake', tiles: 
 
 const CELL = 10
 
+/** Cuts down faults in the maps: towers steeper than 45 degrees on every side, which the ground nowhere has at this size. */
+export function mend(heights: Field): Field {
+  const { size: n, data } = heights
+  const done = heights.map((h) => h)
+  for (const r of [12, 24, 42]) {
+    const ring = Array.from({ length: 16 }, (_, k) => round(r * Math.sin((k * PI) / 8)) * n + round(r * cos((k * PI) / 8)))
+    for (let j = r; j < n - r; j++) for (let i = r; i < n - r; i++) {
+      const a = j * n + i, h = data[a]!
+      if (h < r * CELL * 0.8) continue
+      let high = -Infinity
+      for (const d of ring) high = max(high, data[a + d]!)
+      if (h - high < r * heights.cell) continue
+      for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) if (u * u + v * v < r * r) done.data[a + v * n + u] = Math.min(done.data[a + v * n + u]!, high)
+    }
+  }
+  return done
+}
+
 async function survey(middle: Point, body: 'sea' | 'lake', level: number, { dx, dz }: Shore['beach'], tiles: Tiles, steps: (share: number) => void): Promise<Shore | undefined> {
   const { latitude, longitude } = middle
   const [near, around] = await Promise.all([
@@ -184,7 +202,7 @@ async function survey(middle: Point, body: 'sea' | 'lake', level: number, { dx, 
   ])
   steps(0.8)
   const seed = seedOf(`${latitude.toFixed(4)},${longitude.toFixed(4)}`)
-  const raw = Field.of(FAR, CELL, near.at)
+  const raw = mend(Field.of(FAR, CELL, near.at))
   const mask = wet(raw, level, 1500)
   if (!mask) return
   const n = mask.size
