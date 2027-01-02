@@ -3,7 +3,7 @@ import { nameOf } from '../input/keys'
 import {
   beach, createCraft, CRAFTS, HULLS, isCraft, lands, onHull, pointOf, ROPE, takeCraft, within, type Craft, type CraftKind, type Crew,
 } from '../sim/craft'
-import { launches, launchAt, type Launch } from '../sim/launch'
+import { launches, launchAt, refusal, type Launch } from '../sim/launch'
 import type { Activity, Intent } from '../sim/types'
 import { TICK } from '../sim/types'
 import { windOf } from '../sim/wind'
@@ -104,6 +104,7 @@ export const craft: CreateFeature = async (game) => {
           const { x, z, yaw } = found.spots[i]!
           const c = createCraft(kind, x, z, yaw, i)
           beach(c, environment, x, z, yaw)
+          if (refusal(environment, kind)) c.stored = true
           return c
         })
       : []

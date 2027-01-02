@@ -100,7 +100,7 @@ export class Patchwork {
     const geometry = new BufferGeometry()
     const counts = parts.map((p) => p.shape.attributes.position!.count)
     const total = counts.reduce((a, b) => a + b, 0)
-    for (const [name, like] of Object.entries(parts[0]!.shape.attributes)) {
+    for (const [name, like] of Object.entries(parts[0]?.shape.attributes ?? {})) {
       const array = new (like.array.constructor as new (n: number) => Int16Array)(total * like.itemSize)
       let at = 0
       for (const { shape } of parts) {

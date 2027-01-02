@@ -1,6 +1,6 @@
 import { months } from '../site/seasons'
 import type { Day } from '../sim/day'
-import { skies, type Weather } from '../view/weather'
+import { skies, skyName, type Weather } from '../view/weather'
 import { el } from './dom'
 import { TideTable } from './tidetable'
 import type { Tide } from '../sim/tide'
@@ -27,7 +27,7 @@ export class DaylightControls {
   private readonly table: TideTable | undefined
   private shown = -1
 
-  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly calendar?: Calendar, private readonly sea?: { tide: Tide | undefined; units(): Units }) {
+  constructor(private readonly read: () => Day, private readonly weather: Weather, private readonly calendar?: Calendar, private readonly sea?: { tide: Tide | undefined; units(): Units }, cold = false) {
     const { slider, time, speed } = this
     this.table = sea && new TideTable(sea.units)
     const set = (hour: number) => {
@@ -50,7 +50,7 @@ export class DaylightControls {
       read().speed = Number(speed.value)
       speed.blur()
     }
-    for (const sky of skies) this.sky.append(el('option', { value: sky }, sky))
+    for (const sky of skies) this.sky.append(el('option', { value: sky }, skyName(sky, cold)))
     this.sky.onchange = () => {
       weather.choice = skies[this.sky.selectedIndex]!
       this.sky.blur()

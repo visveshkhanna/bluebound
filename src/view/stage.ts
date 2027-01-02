@@ -16,6 +16,7 @@ import type { Site } from '../site/site'
 import type { Graphics } from '../ui/settings'
 import type { Sea } from '../sim/waves'
 import { Rain } from './rain'
+import { Snowfall } from './polar/snowfall'
 import { Weather } from './weather'
 import { Ground } from './ground'
 import { Forest } from './kelp/forest'
@@ -25,6 +26,7 @@ import { Pines } from './lake/pines'
 import { Skyline } from './lake/skyline'
 import { Lens } from './lens'
 import { Pool } from './pool/pool'
+import { polar } from './polar/polar'
 import type { Boat } from '../sim/boat'
 import type { Craft } from '../sim/craft'
 import { skiff } from './skiff'
@@ -83,6 +85,7 @@ const QUALITY: Record<Quality, { reach: number; shadow: number; foam: number }> 
 }
 /** Share of each colour that the ground of the bay reflects. */
 const BOUNCE = [0.34, 0.27, 0.19] as const
+const SNOW = [0.5, 0.56, 0.64] as const
 
 /** Does something while nothing in `object` is hidden, empty or left out for being out of view. */
 function exposed<T>(object: Object3D, act: () => T): T {
@@ -128,7 +131,9 @@ export class Stage {
   boats: Boat[] = []
   crafts: readonly Craft[] = []
   private readonly vessels: ReturnType<typeof skiff>[]
-  private rain?: Rain
+  /** What only a place among the ice has. */
+  polar?: ReturnType<typeof polar>
+  private rain?: Rain | Snowfall
   private readonly water: WaterView
   readonly light: Daylight
   private readonly motes: Motes
@@ -172,7 +177,7 @@ export class Stage {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance' })
     // The lens does its own tone mapping and encoding.
     this.renderer.outputColorSpace = LinearSRGBColorSpace
-    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt))
+    this.vessels = (site.info.moorings ?? []).map(() => skiff(this.groundAt, !!site.info.polar))
     this.renderer.shadowMap.enabled = true
 
     this.light = new Daylight(site.info)
@@ -207,10 +212,14 @@ export class Stage {
     if (site.info.reef.growth === 'cold') this.add(new Garden(this.ground, this.medium, this.noise, this.forest?.plants, site.sea.pools))
     if (site.town) this.add(new TownView(site.town, site.info.town!, this.landAt, this.noise, this.sky), true)
     this.add(new Coast(this.ground, site.info.plants, light.ambient, fallback), true)
-    if (site.stones) this.add(new Boulders(site.stones, fallback))
+    if (site.stones) this.add(new Boulders(site.stones, fallback, !!site.info.polar))
     if (site.info.pines) this.add(new Pines(this.ground, site.info.pines, light.ambient, fallback), true)
     if (site.info.pool) this.add(new Pool(site.info.pool, this.noise, light))
-    if (site.skyline) this.add(new Skyline(site.skyline, this.medium))
+    if (site.skyline) this.add(new Skyline(site.skyline, this.medium, !!site.info.polar))
+    if (site.ice && site.info.polar) {
+      this.polar = polar(site, this.ground, this.medium, this.noise, light, fallback)
+      for (const { layer, still } of this.polar.layers) this.add(layer, still)
+    }
     if (site.sea.field.peel) this.add((this.breaker = new Breaker(site.sea, this.ground, this.medium, foamTexture())))
     this.scene.fogNode = this.medium.fog()
 
@@ -370,10 +379,11 @@ export class Stage {
     const sky = this.sky.ambient
     this.sun.color.setRGB(d.x, d.y, d.z)
     this.skylight.color.setRGB(sky.r * a.x, sky.g * a.y, sky.b * a.z).multiplyScalar(0.72 * Math.PI)
+    const bounce = this.ground.site.ice ? SNOW : BOUNCE
     this.skylight.groundColor.setRGB(
-      BOUNCE[0] * (d.x * y + sky.r * a.x * Math.PI),
-      BOUNCE[1] * (d.y * y + sky.g * a.y * Math.PI),
-      BOUNCE[2] * (d.z * y + sky.b * a.z * Math.PI),
+      bounce[0] * (d.x * y + sky.r * a.x * Math.PI),
+      bounce[1] * (d.y * y + sky.g * a.y * Math.PI),
+      bounce[2] * (d.z * y + sky.b * a.z * Math.PI),
     )
     this.scene.environmentIntensity = 0.4 * a.y
   }
@@ -404,7 +414,7 @@ export class Stage {
     const d = 0.1
     const slope = { x: (this.waterAt(x + d, z) - level) / d, z: (this.waterAt(x, z + d) - level) / d }
     if (this.weather.rain > 0 && !this.rain) {
-      this.rain = new Rain(this.ground, this.medium)
+      this.rain = this.ground.site.ice ? new Snowfall(this.medium) : new Rain(this.ground, this.medium)
       const { object } = this.rain
       void this.prepare(object, camera).then(() => this.scene.add(object))
     }

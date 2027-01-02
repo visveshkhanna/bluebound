@@ -1,6 +1,7 @@
 import {
   BufferGeometry,
   CanvasTexture,
+  CatmullRomCurve3,
   MeshBasicNodeMaterial,
   PlaneGeometry,
   SRGBColorSpace,
@@ -12,7 +13,9 @@ import {
   Mesh,
   MeshStandardNodeMaterial,
   Quaternion,
+  SphereGeometry,
   TorusGeometry,
+  TubeGeometry,
   Vector3,
 } from 'three/webgpu'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -27,7 +30,8 @@ const teal = 0x107982,
   cushion = 0xccbba0
 type XYZ = [number, number, number]
 
-export function skiff(ground: (x: number, z: number) => number) {
+/** An open motor boat. `soft` makes it the kind that ships carry, with tubes of rubber for its sides. */
+export function skiff(ground: (x: number, z: number) => number, soft = false) {
   const root = new Group()
   const parts: BufferGeometry[][] = [[], [], []]
   function add(geometry: BufferGeometry, colour: number, finish = 0) {
@@ -78,39 +82,70 @@ export function skiff(ground: (x: number, z: number) => number) {
     [0.86, 0.34, 0xdddacf],
     [0, 0.34, ivory],
   ]
+  /** One side of an inflatable, which curves up and in to meet the other at the bow. */
+  function tube(side: number) {
+    const path = new CatmullRomCurve3([
+      [0.86, 0.38, 2.95], [0.88, 0.36, 2], [0.9, 0.36, 0.6], [0.88, 0.38, -0.9], [0.74, 0.46, -1.9], [0.44, 0.57, -2.55], [0, 0.64, -2.86],
+    ].map(([x, y, z]) => new Vector3(side * x!, y, z)))
+    add(new TubeGeometry(path, 40, 0.265, 16), 0x3c4246, 2)
+    add(new SphereGeometry(0.265, 14, 10).scale(1, 1, 1.5).translate(side * 0.86, 0.38, 2.95), 0x3c4246, 2)
+    add(new TubeGeometry(new CatmullRomCurve3(path.points.map((p) => p.clone().add(new Vector3(side * 0.262, -0.03, p.z < -2.4 ? -0.24 : 0)))), 40, 0.03, 6), rubber, 2)
+    for (const t of [0.14, 0.32, 0.5, 0.66]) {
+      const p = path.getPointAt(t)
+      add(new CylinderGeometry(0.272, 0.272, 0.07, 18, 1, true).rotateX(Math.PI / 2).translate(p.x, p.y, p.z), 0xb7bcbd, 2)
+    }
+    // A line to hold, tied every half metre.
+    for (let i = 0; i < 12; i++) {
+      const a = path.getPointAt(0.12 + i * 0.055), b = path.getPointAt(0.12 + (i + 1) * 0.055)
+      const low = a.clone().lerp(b, 0.5)
+      rod([a.x + side * 0.14, a.y + 0.235, a.z], [low.x + side * 0.19, low.y + 0.19, low.z], 0.009, 0xe6e2d2)
+      rod([low.x + side * 0.19, low.y + 0.19, low.z], [b.x + side * 0.14, b.y + 0.235, b.z], 0.009, 0xe6e2d2)
+    }
+    const keel = new BufferGeometry()
+    keel.setAttribute('position', new Float32BufferAttribute([
+      0, -0.19, 2.5, side * 0.85, 0.16, 2.5, side * 0.85, 0.16, -1.2, 0, -0.19, 2.5, side * 0.85, 0.16, -1.2, 0, -0.19, -1.4,
+      0, -0.19, -1.4, side * 0.85, 0.16, -1.2, 0, 0.42, -2.7,
+      0, 0.335, 2.5, side * 0.85, 0.335, 2.5, side * 0.85, 0.335, -1.3, 0, 0.335, 2.5, side * 0.85, 0.335, -1.3, 0, 0.345, -2.3,
+    ], 3))
+    keel.computeVertexNormals()
+    add(keel, 0x8d9497)
+  }
   for (const side of [-1, 1]) {
-    const at = (i: number, j: number): XYZ => {
-      const [z, w, rise] = stations[i]!
-      const [x, y] = profile[j]!
-      return [side * w * x, y + rise * (y < 0 ? 1.5 : 1), z]
-    }
-    const face = (colour: number, ...points: XYZ[]) => {
-      const g = new BufferGeometry()
-      g.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
-      g.computeVertexNormals()
-      add(g, colour)
-    }
-    for (let j = 0; j < profile.length - 1; j++) {
-      for (let i = 1; i < stations.length; i++) {
-        const a = at(i - 1, j),
-          b = at(i, j),
-          c = at(i, j + 1),
-          d = at(i - 1, j + 1)
-        face(profile[j]![2], a, b, c, a, c, d)
+    if (soft) tube(side)
+    else {
+      const at = (i: number, j: number): XYZ => {
+        const [z, w, rise] = stations[i]!
+        const [x, y] = profile[j]!
+        return [side * w * x, y + rise * (y < 0 ? 1.5 : 1), z]
       }
-      for (const i of [0, stations.length - 1]) face(ivory, at(i, j), at(i, j + 1), [0, 0.22, stations[i]![0]])
-    }
-    for (let i = 1; i <= 4; i++) {
-      const rail = (k: number, height: number): XYZ => {
-        const [z, w, rise] = stations[k]!
-        return [side * w * 0.93, 0.68 + rise + height, z]
+      const face = (colour: number, ...points: XYZ[]) => {
+        const g = new BufferGeometry()
+        g.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
+        g.computeVertexNormals()
+        add(g, colour)
       }
-      rod(rail(i - 1, 0.31), rail(i, 0.31))
-      if (i % 2 === 0) rod(rail(i, 0), rail(i, 0.31))
-    }
-    for (const z of [0, 2.16]) {
-      rod([side * 0.96, 0.73, z - 0.115], [side * 0.96, 0.73, z + 0.115])
-      for (const end of [-0.05, 0.05]) rod([side * 0.96, 0.68, z + end], [side * 0.96, 0.73, z + end])
+      for (let j = 0; j < profile.length - 1; j++) {
+        for (let i = 1; i < stations.length; i++) {
+          const a = at(i - 1, j),
+            b = at(i, j),
+            c = at(i, j + 1),
+            d = at(i - 1, j + 1)
+          face(profile[j]![2], a, b, c, a, c, d)
+        }
+        for (const i of [0, stations.length - 1]) face(ivory, at(i, j), at(i, j + 1), [0, 0.22, stations[i]![0]])
+      }
+      for (let i = 1; i <= 4; i++) {
+        const rail = (k: number, height: number): XYZ => {
+          const [z, w, rise] = stations[k]!
+          return [side * w * 0.93, 0.68 + rise + height, z]
+        }
+        rod(rail(i - 1, 0.31), rail(i, 0.31))
+        if (i % 2 === 0) rod(rail(i, 0), rail(i, 0.31))
+      }
+      for (const z of [0, 2.16]) {
+        rod([side * 0.96, 0.73, z - 0.115], [side * 0.96, 0.73, z + 0.115])
+        for (const end of [-0.05, 0.05]) rod([side * 0.96, 0.68, z + end], [side * 0.96, 0.73, z + end])
+      }
     }
     box(ivory, [side * 0.62, 0.51, 2.08], [0.55, 0.35, 0.62])
     box(cushion, [side * 0.62, 0.73, 2.08], [0.56, 0.105, 0.61], 0.048, 0, 2)

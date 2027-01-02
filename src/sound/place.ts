@@ -4,6 +4,7 @@ import type { SiteInfo } from '../site/site'
 import type { Ground } from '../view/ground'
 import type { Body } from '../site/waters'
 import { between, limit, type Mixer } from './mixer'
+import { PolarAir } from './polar'
 
 export function breaker(sea: Sea, ear: Vec3, time: number) {
   const field = sea.fieldAt(ear.x, ear.z)
@@ -44,9 +45,11 @@ export class Place {
   private lip = 0
   private inside = false
   private readonly surf
+  private readonly polar
 
   constructor(private m: Mixer, private ground: Ground, private sea: Sea) {
     this.surf = m.stereo(m.field.Surf, 0)
+    this.polar = new PolarAir(m)
     this.bird = m.context.currentTime + 4
   }
 
@@ -101,13 +104,13 @@ export class Place {
     m.rush(m.reef, 235, 0.11, 2.9, 0, 0.37, 0.68)
     // Snapping shrimps crackle on a reef, and only in the sea.
     const rough = body === 'sea' ? this.ground.brokenAt(ear.x, ear.z) : 0
-    if (rough > 0.25 && ear.y - floor < 9) {
+    if (rough > 0.25 && !this.ground.site.ice && ear.y - floor < 9) {
       m.heard?.('Snapping shrimp')
       const to = m.stereo(m.field['Snapping shrimp'], between(-0.8, 0.8))
       const level = 0.18 * rough / (1 + Math.max(0, ear.y - floor) / 3)
       for (let i = 0; i < 6; i++) m.rush(to, between(2600, 8200), level, between(0.009, 0.032), between(0, 0.55), 0.05)
     }
-    if (body === 'sea' && depth > 13 && now >= this.creak) {
+    if (body === 'sea' && !this.ground.site.ice && depth > 13 && now >= this.creak) {
       this.creak = now + between(6, 17)
       const to = m.stereo(m.reef, between(-0.7, 0.7))
       const f = between(90, 145)
@@ -165,7 +168,7 @@ export class Place {
       m.rush(m.stereo(m.nature, 0.5 * Math.sin(now * 0.17)), 1500, 0.05 * gust * share, 3.4, 0, 0.45, 0.5)
       m.rush(m.nature, 560, 0.05 * gust * share, 3.4, 0, 0.45, 0.6)
     }
-    if (night > 0 && floor > -2 && now >= this.insect) {
+    if (night > 0 && floor > -2 && !site?.polar && now >= this.insect) {
       this.insect = now + between(0.8, 2.6)
       const pitch = between(3600, 4550)
       const level = 0.005 * night / (1 + Math.abs(ear.y - floor) / 7)
@@ -197,7 +200,7 @@ export class Place {
       const roof = this.ground.site.roofAt(ear.x, ear.z)
       this.inside = Number.isFinite(roof) && ear.y < roof
     }
-    if (!this.inside) this.rain(now, rain, below, Math.max(0, depth))
+    if (!this.inside && !site?.polar) this.rain(now, rain, below, Math.max(0, depth))
     if (now < this.bed) return
     this.bed = now + between(0.39, 0.56)
     const b = breaker(this.sea, ear, time)
@@ -220,7 +223,8 @@ export class Place {
       }
       if (Math.abs(floor) < 1) m.rush(m.nature, 3200, 0.046 * (1 - Math.abs(floor)), 2.3, 0, 0.27)
     }
-    if (this.inside) this.cave(now, b.level)
+    if (site?.polar) this.polar.update(now, ear, below, this.inside, site.polar)
+    else if (this.inside) this.cave(now, b.level)
     if (below) this.reef(now, ear, floor, depth, body)
     else if (!this.inside) this.shore(now, ear, floor, night, rain, site)
   }

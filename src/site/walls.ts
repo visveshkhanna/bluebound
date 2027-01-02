@@ -24,7 +24,7 @@ export class Walls {
     for (const [x, z] of town.palms) this.post(x, z, 0.2)
   }
 
-  private raise(outline: Line, top: number): void {
+  raise(outline: Line, top: number): void {
     const [west, north, east, south] = boxOf(outline).map((v) => floor(v / CELL)) as [number, number, number, number]
     const footprint = { outline, top }
     // One cell more all round, so that a place only has to look in its own.

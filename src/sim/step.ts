@@ -374,13 +374,19 @@ export function step(world: World, intents: Readonly<Record<string, Intent>>, en
   flood(world, env, dt)
   boatsStep(world, intents, env)
   craftsStep(world, intents, env)
+  if (env.ice) {
+    for (const b of world.boats ?? []) env.ice.keepOut(b, 1.9)
+    for (const c of world.crafts ?? []) if (!c.ashore) env.ice.keepOut(c, 0.8)
+  }
   for (const id in world.swimmers) {
     const s = world.swimmers[id]!
     if (s.powered) s.powered = false
     if (s.charge !== undefined && s.charge < 1 && (s.passage?.phase === 'helm' || (s.mode === 'walk' && s.grounded))) {
       s.charge = Math.min(1, s.charge + dt / 60)
     }
-    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], env)) advance(s, intents?.[id], env, world.time)
+    const here = env.ice?.holds(s) ? env.ice.onTop(env) : env
+    if (!aboard(s, intents?.[id], world, env) && !surfing(s, intents?.[id], world, env) && !crafting(s, intents?.[id], world, env) && !hauling(s, intents?.[id], here)) advance(s, intents?.[id], here, world.time)
+    if (env.ice && !s.passage && !s.crew) env.ice.keepOut(s.position, 0.45, s.velocity)
   }
   if (world.day.speed) shift(world.day, world.day.speed * dt / 3600)
   world.tick++

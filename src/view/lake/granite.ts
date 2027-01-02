@@ -40,8 +40,8 @@ export function weathered(stone: Node<'vec3'>, up: Node<'float'>, broad: Node<'f
   return mix(wet, dry, smoothstep(-0.12, 0.12, y))
 }
 
-/** Granite wrapped round any shape. `light` leaves out the relief, for what is small or far off. */
-export function granite(light = false): MeshLambertNodeMaterial {
+/** Granite wrapped round any shape. `light` leaves out the relief, for what is small or far off. `cold` is the dark rock of a polar shore, with snow where it lies. */
+export function granite(light = false, cold = false): MeshLambertNodeMaterial {
   const { colour, relief } = (maps ??= { colour: load('granite', true), relief: load('granite_n', false) })
   const material = new MeshLambertNodeMaterial()
   const at = positionWorld.mul(1.15)
@@ -50,11 +50,14 @@ export function granite(light = false): MeshLambertNodeMaterial {
   const project = (t: typeof colour, scale: number) =>
     texture(t, at.yz.mul(scale)).rgb.mul(share.x).add(texture(t, at.xz.mul(scale)).rgb.mul(share.y)).add(texture(t, at.xy.mul(scale)).rgb.mul(share.z))
   // The scan is coarser grained than the rock here.
-  const stone = mix(project(colour, 1), vec3(0.325, 0.28, 0.23), 0.34)
+  const own = project(colour, 1)
+  const stone = cold ? vec3(own.g).mul(vec3(0.5, 0.52, 0.56)) : mix(own, vec3(0.325, 0.28, 0.23), 0.34)
   const broad = texture(colour, at.xz.add(at.y.mul(0.7)).mul(0.075)).g.mul(3.2).sub(0.35).clamp(0, 1).toVar()
   // Less light gets in where a boulder turns under.
   const under = smoothstep(-0.9, 0.3, normalWorld.y).mul(0.5).add(0.5)
-  material.colorNode = weathered(stone, normalWorld.y, broad).mul(under).mul(broad.mul(0.3).add(0.84))
+  const shown = weathered(stone, normalWorld.y, broad).mul(under).mul(broad.mul(0.3).add(0.84))
+  const snow = smoothstep(0.62, 0.82, normalWorld.y.add(broad.sub(0.5).mul(0.3))).mul(smoothstep(1, 1.9, positionWorld.y))
+  material.colorNode = cold ? mix(shown, vec3(0.86, 0.9, 0.95), snow) : shown
   if (!light) {
     const bump = project(relief, 1).sub(0.5).toVar()
     material.normalNode = transformNormalToView(normalize(normalWorld.add(vec3(bump.x, bump.y.mul(0.6), bump.y).mul(float(1.1)))))

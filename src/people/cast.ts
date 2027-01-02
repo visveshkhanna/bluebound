@@ -38,11 +38,16 @@ export interface Member {
   bottom: Colour
   bottomPattern: number
   accent: Colour
-  hat: 'straw' | 'cap' | undefined
+  hat: 'straw' | 'cap' | 'beanie' | undefined
   glasses: boolean
   /** How far to recolour the clothes of someone dressed. */
   tint: number
+  /** Dressed for ice: in a coat ashore, or in a dry suit for the water. */
+  warm?: 'parka' | 'dry'
 }
+
+/** Whether someone keeps out of the water. */
+export const staysDry = (m: Member) => m.dressed || m.warm === 'parka'
 
 /** Heads of the downloaded people, and who comes as they were modelled, in clothes. */
 const CLOTHED: readonly (readonly [string, Sex])[] = [['m026', 'man'], ['m002', 'man'], ['f022', 'woman'], ['f013', 'woman'], ['m019', 'man']]

@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Mesh, MeshBasicNodeMaterial, type Node } from 'three/webgpu'
-import { attribute, cameraPosition, dot, exp, float, mix, normalize, positionGeometry, positionWorld, smoothstep, step, vec3, vec4 } from 'three/tsl'
+import { atan, attribute, cameraPosition, dot, exp, float, mix, normalize, positionGeometry, positionWorld, sin, smoothstep, step, vec3, vec4 } from 'three/tsl'
 import type { Medium } from '../medium'
 import type { Layer } from '../stage'
 
@@ -18,7 +18,7 @@ const FINE = 3
 export class Skyline implements Layer {
   readonly object: Mesh
 
-  constructor(line: Int16Array, medium: Medium) {
+  constructor(line: Int16Array, medium: Medium, snowy = false) {
     const position: number[] = []
     const ridge: number[] = []
     const index: number[] = []
@@ -36,7 +36,7 @@ export class Skyline implements Layer {
         const p = (n: number) => angles[(k + n + BEARINGS) % BEARINGS]!
         const f = t - k
         // A smooth curve through the four nearest, with trees on it where they can be made out.
-        const up = p(0) + 0.5 * f * (p(1) - p(-1) + f * (2 * p(-1) - 5 * p(0) + 4 * p(1) - p(2) + f * (3 * (p(0) - p(1)) + p(2) - p(-1)))) + ((random() - 0.3) * 9) / away
+        const up = p(0) + 0.5 * f * (p(1) - p(-1) + f * (2 * p(-1) - 5 * p(0) + 4 * p(1) - p(2) + f * (3 * (p(0) - p(1)) + p(2) - p(-1)))) + ((random() - 0.3) * (snowy ? 30 : 9)) / away
         const a = (t / BEARINGS) * 2 * Math.PI
         for (const [high, share] of [[Math.max(up, 0.0005), 1], [Math.max(up, 0.0005) * 0.5, 0.5], [-0.2, 0]] as const) {
           position.push(Math.sin(a) * at, Math.tan(high) * at, -Math.cos(a) * at)
@@ -58,9 +58,13 @@ export class Skyline implements Layer {
     material.positionNode = positionGeometry.add(vec3(cameraPosition.x, 0, cameraPosition.z))
     const direction = normalize(positionWorld.sub(cameraPosition)).toVar()
     // Metres above the lake, by which forest gives way to pale granite.
+    const ridgeAt = atan(direction.x, direction.z)
     const height = info.w.mul(info.x).mul(info.z)
     const rock = smoothstep(560, 980, height)
-    const bare = mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
+    // Spurs that run down and across each other, so that snow lies in three-sided hollows between them.
+    const fold = (wide: number, lean: number, late: number) => sin(ridgeAt.mul(wide).add(height.div(lean)).add(sin(ridgeAt.mul(wide * 0.23).sub(height.div(lean * 2.6)).add(late)).mul(1.9)))
+    const rib = fold(61, 130, 1).mul(fold(83, -105, 2)).add(fold(211, 48, 3).mul(fold(173, -57, 4)).mul(0.55)).add(fold(509, -19, 5).mul(0.2)).mul(0.28).add(0.5)
+    const bare = snowy ? mix(vec3(0.72, 0.79, 0.88), vec3(0.13, 0.145, 0.175), smoothstep(0.44, 0.86, rib).mul(smoothstep(40, 420, height)).mul(0.8)) : mix(vec3(0.045, 0.066, 0.052), vec3(0.25, 0.24, 0.225), rock)
     const facing = dot(normalize(vec3(direction.x.negate(), 0.9, direction.z.negate())), sun).max(0)
     const lit = bare.mul(direct.mul(facing.mul(0.24)).add(ambient.mul(0.75)))
     const clear = exp(info.z.div(sky.light.visibility).pow(1.1).negate())

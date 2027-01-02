@@ -6,6 +6,7 @@ import type { Tide } from './tide'
 import type { Lido } from '../site/pool'
 import type { Waters } from '../site/waters'
 import type { Haul } from './ledge'
+import type { Ice } from './ice'
 import type { Sea } from './waves'
 import type { Wind } from './wind'
 
@@ -69,6 +70,8 @@ export interface Vitals {
   stamina: number
   /** 0 to 1 of a full scuba tank. Only while diving with one. */
   tank?: number
+  /** 0 to 1: how warm the body still is. Only where the water is near freezing. */
+  heat?: number
   unsafe?: boolean
   ears?: number
   flooded?: 'mask' | 'tube'
@@ -229,6 +232,8 @@ export interface Environment {
   quiet?: { x: number; z: number; r: number }[]
   /** Present at a built pool. */
   lido?: Lido
+  /** Present among sea ice and icebergs. */
+  ice?: Ice
 }
 
 export const TICK = 1 / 60
