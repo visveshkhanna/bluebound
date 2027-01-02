@@ -2,7 +2,9 @@ import { expect, test } from 'vitest'
 import { createSwimmer, createWorld } from '../sim/step'
 import { fresh } from '../sim/vitals'
 import { DAYS } from '../site/fixture'
-import { held, landing } from './travel'
+import { ripAt } from '../sim/currents'
+import { Sea } from '../sim/waves'
+import { danger, held, landing } from './travel'
 
 function trip({ info, env }: typeof DAYS[number]) {
   const swimmer = createSwimmer('me', info.entries[0]!, env)
@@ -44,4 +46,19 @@ test.each(DAYS.filter(d => d === DAYS.find(w => w.site === d.site)))('visited re
     expect(Math.hypot(spot!.x - region.x, spot!.z - region.z)).toBeLessThan(region.radius)
     expect(day.env.terrain.heightAt(spot!.x, spot!.z)).toBeLessThanOrEqual(-0.45)
   }
+})
+
+test('travel checks the same rip current as the swimmer at high tide', () => {
+  const day = DAYS.find(d => d.info.id === 'hanauma-bay')!
+  const sea = new Sea(day.env.sea.field)
+  sea.level = 0.302
+  const game = trip(day)
+  const x = -359.053, z = -85.619
+  const floor = day.env.terrain.heightAt(x, z)
+  const before = { x: 0, z: 0 }, after = { x: 0, z: 0 }
+  sea.flow(x, sea.level, z, 0, floor, before)
+  sea.rip = ripAt(day.info, sea.field.swells[0].amplitude)
+  sea.flow(x, sea.level, z, 0, floor, after)
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.24)
+  expect(danger({ ...game, environment: { ...game.environment, sea } }, { x, z })).toBe(true)
 })
