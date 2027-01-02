@@ -1,0 +1,227 @@
+import { CylinderGeometry, DoubleSide, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu'
+import type { Animal } from '../life/minds/animal'
+import { TICK } from '../sim/types'
+import { gullGeometry } from '../view/shore/birds'
+import { beachObject } from '../view/finds'
+import { remember } from './finds'
+import type { Game } from './game'
+import { aside } from './lookout'
+import { direction, distanceTo, offerUse } from './use'
+
+export function safeCall(distance: number, lion: boolean, rushed: boolean, angle: number) {
+  if (distance < (lion ? 46 : 5)) return 'Back away and give it room'
+  if (rushed) return 'Slow down and wait for it to settle'
+  if (Math.abs(angle) > 0.6) return 'Turn towards the orange float'
+  return ''
+}
+
+export class Rescue {
+  private net?: Mesh
+  private bird?: Mesh
+  private lifted = 0
+  private readonly exit = new Vector3()
+  private animal?: Animal
+  private next = 0
+  private engaged = false
+  private held = 0
+  private called = 0
+  private ready = 0
+  private readonly snag = beachObject('Snag')
+  private readonly float = beachObject('Buoy')
+  private readonly cord = new Mesh(new CylinderGeometry(0.006, 0.006, 1, 5), new MeshStandardNodeMaterial({ color: '#bbb899' }))
+  private readonly up = new Vector3(0, 1, 0)
+  private readonly delta = new Vector3()
+  hint = ''
+
+  constructor(private game: Game) {
+    game.stage.scene.add(this.snag, this.float, this.cord)
+    const use = () => {
+      this.engaged = true
+      game.sound.ui('confirm')
+    }
+    offerUse(game, () => {
+      if (this.bird?.visible && !this.lifted) {
+        const distance = distanceTo(game, this.exit)
+        if (distance <= 1.7) return { distance, label: this.hint, use }
+      }
+      const a = this.animal
+      if (!a || this.called || !this.hint) return
+      const distance = distanceTo(game, a.position)
+      if (distance > this.range(a)) return
+      return { distance, label: this.hint, use }
+    })
+    game.startRescue = species => this.begin(species)
+  }
+
+  reset() {
+    if (this.bird) this.bird.visible = false
+    this.engaged = false
+    this.lifted = 0
+    this.next = this.game.world.time + 240
+    if (this.animal) this.animal.snagged = false
+    this.animal = undefined
+    this.hint = ''
+    this.held = this.called = this.ready = 0
+  }
+
+  private begin(species?: string) {
+    const { game } = this
+    const local = game.herd.animals.filter(a => ['turtle', 'lion', 'eagle', 'stingray'].includes(a.kind) && (!species || a.species === species))
+    const info = game.site.info
+    if (info.birds?.some(b => b.kind === 'gull') && (species === 'Gull' || (!species && (!local.length || game.choices.entry === 'shores')))) {
+      this.reset()
+      if (!this.bird) {
+        this.bird = new Mesh(gullGeometry(), new MeshStandardNodeMaterial({ side: DoubleSide, vertexColors: true }))
+        this.net = beachObject('Net')
+        game.stage.scene.add(this.bird, this.net)
+      }
+      const e = info.entries.find(entry => entry.id === game.choices.entry)!
+      const a = Math.atan2(e.x - e.facing[0], e.z - e.facing[1])
+      const x = Math.cos(a), z = -Math.sin(a)
+      this.exit.set(e.x + 5 * x, 0, e.z + 5 * z)
+      this.exit.y = game.stage.groundAt(this.exit.x, this.exit.z) + 0.1
+      const p = this.bird.position.set(e.x + 11 * x, 0, e.z + 11 * z)
+      p.y = game.stage.groundAt(p.x, p.z) + 0.24
+      this.bird.rotation.y = a
+      this.bird.visible = true
+      game.hud.say('A gull is penned in by a fallen net. Lift the loose end well away from the bird.', 5, true)
+      return true
+    }
+    const a = local.sort((a, b) => distanceTo(game, a.position) - distanceTo(game, b.position))[0]
+    if (!a) return false
+    this.reset()
+    this.animal = a
+    a.snagged = true
+    game.hud.say(a.species + ' trailing a float. Keep clear and call the rescue team.', 5, true)
+    game.sound.active?.caption('A call from the shore')
+    game.sound.ui('confirm')
+    return true
+  }
+
+  private range(a: Animal) { return a.kind === 'lion' ? 95 : 28 }
+
+  get gesture() {
+    if (this.held > 0 && !this.called) return this.bird?.visible ? 'gather' : 'film'
+  }
+
+  get target() { return this.bird?.visible ? this.exit : undefined }
+
+  private openNet(free: boolean) {
+    const { game, exit } = this
+    const { world, swimmer, controls, profile, sound } = game
+    const bird = this.bird!
+    if (this.lifted) {
+      const t = world.time - this.lifted
+      bird.position.y += TICK * Math.min(3, t * 2)
+      bird.translateZ(-TICK * Math.min(8, t * 4))
+      bird.rotation.z = 0.15 * Math.sin(4 * t)
+      if (t > 12) bird.visible = false
+      return
+    }
+    const near = distanceTo(game, exit) <= 1.7
+    const v = swimmer.velocity
+    if (Math.hypot(v.x, v.z) > 1.6) this.ready = world.time + 0.6
+    const calm = world.time >= this.ready
+    bird.rotation.z = (calm ? 0.03 : 0.24) * Math.sin(world.time * 9)
+    this.held = near && calm && free && controls.holding('use') && !swimmer.vitals?.out ? this.held + TICK : 0
+    this.hint = !near ? 'Loose net · ' + direction(game, exit) : !calm ? 'Stand still by the loose end' : 'Hold to lift net · ' + Math.ceil(2 - this.held) + ' s'
+    if (this.held < 2) return
+    this.lifted = world.time
+    this.next = Infinity
+    this.held = 0
+    this.hint = ''
+    const site = game.site.info.id
+    remember(profile, site + '/help/Gull', { site, at: Date.now(), name: 'Gull', kind: 'help' })
+    game.save()
+    sound.active?.caption('Wings beating')
+    sound.ui('chime')
+    game.hud.say('A clear way out. Watch the gull take off.', 4, true)
+  }
+
+  tick(free: boolean) {
+    const { game } = this
+    const { world, controls, swimmer, profile, hud, sound } = game
+    if (game.mode !== 'play' || game.flying) return
+    if (!controls.holding('use') || !free) this.engaged = false
+    if (this.bird?.visible) return this.openNet(this.engaged)
+    const a = this.animal
+    if (!a) {
+      if (this.next === Infinity) return
+      if (world.time >= this.next || (profile.tracked === 'release' && !profile.goals.release?.done && world.time > 2)) {
+        this.next = Infinity
+        if (!this.begin() && profile.tracked === 'release') {
+          hud.say('No wildlife rescue calls at this place. Try a coastal bay.', 5)
+          profile.tracked = undefined
+        }
+      }
+      return
+    }
+    const distance = distanceTo(game, a.position)
+    const ray = a.kind === 'eagle' || a.kind === 'stingray'
+    if (this.called) {
+      this.hint = 'Rescue team working · Keep clear'
+      if (world.time < this.called + 6) return
+      a.snagged = false
+      this.animal = undefined
+      this.hint = ''
+      this.next = Infinity
+      const site = game.site.info.id
+      remember(profile, site + '/help/' + a.species, { site, at: Date.now(), name: a.species, kind: 'help' })
+      game.save()
+      sound.ui('chime')
+      hud.say('Team report · ' + (ray ? 'Hook removed' : 'Line removed') + '. Watch the ' + a.species.toLowerCase() + ' move freely again.', 5, true)
+      return
+    }
+    const v = swimmer.velocity
+    if (Math.hypot(v.x, v.z) > 1.5 || a.mood === 'flee') this.ready = world.time + 1
+    const blocked = safeCall(distance, a.kind === 'lion', world.time < this.ready, aside(swimmer.position, controls.yaw, a.position))
+    const near = distance <= this.range(a)
+    const watching = this.engaged && near && !blocked && controls.holding('use') && !swimmer.vitals?.out
+    this.held = watching ? this.held + TICK : 0
+    const sign = (ray ? 'Hooked ' : 'Tangled ') + a.species.toLowerCase() + ' · '
+    this.hint = sign + (!near || blocked ? (blocked && near ? blocked + ' · ' : '') + direction(game, a.position)
+      : 'Hold to report location · ' + Math.ceil(2 - this.held) + ' s')
+    if (this.held >= 2) {
+      this.called = world.time
+      hud.say('Location received. Stay back while trained responders free it.', 5, true)
+      sound.active?.caption('Radio confirms location')
+      sound.ui('confirm')
+    }
+  }
+
+  frame() {
+    const a = this.animal
+    if (this.net) this.net.visible = false
+    this.snag.visible = this.float.visible = this.cord.visible = !!a
+    if (this.bird?.visible && !this.lifted) {
+      const p = this.bird.position
+      this.snag.visible = this.cord.visible = this.float.visible = true
+      this.snag.position.copy(this.exit)
+      this.snag.scale.setScalar(1.6)
+      this.snag.rotation.set(0, 0, 0)
+      this.float.position.copy(this.exit)
+      this.float.position.y += this.held * 0.38
+      this.cord.position.lerpVectors(p, this.float.position, 0.5)
+      this.delta.subVectors(p, this.float.position)
+      const net = this.net!
+      net.visible = true
+      net.position.copy(this.cord.position)
+      net.scale.z = this.delta.length()
+      net.lookAt(p)
+      this.cord.scale.y = this.delta.length()
+      this.cord.quaternion.setFromUnitVectors(this.up, this.delta.normalize())
+      return
+    }
+    if (!a) return
+    const body = this.game.herd.seen(a.id) ?? a
+    const p = this.snag.position.copy(body.position)
+    this.snag.rotation.set(0.6, body.yaw, 0.2)
+    this.snag.scale.setScalar(body.length * 1.1)
+    const at = this.float.position.set(p.x - 0.8 * Math.sin(body.yaw), p.y, p.z - 0.8 * Math.cos(body.yaw))
+    at.y = Math.max(p.y, this.game.stage.waterAt(at.x, at.z), this.game.stage.groundAt(at.x, at.z) + 0.1)
+    this.cord.position.lerpVectors(p, at, 0.5)
+    this.delta.subVectors(at, p)
+    this.cord.scale.y = this.delta.length()
+    this.cord.quaternion.setFromUnitVectors(this.up, this.delta.normalize())
+  }
+}

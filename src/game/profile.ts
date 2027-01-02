@@ -1,3 +1,4 @@
+import type { Find } from './finds'
 import type { Activity, Gear } from '../sim/types'
 
 /** What practice improves. Each runs from 0, a beginner, to 1, the best a human can be. */
@@ -32,6 +33,8 @@ export interface Dive {
 
 /** Everything that is kept between visits. Plain data. */
 export interface Profile {
+  stowed?: { bag?: boolean; recorder?: boolean }
+  finds?: Record<string, Find>
   version: 1
   visit?: Visit
   tracked?: string

@@ -79,6 +79,10 @@ export class Controls {
     return this.locked || this.free
   }
 
+  holding(key: keyof Keys): boolean {
+    return this.held.has(this.keys[key])
+  }
+
   read(): Intent {
     const on = (key: keyof Keys, arrow = '') => Number(this.held.has(this.keys[key]) || this.tapped.has(this.keys[key]) ||
       (arrow && !Object.values(this.keys).includes(arrow) && this.held.has(arrow)))
@@ -156,6 +160,7 @@ export class Controls {
     const action = code === 'F3' || code === 'Backquote' ? 'debug' : bindings.find(k => this.keys[k] === code)
     if (action === 'debug' || (action && pressed(action))) {
       e.preventDefault()
+      if (!e.repeat && action === 'use') this.held.add(code)
       if (!e.repeat) this.onAction(action)
     } else if (action || code.startsWith('Arrow') || code.startsWith('Control')) {
       e.preventDefault()

@@ -1,3 +1,4 @@
+import { counts, labels } from '../game/finds'
 import { Habitat } from '../game/habitat'
 import { activities } from '../game/activities'
 import type { Game } from '../game/game'
@@ -66,7 +67,7 @@ export class Notebook implements Screen {
   private readonly pages = new Map<string, Page[]>()
   private readonly urls = new Map<Blob, string>()
   private readonly body = el('div', { className: 'book-body' })
-  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Save'], (to, byHand) => this.turn(to, byHand))
+  private readonly tabs = new Tabs(['Animals', 'Photographs', 'Dives', 'Finds', 'Save'], (to, byHand) => this.turn(to, byHand))
   private selected: string
   /** The photograph that is open. */
   private opened: Photo | undefined
@@ -168,6 +169,7 @@ export class Notebook implements Screen {
     else if (to === 0) void this.animals()
     else if (to === 1) this.photographs()
     else if (to === 2) this.dives()
+    else if (to === 3) this.finds()
     else this.saves()
     if (focus) this.first()
   }
@@ -182,6 +184,7 @@ export class Notebook implements Screen {
   }
 
   private clear(): void {
+    this.body.querySelector('audio')?.pause()
     this.body.replaceChildren()
     for (const url of this.urls.values()) URL.revokeObjectURL(url)
     this.urls.clear()
@@ -339,6 +342,28 @@ export class Notebook implements Screen {
       el('dl', { className: 'sums' }, ...stats.flatMap(([a, b]) => [el('dt', {}, a), el('dd', {}, b)])),
       el('div', { className: 'page dives' }, ...(recent.length > 1 ? [el('div', { className: 'soundings', title: '' }, ...drawn), el('p', { className: 'small' }, `Your last ${recent.length} dives, latest on the right. Longer lines went deeper, down to ${lengthIn(deepest, units, 1)}, and wider ones lasted longer.`)] : []), scroll),
     ))
+  }
+
+  private finds(): void {
+    const { profile, settings } = this.game
+    const notes = Object.values(profile.finds ?? {}).sort((a, b) => b.at - a.at)
+    const { finds, sources } = counts(profile)
+    const player = el('audio', { controls: true, hidden: true, volume: settings.volume })
+    const title = el('h3', {}, `${finds} finds · ${sources} sound sources`)
+    const text = el('p', {}, `Use ${nameOf(settings.keys.use)} beside a find. Take out the recorder with ${nameOf(settings.keys.recorder)}, aim and hold ${nameOf(settings.keys.use)} for three seconds. Each place keeps the latest take of each sound.`)
+    const rows = notes.map(n => act(n.name + ' · ' + labels[n.kind], place(n.site), () => {
+      title.textContent = n.name
+      text.textContent = [place(n.site), date(n.at), labels[n.kind]].join(' · ')
+      player.hidden = !n.audio
+      player.pause()
+      if (n.audio) {
+        player.src = n.audio
+        void player.play().catch(() => { text.textContent += ' · Cannot play this recording here.' })
+      }
+    }).root)
+    this.write(el('div', { className: 'book' },
+      el('div', { className: 'shelf' }, el('div', { className: 'lines' }, ...rows)),
+      el('div', { className: 'page' }, title, text, player)))
   }
 
   private saves(): void {

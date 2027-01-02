@@ -119,6 +119,8 @@ export function loadSettings(): Settings {
     }
     const keys = saved.keys as Keys | undefined
     if (keys) {
+      // E changed the activity before there was anything to pick up.
+      if (keys.use === undefined && keys.activity === 'KeyE') keys.activity = 'KeyZ'
       for (const k of bindings) if (typeof keys[k] === 'string') assign(settings.keys, k, keys[k])
     }
     if (Number.isInteger(saved.demand)) settings.demand = Math.min(5, Math.max(1, saved.demand as number)) as Demand

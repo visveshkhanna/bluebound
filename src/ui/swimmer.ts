@@ -136,6 +136,16 @@ export class SwimmerScreen implements Screen {
         row.root.addEventListener('focus', () => actions.equip(profile.gear, slot === 'board'))
         return row
       }),
+      ...(['bag', 'recorder'] as const).map(tool => pick({
+        name: tool === 'bag' ? 'Mesh bag' : 'Hydrophone',
+        help: tool === 'bag' ? 'Use near litter. Empty at a blue bin, lifeguard or boat.' : 'Take out the recorder. Aim and hold Use. Listen again in Notebook › Finds.',
+        options: [{ value: false, label: 'Packed' }, { value: true, label: 'Leave behind' }],
+        read: () => !!profile.stowed?.[tool],
+        write: value => {
+          ;(profile.stowed ??= {})[tool] = value
+          actions.save()
+        },
+      })),
     ]
     rows[GEAR]!.root.classList.add('apart')
     const at = this.gearFirst ? GEAR : [...this.list.children].indexOf(document.activeElement as Element)

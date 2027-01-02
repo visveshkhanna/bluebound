@@ -1,3 +1,4 @@
+import { labels, type Find } from './finds'
 import { PLACES } from '../site/places'
 import type { Activity } from '../sim/types'
 import { activities } from './activities'
@@ -61,6 +62,16 @@ export function readProfile(raw: unknown): Profile {
   for (const k of ['skin', 'hair', 'hairColour', 'swimwear', 'swimwearColour', 'swimwearPattern'] as const) {
     if (object(look) && id(look[k])) p.look[k] = look[k]
   }
+  if (object(raw.stowed)) p.stowed = { bag: raw.stowed.bag === true, recorder: raw.stowed.recorder === true }
+  for (const [k, v] of entries(raw.finds)) {
+    if (!object(v) || !site(v.site) || !time(v.at) || !id(v.name) || !id(v.kind) || !Object.hasOwn(labels, v.kind)) continue
+    const note: Find = { name: v.name, site: v.site, at: v.at, kind: v.kind as Find['kind'] }
+    if (note.kind === 'sound') {
+      if (typeof v.audio !== 'string' || v.audio.length > 250000 || !/^data:audio\/(webm|mp4|ogg)(;codecs=[a-z0-9.]+)?;base64,[A-Za-z0-9+/]+=*$/i.test(v.audio)) continue
+      note.audio = v.audio
+    }
+    ;(p.finds ??= {})[k] = note
+  }
   for (const [k, v] of entries(raw.totals)) if (number(v)) p.totals[k] = v
   for (const [k, v] of entries(raw.met)) {
     if (object(v) && time(v.first) && site(v.site) && number(v.times))
@@ -82,6 +93,10 @@ export function readProfile(raw: unknown): Profile {
 
 // Inside the write transaction, add only this tab's new distance, dives and sightings.
 export function combine(saved: Profile, before: Profile, now: Profile): Profile {
+  if (JSON.stringify(before.stowed) !== JSON.stringify(now.stowed)) saved.stowed = now.stowed
+  for (const [key, note] of Object.entries(now.finds ?? {})) {
+    if (before.finds?.[key]?.at !== note.at && (saved.finds?.[key]?.at ?? -1) <= note.at) (saved.finds ??= {})[key] = note
+  }
   for (const k of Object.keys(now.skills) as Skill[]) {
     const start = before.skills[k], end = now.skills[k]
     if (end <= start) continue
@@ -246,6 +261,8 @@ export async function unpack(file: Blob): Promise<Save> {
   const data: unknown = JSON.parse(await file.slice(4, offset).text())
   if (!object(data) || data.bluebound !== 1 || !object(data.profile) || data.profile.version !== 1 || !Array.isArray(data.photos)) throw invalid
   const profile = readProfile(data.profile)
+  const finds = data.profile.finds
+  if (finds !== undefined && (!object(finds) || Object.keys(finds).length !== Object.keys(profile.finds ?? {}).length)) throw invalid
   for (const k of ['skills', 'met', 'goals', 'records', 'totals', 'gear', 'look'] as const) {
     const v = data.profile[k]
     if (!object(v) || Object.keys(v).length !== Object.keys(profile[k]).length) throw invalid
@@ -315,7 +332,7 @@ export class Store {
     Object.assign(look, profile.look)
     for (const slot of Object.keys(gear) as (keyof typeof gear)[]) delete gear[slot]
     Object.assign(gear, profile.gear)
-    Object.assign(this.profile, { visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
+    Object.assign(this.profile, { finds: undefined, stowed: undefined, visit: undefined, tracked: undefined, dives: undefined }, profile, { gear, look })
     this.before = structuredClone(profile)
     const replaced = generation !== this.generation
     this.generation = generation

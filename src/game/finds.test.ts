@@ -1,0 +1,110 @@
+import { expect, test } from 'vitest'
+import { stillHere } from './cleanup'
+import { counts, leaveBehind, remember, type Find } from './finds'
+import type { Game } from './game'
+import { createProfile } from './profile'
+import { Rescue, safeCall } from './rescue'
+import { combine, pack, readProfile, unpack } from './store'
+import { nearest, offerUse } from './use'
+
+const site = 'hanauma-bay'
+const bottle: Find = { name: 'Bottle', kind: 'bag', at: 50, site }
+
+test('a pickup stays in the bag until handed in and stays off the beach for a day', () => {
+  const profile = createProfile()
+  remember(profile, 'bottle', bottle)
+  const saved = readProfile(profile)
+  expect(stillHere(saved.finds!.bottle, 1e9)).toBe(false)
+  const now = structuredClone(saved)
+  remember(now, 'bottle', { ...bottle, kind: 'clean', at: 100 })
+  const merged = combine(readProfile(saved), saved, now)
+  expect(stillHere(merged.finds!.bottle, 86400000)).toBe(false)
+  expect(stillHere(merged.finds!.bottle, 86400200)).toBe(true)
+})
+
+test('protected and living finds stay where they were seen', () => {
+  expect(leaveBehind(site, 'Empty shell')).toBeTruthy()
+  expect(leaveBehind('waimea-bay', 'Empty shell')).toBe('')
+  expect(leaveBehind('waimea-bay', 'Living coral')).toBeTruthy()
+  expect(stillHere({ ...bottle, kind: 'look' }, 100)).toBe(true)
+})
+
+test('old saves, recordings and repeated sources survive the save round trip', async () => {
+  const profile = readProfile({ ...createProfile(), totals: { metres: 56 } })
+  const audio = 'data:audio/webm;codecs=opus;base64,AAAA'
+  for (const place of [site, 'la-jolla']) remember(profile, place, { site: place, name: 'Surf', at: 60, kind: 'sound', audio })
+  const restored = (await unpack(pack({ profile, photos: [] }))).profile
+  expect(restored).toEqual(profile)
+  expect(counts(restored).finds).toBe(1)
+  profile.finds![site]!.audio = 'data:text/html,unsafe'
+  await expect(unpack(pack({ profile, photos: [] }))).rejects.toThrow()
+})
+
+test('only the closest registered offer responds, and leaving removes it', () => {
+  const game = {} as Game
+  const used: string[] = []
+  const add = (label: string, distance: number) => offerUse(game, () => ({ label, distance, use: () => used.push(label) }))
+  add('bin', 2)
+  const remove = add('ring', 1)
+  nearest(game)?.use()
+  remove()
+  nearest(game)?.use()
+  expect(used).toEqual(['ring', 'bin'])
+})
+
+test('a rescue report needs a calm, distant sighting in front of the player', () => {
+  expect(safeCall(2, false, false, 0)).toMatch(/Back away/)
+  expect(safeCall(30, true, false, 0)).toMatch(/Back away/)
+  expect(safeCall(8, false, true, 0)).toMatch(/Slow/)
+  expect(safeCall(8, false, false, 2)).toMatch(/Turn/)
+  expect(safeCall(8, false, false, 0)).toBe('')
+})
+
+function incident(gull = false) {
+  const animal = { kind: 'turtle', species: 'Green turtle', position: { x: 0, y: 0, z: -10 }, snagged: false }
+  const profile = createProfile()
+  profile.tracked = 'release'
+  const world = { time: 4 }
+  const position = { x: gull ? 5 : 0, y: 0, z: 0 }
+  const game = {
+    stage: { scene: { add() {} }, groundAt: () => 0 },
+    site: { info: { id: site, birds: gull ? [{ kind: 'gull' }] : [], entries: [{ id: 'shores', x: 0, z: 0, facing: [0, -10] }] } },
+    choices: { entry: 'shores' }, profile, world, mode: 'play', herd: { animals: [animal] },
+    swimmer: { position, velocity: { x: 0, z: 0 } }, controls: { yaw: 0, holding: () => true },
+    hud: { say() {} }, sound: { ui() {} }, save() {},
+  } as unknown as Game
+  const rescue = new Rescue(game)
+  rescue.reset()
+  const run = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) {
+      world.time += 1 / 60
+      rescue.tick(true)
+    }
+  }
+  return { run, profile, animal, game, rescue }
+}
+
+test('a tracked call frees the turtle once, even before the next goal update', () => {
+  const { run, profile, animal, game } = incident()
+  run(160)
+  expect(animal.snagged).toBe(true)
+  expect(counts(profile).has('help')).toBe(false)
+  nearest(game)!.use()
+  run(130)
+  expect(animal.snagged).toBe(true)
+  run(380)
+  expect(animal.snagged).toBe(false)
+  expect(counts(profile).has('help')).toBe(true)
+  expect(nearest(game)).toBeUndefined()
+})
+
+test('lifting the loose end lets the gull leave without touching it', () => {
+  const { run, profile, game, rescue } = incident(true)
+  run(3)
+  rescue.frame()
+  expect(nearest(game)?.label).toMatch(/lift net/)
+  nearest(game)!.use()
+  run(125)
+  expect(counts(profile).has('help')).toBe(true)
+  expect(nearest(game)).toBeUndefined()
+})
