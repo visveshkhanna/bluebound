@@ -219,7 +219,7 @@ export class Interface implements Feature {
       }
     } else if (!this.coming && goal?.at) add(goal.name, 'goal', goal.at)
     if (search) hud.search(search.name, search.hint ?? '', search.inside, search.radius)
-    else hud.follow(this.coming ? undefined : goal)
+    else hud.follow(this.coming ? undefined : goal, !!game.guidance)
     hud.gauge.read(drawn.activity === 'scuba' ? diveData : undefined, game.settings.units)
 
     const region = drawn.mode === 'walk' ? undefined : site.info.regions.find((r) => away(r) < r.radius)
