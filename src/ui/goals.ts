@@ -8,6 +8,7 @@ import { foot, type Screen } from './screens'
 import { Tabs } from './tabs'
 
 interface GoalSource {
+  outings?(): import('../game/game').Outing[]
   ghost?(): string
   switchGhost?(): void
   calm?(): boolean
@@ -52,7 +53,7 @@ export class GoalsScreen implements Screen {
   readonly binding = 'goals'
   private readonly list = el('div', { className: 'lines' })
   private readonly page = el('article', { className: 'page' })
-  private readonly tabs = new Tabs(['Stories', 'Skills', 'Races'], (to, byHand) => this.fill(to, byHand))
+  private readonly tabs = new Tabs(['Stories', 'Skills', 'Races', 'Outings'], (to, byHand) => this.fill(to, byHand))
   private readonly charts = new Map<string, HTMLCanvasElement>()
 
   constructor(private readonly source: GoalSource) {
@@ -76,7 +77,9 @@ export class GoalsScreen implements Screen {
 
   private fill(tab: number, focus: boolean): void {
     const { profile, site } = this.source
-    const lines = tab === 2
+    const lines = tab === 3 ? (this.source.outings?.() ?? []).map(o => this.line(o.id, o.name, 0, 1, o.state(), () => {
+      this.page.replaceChildren(el('h3', {}, o.name), el('p', { className: 'story' }, o.story()))
+    }, o.go)) : tab === 2
       ? this.source.courses.map((course) => this.race(course))
       : goals.filter((g) => (!g.site || g.site === site.info.id) && !!g.score === (tab === 1)).map((goal) => this.goal(this.source.calm?.() ? gentle(goal) : goal))
     if (tab === 2 && this.source.ghost) lines.push(this.line('ghost', 'Race ghost', 0, 1, this.source.ghost(), () => {

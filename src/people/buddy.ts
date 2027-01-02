@@ -15,7 +15,7 @@ export function paired(a: Activity): a is keyof typeof kit {
 }
 
 export class Buddy {
-  order: 'follow' | 'wait' | 'lead' | 'home' | 'help' | 'up' = 'follow'
+  order: 'follow' | 'wait' | 'lead' | 'guide' | 'home' | 'help' | 'up' = 'follow'
   goal?: Region
   anchor?: Vec3
   reserve = 1
@@ -133,13 +133,16 @@ export class Buddy {
       z = a.z - 1.1 * sin(s.yaw)
     } else if (this.order === 'wait' && this.anchor) {
       ;({ x, y, z } = this.anchor)
-    } else if ((this.order === 'lead' || this.order === 'home') && this.anchor) {
+    } else if ((this.order === 'lead' || this.order === 'guide' || this.order === 'home') && this.anchor) {
       const dx = this.anchor.x - a.x, dz = this.anchor.z - a.z
       const far = hypot(dx, dz)
       const lead = min(4, visibility * 0.45, far) / max(0.1, far)
       x = a.x + lead * dx
       z = a.z + lead * dz
-      if (far < 3) {
+      if (this.order === 'guide') {
+        x += 1.15 * dz / max(1, far)
+        z -= 1.15 * dx / max(1, far)
+      } else if (far < 3) {
         message = this.order === 'home' ? 'Back at the beach' : 'Here we are'
         this.order = 'follow'
       }
@@ -167,7 +170,7 @@ export class Buddy {
       i.strafe = max(-1, min(1, dx * cos(s.yaw) - dz * sin(s.yaw)))
     }
     if (!alongside) i.forward *= max(0, cos(turn))
-    i.fast = way > 3 || help || Math.abs(dy) > 0.7
+    i.fast = way > (this.order === 'guide' ? 1.4 : 3) || help || Math.abs(dy) > 0.7
     i.pitch = watch ? 0 : max(-0.65, min(0.65, dy * 0.6))
     i.vertical = watch || s.mode !== 'underwater' ? b.mode === 'underwater' ? 1 : 0 :
       Math.abs(dy) < 0.14 ? 0 : max(-1, min(1, dy * 1.8))

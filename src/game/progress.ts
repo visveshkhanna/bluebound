@@ -95,6 +95,7 @@ export const progress: CreateFeature = async game => {
   }
 
   const track = () => {
+    if (game.guidance && !race) return game.guidance
     const goal = stories().find(g => g.id === (profile.tracked ?? 'first'))
     if (!goal) return undefined
     const progress = profile.goals[goal.id]?.progress ?? 0
@@ -192,6 +193,7 @@ export const progress: CreateFeature = async game => {
   })
   const screen = new GoalsScreen({
     site: game.site, profile, courses, calm: () => game.settings.calmAnimals,
+    outings: () => game.outings ?? [],
     ghost: () => game.settings.ghost ?? 'Best',
     switchGhost() {
       game.settings.ghost = game.settings.ghost === 'Friend' ? 'Off' : game.settings.ghost === 'Off' ? 'Best' : 'Friend'
