@@ -19,7 +19,7 @@ function swimmer(kind: Seabird['kind'], drake: boolean): BufferGeometry {
     done.setAttribute('wing', new BufferAttribute(data, 1))
   }
   const puffin = kind === 'puffin'
-  const brown = 0x6a4d33, dark = 0x3a2a1d
+  const brown = 0x5e4836, dark = 0x3a2a1d
   add(new SphereGeometry(1, 18, 12).scale(0.21, 0.18, 0.47).translate(0, 0.06, 0.02), puffin
     ? (_, y, z) => (z < -0.3 && y > 0.02 ? BLACK : y < 0.09 ? WHITE : BLACK)
     : drake ? (_, y, z) => (y < 0.06 || z > 0.3 ? BLACK : z < -0.28 ? 0xe2c9ad : WHITE) : brown)
@@ -67,7 +67,7 @@ export class RaftView implements Layer {
       const beaten = vec3(p.x, p.y.add(sin(own.x.sub(out.mul(1.6))).mul(out).mul(0.55)), p.z.add(out.mul(own.y.oneMinus()).mul(0.5)))
       const bent = mix(p, mix(folded, beaten, smoothstep(0.1, 0.5, own.y)), is)
       // Dark bars on the brown of the female.
-      const bars = kind === 'eider' && !drake ? sin(p.z.mul(95).add(sin(p.x.mul(31)).mul(1.4)).add(p.y.mul(38))).mul(0.5).add(0.5).mul(0.42).oneMinus() : float(1)
+      const bars = kind === 'eider' && !drake ? smoothstep(-0.3, 0.9, sin(p.z.mul(70).add(sin(p.x.mul(23).add(p.y.mul(17))).mul(1.9))).mul(sin(p.y.mul(44).add(p.x.mul(37)).add(p.z.mul(11))).mul(0.5).add(0.6))).mul(0.5).add(0.62) : float(1)
       material.colorNode = vertexColor().mul(bars)
       const flock = new Flock(geometry, of.length, material, bent)
       flock.object.castShadow = true

@@ -40,6 +40,7 @@ export class CityView implements Layer {
     const centre = at.xz.sub(cameraPosition.xz)
     const away = varying(length(centre))
     const side = varying(turn(normalGeometry))
+    const face = varying(abs(normalGeometry.x))
     const own = varying(form4)
     const local = varying(positionGeometry.mul(form4.xyz))
     const { sky } = medium
@@ -50,7 +51,7 @@ export class CityView implements Layer {
     const lit = direct.mul(max(dot(side, sun), 0).mul(0.3)).add(ambient.mul(side.y.mul(0.25).add(0.6)))
     // Windows run together with distance, so each square of light stands for more of them.
     const coarse = max(float(1), floor(away.div(1500)))
-    const across = mix(local.x, local.z, step(0.5, abs(side.x))) as unknown as Node<'float'>
+    const across = mix(local.x, local.z, step(0.5, face)) as unknown as Node<'float'>
     const grid = vec2(across.div(coarse.mul(3.4)), local.y.div(coarse.mul(3.3))).toVar()
     const cell = floor(grid)
     const luck = fract(sin(dot(cell, vec2(12.99, 78.23)).add(tone.mul(311)).add(side.x.mul(5))).mul(43758.5))

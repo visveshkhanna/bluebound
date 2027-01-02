@@ -159,15 +159,15 @@ function freeze({ cold, start, beach, ground, out, inside, random }: Ground, to:
     all.push(piece)
     return piece
   }
-  for (let n = 0; n < 8; n++) put(frost.floes, FLOES[n % 2]!, between(4.4, 7.4), 60, 150 + n * 38, 80 + n * 36, 2.6)
+  for (let n = 0; n < 13; n++) put(frost.floes, FLOES[n % 2]!, between(4.4, 7.4), 50 + n * 4, 140 + n * 30, 80 + n * 32, 2.4)
   // The larger they are, the further out they ran aground. Their feet stand in the sea floor.
-  for (let n = 0; n < 22; n++) {
-    const size = 3 + (cold.ice === 'south' ? 27 : 9) * (n / 22) ** 1.7
-    put(frost.bergs, n % BERGS, size, 70 + size * 9, 420 + size * 42, 420 + size * 26, size * 0.55 + 1)
+  for (let n = 0; n < 30; n++) {
+    const size = 3 + (cold.ice === 'south' ? 27 : 9) * (n / 30) ** 1.5
+    put(frost.bergs, n % BERGS, size, 60 + size * 6, 260 + size * 32, 260 + size * 24, size * 0.55 + 1)
   }
-  for (const [s, t] of [[120, 90], [200, -120], [300, 30]] as const) {
+  for (const [s, t] of [[95, 80], [150, -110], [250, 30], [330, 210]] as const) {
     const x = beach.x + beach.dx * s - beach.dz * t, z = beach.z + beach.dz * s + beach.dx * t
-    frost.brash.push({ west: round(x - 90), east: round(x + 90), north: round(z - 90), south: round(z + 90), count: 1100 })
+    frost.brash.push({ west: round(x - 90), east: round(x + 90), north: round(z - 90), south: round(z + 90), count: 1500 })
   }
   to.frost = frost
   const species = cold.seal!

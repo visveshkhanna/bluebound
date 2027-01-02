@@ -466,11 +466,11 @@ function arrange(scene: Scene, shore: Shore, nature: Nature, lay: Lay, names: Na
       sand: icy ? [0.42, 0.42, 0.43] : white ? [1.22, 1.39, 1.52] : nature.cold < 10 ? [0.82, 0.8, 0.78] : nature.rain < 300 ? [1.16, 1.02, 0.84] : [1.03 + hue * 0.1, 0.99, 0.92],
       ...(nature.conifers && !icy && { litter: [[0.5, 0.58, 0.36], [1.1, 1.08, 0.9]] as SiteInfo['land']['litter'] & {} }),
       ...(nature.snow !== undefined && { snow: { from: round(nature.snow * 10) / 10 } }),
-      ...((lake || icy || nature.conifers) && { pictures: { rock_face_03: 'granite', coral_ground_02: 'granite', coral_gravel: 'lake_pebbles', ...(nature.conifers && { withered_grass: 'pine_floor' }) } }),
+      ...((lake || icy || nature.conifers) && { pictures: { rock_face_03: 'granite', coral_ground_02: 'granite', coral_gravel: 'lake_pebbles', ...(icy && { dense_sand: 'lake_pebbles' }), ...(nature.conifers && { withered_grass: 'pine_floor' }) } }),
     },
     plants: {
       from: berm + 0.9, to: icy ? 0 : lake || !cold ? 420 : 300, steep: 1,
-      wood: { ...wide, tries: icy || nature.conifers ? 0 : round(mix(1500, 62000, smooth(0.02, 0.8, nature.green))), trees: nature.green > 0.12 && !icy ? 260 : 0, size: round(mix(1.1, 1.85, nature.green) * 100) / 100, uplands: true },
+      wood: { ...wide, tries: icy || nature.conifers ? 0 : round(mix(1500, 62000, smooth(0.02, 0.8, nature.green))), trees: nature.green > 0.12 && !icy ? 260 : 0, size: round(mix(1.1, 1.85, nature.green) * 100) / 100, uplands: !icy },
       hedge: icy ? { ...none, tries: 0 } : { ...zone, tries: round(mix(700, 15000, nature.green)) },
       palms: nature.palms ? zone : none, ...(nature.realm === 'caribbean' && nature.palms && { shrub: 'sea-grape' as const }),
     },
